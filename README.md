@@ -67,7 +67,7 @@ GitHub Actions publishes `dist/` to GitHub Pages from `main`. Configure Pages to
 
 ## Roadmap still requiring implementation and verification
 
-- Encrypted IndexedDB vault, semantic knowledge retrieval, document parsing and backup/restore.
+- Semantic knowledge retrieval, PDF/DOCX parsing, and encrypted backup/restore.
 - Verifiable web research with citations and source provenance.
 - Persistent mission queue, retries, budgets, cancellation UI and robust provider timeouts.
 - Android native voice assistant, wake-word, bubble, accessibility, call and notification services.
@@ -78,8 +78,6 @@ GitHub Actions publishes `dist/` to GitHub Pages from `main`. Configure Pages to
 A successful web build is not proof that Android native features work. Each native feature requires real-device verification.
 
 
-## Encrypted vault preview branch
+## Encrypted Knowledge Vault
 
-The `feat/phase-2-encrypted-knowledge-vault` branch contains an experimental passphrase-encrypted local vault. It is not merged or released until CI and manual browser/device validation pass. Current supported imports are TXT, Markdown, CSV and JSON; PDF/DOCX extraction, semantic search and encrypted backup are not included yet.
-
-Vault implementation details: the verifier uses its own random 96-bit AES-GCM nonce; content records use independent random nonces. A successful CI run and browser QA are required before release.
+The main branch includes a passphrase-protected local vault using PBKDF2-SHA-256 (310,000 iterations) and AES-256-GCM. Vault metadata and records are stored in IndexedDB; notes and TXT, Markdown, CSV and JSON imports are encrypted before persistence. The verifier and each record use independent random 96-bit nonces. Unlocking decrypts content in the browser; locking clears the in-memory key held by the React view. The passphrase is not recoverable. This is not biometric or hardware-backed storage, and clearing site data may permanently destroy the vault. PDF/DOCX parsing, semantic retrieval, encrypted export/backup and independent security review remain future work.
