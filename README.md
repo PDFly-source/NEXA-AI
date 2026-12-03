@@ -76,3 +76,8 @@ GitHub Actions publishes `dist/` to GitHub Pages from `main`. Configure Pages to
 - Security, accessibility, performance and end-to-end device QA.
 
 A successful web build is not proof that Android native features work. Each native feature requires real-device verification.
+
+
+## Encrypted vault preview branch
+
+The `feat/phase-2-encrypted-knowledge-vault` branch contains an experimental passphrase-encrypted local vault. It is not merged or released until CI and manual browser/device validation pass. Current supported imports are TXT, Markdown, CSV and JSON; PDF/DOCX extraction, semantic search and encrypted backup are not included yet.
