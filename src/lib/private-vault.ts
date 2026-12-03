@@ -38,7 +38,8 @@ export async function createVault(password: string): Promise<CryptoKey> {
   const db = await openDb(); try {
     if (await getMeta(db)) throw new Error("A vault already exists. Unlock it instead.");
     const salt = crypto.getRandomValues(new Uint8Array(16)); const key = await derive(password, salt, ITERATIONS);
-    const verifierIv = crypto.getRandomValues(new Uint8Array(12));\n    const meta: VaultMeta = { id: META_ID, salt: bytesToBase64(salt), verifier: await digestVerifier(key, verifierIv), verifierIv: bytesToBase64(verifierIv), iterations: ITERATIONS, createdAt: Date.now() };
+    const verifierIv = crypto.getRandomValues(new Uint8Array(12));
+    const meta: VaultMeta = { id: META_ID, salt: bytesToBase64(salt), verifier: await digestVerifier(key, verifierIv), verifierIv: bytesToBase64(verifierIv), iterations: ITERATIONS, createdAt: Date.now() };
     await requestValue(db.transaction(META_STORE, "readwrite").objectStore(META_STORE).put(meta)); return key;
   } finally { db.close(); }
 }
