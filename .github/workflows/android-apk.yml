@@ -34,11 +34,28 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+      - name: Configure resilient Maven Central mirror
+        run: |
+          cat > gradle-init.gradle <<'EOF'
+          settingsEvaluated { settings ->
+            settings.pluginManagement.repositories {
+              maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+            }
+          }
+          allprojects {
+            buildscript.repositories {
+              maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+            }
+            repositories {
+              maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+            }
+          }
+          EOF
       - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew -I ../gradle-init.gradle assembleDebug --no-daemon
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
