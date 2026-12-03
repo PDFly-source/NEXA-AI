@@ -7,6 +7,7 @@ type Preferences = {
   language: "as-IN" | "hi-IN" | "en-IN" | "en-IN-hinglish";
   voice: "male" | "female" | "system";
   customWakeName: string;
+  speakReplies: boolean;
   screenReading: boolean;
   screenControl: boolean;
   heyNexa: boolean;
@@ -15,7 +16,7 @@ type Preferences = {
   notificationAccess: boolean;
 };
 const KEY = "nexa-ai.capabilities.v1";
-const defaults: Preferences = { theme: "dark", accent: "violet", language: "as-IN", voice: "female", customWakeName: "Hey NEXA", screenReading: false, screenControl: false, heyNexa: false, bubble: false, callAssistant: false, notificationAccess: false };
+const defaults: Preferences = { theme: "dark", accent: "violet", language: "as-IN", voice: "female", customWakeName: "Hey NEXA", speakReplies: true, screenReading: false, screenControl: false, heyNexa: false, bubble: false, callAssistant: false, notificationAccess: false };
 function load(): Preferences { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return defaults; } }
 function applyTheme(p: Preferences) {
   const root = document.documentElement;
@@ -101,6 +102,7 @@ export default function CapabilitiesStudio({ apiKey, model }: { apiKey: string; 
     </div>
     <div className="cap-section"><div className="cap-section-title"><Mic/><div><b>Voice & language</b><small>Assamese, Hindi, English and Hinglish preferences.</small></div></div>
       <div className="cap-options"><label>Spoken language<select value={prefs.language} onChange={e=>update("language",e.target.value as Preferences["language"])}><option value="as-IN">Assamese</option><option value="hi-IN">Hindi</option><option value="en-IN">English (India)</option><option value="en-IN-hinglish">Hinglish</option></select></label><label>Voice<select value={prefs.voice} onChange={e=>update("voice",e.target.value as Preferences["voice"])}><option value="female">Female</option><option value="male">Male</option><option value="system">System default</option></select></label></div>
+      <div className="cap-toggle-row"><span><b>Speak NEXA replies</b><small>Read assistant answers aloud using your device voice.</small></span><button className={prefs.speakReplies?"cap-toggle on":"cap-toggle"} role="switch" aria-checked={prefs.speakReplies} onClick={()=>update("speakReplies",!prefs.speakReplies)}><i/></button></div>
       <button className="cap-secondary" onClick={speakTest}><Volume2 size={15}/> Preview voice</button>
       <label className="cap-field">Custom wake phrase<input value={prefs.customWakeName} onChange={e=>update("customWakeName",e.target.value.slice(0,32))} placeholder="Hey NEXA"/></label>
       <p className="cap-note">Wake phrase is saved as a preference only. Background wake-word detection is not active until the Android native service is built and permission is granted.</p>
