@@ -26,7 +26,7 @@ async function derive(password: string, salt: Uint8Array, iterations: number): P
 async function digestVerifier(key: CryptoKey, iv: Uint8Array): Promise<string> { const proof = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode("NEXA private vault verification v1")); return bytesToBase64(new Uint8Array(proof)); }
 async function keyFor(password: string, meta: VaultMeta): Promise<CryptoKey> {
   const key = await derive(password, base64ToBytes(meta.salt), meta.iterations);
-  const proof = await digestVerifier(key);
+  const proof = await digestVerifier(key, base64ToBytes(meta.verifierIv));
   if (proof !== meta.verifier) throw new Error("Incorrect vault passphrase.");
   return key;
 }
