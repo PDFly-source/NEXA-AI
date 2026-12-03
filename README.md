@@ -81,3 +81,5 @@ A successful web build is not proof that Android native features work. Each nati
 ## Encrypted vault preview branch
 
 The `feat/phase-2-encrypted-knowledge-vault` branch contains an experimental passphrase-encrypted local vault. It is not merged or released until CI and manual browser/device validation pass. Current supported imports are TXT, Markdown, CSV and JSON; PDF/DOCX extraction, semantic search and encrypted backup are not included yet.
+
+Vault implementation details: the verifier uses its own random 96-bit AES-GCM nonce; content records use independent random nonces. A successful CI run and browser QA are required before release.
