@@ -5,7 +5,7 @@ const ITEMS_STORE = "items";
 const META_ID = "vault";
 const ITERATIONS = 310_000;
 export type VaultItem = { id: string; title: string; text: string; mime: string; createdAt: number; updatedAt: number };
-type VaultMeta = { id: string; salt: string; verifier: string; iterations: number; createdAt: number };
+type VaultMeta = { id: string; salt: string; verifier: string; verifierIv: string; iterations: number; createdAt: number };
 type CipherRecord = { id: string; iv: string; cipher: string; updatedAt: number };
 function bytesToBase64(bytes: Uint8Array): string { let binary = ""; bytes.forEach(byte => binary += String.fromCharCode(byte)); return btoa(binary); }
 function base64ToBytes(value: string): Uint8Array { const binary = atob(value); return Uint8Array.from(binary, char => char.charCodeAt(0)); }
@@ -23,7 +23,7 @@ async function derive(password: string, salt: Uint8Array, iterations: number): P
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-async function digestVerifier(key: CryptoKey): Promise<string> { const proof = await crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(12) }, key, new TextEncoder().encode("NEXA private vault verification v1")); return bytesToBase64(new Uint8Array(proof)); }
+async function digestVerifier(key: CryptoKey, iv: Uint8Array): Promise<string> { const proof = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode("NEXA private vault verification v1")); return bytesToBase64(new Uint8Array(proof)); }
 async function keyFor(password: string, meta: VaultMeta): Promise<CryptoKey> {
   const key = await derive(password, base64ToBytes(meta.salt), meta.iterations);
   const proof = await digestVerifier(key);
@@ -38,7 +38,7 @@ export async function createVault(password: string): Promise<CryptoKey> {
   const db = await openDb(); try {
     if (await getMeta(db)) throw new Error("A vault already exists. Unlock it instead.");
     const salt = crypto.getRandomValues(new Uint8Array(16)); const key = await derive(password, salt, ITERATIONS);
-    const meta: VaultMeta = { id: META_ID, salt: bytesToBase64(salt), verifier: await digestVerifier(key), iterations: ITERATIONS, createdAt: Date.now() };
+    const verifierIv = crypto.getRandomValues(new Uint8Array(12));\n    const meta: VaultMeta = { id: META_ID, salt: bytesToBase64(salt), verifier: await digestVerifier(key, verifierIv), verifierIv: bytesToBase64(verifierIv), iterations: ITERATIONS, createdAt: Date.now() };
     await requestValue(db.transaction(META_STORE, "readwrite").objectStore(META_STORE).put(meta)); return key;
   } finally { db.close(); }
 }
