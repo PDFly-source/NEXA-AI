@@ -16,7 +16,7 @@ type Preferences = {
   notificationAccess: boolean;
 };
 const KEY = "nexa-ai.capabilities.v1";
-const defaults: Preferences = { theme: "dark", accent: "violet", language: "as-IN", voice: "female", customWakeName: "Hey NEXA", speakReplies: true, screenReading: false, screenControl: false, heyNexa: false, bubble: false, callAssistant: false, notificationAccess: false };
+const defaults: Preferences = { theme: "dark", accent: "violet", language: "as-IN", voice: "female", customWakeName: "Hey NEXA", speakReplies: false, screenReading: false, screenControl: false, heyNexa: false, bubble: false, callAssistant: false, notificationAccess: false };
 function load(): Preferences { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return defaults; } }
 function applyTheme(p: Preferences) {
   const root = document.documentElement;
