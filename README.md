@@ -1,21 +1,78 @@
 # NEXA AI
 
-Privacy-first Personal AI Assistant — Web, PWA & Android.
+Privacy-first personal AI assistant for Web, PWA and Android.
 
-## Principles
-- Local-first chat history; stored in this browser on this device.
-- No account, backend, analytics, or paid API key required for the foundation.
-- Optional AI providers will be opt-in and clearly identified.
-- No silent uploads or background data sharing.
+## Product principles
+
+- Local-first workspace data with explicit controls.
+- Optional Gemini connection using the user's own Google AI Studio API key.
+- No mandatory paid billing, ads, analytics, or app-owned chat backend.
+- Screen and camera input require a user-initiated action.
+- Native Android powers are never represented as active before the relevant service and permission flow exists.
+
+## Current web capabilities
+
+- Local chat, notes and task workspace.
+- Optional Gemini text generation.
+- Multi-agent Mission Studio (planner, researcher, analyst, critic, synthesizer) using user-provided context.
+- Declarative workflow engine with registered handlers and explicit approval gates.
+- Appearance preferences: dark/light/system and accent palette.
+- Assamese, Hindi, English and Hinglish speech-recognition preference; device speech synthesis preview and optional spoken assistant replies.
+- User-selected image analysis through Gemini vision.
+- One-time user-initiated screen share and screen description through Gemini.
+
+## Android native capability status
+
+The following are product targets, not currently working Android features in this web build:
+
+- Background Hey NEXA wake-word service and custom wake phrase detection.
+- Floating bubble overlay.
+- Accessibility-based cross-app screen reading and tap/type/scroll.
+- Call screening/answer/end controls.
+- Notification listener and media controls.
+- Native torch, volume and brightness control.
+
+These require Android Kotlin/Java services, permission education screens, runtime permission handling, and device-level testing. UI toggles must remain unavailable until implemented. No always-on microphone or hidden screen capture is used.
+
+## Privacy notes
+
+- Gemini requests send the prompt and any selected image/screen frame to Google using the user's API key.
+- The app does not operate a chat backend. Workspace and mission data are stored in browser storage on this device.
+- The Gemini key is held in React component memory for the current page session; it is not written to localStorage by the app.
+- Browser localStorage is not encrypted by this app. Do not store passwords, payment secrets, or highly sensitive documents.
+- The app does not include ad or analytics scripts.
 
 ## Development
-Run npm install, then npm run dev. Run npm run build to typecheck and create the production bundle.
 
-## Android
-After installing dependencies, run npm run build, npx cap add android, npx cap sync android, and npx cap open android. Release signing must use GitHub Actions secrets; never commit keystores or passwords.
+```sh
+npm install
+npm run dev
+npm run build
+```
+
+## Android packaging
+
+```sh
+npm run build
+npx cap add android
+npx cap sync android
+npx cap open android
+```
+
+Release signing must use GitHub Actions secrets. Never commit keystores, API keys, or signing passwords.
 
 ## Deployment
-The GitHub Actions workflow builds the app and publishes dist/ to GitHub Pages on pushes to main. In repository Settings > Pages, select GitHub Actions as the source.
 
-## Status
-This is the foundation scaffold. Provider integrations, encrypted vault, advanced agents, native Android integrations and signed release builds remain future phases.
+GitHub Actions publishes `dist/` to GitHub Pages from `main`. Configure Pages to use GitHub Actions.
+
+## Roadmap still requiring implementation and verification
+
+- Encrypted IndexedDB vault, semantic knowledge retrieval, document parsing and backup/restore.
+- Verifiable web research with citations and source provenance.
+- Persistent mission queue, retries, budgets, cancellation UI and robust provider timeouts.
+- Android native voice assistant, wake-word, bubble, accessibility, call and notification services.
+- Native torch, brightness, volume, app launching and share intents.
+- Local model runtime, biometric lock and signed production APK.
+- Security, accessibility, performance and end-to-end device QA.
+
+A successful web build is not proof that Android native features work. Each native feature requires real-device verification.
