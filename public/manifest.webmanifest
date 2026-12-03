@@ -1,0 +1,11 @@
+{
+  "name": "NEXA AI — Personal Intelligence",
+  "short_name": "NEXA AI",
+  "description": "Privacy-first personal AI assistant",
+  "start_url": "/NEXA-AI/",
+  "scope": "/NEXA-AI/",
+  "display": "standalone",
+  "background_color": "#090b12",
+  "theme_color": "#090b12",
+  "icons": []
+}
