@@ -2,6 +2,7 @@ package ai.nexa.personal;
 
 import android.Manifest;
 import android.app.NotificationManager;
+import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -9,20 +10,30 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Log;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.util.List;
+
 /**
- * Native bridge for the NEXA voice shell.
- * Opens the Android permission screens the in-app setup sheets point at and
- * reports back whether each permission is currently granted.
+ * Native bridge for the NEXA shell: permission screens, real service state, screen
+ * reading/control, notifications, media, text to speech and the wake listener.
+ *
+ * Every method reports what actually happened. Nothing here claims a capability that
+ * the device has not granted.
  */
 @CapacitorPlugin(name = "NexaNative")
 public class NexaNativePlugin extends Plugin {
+
+    private static final String TAG = "NexaNative";
+
+    // ------------------------------------------------------------------ settings screens
 
     private void open(String action, Uri data) {
         try {
@@ -31,7 +42,8 @@ public class NexaNativePlugin extends Plugin {
             if (data != null) intent.setData(data);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(intent);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "could not open " + action, e);
         }
     }
 
@@ -80,16 +92,60 @@ public class NexaNativePlugin extends Plugin {
             } else {
                 open(Settings.ACTION_APP_NOTIFICATION_SETTINGS, null);
             }
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
         call.resolve();
     }
+
+    /** Microphone is what the Hey NEXA listener needs; the shell asks for it explicitly. */
+    @PluginMethod
+    public void requestMicrophone(PluginCall call) {
+        try {
+            if (getActivity().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                getActivity().requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, 7712);
+            }
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void requestCallScreeningRole(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                RoleManager roles = (RoleManager) getContext().getSystemService(Context.ROLE_SERVICE);
+                if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                    if (roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+                        result.put("held", true);
+                        result.put("message", "Call screening is already on.");
+                        call.resolve(result);
+                        return;
+                    }
+                    Intent intent = roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(intent);
+                    result.put("held", false);
+                    result.put("message", "Choose NEXA in the call screening dialog.");
+                    call.resolve(result);
+                    return;
+                }
+            }
+            open(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, null);
+            result.put("held", false);
+            result.put("message", "This phone has no call screening role. NEXA will announce calls from notifications instead.");
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Could not open call screening settings", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ state
 
     @PluginMethod
     public void getPermissionStates(PluginCall call) {
         Context ctx = getContext();
         JSObject result = new JSObject();
-        result.put("accessibility", isAccessibilityOn(ctx));
+        result.put("accessibility", NexaBridge.accessibilityEnabled(ctx));
+        result.put("accessibilityService", NexaBridge.accessibilityConnected());
         try {
             result.put("overlay", Settings.canDrawOverlays(ctx));
         } catch (Exception e) {
@@ -101,19 +157,238 @@ public class NexaNativePlugin extends Plugin {
             if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 notifications = nm.areNotificationsEnabled();
             }
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
         result.put("notifications", notifications);
         boolean battery = true;
         try {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             if (pm != null) battery = pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
         result.put("battery", battery);
-        result.put("listener", isNotificationListenerOn(ctx));
+        result.put("listener", NexaBridge.listenerEnabled(ctx));
+        result.put("listenerService", NexaNotificationListener.isConnected());
+        result.put("wakeService", NexaVoiceService.running);
+        result.put("microphone", hasMic());
+        result.put("callScreening", callScreeningHeld());
+        result.put("lastWakeAt", NexaBridge.recall(ctx, NexaBridge.KEY_WAKE_AT));
+        result.put("lastCall", NexaBridge.recall(ctx, NexaBridge.KEY_LAST_CALL));
         call.resolve(result);
     }
+
+    private boolean hasMic() {
+        try {
+            return getActivity().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean callScreeningHeld() {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+            RoleManager roles = (RoleManager) getContext().getSystemService(Context.ROLE_SERVICE);
+            return roles != null && roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @PluginMethod
+    public void getDiagnostics(PluginCall call) {
+        Context ctx = getContext();
+        JSObject result = new JSObject();
+        result.put("android", Build.VERSION.RELEASE);
+        result.put("sdk", Build.VERSION.SDK_INT);
+        result.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+        result.put("webView", NexaBridge.webViewVersion(ctx));
+        result.put("lastWebError", NexaBridge.recall(ctx, NexaBridge.KEY_LAST_WEB_ERROR));
+        result.put("accessibilityService", NexaBridge.accessibilityConnected());
+        result.put("listenerService", NexaNotificationListener.isConnected());
+        result.put("wakeService", NexaVoiceService.running);
+        result.put("tts", NexaBridge.ttsAvailable());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void logWebError(PluginCall call) {
+        String message = call.getString("message", "");
+        if (message != null && !message.isEmpty()) {
+            Log.w(TAG, "web error: " + message);
+            NexaBridge.remember(getContext(), NexaBridge.KEY_LAST_WEB_ERROR, message);
+        }
+        call.resolve();
+    }
+
+    // ------------------------------------------------------------------ screen
+
+    @PluginMethod
+    public void readScreen(PluginCall call) {
+        JSObject result = new JSObject();
+        NexaAccessibilityService service = NexaAccessibilityService.get();
+        if (service == null) {
+            result.put("ok", false);
+            result.put("reason", "not_connected");
+            result.put("message", "Turn on the NEXA accessibility service first.");
+            call.resolve(result);
+            return;
+        }
+        String pkg = service.activePackage();
+        if (NexaBridge.isBlockedPackage(pkg)) {
+            result.put("ok", false);
+            result.put("blocked", true);
+            result.put("package", pkg);
+            result.put("reason", "blocked_package");
+            result.put("message", "NEXA does not read banking, payment or password screens.");
+            call.resolve(result);
+            return;
+        }
+        String text = service.readScreenText();
+        result.put("ok", true);
+        result.put("package", pkg);
+        result.put("text", text);
+        result.put("empty", text.isEmpty());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void screenAction(PluginCall call) {
+        String action = call.getString("action", "");
+        JSObject result = new JSObject();
+        NexaAccessibilityService service = NexaAccessibilityService.get();
+        if (service == null) {
+            result.put("ok", false);
+            result.put("message", "Turn on the NEXA accessibility service first.");
+            call.resolve(result);
+            return;
+        }
+        boolean ok = false;
+        String message = "";
+        if ("click".equals(action)) {
+            String text = call.getString("text", "");
+            ok = service.clickText(text);
+            message = ok ? "Tapped “" + text + "”." : "No tappable element matched “" + text + "”.";
+        } else if ("type".equals(action)) {
+            String text = call.getString("text", "");
+            ok = service.typeText(text);
+            message = ok ? "Typed into the focused field." : "No editable field was focused.";
+        } else if ("scroll".equals(action)) {
+            boolean forward = !"up".equals(call.getString("direction", "down"));
+            ok = service.scroll(forward);
+            message = ok ? "Scrolled " + (forward ? "down" : "up") + "." : "This screen does not scroll.";
+        } else if ("back".equals(action)) {
+            ok = service.back();
+            message = ok ? "Went back." : "Could not go back.";
+        } else {
+            message = "Unknown action.";
+        }
+        result.put("ok", ok);
+        result.put("message", message);
+        call.resolve(result);
+    }
+
+    // ------------------------------------------------------------------ notifications
+
+    @PluginMethod
+    public void readNotifications(PluginCall call) {
+        JSObject result = new JSObject();
+        if (!NexaNotificationListener.isConnected()) {
+            result.put("ok", false);
+            result.put("connected", false);
+            result.put("message", "Turn on NEXA notification access first.");
+            call.resolve(result);
+            return;
+        }
+        int limit = call.getInt("limit", 20);
+        List<NexaNotificationListener.Item> items = NexaNotificationListener.snapshot(limit);
+        JSArray array = new JSArray();
+        for (NexaNotificationListener.Item item : items) {
+            JSObject entry = new JSObject();
+            entry.put("app", item.app);
+            entry.put("package", item.pkg);
+            entry.put("title", item.title);
+            entry.put("text", item.text);
+            entry.put("time", item.time);
+            array.put(entry);
+        }
+        result.put("ok", true);
+        result.put("connected", true);
+        result.put("items", array);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void mediaControl(PluginCall call) {
+        String action = call.getString("action", "play");
+        boolean ok = NexaNotificationListener.media(getContext(), action);
+        JSObject result = new JSObject();
+        result.put("ok", ok);
+        result.put("message", ok ? "Sent " + action + " to the active player." : "No active media session found.");
+        call.resolve(result);
+    }
+
+    // ------------------------------------------------------------------ speech
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text", "");
+        String lang = call.getString("lang", "");
+        if (lang != null && !lang.isEmpty()) {
+            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_LANG, lang);
+            NexaBridge.setTtsLanguage(lang);
+        }
+        NexaBridge.speak(getContext(), text, lang);
+        JSObject result = new JSObject();
+        result.put("ok", text != null && !text.isEmpty());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void stopSpeaking(PluginCall call) {
+        NexaBridge.stopSpeaking();
+        call.resolve();
+    }
+
+    // ------------------------------------------------------------------ wake service
+
+    @PluginMethod
+    public void startWakeService(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            if (!hasMic()) {
+                result.put("ok", false);
+                result.put("message", "Allow the microphone first.");
+                call.resolve(result);
+                return;
+            }
+            Intent intent = new Intent(getContext(), NexaVoiceService.class);
+            intent.setAction(NexaVoiceService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(intent);
+            } else {
+                getContext().startService(intent);
+            }
+            result.put("ok", true);
+            result.put("message", "Hey NEXA is listening on this device.");
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("message", "Android blocked the listener: " + e.getMessage());
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void stopWakeService(PluginCall call) {
+        try {
+            Intent intent = new Intent(getContext(), NexaVoiceService.class);
+            intent.setAction(NexaVoiceService.ACTION_STOP);
+            getContext().startService(intent);
+        } catch (Exception ignored) {}
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
+    }
+
+    // ------------------------------------------------------------------ theme
 
     /** Keeps the native window chrome in step with the orb colour theme. */
     @PluginMethod
@@ -129,38 +404,10 @@ public class NexaNativePlugin extends Plugin {
                         android.view.Window window = getActivity().getWindow();
                         window.setStatusBarColor(statusColor);
                         window.setNavigationBarColor(navColor);
-                    } catch (Exception ignored) {
-                    }
+                    } catch (Exception ignored) {}
                 }
             });
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
         call.resolve();
-    }
-
-    private boolean isAccessibilityOn(Context ctx) {
-        try {
-            String enabled = Settings.Secure.getString(
-                ctx.getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            );
-            if (enabled == null) return false;
-            return enabled.toLowerCase().contains(ctx.getPackageName().toLowerCase());
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private boolean isNotificationListenerOn(Context ctx) {
-        try {
-            String enabled = Settings.Secure.getString(
-                ctx.getContentResolver(),
-                "enabled_notification_listeners"
-            );
-            if (enabled == null) return false;
-            return enabled.toLowerCase().contains(ctx.getPackageName().toLowerCase());
-        } catch (Exception e) {
-            return false;
-        }
     }
 }

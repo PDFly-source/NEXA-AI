@@ -129,6 +129,20 @@ check("primary action opens settings and enables", native.afterOpen.calls.filter
 check("toggle reverts when permission is still missing", native.afterReturn.on === false && native.afterReturn.tg === false);
 check("toggle stays on once granted", native.afterGrant.on === true);
 
+const device = await js(`(async () => {
+  const target = [...document.querySelectorAll(".nav")].find((b) => /Device powers/i.test(b.textContent || ""));
+  if (target) target.click();
+  await new Promise((r) => setTimeout(r, 600));
+  return {
+    opened: !!target,
+    heading: document.body.innerText.includes("Native capabilities."),
+    actions: [...document.querySelectorAll("button")].filter((b) => /Read my screen|Start Hey NEXA|Enable call announcement/i.test(b.textContent || "")).length,
+    bootError: !!document.getElementById("nexa-boot-error")
+  };
+})()`);
+check("device powers panel opens with the native actions", device.opened && device.heading && device.actions >= 3, device);
+check("no boot-failure panel on a healthy start", device.bootError === false, device.bootError);
+
 const shot = await send("Page.captureScreenshot", { format: "png" });
 fs.writeFileSync(`${shots}/smoke.png`, Buffer.from(shot.result.data, "base64"));
 

@@ -3,3 +3,7 @@ dist/
 *.log
 .DS_Store
 tsconfig.tsbuildinfo
+android/
+*.keystore
+*.jks
+*.p12

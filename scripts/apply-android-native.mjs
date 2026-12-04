@@ -1,7 +1,15 @@
-// Installs the NEXA native bridge into the Capacitor Android project that
-// `npx cap add android` generates in CI, so the APK shows the same shell and can
-// open the real Android permission screens.
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+// Installs the NEXA native layer into the Capacitor Android project that
+// `npx cap add android` generates in CI.
+//
+// Everything here is idempotent: the CI regenerates the android/ project from scratch on
+// every build, so this script is the single source of truth for
+//   - the Capacitor plugin and the Android services behind the six feature toggles
+//   - the manifest entries those services need
+//   - the dark NEXA launch theme (a white splash is what made a slow start look like a
+//     white screen)
+//   - launcher icon and splash assets
+//   - versionCode / versionName from package.json
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,28 +17,162 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const config = readFileSync(join(root, "capacitor.config.ts"), "utf8");
 const appId = (config.match(/appId:\s*"([^"]+)"/) || [])[1];
 if (!appId) throw new Error("capacitor.config.ts is missing appId");
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 const androidApp = join(root, "android", "app");
 if (!existsSync(androidApp)) throw new Error("android/app not found - run `npx cap add android` first");
 
+const nativeRoot = join(root, "native", "android");
 const javaDir = join(androidApp, "src", "main", "java", ...appId.split("."));
 mkdirSync(javaDir, { recursive: true });
 
-const plugin = readFileSync(join(root, "native", "android", "NexaNativePlugin.java"), "utf8");
-writeFileSync(join(javaDir, "NexaNativePlugin.java"), plugin);
+// ---------------------------------------------------------------- java sources
 
-const activity = readFileSync(join(root, "native", "android", "MainActivity.java"), "utf8").replaceAll("__PACKAGE__", appId);
-writeFileSync(join(javaDir, "MainActivity.java"), activity);
-
-// POST_NOTIFICATIONS for the Hey NEXA foreground listener (Android 13+).
-const manifestPath = join(androidApp, "src", "main", "AndroidManifest.xml");
-let manifest = readFileSync(manifestPath, "utf8");
-if (!manifest.includes("POST_NOTIFICATIONS")) {
-  manifest = manifest.replace(
-    /<application\b/,
-    '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n\n    <application'
-  );
-  writeFileSync(manifestPath, manifest);
+const javaFiles = readdirSync(nativeRoot).filter((name) => name.endsWith(".java"));
+if (!javaFiles.length) throw new Error("no java sources in native/android");
+for (const file of javaFiles) {
+  const source = readFileSync(join(nativeRoot, file), "utf8").replaceAll("__PACKAGE__", appId);
+  writeFileSync(join(javaDir, file), source);
 }
 
-console.log(`NEXA native bridge installed in ${appId} (${javaDir})`);
+// ---------------------------------------------------------------- resources
+
+function copyTree(from, to) {
+  if (!existsSync(from)) return 0;
+  mkdirSync(to, { recursive: true });
+  let count = 0;
+  for (const entry of readdirSync(from)) {
+    const source = join(from, entry);
+    const target = join(to, entry);
+    if (statSync(source).isDirectory()) count += copyTree(source, target);
+    else {
+      copyFileSync(source, target);
+      count++;
+    }
+  }
+  return count;
+}
+
+const resDir = join(androidApp, "src", "main", "res");
+const copied = copyTree(join(nativeRoot, "res"), resDir);
+
+// The generated launcher background is white; NEXA's is the stage colour.
+writeFileSync(
+  join(resDir, "values", "ic_launcher_background.xml"),
+  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#04040A</color>\n</resources>\n'
+);
+
+// ---------------------------------------------------------------- theme (no white splash)
+
+const stylesPath = join(resDir, "values", "styles.xml");
+let styles = readFileSync(stylesPath, "utf8");
+const launchTheme = `<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#04040A</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/nexa_splash_icon</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:background">#04040A</item>
+        <item name="android:windowBackground">#04040A</item>
+    </style>`;
+styles = styles.replace(/<style name="AppTheme\.NoActionBarLaunch"[\s\S]*?<\/style>/, launchTheme);
+styles = styles.replace(
+  /<style name="AppTheme\.NoActionBar"([\s\S]*?)<\/style>/,
+  (_match, body) =>
+    `<style name="AppTheme.NoActionBar"${body}<item name="android:windowBackground">#04040A</item><item name="android:statusBarColor">#04040A</item><item name="android:navigationBarColor">#04040A</item></style>`
+);
+writeFileSync(stylesPath, styles);
+
+// ---------------------------------------------------------------- manifest
+
+const manifestPath = join(androidApp, "src", "main", "AndroidManifest.xml");
+let manifest = readFileSync(manifestPath, "utf8");
+
+const permissions = [
+  "android.permission.INTERNET",
+  "android.permission.POST_NOTIFICATIONS",
+  "android.permission.RECORD_AUDIO",
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.FOREGROUND_SERVICE",
+  "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+  "android.permission.MODIFY_AUDIO_SETTINGS",
+];
+
+for (const permission of permissions) {
+  if (!manifest.includes(`android:name="${permission}"`)) {
+    manifest = manifest.replace(
+      /<\/manifest>/,
+      `    <uses-permission android:name="${permission}" />\n</manifest>`
+    );
+  }
+}
+
+const services = `
+        <!-- NEXA native services behind the six feature toggles -->
+        <service
+            android:name=".NexaAccessibilityService"
+            android:exported="true"
+            android:label="@string/nexa_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/nexa_accessibility_service" />
+        </service>
+
+        <service
+            android:name=".NexaNotificationListener"
+            android:exported="true"
+            android:label="@string/nexa_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".NexaVoiceService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".NexaCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+`;
+
+if (!manifest.includes("NexaAccessibilityService")) {
+  manifest = manifest.replace(/\s*<\/application>/, `${services}\n    </application>`);
+}
+writeFileSync(manifestPath, manifest);
+
+// ---------------------------------------------------------------- sdk levels
+
+const variablesPath = join(root, "android", "variables.gradle");
+if (existsSync(variablesPath)) {
+  let variables = readFileSync(variablesPath, "utf8");
+  // CallScreeningService and the modern accessibility APIs need Android 7.
+  variables = variables.replace(/minSdkVersion\s*=\s*\d+/, "minSdkVersion = 24");
+  writeFileSync(variablesPath, variables);
+}
+
+// ---------------------------------------------------------------- version from package.json
+
+const gradlePath = join(androidApp, "build.gradle");
+if (existsSync(gradlePath)) {
+  let gradle = readFileSync(gradlePath, "utf8");
+  const versionName = pkg.version || "1.0.0";
+  const [major, minor, patch] = versionName.split(".").map((value) => parseInt(value, 10) || 0);
+  const versionCode = major * 10000 + minor * 100 + patch;
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+  gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+  writeFileSync(gradlePath, gradle);
+}
+
+console.log(
+  `NEXA native layer installed in ${appId}: ${javaFiles.length} java files, ${copied} resources, version ${pkg.version}`
+);

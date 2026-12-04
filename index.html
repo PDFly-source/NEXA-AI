@@ -9,6 +9,147 @@
 <link rel="icon" href="./icon.svg" type="image/svg+xml" />
 <title>NEXA AI — Personal Intelligence</title>
 <style>html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}#boot{position:fixed;inset:0;display:grid;place-items:center;font:400 14px system-ui,sans-serif;color:#8b8b9b}</style>
+<script>
+/* NEXA boot watchdog.
+   Deliberately plain ES5: it must keep working when the modern bundle cannot even
+   parse (old Android System WebView, blocked asset, crashed renderer). Instead of a
+   silent white screen the phone shows what actually failed. */
+(function () {
+  var errors = [];
+  var panelShown = false;
+  var started = Date.now();
+
+  function report(message) {
+    if (!message) return;
+    var text = String(message).slice(0, 500);
+    if (errors.length < 6 && errors.indexOf(text) === -1) errors.push(text);
+    try {
+      var C = window.Capacitor;
+      if (C && C.Plugins && C.Plugins.NexaNative && C.Plugins.NexaNative.logWebError) {
+        C.Plugins.NexaNative.logWebError({ message: text });
+      }
+    } catch (e) {}
+  }
+
+  function rootEmpty() {
+    var root = document.getElementById("root");
+    return !root || root.children.length === 0;
+  }
+
+  function webviewInfo() {
+    var ua = navigator.userAgent || "";
+    var match = /Chrome\/([0-9.]+)/.exec(ua);
+    return match ? "Chrome/WebView " + match[1] : ua.slice(0, 120);
+  }
+
+  function detailLines() {
+    var lines = errors.slice(0);
+    lines.push("WebView: " + webviewInfo());
+    lines.push("Screen: " + window.innerWidth + "x" + window.innerHeight);
+    lines.push("Boot: " + Math.round((Date.now() - started) / 1000) + "s");
+    return lines;
+  }
+
+  function paint(reason) {
+    if (panelShown || !rootEmpty()) return;
+    panelShown = true;
+    try {
+      var wrap = document.createElement("div");
+      wrap.setAttribute("id", "nexa-boot-error");
+      wrap.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;overflow:auto;background:#04040a;color:#f3f3f8;" +
+        "font:400 14px/1.6 system-ui,-apple-system,sans-serif;padding:24px 20px calc(24px + env(safe-area-inset-bottom));";
+
+      var h = document.createElement("div");
+      h.textContent = "NEXA could not start";
+      h.style.cssText = "font-size:19px;font-weight:600;margin:8px 0 6px";
+
+      var p = document.createElement("p");
+      p.textContent = reason;
+      p.style.cssText = "color:#a9a9bb;margin:0 0 14px";
+
+      var list = document.createElement("div");
+      list.style.cssText =
+        "background:#0b0d17;border:1px solid #1d2033;border-radius:14px;padding:12px 14px;" +
+        "font:400 12px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd0e0;white-space:pre-wrap;word-break:break-word";
+      list.textContent = detailLines().join("\n");
+
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:10px;margin-top:16px;flex-wrap:wrap";
+
+      var reload = document.createElement("button");
+      reload.textContent = "Try again";
+      reload.style.cssText =
+        "flex:1 1 140px;padding:13px 20px;border-radius:999px;border:0;" +
+        "background:linear-gradient(135deg,#22d3ee,#a855f7);color:#08080f;font:600 14px system-ui,sans-serif";
+      reload.onclick = function () { location.reload(); };
+
+      var copy = document.createElement("button");
+      copy.textContent = "Copy details";
+      copy.style.cssText =
+        "flex:1 1 140px;padding:13px 20px;border-radius:999px;border:1px solid #2a2d44;" +
+        "background:transparent;color:#e6e7f2;font:600 14px system-ui,sans-serif";
+      copy.onclick = function () {
+        var text = "NEXA boot failure\n" + reason + "\n" + detailLines().join("\n");
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text);
+          else {
+            var area = document.createElement("textarea");
+            area.value = text;
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand("copy");
+            document.body.removeChild(area);
+          }
+          copy.textContent = "Copied";
+        } catch (e) {
+          copy.textContent = "Copy failed";
+        }
+      };
+
+      row.appendChild(reload);
+      row.appendChild(copy);
+      wrap.appendChild(h);
+      wrap.appendChild(p);
+      wrap.appendChild(list);
+      wrap.appendChild(row);
+
+      var host = document.getElementById("root") || document.body;
+      host.appendChild(wrap);
+    } catch (e) {}
+  }
+
+  window.addEventListener(
+    "error",
+    function (event) {
+      var message = (event && event.message) || (event && event.target && (event.target.src || event.target.href)) || "Unknown script error";
+      report(message);
+      setTimeout(function () { if (rootEmpty()) paint("A script could not start on this device."); }, 1500);
+    },
+    true
+  );
+
+  window.addEventListener("unhandledrejection", function (event) {
+    var reason = event && event.reason;
+    report((reason && reason.message) || reason);
+    setTimeout(function () { if (rootEmpty()) paint("Startup stopped before the interface was drawn."); }, 1500);
+  });
+
+  var timer = setInterval(function () {
+    if (!rootEmpty()) { clearInterval(timer); return; }
+    if (Date.now() - started > 9000) {
+      clearInterval(timer);
+      paint("The interface did not finish loading. The device may be running an old Android System WebView.");
+    }
+  }, 400);
+
+  window.NEXA_BOOT_OK = function () {
+    clearInterval(timer);
+    var boot = document.getElementById("boot");
+    if (boot && boot.parentNode) boot.parentNode.removeChild(boot);
+  };
+})();
+</script>
 </head>
 <body><div id="boot">Starting NEXA…</div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

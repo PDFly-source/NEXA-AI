@@ -1,7 +1,7 @@
 /* ---- feature toggles: permission & setup flow ---- */
 const NN=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;if(p)return p}catch(e){}return window.NexaNative||null};
 const isNative=()=>!!NN();
-const pstate={acc:false,ovl:false,ntf:false,bat:false,lis:false};
+const pstate={acc:false,ovl:false,ntf:false,bat:false,lis:false,accSvc:false,lisSvc:false,wake:false,mic:false,call:false};
 const nn=(m,a)=>{const p=NN();if(!p||typeof p[m]!=='function')return null;try{const r=p[m](a||{});return r&&typeof r.then==='function'?r.catch(()=>null):r}catch(e){return null}};
 const PM={
   sr:{icon:'M3 6h18M3 12h18M3 18h18',title:'Allow Accessibility',sub:'NEXA reads the screen and taps, types or scrolls only when you ask it to.',
@@ -47,7 +47,12 @@ function renderPerm(){const m=PM[pmKey];if(!m)return;const nat=isNative();
   $('pmRows').innerHTML=m.rows.map(r=>{const ok=!!pstate[r.k];
     return '<div class="pmrow"><div class="txt"><b>'+r.label+'</b><small>'+r.desc+'</small></div>'+(ok?'<span class="pill ok">✓ Allowed</span>':'<button class="pill '+(nat?'go':'wait')+'" data-ask="'+r.k+'">'+(nat?'Allow':'Android only')+'</button>')+'</div>'}).join('');
   $('pmSteps').innerHTML=m.steps.map(s=>'<li>'+s+'</li>').join('');
-  $('pmNote').textContent=m.note||'';
+  const live=[];
+  if(pmKey==='sr'||pmKey==='sc')live.push('Screen service '+(pstate.accSvc?'running':'not connected'));
+  if(pmKey==='notif'||pmKey==='call')live.push('Notification listener '+(pstate.lisSvc?'running':'not connected'));
+  if(pmKey==='hey')live.push('Wake listener '+(pstate.wake?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'));
+  if(pmKey==='call')live.push('Call screening role '+(pstate.call?'on':'off'));
+  $('pmNote').textContent=(m.note||'')+(live.length?(m.note?'  ·  ':'')+live.join(' · '):'');
   $('pmSec').innerHTML=(m.extra||[]).map(e=>'<button data-nn="'+e[1]+'">'+e[0]+'</button>').join('');
   $('pmGo').textContent=m.go;
   if(!nat)$('pmWhy').innerHTML='<b>Browser preview.</b> '+m.why.replace(/<\/?b>/g,'')+' OS permissions can only be granted in the NEXA Android app.'}
@@ -55,11 +60,12 @@ function openPerm(k){pmKey=k;pending=null;renderPerm();refreshPerm();pop.classLi
 function closePerm(){$('permModal').classList.remove('show');$('permModal').setAttribute('aria-hidden','true');pmKey=null}
 async function refreshPerm(){
   if(isNative()){const r=await nn('getPermissionStates');
-    if(r&&typeof r==='object'){pstate.acc=!!r.accessibility;pstate.ovl=!!r.overlay;pstate.ntf=!!r.notifications;pstate.bat=!!r.battery;pstate.lis=!!r.listener}}
+    if(r&&typeof r==='object'){pstate.acc=!!r.accessibility;pstate.ovl=!!r.overlay;pstate.ntf=!!r.notifications;pstate.bat=!!r.battery;pstate.lis=!!r.listener;
+      pstate.accSvc=!!r.accessibilityService;pstate.lisSvc=!!r.listenerService;pstate.wake=!!r.wakeService;pstate.mic=!!r.microphone;pstate.call=!!r.callScreening}}
   else if(typeof Notification!=='undefined'){pstate.ntf=Notification.permission==='granted'}
   if(pmKey)renderPerm()}
 function setToggle(k,v){prefs[k]=v;sv('nexa-prefs',prefs);syncUI();gest=true;
-  if(k==='hey'){if(v){toast('Hey NEXA is on. Say “Hey NEXA”');wakeStart()}else stopWake()}
+  if(k==='hey'){if(v){toast('Hey NEXA is on. Say “Hey NEXA”');wakeStart();if(isNative())nn('startWakeService')}else{stopWake();if(isNative())nn('stopWakeService')}}
   else if(v)toast(isNative()?'On':'Saved. This needs the NEXA Android app and has no effect in the browser')}
 document.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;
   if(prefs[k]){setToggle(k,false);return}
@@ -73,7 +79,7 @@ $('pmRows').onclick=e=>{const b=e.target.closest('[data-ask]');if(!b)return;cons
   if(row&&row.open)nn(row.open);toast('Turn it on in the settings screen, then come back')};
 $('pmSec').onclick=e=>{const b=e.target.closest('[data-nn]');if(!b)return;if(!isNative()){toast('Available in the NEXA Android app');return}nn(b.dataset.nn)};
 $('pmGo').onclick=()=>{const m=PM[pmKey],k=pmKey;if(!m)return;
-  if(isNative()){if(m.open)nn(m.open);pending=k;setToggle(k,true);closePerm();toast('Finish the steps, then come back to NEXA')}
+  if(isNative()){if(k==='hey')nn('requestMicrophone');if(k==='call')nn('requestCallScreeningRole');if(m.open)nn(m.open);pending=k;setToggle(k,true);closePerm();toast('Finish the steps, then come back to NEXA')}
   else{setToggle(k,true);closePerm()}};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
   refreshPerm().then(()=>{if(!pending)return;const m=PM[pending],k=pending;pending=null;

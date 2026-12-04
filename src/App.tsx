@@ -1,14 +1,30 @@
 import { useEffect, useRef, useState } from "react";
+import shellHtml from "../public/nexa-app.html?raw";
 import MissionStudio from "./components/MissionStudio";
 import CapabilitiesStudio from "./components/CapabilitiesStudio";
 import KnowledgeVault from "./components/KnowledgeVault";
-import { Activity, ArrowUp, BrainCircuit, Check, FileText, LockKeyhole, Menu, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, ListTodo, Trash2, CalendarDays, MessageSquare, StickyNote, Cpu, Save } from "lucide-react";
+import NativePanel from "./components/NativePanel";
+import { Activity, ArrowUp, BrainCircuit, Check, FileText, LockKeyhole, Menu, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, ListTodo, Trash2, CalendarDays, MessageSquare, StickyNote, Cpu, Save, Smartphone } from "lucide-react";
 
+const isNativeShell = () => Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+// Inside the APK the shell HTML ships inside the JS bundle, so no request can fail
+// and no path can be wrong. On the web the same file is fetched so a deploy is fresh.
+async function loadShellSource(): Promise<string> {
+  if (isNativeShell()) return shellHtml;
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}nexa-app.html?build=${encodeURIComponent(__BUILD_ID__)}`, { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const text = await response.text();
+    return text.includes('id="gl"') ? text : shellHtml;
+  } catch {
+    return shellHtml;
+  }
+}
 type Message = { id: string; role: "user" | "assistant"; text: string; time: number };
 type Thread = { id: string; title: string; updatedAt: number; messages: Message[] };
 type Note = { id: string; title: string; body: string; updatedAt: number };
 type Task = { id: string; title: string; due: string; done: boolean; createdAt: number };
-type View = "assistant" | "notes" | "tasks" | "missions" | "capabilities" | "vault";
+type View = "assistant" | "notes" | "tasks" | "missions" | "capabilities" | "vault" | "device";
 const AI_KEY = "nexa-ai.ai-settings.v1";
 const KEY = "nexa-ai.threads.v1", NOTES_KEY = "nexa-ai.notes.v1", TASKS_KEY = "nexa-ai.tasks.v1";
 const welcome: Thread = { id: "welcome", title: "Welcome to NEXA", updatedAt: Date.now(), messages: [{ id: "hello", role: "assistant", text: "Hello. I’m NEXA — your personal intelligence workspace. Your conversations are stored in this browser on this device. Ask me to brainstorm, plan, explain, or organize an idea.", time: Date.now() }] };
@@ -95,9 +111,7 @@ export default function App() {
   let cancelled=false;
   (async()=>{
    try{
-    const response=await fetch(`${import.meta.env.BASE_URL}nexa-app.html?build=${encodeURIComponent(__BUILD_ID__)}`,{cache:"no-store"});
-    if(!response.ok)throw new Error("Could not load the NEXA app shell.");
-    const source=await response.text();
+    const source=await loadShellSource();
     const doc=new DOMParser().parseFromString(source,"text/html");
     const root=referenceRoot.current;if(!root||cancelled)return;
     root.replaceChildren();
@@ -117,6 +131,7 @@ export default function App() {
      script.remove();
     }
     const config=hostConfigRef.current;window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!config.apiKey.trim(),model:config.model,threads:config.threads},"*");
+    (window as unknown as { NEXA_BOOT_OK?: () => void }).NEXA_BOOT_OK?.();
    }catch(error){
     console.error("NEXA original UI failed to initialize",error);
     const root=referenceRoot.current;
@@ -214,12 +229,13 @@ export default function App() {
   <button className={view==="missions"?"nav active":"nav"} onClick={()=>{setView("missions");setMenu(false);}}><BrainCircuit size={17}/> Agent missions</button>
   <button className={view==="capabilities"?"nav active":"nav"} onClick={()=>{setView("capabilities");setMenu(false);}}><Sparkles size={17}/> Capabilities</button>
   <button className={view==="vault"?"nav active":"nav"} onClick={()=>{setView("vault");setMenu(false);}}><LockKeyhole size={17}/> Knowledge vault</button>
+  <button className={view==="device"?"nav active":"nav"} onClick={()=>{setView("device");setMenu(false);}}><Smartphone size={17}/> Device powers</button>
   <button className="nav" onClick={()=>setSettingsOpen(true)}><Cpu size={17}/> AI connections</button><button className="nav" onClick={()=>setPrivacy(true)}><ShieldCheck size={17}/> Privacy center</button>
   {view==="assistant"&&<><div className="history-label">RECENT CONVERSATIONS <Search size={14}/></div><input className="search" placeholder="Search conversations" value={query} onChange={e=>setQuery(e.target.value)}/><div className="threads">{shown.map(t=><button key={t.id} className={t.id===activeId?"thread current":"thread"} onClick={()=>{setActiveId(t.id);setMenu(false);}}>{t.title}</button>)}</div></>}
   <div className="side-bottom"><div className="privacy-chip"><LockKeyhole size={15}/><span><b>Private by design</b><small>Stored on this device</small></span><Check size={14}/></div><button className="account" onClick={()=>setPrivacy(true)}><span className="avatar">N</span><span><b>Personal workspace</b><small>Local mode</small></span><Settings2 size={17}/></button></div>
  </aside>
  <main className="main">
-  <header className="topbar"><div className="top-left"><button className="icon menu-button" onClick={()=>setMenu(true)}><Menu/></button><span>Workspace <i>/</i> <b>{view==="assistant"?"Assistant":view==="notes"?"Notes":view==="tasks"?"Tasks":view==="missions"?"Agent missions":view==="vault"?"Knowledge vault":"Capabilities"}</b></span></div><div className="top-right"><span className="local-pill"><i/> LOCAL WORKSPACE</span><button className="icon" onClick={()=>setSettingsOpen(true)} aria-label="AI settings"><Cpu/></button><button className="icon" onClick={()=>setPrivacy(true)}><ShieldCheck/></button></div></header>
+  <header className="topbar"><div className="top-left"><button className="icon menu-button" onClick={()=>setMenu(true)}><Menu/></button><span>Workspace <i>/</i> <b>{view==="assistant"?"Assistant":view==="notes"?"Notes":view==="tasks"?"Tasks":view==="missions"?"Agent missions":view==="vault"?"Knowledge vault":view==="device"?"Device powers":"Capabilities"}</b></span></div><div className="top-right"><span className="local-pill"><i/> LOCAL WORKSPACE</span><button className="icon" onClick={()=>setSettingsOpen(true)} aria-label="AI settings"><Cpu/></button><button className="icon" onClick={()=>setPrivacy(true)}><ShieldCheck/></button></div></header>
   {view==="assistant"&&<><section className="content">
    <div className="hero"><div className="eyebrow">— YOUR PRIVATE AI SPACE —</div><div className="orb"><div><Sparkles size={30}/></div></div><h1>Intelligence, <em>in your hands.</em></h1><p>A calmer space to think, create, and get things done.<br/>Your workspace stays yours.</p><div className="features"><span><LockKeyhole/> Local-first</span><i/><span><Activity/> Ready to assist</span><i/><span><Sparkles/> Hybrid AI roadmap</span></div></div>
    <div className="messages">{active?.messages.map(m=><div className={"message "+m.role} key={m.id}><div className="message-icon">{m.role==="assistant"?<Sparkles size={15}/>:"Y"}</div><div className="message-body"><div className="message-label">{m.role==="assistant"?"NEXA":"YOU"} <small>{new Date(m.time).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</small></div><p>{m.text}</p></div></div>)}<div ref={bottom}/></div>
@@ -230,6 +246,7 @@ export default function App() {
   {view==="missions"&&<MissionStudio apiKey={apiKey} model={aiSettings.model}/>}
   {view==="capabilities"&&<CapabilitiesStudio apiKey={apiKey} model={aiSettings.model}/>}
   {view==="vault"&&<KnowledgeVault/>}
+  {view==="device"&&<NativePanel/>}
   {view==="tasks"&&<section className="workspace-page"><div className="page-heading"><div><div className="eyebrow left">PERSONAL PRODUCTIVITY</div><h1>Make it <em>happen.</em></h1><p>Keep track of the next small step.</p></div><span className="count-pill">{tasks.filter(t=>!t.done).length} open</span></div><div className="create-panel task-create"><input value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addTask()} placeholder="What needs to get done?"/><div className="panel-actions"><label><CalendarDays size={14}/> <input type="date" value={taskDue} onChange={e=>setTaskDue(e.target.value)}/></label><button className="primary" onClick={addTask}><Plus size={15}/> Add task</button></div></div><div className="task-list">{tasks.map(t=><div className={t.done?"task-row done":"task-row"} key={t.id}><button className="task-check" onClick={()=>setTasks(p=>p.map(x=>x.id===t.id?{...x,done:!x.done}:x))}>{t.done&&<Check size={14}/>}</button><div className="task-copy"><b>{t.title}</b>{t.due&&<small>Due {new Date(t.due+"T00:00:00").toLocaleDateString()}</small>}</div><button className="icon" onClick={()=>setTasks(p=>p.filter(x=>x.id!==t.id))} aria-label="Delete task"><Trash2 size={15}/></button></div>)}</div>{tasks.length===0&&<div className="empty-state"><ListTodo/><b>Nothing on your list</b><span>Add a task to get started.</span></div>}</section>}
  </main>
  {settingsOpen&&<div className="modal-backdrop" onClick={()=>setSettingsOpen(false)}><section className="modal" onClick={e=>e.stopPropagation()}><div className="modal-top"><Cpu/><button className="icon" onClick={()=>setSettingsOpen(false)}><X/></button></div><h2>AI connections</h2><p>Connect Google Gemini using a key from Google AI Studio. The key stays in tab memory only and is never saved by NEXA. Sending a prompt transmits that conversation to Google.</p><div className="settings-form"><label>Provider<input value="Google Gemini API" readOnly/></label><label>Gemini model<select value={aiSettings.model} onChange={e=>{setAiSettings(p=>({...p,model:e.target.value}));setKeyTest("");}}>{(availableGeminiModels.length?availableGeminiModels:["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite"]).map(model=><option key={model} value={model}>{model}</option>)}</select></label><label>Google AI Studio API key <small>{rememberApiKey?"(encrypted on this device)":"(session only)"}</small><input type="password" autoComplete="off" value={apiKey} onChange={e=>{setApiKey(e.target.value);setKeyTest("");setKeyStorageMessage("");}} placeholder="Paste your Google AI Studio key"/></label><label className="remember-key-option"><input type="checkbox" checked={rememberApiKey} onChange={e=>setRememberApiKey(e.target.checked)}/> Remember my API key on this device (encrypted)</label></div><div className="provider-note"><LockKeyhole/> {rememberApiKey?"Your key is encrypted with a non-exportable AES-256 device key and stored only in this browser profile. It is never synced to NEXA servers.":"Your key stays in memory only and is cleared when the page reloads. Turn on the option above to remember it encrypted on this device."} Free-tier model access and quotas depend on your Google AI Studio project.</div>{keyStorageMessage&&<p className="key-test-result">{keyStorageMessage}</p>}<button className="secondary test-key" onClick={refreshGeminiModels} disabled={loadingGeminiModels||testingKey||!apiKey.trim()}>{loadingGeminiModels?"Loading available models…":"Refresh available Gemini models"}</button><button className="secondary test-key" onClick={testGemini} disabled={testingKey}>{testingKey?"Testing Gemini…":"Test Gemini connection"}</button>{keyTest&&<p className="key-test-result">{keyTest}</p>}{aiError&&<p className="error-note">{aiError}</p>}<div className="modal-actions"><button className="secondary" disabled={keyStorageBusy} onClick={async()=>{setKeyStorageBusy(true);try{setApiKey("");setRememberApiKey(false);await secretDelete(GEMINI_SECRET_ID);setKeyStorageMessage("Saved device key removed.");setAiError("");setKeyTest("");}catch(e){setKeyStorageMessage(e instanceof Error?e.message:"Could not remove saved key.");}finally{setKeyStorageBusy(false);}}}>Clear saved key</button><button className="primary" disabled={keyStorageBusy} onClick={async()=>{setKeyStorageBusy(true);try{if(rememberApiKey&&apiKey.trim()){await saveDeviceApiKey(apiKey.trim());setKeyStorageMessage("API key saved encrypted on this device.");}else if(!rememberApiKey){await secretDelete(GEMINI_SECRET_ID);setKeyStorageMessage("Session-only mode selected. Saved key removed.");}setSettingsOpen(false);}catch(e){setKeyStorageMessage(e instanceof Error?e.message:"Could not save key securely.");}finally{setKeyStorageBusy(false);}}}><Save size={14}/> {keyStorageBusy?"Saving…":"Save settings"}</button></div><small className="modal-caption">NEXA AI · Optional provider connection</small></section></div>}

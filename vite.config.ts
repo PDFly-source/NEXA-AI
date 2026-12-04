@@ -6,5 +6,14 @@ export default defineConfig({
   // web root inside the Capacitor APK (https://localhost/).
   base: "./",
   define: { __BUILD_ID__: JSON.stringify(new Date().toISOString()) },
-  build: { outDir: "dist", sourcemap: false },
+  build: {
+    outDir: "dist",
+    sourcemap: false,
+    // The APK runs on whatever Android System WebView the phone happens to have.
+    // es2017 output parses on WebViews far older than Vite's default target.
+    target: "es2017",
+    cssTarget: "chrome61",
+    modulePreload: { polyfill: true },
+    chunkSizeWarningLimit: 1200,
+  },
 });
