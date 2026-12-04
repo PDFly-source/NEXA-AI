@@ -405,7 +405,7 @@ async function reply(text){const t=text.toLowerCase();
   if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
   if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
   return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
-function speak(text){return new Promise(async res=>{const clean=String(text||'').replace(/[*#_`~>]/g,'').trim();if(!clean)return res();if(window.NexaNative&&window.NexaNative.speakNative){try{await window.NexaNative.speakNative(clean,prefs.voice,langs[li][1]);return res()}catch(e){console.warn('Native TTS unavailable; using browser voice',e)}}if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(clean);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
+function speak(text){return new Promise(async res=>{const clean=String(text||'').replace(/[*#_\x60~>]/g,'').trim();if(!clean)return res();if(window.NexaNative&&window.NexaNative.speakNative){try{await window.NexaNative.speakNative(clean,prefs.voice,langs[li][1]);return res()}catch(e){console.warn('Native TTS unavailable; using browser voice',e)}}if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(clean);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
 async function handle(text){setState('thinking');$('say').textContent=text;const r=await reply(text);if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)listen()}
 function listen(){if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
   rec=new SR();rec.lang=langs[li][1];rec.interimResults=true;rec.continuous=false;let done=false,last='';
@@ -490,9 +490,7 @@ const pop=$('pop');
 $('menuBtn').onclick=e=>{e.stopPropagation();pop.classList.toggle('show')};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
 $('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
-function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===prefs.voice));document.querySelectorAll('.vl').forEach(e=>e.textContent=prefs.voice==='female'?'Female':'Male')}
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{prefs.voice=b.dataset.v;sv('nexa-prefs',prefs);syncUI();toast('Voice: '+(prefs.voice==='female'?'Female':'Male'))});
-document.querySelectorAll('.tg').forEach(t=>t.onclick=async()=>{const k=t.dataset.k;const next=!prefs[k];
+function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.onclick=async()=>{const k=t.dataset.k;const next=!prefs[k];
   if(window.NexaNative&&window.NexaNative.setFeatureToggle){
     if(!next){prefs[k]=false;sv('nexa-prefs',prefs);syncUI();if(k==='hey')stopWake();toast('Disabled.');return}
     prefs[k]=false;sv('nexa-prefs',prefs);syncUI();
