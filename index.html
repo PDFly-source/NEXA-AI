@@ -20,6 +20,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
    canvas that is optional: if WebGL/2D is unavailable the logo and copy still show.
    Every class is prefixed nxsp- so nothing here can collide with src/styles.css or
    the injected shell (see docs/HANDOVER.md gotcha 8). */
+#nxsp-frame{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:3;background:#03031a;pointer-events:none}
 #boot{position:fixed;inset:0;z-index:60;overflow:hidden;display:block;
   background:radial-gradient(circle at 50% 46%,#0c1060,#03031a 70%);
   transition:opacity .42s ease,transform .42s ease;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#eef1ff}
@@ -55,6 +56,15 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
 @media (prefers-reduced-motion:reduce){.nxsp-mark,.nxsp-tag,.nxsp-cr{animation-duration:.01s!important}}
 </style>
 <script>
+/* First run shows the onboarding flow once. The flag is written by nexa-onboarding.html
+   before it navigates back here, so a completed or skipped onboarding never repeats. */
+(function () {
+  try {
+    if (localStorage.getItem("nexa-onboarded")) return;
+    if (/nexa-onboarding\.html$/.test(location.pathname)) return;
+    location.replace("./nexa-onboarding.html");
+  } catch (e) {}
+})();
 /* NEXA boot watchdog.
    Deliberately plain ES5: it must keep working when the modern bundle cannot even
    parse (old Android System WebView, blocked asset, crashed renderer). Instead of a
@@ -312,5 +322,5 @@ window.NEXA_SPLASH = (function () {
 })();
 </script>
 </head>
-<body><div id="boot"><canvas id="nxsp-cv"></canvas><img class="nxsp-mark" src="./icons/nexa-splash-logo.jpg" alt="NEXA" /><div class="nxsp-tag">Smart AI. Smarter You.</div><div class="nxsp-bar"><i id="nxsp-fill"></i></div><div class="nxsp-pct" id="nxsp-pct">22%</div><div class="nxsp-cr"><span>Crafted by <b>PKD</b></span></div></div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+<body><div id="boot"><iframe id="nxsp-frame" src="./nexa-splash.html" title="NEXA" scrolling="no"></iframe><canvas id="nxsp-cv"></canvas><img class="nxsp-mark" src="./icons/nexa-splash-logo.jpg" alt="NEXA" /><div class="nxsp-tag">Smart AI. Smarter You.</div><div class="nxsp-bar"><i id="nxsp-fill"></i></div><div class="nxsp-pct" id="nxsp-pct">22%</div><div class="nxsp-cr"><span>Crafted by <b>PKD</b></span></div></div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

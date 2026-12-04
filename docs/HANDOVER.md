@@ -3,7 +3,7 @@
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
 working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Version: **0.4.0**. Last updated: 2026-12-04.
+Version: **0.5.0**. Last updated: 2026-12-04.
 
 Audit commits on `main`:
 
@@ -18,6 +18,48 @@ Audit commits on `main`:
 
 This document was rewritten from the source during the 0.4.0 audit; where the old handover and
 the code disagreed, the code won and the old claim is listed in section 15.
+
+---
+
+## 0. 0.5.0 — onboarding, splash parity, permission modals and the voice fix
+
+Everything below was changed in the repository for 0.5.0 and verified with the local gates
+(`typecheck`, `build`, `validate:nexa-shell`, `check:native-contract`, `smoke:all`). Device
+evidence is still separate and still missing (section 15).
+
+| Change | File | Status |
+| --- | --- | --- |
+| Native and web splash now use the owner's exact `nexa-splash-8` design (canvas field, mark, gradient wordmark, tagline, progress, credit pill), layered over the existing watchdog | `public/nexa-splash.html`, `index.html` | DONE |
+| First-run onboarding flow from the owner's `nexa-onboarding (2).html`, five slides, its own `nexa-onboarded` flag, then the app | `public/nexa-onboarding.html`, `index.html` | DONE |
+| Two mandatory permission prompts at the start of onboarding: camera ("take pictures and record video") and microphone ("record audio") | `public/nexa-onboarding.html`, `NexaNativePlugin.requestCamera` | DONE (source) / DEVICE TEST PENDING |
+| `CAMERA` declared and requested; `READ_PHONE_STATE`, `READ_CALL_LOG`, `READ_CONTACTS`, `ANSWER_PHONE_CALLS` declared for the call assistant | `scripts/apply-android-native.mjs`, `NexaNativePlugin.requestCallPermissions` | DEVICE TEST PENDING |
+| `allowBackup="false"` so the vault, chats and key are not copied off the device by Android backup | `scripts/apply-android-native.mjs` | DEVICE TEST PENDING (upgrade install) |
+| Hey NEXA modal: microphone row, voice-pack row, and Battery unrestricted marked optional so it can never block activation | `public/nexa-app.html` | DONE |
+| Call assistant modal: four permission rows plus one "Allow call permissions" batch button | `public/nexa-app.html`, `NexaNativePlugin.requestCallPermissions` | DONE |
+| Toggle guard only reverts on required rows (`require` / `optional`), never on battery or the voice pack | `public/nexa-app.html` | DONE |
+| **Voice bug fixed:** tapping Male/Female in the 3-dot menu never told the native engine, so the old voice kept speaking. The menu now calls `setVoiceLanguage` and previews the choice | `public/nexa-app.html` | DONE |
+| **Voice bug fixed:** `setVoice()` persists between utterances, so a Female→Male switch with no matching male voice kept the female voice loaded. A neutral device voice is now applied explicitly and the pitch is moved | `NexaBridge.applyLanguage`, `defaultVoiceFor` | DONE |
+| **Voice bug fixed:** the 4-argument `speakWait` passed `null` gender, so call announcements ignored the owner's voice | `NexaBridge.speakWait` | DONE |
+| STT / typo healer before every router branch: filler stripping, a mishearing dictionary (u tube, watsap, torc, britness, alram, wyfi …) and a deliberately narrow one-edit fuzzy repair that can never rewrite a real command word | `public/nexa-app.html` (`healSpeech`, `nearestCommand`) | DONE |
+| `check:native-contract` now runs on Node 20 as well (no `node:fs` `globSync`) and covers `public/nexa-onboarding.html` | `scripts/check-native-contract.mjs` | DONE |
+| Smoke suite sets the onboarding flag before page scripts, because the suite tests the assistant, not the first-run flow | `scripts/smoke/check.mjs` | DONE |
+
+### Voice pack (BLOCKED, and deliberately not faked)
+
+The Hey NEXA modal has the real row and the honest state. `PACK_URL` is empty because no pack
+file is hosted yet, so the row reads **Not published** instead of showing a progress bar that
+cannot move. Finishing it needs two things that are not in this repository:
+
+1. A hosted pack archive (Vosk `vosk-model-small-en-in-0.4` plus voice assets, under 100 MB).
+2. The Vosk/ONNX runtime added to the APK, which raises the APK by roughly 30–40 MB and needs
+   its own device test.
+
+Until then Hey NEXA runs on the system recogniser, which is what the shipped builds already do.
+
+### Version
+
+`package.json` is `0.5.0`, so `apply-android-native.mjs` writes `versionCode 500` and
+`versionName "0.5.0"`.
 
 ---
 

@@ -1,6 +1,6 @@
 # NEXA AI - Production roadmap
 
-Rebuilt from the actual source on 2026-12-04 for version 0.4.0 (base commit `f6a8d8f`, plus
+Rebuilt from the actual source on 2026-12-04 for version 0.5.0 (base commit `f6a8d8f`, plus
 the 0.4.0 audit commit). Every status below was checked against the code, the workflows or the
 built artifacts. Nothing here is inherited from the previous roadmap, which mixed "the source
 exists" with "it works on the phone".
@@ -20,6 +20,23 @@ Pair this with `docs/HANDOVER.md` (architecture, gotchas, test recipes).
 "Verification" means the specific evidence named in the row: CI, a local automated run, an
 artifact inspection, or the owner's report from the phone. A green CI run is never device
 evidence.
+
+
+## 0. 0.5.0 status
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Splash parity with the owner's design | **DONE** | `public/nexa-splash.html` is the owner's file; `index.html` layers it over the boot watchdog |
+| First-run onboarding | **DONE** | `public/nexa-onboarding.html`, `nexa-onboarded` flag, smoke bypasses it on purpose |
+| Mandatory camera + microphone prompts | **DEVICE TEST PENDING** | native `requestCamera` / `requestMicrophone` from the onboarding sheet |
+| Six toggle modals | **DONE** | per-toggle sheets, live state on `visibilitychange`, required-only gate |
+| Battery unrestricted never blocks Hey NEXA | **DONE** | `optional: true` row, `require: ['mic']` |
+| Call assistant four-permission batch | **DEVICE TEST PENDING** | `requestCallPermissions`, manifest permissions added |
+| Male/Female voice switching | **DONE (source)** | menu writes through to `setVoiceLanguage`; native applies a neutral voice instead of keeping the old one |
+| STT / typo healer | **DONE** | `healSpeech` + narrow fuzzy repair, 75/75 smoke still green |
+| Voice pack download (<100 MB) | **BLOCKED** | no hosted pack and no Vosk runtime in the APK; the row says "Not published" rather than faking progress |
+| `android:allowBackup="false"` | **DEVICE TEST PENDING** | manifest patch; needs an upgrade install to confirm nothing depends on restore |
+| Signed release of 0.5.0 | **BLOCKED on owner authorization** | the owner's own gate requires the exact words `DEPLOY-PRODUCTION` |
 
 ---
 

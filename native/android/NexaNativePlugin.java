@@ -127,6 +127,56 @@ public class NexaNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * The onboarding sheet asks for the camera by name ("take pictures and record video"),
+     * so the runtime permission is requested from here instead of being implied by an intent.
+     */
+    @PluginMethod
+    public void requestCamera(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            if (granted(Manifest.permission.CAMERA)) {
+                result.put("granted", true);
+            } else {
+                getActivity().requestPermissions(new String[] { Manifest.permission.CAMERA }, 7713);
+                result.put("granted", false);
+                result.put("requested", true);
+            }
+        } catch (Exception e) {
+            result.put("granted", false);
+        }
+        call.resolve(result);
+    }
+
+    /**
+     * Call assistant needs four runtime permissions. They are requested as one batch because
+     * the modal shows them as one card with a single "Allow call permissions" button.
+     */
+    @PluginMethod
+    public void requestCallPermissions(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            List<String> missing = new ArrayList<>();
+            String[] wanted = {
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.ANSWER_PHONE_CALLS
+            };
+            for (String perm : wanted) {
+                if (!granted(perm)) missing.add(perm);
+            }
+            if (!missing.isEmpty()) {
+                getActivity().requestPermissions(missing.toArray(new String[0]), 7714);
+            }
+            result.put("requested", missing.size());
+            result.put("complete", missing.isEmpty());
+        } catch (Exception e) {
+            result.put("complete", false);
+        }
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void requestCallScreeningRole(PluginCall call) {
         JSObject result = new JSObject();
@@ -190,9 +240,22 @@ public class NexaNativePlugin extends Plugin {
         result.put("wakeService", NexaVoiceService.running);
         result.put("microphone", hasMic());
         result.put("callScreening", callScreeningHeld());
+        result.put("camera", granted(Manifest.permission.CAMERA));
+        result.put("phoneState", granted(Manifest.permission.READ_PHONE_STATE));
+        result.put("callLog", granted(Manifest.permission.READ_CALL_LOG));
+        result.put("contacts", granted(Manifest.permission.READ_CONTACTS));
+        result.put("answerCalls", granted(Manifest.permission.ANSWER_PHONE_CALLS));
         result.put("lastWakeAt", NexaBridge.recall(ctx, NexaBridge.KEY_WAKE_AT));
         result.put("lastCall", NexaBridge.recall(ctx, NexaBridge.KEY_LAST_CALL));
         call.resolve(result);
+    }
+
+    private boolean granted(String permission) {
+        try {
+            return getActivity().checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean hasMic() {

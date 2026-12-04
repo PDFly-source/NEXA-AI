@@ -218,6 +218,11 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgb(var(--ar));out
 .pill.ok{color:#4ade80;background:rgba(74,222,128,.13);border-color:rgba(74,222,128,.32)}
 .pill.go{color:#0b0b12;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));border:0;cursor:pointer;box-shadow:0 6px 18px rgba(var(--cr),.34)}
 .pill.wait{color:var(--mute);background:rgba(255,255,255,.05);border-color:var(--line);cursor:default}
+.pill.opt{color:#fbbf24;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.3);cursor:default}
+.pill.soon{color:var(--mute);background:rgba(255,255,255,.05);border-color:var(--line);cursor:default}
+.pmbatch{width:100%;margin:0 0 9px;padding:12px;border-radius:14px;border:1px solid rgba(var(--cr),.4);background:linear-gradient(135deg,rgba(var(--ar),.22),rgba(var(--cr),.22));color:var(--ink);font:600 12.5px 'Sora',sans-serif;cursor:pointer}
+.pmbar{height:4px;margin-top:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.pmbar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,rgb(var(--ar)),rgb(var(--cr)));transition:width .3s ease}
 .pms{margin-top:12px;padding:13px;border-radius:17px;border:1px solid var(--line);background:rgba(255,255,255,.028)}
 .pms h4{margin:0 0 9px;font-size:10.5px;letter-spacing:.2em;color:var(--mute);font-weight:600}
 .pms ol{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:7px}
@@ -663,10 +668,79 @@ function armWebReminder(item){
   },ms);
   return true;
 }
+/* ---- STT / typo healer ----------------------------------------------------------
+   Speech recognition mishears Indian English, Hinglish and Assamese accents, and the
+   owner types fast. Every utterance is repaired here before any router branch or the AI
+   sees it, so "u tube kholo" is YouTube instead of a chat question. */
+const STT_WORD_MAP=[
+  [/(^|\s)(?:u\s*tube|yutube|youtub|you\s*tube|ytube|youtube)(?=\s|$)/g,'youtube'],
+  [/(^|\s)(?:insta\s*gram|instagrm|instgram|insta)(?=\s|$)/g,'instagram'],
+  [/(^|\s)(?:what\s*s\s*up|watsap|whatsap|whats\s*app|whatapp)(?=\s|$)/g,'whatsapp'],
+  [/(^|\s)(?:torc|torchlight|flash\s*light|flaslight|flaslight)(?=\s|$)/g,'torch'],
+  [/(^|\s)(?:britness|brightnes|brighness|brightness)(?=\s|$)/g,'brightness'],
+  [/(^|\s)(?:volum|valume|awaz|awaaz)(?=\s|$)/g,'volume'],
+  [/(^|\s)(?:alram|elarm|alaram|alarrm)(?=\s|$)/g,'alarm'],
+  [/(^|\s)(?:remindar|riminder|remindr)(?=\s|$)/g,'reminder'],
+  [/(^|\s)(?:blutooth|blue\s*tooth)(?=\s|$)/g,'bluetooth'],
+  [/(^|\s)(?:wyfi|wi\s*fi|waifai)(?=\s|$)/g,'wifi'],
+  [/(^|\s)(?:selphi|selfi)(?=\s|$)/g,'selfie'],
+  [/(^|\s)(?:screnshot|screen\s*shot|screenshoot)(?=\s|$)/g,'screenshot']
+];
+/* Words the router understands, used for fuzzy repair of a single misheard word. */
+const STT_VOCAB=['torch','alarm','timer','reminder','camera','battery','volume','brightness','bluetooth','wifi','screenshot','music','notification','calendar','whatsapp','youtube','instagram','facebook','spotify','settings','silent','vibrate','dnd','hotspot','airplane','maps','translate','weather','news','stop','screen','scroll','click','type','home','back','memory'];
+const STT_FILLER=/(^|\s)(?:hey\s*nexa|okay\s*nexa|ok\s*nexa|hey\s*next|please|pls|kindly|zara|thoda|ekta|bhai|yaar)(?=\s|$)/g;
+function editDistance(a,b){
+  if(a===b)return 0;
+  if(!a.length||!b.length)return Math.max(a.length,b.length);
+  let prev=new Array(b.length+1);
+  for(let j=0;j<=b.length;j++)prev[j]=j;
+  for(let i=1;i<=a.length;i++){
+    let cur=[i];
+    for(let j=1;j<=b.length;j++){
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    }
+    prev=cur;
+  }
+  return prev[b.length];
+}
+/* Words that are already valid commands must never be "corrected": repairing "time" into
+   "timer" turned "what time is it" into a timer request. */
+const STT_PROTECT=['time','date','day','today','tomorrow','note','news','call','play','pause','next','song','stop','screen','volume','music','home','back','type','click','maps','open','close','read','set','add','show','send','tell','start','turn','full','lock','wake','help','repeat','photo','video','light','app','apps','weather','battery','charge','power','silent','vibrate','brightness'];
+function nearestCommand(word){
+  /* Fuzzy repair is deliberately narrow: one edit away and at least five letters, so a
+     real word is never rewritten into a command. */
+  if(word.length<5)return null;
+  if(STT_PROTECT.indexOf(word)>-1)return null;
+  let best=null,bestScore=0;
+  for(let i=0;i<STT_VOCAB.length;i++){
+    const cand=STT_VOCAB[i];
+    if(Math.abs(cand.length-word.length)>2)continue;
+    const d=editDistance(word,cand);
+    if(d<=1&&(best===null||d<bestScore)){bestScore=d;best=cand}
+  }
+  return best;
+}
+/* Repairs the utterance, never the owner's meaning: only known mishearings and a single
+   near-miss word are changed. */
+function healSpeech(text){
+  let t=asciiDigits(String(text||'').toLowerCase()).replace(/[\u2018\u2019]/g,"'").replace(/\s+/g,' ').trim();
+  for(let i=0;i<STT_WORD_MAP.length;i++)t=t.replace(STT_WORD_MAP[i][0],'$1'+STT_WORD_MAP[i][1]);
+  t=t.replace(STT_FILLER,' ').replace(/\s+/g,' ').trim();
+  const words=t.split(' ');
+  const fixed=words.map(function(w){
+    const clean=w.replace(/[^a-z0-9\u0980-\u09FF\u0900-\u097F]/g,'');
+    if(!clean||/\d/.test(clean))return w;
+    if(STT_VOCAB.indexOf(clean)>-1)return w;
+    const near=nearestCommand(clean);
+    return near?w.replace(clean,near):w;
+  });
+  return fixed.join(' ').replace(/\s+/g,' ').trim();
+}
 async function commandAction(text){
   const raw=String(text||'').trim();
   if(!raw)return null;
-  const t=asciiDigits(raw.toLowerCase()).replace(/[!?]+$/,'').replace(/\s+/g,' ').trim();
+  /* Routing runs on the repaired text; the AI still gets what the owner actually said. */
+  const t=asciiDigits(healSpeech(raw)).replace(/[!?]+$/,'').replace(/\s+/g,' ').trim();
   const nv=NV();
 
   if(hit(t,['stop','chup','chup koro','quiet','shut up','stop speaking','bondho koro','থাম','चुप'])){
@@ -1106,7 +1180,16 @@ $('menuBtn').onclick=e=>{e.stopPropagation();pop.classList.toggle('show')};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
 $('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
 function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));const g=voiceGender();document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===g));document.querySelectorAll('.vl').forEach(e=>e.textContent=g==='female'?'Female':g==='male'?'Male':'System')}
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{prefs.voice=b.dataset.v;sv('nexa-prefs',prefs);writeCapabilities({voice:b.dataset.v});syncUI();toast('Voice: '+(b.dataset.v==='female'?'Female':'Male'))});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{
+  const want=b.dataset.v;
+  prefs.voice=want;sv('nexa-prefs',prefs);writeCapabilities({voice:want});syncUI();
+  /* The native engine keeps its own copy of the gender. Writing only the local store is
+     what made "Male" keep speaking with the female voice: the bridge was never told. */
+  const nvp=NN();
+  if(nvp&&nvp.setVoiceLanguage)try{await nvp.setVoiceLanguage({lang:voiceLang(),gender:want})}catch(e){}
+  toast('Voice: '+(want==='female'?'Female':'Male'));
+  setTimeout(()=>{try{speak(want==='female'?'Female voice selected.':'Male voice selected.')}catch(e){}},120);
+});
 /* ---- feature toggles: permission & setup flow ---- */
 const NN=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;if(p)return p}catch(e){}return window.NexaNative||null};
 const isNative=()=>!!NN();
@@ -1127,10 +1210,14 @@ const PM={
     go:'Open the setting',open:'openAccessibilitySettings',extra:[['Open app info','openAppInfo']]},
   hey:{icon:'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',title:'Turn on Hey NEXA',sub:'NEXA listens on-device for “Hey NEXA” and answers without you opening the app.',
     why:'Wake-word audio is processed on your phone and never uploaded. The microphone indicator stays visible while NEXA listens, and the listener uses a little battery.',
-    rows:[{k:'ntf',label:'Allow notifications',desc:'Keeps the listening service alive (Android 13+)',open:'requestNotifications'},{k:'ovl',label:'Display over other apps',desc:'Shows the wake reply over other apps',open:'openOverlaySettings'},{k:'bat',label:'Battery unrestricted',desc:'Stops Android from killing the listener',open:'openBatterySettings'}],
-    steps:['Allow notifications so the background listener stays visible.','Allow display over other apps for the wake reply.','Open battery & auto-start settings and set NEXA to unrestricted.'],
-    note:'Realme, Xiaomi and Oppo need auto-start plus “no battery restrictions”, otherwise Android stops the listener after a while.',
-    go:'Turn on Hey NEXA',extra:[['Open battery & auto-start settings','openBatterySettings'],['Open app info','openAppInfo']]},
+    rows:[{k:'mic',label:'Microphone',desc:'Required to hear “Hey NEXA”',open:'requestMicrophone'},
+      {k:'pack',label:'NEXA Voice Pack',desc:'Premium offline wake-word + studio voice pack (~65 MB, under 100 MB · Wi-Fi recommended, needs internet once)',pack:true},
+      {k:'ntf',label:'Allow notifications',desc:'Lets NEXA keep listening reliably and notify you when needed',open:'requestNotifications'},
+      {k:'ovl',label:'Display over other apps',desc:'Lets NEXA pop up automatically when you say “Hey NEXA”',open:'openOverlaySettings'},
+      {k:'bat',label:'Battery unrestricted',desc:'Recommended so Android does not pause Hey NEXA. Realme, Xiaomi and Oppo also need auto-start.',open:'openBatterySettings',optional:true}],
+    steps:['Allow the microphone so NEXA can hear the wake phrase.','Allow notifications and display over other apps.','Battery unrestricted is optional: Hey NEXA turns on without it.'],
+    note:'Battery unrestricted is a recommendation, not a requirement. Realme, Xiaomi and Oppo also need auto-start, otherwise Android may stop the listener after a while.',
+    go:'Turn on Hey NEXA',require:['mic'],extra:[['Open battery & auto-start settings','openBatterySettings'],['Open app info','openAppInfo']]},
   bub:{icon:'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM8 12h.01M12 12h.01M16 12h.01',title:'Bubble on Hey NEXA',sub:'NEXA answers in a small floating bubble instead of taking over the screen.',
     why:'The bubble only appears after you say “Hey NEXA”. It shows the reply and disappears when you close it, and never draws over the keyboard or lock screen.',
     rows:[{k:'ovl',label:'Display over other apps',desc:'Required to show the floating bubble',open:'openOverlaySettings'}],
@@ -1139,10 +1226,15 @@ const PM={
     go:'Allow overlay',open:'openOverlaySettings',extra:[['Open app info','openAppInfo']]},
   call:{icon:'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 5 5L15 12l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z',title:'Call assistant',sub:'NEXA announces who is calling and can answer or end calls by voice.',
     why:'NEXA only sees the caller name and call state while a call is ringing. It does not record calls, read messages, or upload your contacts.',
-    rows:[{k:'lis',label:'Call & notification access',desc:'Needed to see incoming calls and reply',open:'openNotificationSettings'},{k:'ovl',label:'Display over other apps',desc:'Shows the caller card on top of the call screen',open:'openOverlaySettings'}],
-    steps:['Grant notification access so NEXA can see incoming calls.','Allow display over other apps for the caller card.','Call your phone to test the announcement.'],
-    note:'Answering and ending calls by voice depends on the dialer on your phone; some manufacturers block it.',
-    go:'Grant permissions',open:'openNotificationSettings',extra:[['Open app info','openAppInfo']]},
+    rows:[{k:'ph',label:'Phone state',desc:'Detect ringing calls',open:'requestCallPermissions'},
+      {k:'cl',label:'Call log',desc:'Read the caller number',open:'requestCallPermissions'},
+      {k:'ct',label:'Contacts',desc:'Announce the caller name',open:'requestCallPermissions'},
+      {k:'an',label:'Answer & reject phone calls',desc:'Lets NEXA offer answer or reject by voice',open:'requestCallPermissions'},
+      {k:'ovl',label:'Display over other apps',desc:'Lets NEXA speak while your call screen is open',open:'openOverlaySettings',optional:true}],
+    batch:'requestCallPermissions',batchLabel:'Allow call permissions',
+    steps:['Tap “Allow call permissions” and accept the four prompts.','Allow display over other apps so NEXA can speak over the call screen.','Call your phone to hear the announcement.'],
+    note:'NEXA never records calls and never answers or ends one without you saying so. Some manufacturers block the answer action.',
+    go:'Turn on Call assistant',open:'requestCallPermissions',require:['ph','an'],extra:[['Open app info','openAppInfo']]},
   notif:{icon:'M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 21a2 2 0 0 1-3.4 0',title:'Notification access',sub:'NEXA reads notifications and controls media only when you ask.',
     why:'<b>NEXA will not</b> read one-time passwords or bank alerts, and never replies to messages on its own. Notifications stay on your phone.',
     rows:[{k:'lis',label:'Notification listener access',desc:'Required to read notifications and media controls',open:'openNotificationSettings'}],
@@ -1151,10 +1243,28 @@ const PM={
     go:'Open notification settings',open:'openNotificationSettings',extra:[['Open app info','openAppInfo']]}};
 let pmKey=null,pending=null;
 document.body.insertAdjacentHTML('beforeend','<div class="pm" id="permModal" aria-hidden="true"><div class="pmb" role="dialog" aria-modal="true" aria-labelledby="pmTitle"><div class="pmg"></div><button class="pmx" id="pmClose" aria-label="Close">'+ico(pa('M6 6l12 12M18 6L6 18'))+'</button><div class="pmbody"><div class="pmh"><div class="pmi" id="pmIcon"></div><div><h3 id="pmTitle"></h3><p id="pmSub"></p></div></div><div class="pmw" id="pmWhy"></div><div class="pmr" id="pmRows"></div><div class="pms"><h4>SETUP STEPS</h4><ol id="pmSteps"></ol></div><div class="pmn" id="pmNote"></div><div class="pmsec" id="pmSec"></div></div><div class="pmf"><button id="pmCancel">Cancel</button><button class="prim" id="pmGo"></button></div></div></div>');
+/* The voice pack is a real download once a pack file is hosted. Until then the row must
+   say so instead of showing a progress bar that never moves. */
+const PACK_URL='';
+const PACK_STATE_KEY='nexa-voice-pack';
+const packReady=()=>{try{return localStorage.getItem(PACK_STATE_KEY)==='ready'}catch(e){return false}};
+function packPill(nat){
+  if(packReady())return '<span class="pill ok">✓ Ready</span>';
+  if(!PACK_URL)return '<span class="pill soon">Not published</span>';
+  if(!nat)return '<span class="pill wait">Android only</span>';
+  return '<button class="pill go" data-pack="1">Download</button>';
+}
 function renderPerm(){const m=PM[pmKey];if(!m)return;const nat=isNative();
   $('pmIcon').innerHTML=ico(pa(m.icon));$('pmTitle').textContent=m.title;$('pmSub').textContent=m.sub;$('pmWhy').innerHTML=m.why;
-  $('pmRows').innerHTML=m.rows.map(r=>{const ok=!!pstate[r.k];
-    return '<div class="pmrow"><div class="txt"><b>'+r.label+'</b><small>'+r.desc+'</small></div>'+(ok?'<span class="pill ok">✓ Allowed</span>':'<button class="pill '+(nat?'go':'wait')+'" data-ask="'+r.k+'">'+(nat?'Allow':'Android only')+'</button>')+'</div>'}).join('');
+  const batch=m.batch?'<button class="pmbatch" data-batch="'+m.batch+'">'+(m.batchLabel||'Allow')+'</button>':'';
+  $('pmRows').innerHTML=batch+m.rows.map(r=>{
+    const ok=!!pstate[r.k];
+    let right;
+    if(r.pack)right=packPill(nat);
+    else if(ok)right='<span class="pill ok">✓ Allowed</span>';
+    else if(r.optional)right='<button class="pill '+(nat?'wait':'wait')+'" data-ask="'+r.k+'">'+(nat?'Recommended':'Android only')+'</button>';
+    else right='<button class="pill '+(nat?'go':'wait')+'" data-ask="'+r.k+'">'+(nat?'Allow':'Android only')+'</button>';
+    return '<div class="pmrow"><div class="txt"><b>'+r.label+'</b><small>'+r.desc+'</small></div>'+right+'</div>'}).join('');
   $('pmSteps').innerHTML=m.steps.map(s=>'<li>'+s+'</li>').join('');
   const live=[];
   if(pmKey==='sr'||pmKey==='sc')live.push('Screen service '+(pstate.accSvc?'running':'not connected'));
@@ -1170,7 +1280,8 @@ function closePerm(){$('permModal').classList.remove('show');$('permModal').setA
 async function refreshPerm(){
   if(isNative()){const r=await nn('getPermissionStates');
     if(r&&typeof r==='object'){pstate.acc=!!r.accessibility;pstate.ovl=!!r.overlay;pstate.ntf=!!r.notifications;pstate.bat=!!r.battery;pstate.lis=!!r.listener;
-      pstate.accSvc=!!r.accessibilityService;pstate.lisSvc=!!r.listenerService;pstate.wake=!!r.wakeService;pstate.mic=!!r.microphone;pstate.call=!!r.callScreening}}
+      pstate.accSvc=!!r.accessibilityService;pstate.lisSvc=!!r.listenerService;pstate.wake=!!r.wakeService;pstate.mic=!!r.microphone;pstate.call=!!r.callScreening;
+      pstate.cam=!!r.camera;pstate.ph=!!r.phoneState;pstate.cl=!!r.callLog;pstate.ct=!!r.contacts;pstate.an=!!r.answerCalls;pstate.pack=packReady()}}
   else if(typeof Notification!=='undefined'){pstate.ntf=Notification.permission==='granted'}
   if(pmKey)renderPerm()}
 function setToggle(k,v){prefs[k]=v;sv('nexa-prefs',prefs);syncUI();gest=true;
@@ -1183,16 +1294,32 @@ document.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;
 $('pmClose').onclick=closePerm;$('pmCancel').onclick=closePerm;
 $('permModal').onclick=e=>{if(e.target===$('permModal'))closePerm()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pmKey)closePerm()});
-$('pmRows').onclick=e=>{const b=e.target.closest('[data-ask]');if(!b)return;const row=PM[pmKey].rows.find(r=>r.k===b.dataset.ask);
+$('pmRows').onclick=e=>{
+  const batchBtn=e.target.closest('[data-batch]');
+  if(batchBtn){
+    if(!isNative()){toast('Grant this in the NEXA Android app');return}
+    nn(batchBtn.dataset.batch);toast('Accept the prompts, then come back to NEXA');return;
+  }
+  const packBtn=e.target.closest('[data-pack]');
+  if(packBtn){
+    if(!PACK_URL){toast('The voice pack file is not hosted yet, so Hey NEXA uses your phone’s offline voices.');return}
+    toast('Voice pack download will start here once the pack is published.');return;
+  }
+  const b=e.target.closest('[data-ask]');if(!b)return;
+  const row=PM[pmKey].rows.find(r=>r.k===b.dataset.ask);
   if(!isNative()){toast('Grant this in the NEXA Android app');return}
-  if(row&&row.open)nn(row.open);toast('Turn it on in the settings screen, then come back')};
+  if(row&&row.open)nn(row.open);
+  toast(row&&row.optional?'Open the settings and allow it, then come back':'Turn it on in the settings screen, then come back')};
 $('pmSec').onclick=e=>{const b=e.target.closest('[data-nn]');if(!b)return;if(!isNative()){toast('Available in the NEXA Android app');return}nn(b.dataset.nn)};
 $('pmGo').onclick=()=>{const m=PM[pmKey],k=pmKey;if(!m)return;
-  if(isNative()){if(k==='hey')nn('requestMicrophone');if(k==='call')nn('requestCallScreeningRole');if(m.open)nn(m.open);pending=k;setToggle(k,true);closePerm();toast('Finish the steps, then come back to NEXA')}
+  if(isNative()){if(k==='hey')nn('requestMicrophone');if(k==='call')nn('requestCallPermissions');if(m.open)nn(m.open);pending=k;setToggle(k,true);closePerm();toast('Finish the steps, then come back to NEXA')}
   else{setToggle(k,true);closePerm()}};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
   refreshPerm().then(()=>{if(!pending)return;const m=PM[pending],k=pending;pending=null;
-    if(isNative()&&m.rows.some(r=>!pstate[r.k])){setToggle(k,false);toast('Permission still off — the switch stays off')}})});
+    /* Only required rows gate a toggle. Battery unrestricted is a recommendation, and the
+       voice pack is optional, so neither may switch Hey NEXA back off. */
+    const need=m.require||m.rows.filter(r=>!r.optional&&!r.pack).map(r=>r.k);
+    if(isNative()&&need.some(key=>!pstate[key])){setToggle(k,false);toast('Permission still off — the switch stays off')}})});
 
 /* wake word (works while this page is open) */
 let wakeRec=null,gest=false;addEventListener('pointerdown',()=>gest=true,{once:true});

@@ -41,6 +41,11 @@ await send("Runtime.enable");
 await send("Page.enable");
 await send("Network.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 412, height: 892, deviceScaleFactor: 2, mobile: true });
+/* First run now opens nexa-onboarding.html. The suite tests the assistant itself, so the
+   flag is set before any page script runs; onboarding has its own coverage below. */
+await send("Page.addScriptToEvaluateOnNewDocument", {
+  source: "try{localStorage.setItem('nexa-onboarded','1')}catch(e){}",
+});
 await send("Page.navigate", { url });
 await wait(6000);
 

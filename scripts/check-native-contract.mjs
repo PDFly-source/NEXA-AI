@@ -13,8 +13,7 @@
 // RECEIVERS, otherwise it is not checked. "map" is a real plugin method and also an Array
 // method, so only allowlisted receivers are inspected.
 
-import { readFileSync } from "node:fs";
-import { globSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -22,11 +21,23 @@ const ROOT = new URL("..", import.meta.url).pathname;
 const RECEIVERS = new Set(["nv", "nv2", "native", "bridge", "api", "plugin", "nexa", "nexaNative"]);
 
 const PLUGIN = "native/android/NexaNativePlugin.java";
+/* node:fs globSync only exists on Node 22+. The gate is also run locally on Node 20, so
+   the walk is written out instead of importing it. */
+function sourceFiles(dir, base = dir, out = []) {
+  for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+    const rel = join(dir, entry.name);
+    if (entry.isDirectory()) sourceFiles(rel, base, out);
+    else if (/\.(ts|tsx)$/.test(entry.name)) out.push(rel);
+  }
+  return out;
+}
+
 const SOURCES = [
   "index.html",
   "public/nexa-app.html",
+  "public/nexa-onboarding.html",
   "scripts/perm-modal/perm-modal.js",
-  ...globSync("src/**/*.{ts,tsx}", { cwd: ROOT }).map((p) => p),
+  ...sourceFiles("src"),
 ];
 
 const java = readFileSync(join(ROOT, PLUGIN), "utf8");

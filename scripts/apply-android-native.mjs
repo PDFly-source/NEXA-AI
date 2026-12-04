@@ -100,6 +100,15 @@ const permissions = [
   // Silent mode is only allowed for apps the owner has granted notification policy access.
   "android.permission.ACCESS_NOTIFICATION_POLICY",
   "android.permission.VIBRATE",
+  // Onboarding asks for the camera by name ("take pictures and record video"), so the
+  // runtime permission is declared. The camera itself still opens through an intent.
+  "android.permission.CAMERA",
+  // Call assistant: detect a ringing call, read the caller number, announce the contact
+  // name and offer answer/reject. Requested as one batch from the Call assistant modal.
+  "android.permission.READ_PHONE_STATE",
+  "android.permission.READ_CALL_LOG",
+  "android.permission.READ_CONTACTS",
+  "android.permission.ANSWER_PHONE_CALLS",
 ];
 
 for (const permission of permissions) {
@@ -111,6 +120,14 @@ for (const permission of permissions) {
   }
 }
 
+// The vault, the chat history and the API key all live in the WebView profile, so Android
+// cloud backup must not copy them off the device. allowBackup="false" turns off both cloud
+// backup and device-to-device transfer on every API level we ship (minSdk 24).
+if (manifest.includes('android:allowBackup="true"')) {
+  manifest = manifest.replace('android:allowBackup="true"', 'android:allowBackup="false"');
+} else if (!manifest.includes("android:allowBackup")) {
+  manifest = manifest.replace(/<application/, '<application\n        android:allowBackup="false"');
+}
 // Android 11+ hides other installed apps unless the manifest declares the intents we look
 // up. "Open YouTube" needs this launcher query to find an app by name before launching it.
 if (!manifest.includes("<queries>")) {

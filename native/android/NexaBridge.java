@@ -219,7 +219,9 @@ public final class NexaBridge {
 
     /** Same as speak(), but reports when the device engine has finished the sentence. */
     public static void speakWait(final Context ctx, final String text, final String lang, final SpeechDone onDone) {
-        speakWait(ctx, text, lang, null, onDone);
+        // Carrying the saved gender matters: null used to mean "no gender", so a call
+        // announcement spoke with whatever voice the engine still had loaded.
+        speakWait(ctx, text, lang, recall(ctx, KEY_TTS_GENDER), onDone);
     }
 
     public static void speakWait(final Context ctx, final String text, final String lang, final String gender, final SpeechDone onDone) {
@@ -257,6 +259,13 @@ public final class NexaBridge {
             } else {
                 // The engine has no male/female voice for this language. The owner's choice
                 // still has to be audible, so move the pitch instead of pretending.
+                //
+                // The neutral voice is set explicitly, not left alone: setVoice() persists
+                // between utterances, so switching Female -> Male used to keep the female
+                // voice loaded and only change its pitch. That is the "Male still sounds
+                // female" bug.
+                Voice neutral = defaultVoiceFor(locale);
+                if (neutral != null) tts.setVoice(neutral);
                 tts.setPitch(pitchFor(want));
             }
         } catch (Exception ignored) {}
@@ -273,6 +282,29 @@ public final class NexaBridge {
      * Returning "some voice of the right language" is what made Male and Female sound
      * identical: the first voice in the list won for both.
      */
+    /**
+     * The plain device voice for a language, used when no gendered voice exists. Its job is
+     * to replace whatever voice was loaded before, so a gender switch is always audible.
+     */
+    private static Voice defaultVoiceFor(Locale locale) {
+        if (tts == null) return null;
+        String language = locale == null ? "" : locale.getLanguage();
+        String country = locale == null ? "" : locale.getCountry();
+        Voice sameLanguage = null;
+        try {
+            for (Voice voice : tts.getVoices()) {
+                if (voice == null || voice.getLocale() == null) continue;
+                if (!voice.getLocale().getLanguage().equalsIgnoreCase(language)) continue;
+                if (voice.isNetworkConnectionRequired()) continue;
+                if (!country.isEmpty() && voice.getLocale().getCountry().equalsIgnoreCase(country)) return voice;
+                if (sameLanguage == null) sameLanguage = voice;
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        return sameLanguage;
+    }
+
     private static Voice pickVoice(String gender, Locale locale) {
         String want = normaliseGender(gender);
         if (want.isEmpty() || tts == null) return null;
