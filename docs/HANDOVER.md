@@ -73,6 +73,29 @@ How it works in the app:
 | Playback | `playVoiceClip` plays the local MP3 through `MediaPlayer`; `speak()` uses a clip only when the text is one of the fixed lines, otherwise the device voice answers |
 | Privacy | the download is the only network call in the pack path; nothing is uploaded and the clips stay in app storage |
 
+### Signed release 0.5.0 (run #14) and 0.5.1 (run #16) — both signed, both verified
+
+The owner authorized the production release with the exact words `DEPLOY-PRODUCTION`.
+
+| Fact | 0.5.0 | 0.5.1 |
+| --- | --- | --- |
+| Release run | #14 on `df383f2` | #16 on `c3bd162` |
+| Workflow steps | every step success, including `Verify release APK` | every step success, including `Verify release APK` |
+| Signature schemes | v2 true, v3 true (v1 false by design at minSdk 24) | v2 block and v3 block both present |
+| Signer certificate SHA-256 | `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` | same certificate, read out of the APK's own v2 and v3 blocks |
+| Upgrade install | works over 0.4.0 (same key as run #13) | works over 0.5.0 (same key, versionCode 501 > 500) |
+| APK | 5,463,705 B, sha256 `a7a22dfad4a7d44424c8210b1fc83ba3090e417cde34b5fba5a00b92d552f5d3` | 5,468,213 B, sha256 `0ee2f8b566b128ecf918416593f438bd998ad269fbe157ec3f17bdac18aaafc7` |
+| AAB | 5,188,417 B (artifact `NEXA-AI-release-aab`) | 5,193,247 B (artifact `NEXA-AI-release-aab`) |
+| Pack wiring inside the APK | not included | `assets/public/nexa-app.html` carries the pack URL, the pinned SHA-256 and the three bridge calls |
+
+The 0.5.0 verification report was readable; on 0.5.1 the artifact download from GitHub
+returned `ServerBusy / Egress is over the account limit`, so the certificate above was read
+directly from the APK's signing block instead of from the workflow's report. Both v2 and v3
+blocks parse and both name the same certificate as 0.4.0.
+
+Still not device-tested: install, first-run onboarding, the two permission prompts, the pack
+download, clip playback, and every native service. Those need the owner's phone.
+
 ### Version and the 0.5.0 build
 
 `package.json` is `0.5.0`, so `apply-android-native.mjs` writes `versionCode 500` and
