@@ -248,6 +248,18 @@ public class NexaNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /** Every clip the downloaded pack describes, so the shell does not hard-code lines. */
+    @PluginMethod
+    public void voicePackLines(PluginCall call) {
+        JSObject out = new JSObject();
+        try {
+            out.put("lines", new JSArray(NexaBridge.packLines(getContext())));
+        } catch (Exception e) {
+            out.put("lines", new JSArray());
+        }
+        call.resolve(out);
+    }
+
     @PluginMethod
     public void playVoiceClip(PluginCall call) {
         String id = call.getString("id", "");

@@ -477,6 +477,38 @@ public final class NexaBridge {
         return out.toString();
     }
 
+    /**
+     * The pack describes itself: manifest.json lists every clip with its text, language and
+     * gender. The shell builds its lookup from this, so new lines need a new pack, not a new
+     * APK. Returns an empty array when the pack is not downloaded.
+     */
+    public static String packLines(Context ctx) {
+        JSONArray out = new JSONArray();
+        try {
+            File manifest = new File(packDir(ctx), "manifest.json");
+            if (!manifest.isFile()) return out.toString();
+            JSONObject m = new JSONObject(readFile(manifest));
+            JSONArray clips = m.optJSONArray("clips");
+            if (clips == null) return out.toString();
+            for (int i = 0; i < clips.length(); i++) {
+                JSONObject clip = clips.optJSONObject(i);
+                if (clip == null) continue;
+                String id = clip.optString("id", "");
+                String text = clip.optString("text", "");
+                if (id.isEmpty() || text.isEmpty()) continue;
+                JSONObject row = new JSONObject();
+                row.put("id", id);
+                row.put("text", text);
+                row.put("lang", clip.optString("lang", "en"));
+                row.put("gender", clip.optString("gender", ""));
+                out.put(row);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "packLines: " + e);
+        }
+        return out.toString();
+    }
+
     private static String readFile(File f) throws Exception {
         BufferedReader r = new BufferedReader(new InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
         StringBuilder sb = new StringBuilder();

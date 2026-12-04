@@ -1,0 +1,557 @@
+[
+ {
+  "key": "wake",
+  "en": "Yes?",
+  "hi": "हाँ?"
+ },
+ {
+  "key": "listening",
+  "en": "I'm listening.",
+  "hi": "मैं सुन रही हूँ।"
+ },
+ {
+  "key": "stop",
+  "en": "Okay, stopping.",
+  "hi": "ठीक है, रुक रही हूँ।"
+ },
+ {
+  "key": "notunderstood",
+  "en": "Sorry, I didn't catch that.",
+  "hi": "माफ़ कीजिए, समझ नहीं आया।"
+ },
+ {
+  "key": "micdenied",
+  "en": "I need microphone permission to listen.",
+  "hi": "सुनने के लिए माइक्रोफ़ोन की अनुमति चाहिए।"
+ },
+ {
+  "key": "opening",
+  "en": "Opening it now.",
+  "hi": "अभी खोल रही हूँ।"
+ },
+ {
+  "key": "noapp",
+  "en": "I couldn't open that on this phone.",
+  "hi": "यह इस फ़ोन पर नहीं खुल सका।"
+ },
+ {
+  "key": "ready",
+  "en": "NEXA is ready.",
+  "hi": "नेक्सा तैयार है।"
+ },
+ {
+  "key": "batterylow",
+  "en": "Battery is low.",
+  "hi": "बैटरी कम है।"
+ },
+ {
+  "key": "timerdone",
+  "en": "Your timer is done.",
+  "hi": "आपका टाइमर पूरा हुआ।"
+ },
+ {
+  "key": "hello",
+  "en": "Hello! I'm NEXA. How can I help?",
+  "hi": "नमस्ते! मैं नेक्सा हूँ। बताइए, क्या मदद करूँ?"
+ },
+ {
+  "key": "whoami",
+  "en": "I'm NEXA, your personal assistant.",
+  "hi": "मैं नेक्सा हूँ, आपका निजी सहायक।"
+ },
+ {
+  "key": "appnotfound",
+  "en": "I could not find that app on this phone.",
+  "hi": "वह ऐप इस फ़ोन पर नहीं मिला।"
+ },
+ {
+  "key": "accoff",
+  "en": "I could not read the screen. Turn on the NEXA accessibility service first.",
+  "hi": "स्क्रीन नहीं पढ़ सकी। पहले नेक्सा की एक्सेसिबिलिटी सेवा चालू करें।"
+ },
+ {
+  "key": "nophone",
+  "en": "That works in the NEXA Android app, not in the browser.",
+  "hi": "यह नेक्सा ऐप में चलेगा, ब्राउज़र में नहीं।"
+ },
+ {
+  "key": "aierror",
+  "en": "I couldn't reach my AI service. Check the connection and try again.",
+  "hi": "एआई सेवा से संपर्क नहीं हुआ। कनेक्शन जाँच कर फिर कोशिश करें।"
+ },
+ {
+  "key": "timeout",
+  "en": "The NEXA AI request timed out.",
+  "hi": "नेक्सा एआई का अनुरोध समय पर पूरा नहीं हुआ।"
+ },
+ {
+  "key": "copyfail",
+  "en": "I could not copy that.",
+  "hi": "वह कॉपी नहीं हो सका।"
+ },
+ {
+  "key": "torchno",
+  "en": "I could not switch the torch on this phone.",
+  "hi": "इस फ़ोन पर टॉर्च नहीं चल सकी।"
+ },
+ {
+  "key": "volno",
+  "en": "I could not change the volume on this phone.",
+  "hi": "इस फ़ोन पर आवाज़ नहीं बदल सकी।"
+ },
+ {
+  "key": "soundno",
+  "en": "I could not change the sound profile on this phone.",
+  "hi": "इस फ़ोन पर साउंड प्रोफ़ाइल नहीं बदल सकी।"
+ },
+ {
+  "key": "runno",
+  "en": "I could not run that on this phone.",
+  "hi": "यह इस फ़ोन पर नहीं चल सका।"
+ },
+ {
+  "key": "saved",
+  "en": "Saved.",
+  "hi": "सेव हो गया।"
+ },
+ {
+  "key": "remembered",
+  "en": "I'll remember that.",
+  "hi": "मुझे याद रहेगा।"
+ },
+ {
+  "key": "nosave",
+  "en": "I couldn't save that.",
+  "hi": "वह सेव नहीं हो सका।"
+ },
+ {
+  "key": "callneeds",
+  "en": "Calling needs the NEXA Android app.",
+  "hi": "कॉल के लिए नेक्सा ऐप चाहिए।"
+ },
+ {
+  "key": "homescreen",
+  "en": "Home works in the NEXA Android app.",
+  "hi": "होम सिर्फ़ नेक्सा ऐप में चलेगा।"
+ },
+ {
+  "key": "mapsnav",
+  "en": "Maps navigation works in the NEXA Android app.",
+  "hi": "मैप्स नेविगेशन नेक्सा ऐप में चलेगा।"
+ },
+ {
+  "key": "backvoice",
+  "en": "Going back by voice works in the NEXA Android app.",
+  "hi": "आवाज़ से पीछे जाना नेक्सा ऐप में चलेगा।"
+ },
+ {
+  "key": "batteryonly",
+  "en": "I can read the battery level in the NEXA Android app.",
+  "hi": "बैटरी का स्तर नेक्सा ऐप में पढ़ सकती हूँ।"
+ },
+ {
+  "key": "gemini",
+  "en": "Connect Gemini in NEXA AI connections first.",
+  "hi": "पहले नेक्सा के एआई कनेक्शन में जेमिनी जोड़ें।"
+ },
+ {
+  "key": "geminierr",
+  "en": "Gemini error. Please check the key and try again.",
+  "hi": "जेमिनी में गड़बड़ी है। कुंजी जाँच कर फिर कोशिश करें।"
+ },
+ {
+  "key": "geminikey",
+  "en": "Gemini key added.",
+  "hi": "जेमिनी कुंजी जुड़ गई।"
+ },
+ {
+  "key": "micallow",
+  "en": "Allow the microphone to talk to NEXA.",
+  "hi": "नेक्सा से बात करने के लिए माइक्रोफ़ोन की अनुमति दें।"
+ },
+ {
+  "key": "wakeoff",
+  "en": "Hey NEXA needs microphone access.",
+  "hi": "हे नेक्सा को माइक्रोफ़ोन की अनुमति चाहिए।"
+ },
+ {
+  "key": "wakeon",
+  "en": "Hey NEXA is on. Say Hey NEXA.",
+  "hi": "हे नेक्सा चालू है। हे नेक्सा कहिए।"
+ },
+ {
+  "key": "cancelled",
+  "en": "Cancelled.",
+  "hi": "रद्द कर दिया।"
+ },
+ {
+  "key": "done",
+  "en": "Done.",
+  "hi": "हो गया।"
+ },
+ {
+  "key": "working",
+  "en": "Working on it.",
+  "hi": "काम कर रही हूँ।"
+ },
+ {
+  "key": "onemoment",
+  "en": "One moment.",
+  "hi": "एक पल।"
+ },
+ {
+  "key": "searching",
+  "en": "Searching.",
+  "hi": "खोज रही हूँ।"
+ },
+ {
+  "key": "playing",
+  "en": "Playing.",
+  "hi": "चला रही हूँ।"
+ },
+ {
+  "key": "paused",
+  "en": "Paused.",
+  "hi": "रोक दिया।"
+ },
+ {
+  "key": "musicstopped",
+  "en": "Music stopped.",
+  "hi": "संगीत बंद कर दिया।"
+ },
+ {
+  "key": "alarmset",
+  "en": "Alarm set.",
+  "hi": "अलार्म सेट हो गया।"
+ },
+ {
+  "key": "timerset",
+  "en": "Timer set.",
+  "hi": "टाइमर सेट हो गया।"
+ },
+ {
+  "key": "remindersaved",
+  "en": "Reminder saved.",
+  "hi": "रिमाइंडर सेव हो गया।"
+ },
+ {
+  "key": "notfound",
+  "en": "I couldn't find that.",
+  "hi": "वह नहीं मिला।"
+ },
+ {
+  "key": "permissionneeded",
+  "en": "I need permission for that.",
+  "hi": "उसके लिए अनुमति चाहिए।"
+ },
+ {
+  "key": "offline",
+  "en": "You're offline. I'll try again when the connection is back.",
+  "hi": "आप ऑफ़लाइन हैं। कनेक्शन आने पर फिर कोशिश करूँगी।"
+ },
+ {
+  "key": "chargephone",
+  "en": "Battery is low. Please charge your phone.",
+  "hi": "बैटरी कम है। कृपया फ़ोन चार्ज करें।"
+ },
+ {
+  "key": "goodbye",
+  "en": "Goodbye.",
+  "hi": "अलविदा।"
+ },
+ {
+  "key": "thanks",
+  "en": "You're welcome.",
+  "hi": "कोई बात नहीं।"
+ },
+ {
+  "key": "sure",
+  "en": "Sure.",
+  "hi": "ज़रूर।"
+ },
+ {
+  "key": "notsure",
+  "en": "I'm not sure about that one.",
+  "hi": "इस बारे में मुझे पक्का नहीं पता।"
+ },
+ {
+  "key": "tryagain",
+  "en": "Let me try again.",
+  "hi": "फिर कोशिश करती हूँ।"
+ },
+ {
+  "key": "louder",
+  "en": "Turning the volume up.",
+  "hi": "आवाज़ बढ़ा रही हूँ।"
+ },
+ {
+  "key": "quieter",
+  "en": "Turning the volume down.",
+  "hi": "आवाज़ कम कर रही हूँ।"
+ },
+ {
+  "key": "silent",
+  "en": "Switching to silent.",
+  "hi": "साइलेंट पर ला रही हूँ।"
+ },
+ {
+  "key": "screenready",
+  "en": "I can see your screen now.",
+  "hi": "अब मुझे आपकी स्क्रीन दिख रही है।"
+ },
+ {
+  "key": "batbrowser",
+  "en": "I can read the battery level in the NEXA Android app, not in the browser.",
+  "hi": "बैटरी का स्तर नेक्सा ऐप में पढ़ सकती हूँ, ब्राउज़र में नहीं।"
+ },
+ {
+  "key": "torchbrowser",
+  "en": "The torch works in the NEXA Android app, not in the browser.",
+  "hi": "टॉर्च नेक्सा ऐप में चलेगी, ब्राउज़र में नहीं।"
+ },
+ {
+  "key": "notorch",
+  "en": "This phone has no torch I can control.",
+  "hi": "इस फ़ोन में ऐसी टॉर्च नहीं जो मैं चला सकूँ।"
+ },
+ {
+  "key": "volbrowser",
+  "en": "Volume control works in the NEXA Android app, not in the browser.",
+  "hi": "आवाज़ नेक्सा ऐप में बदलेगी, ब्राउज़र में नहीं।"
+ },
+ {
+  "key": "soundbrowser",
+  "en": "Sound profiles work in the NEXA Android app, not in the browser.",
+  "hi": "साउंड प्रोफ़ाइल नेक्सा ऐप में बदलेगी, ब्राउज़र में नहीं।"
+ },
+ {
+  "key": "silentmode",
+  "en": "Silent mode on.",
+  "hi": "साइलेंट मोड चालू।"
+ },
+ {
+  "key": "vibratemode",
+  "en": "Vibrate mode on.",
+  "hi": "वाइब्रेट मोड चालू।"
+ },
+ {
+  "key": "ringmode",
+  "en": "Ring mode on.",
+  "hi": "रिंग मोड चालू।"
+ },
+ {
+  "key": "clipboardapp",
+  "en": "The clipboard is only available in the NEXA Android app.",
+  "hi": "क्लिपबोर्ड सिर्फ़ नेक्सा ऐप में मिलेगा।"
+ },
+ {
+  "key": "clipboardempty",
+  "en": "The clipboard is empty.",
+  "hi": "क्लिपबोर्ड खाली है।"
+ },
+ {
+  "key": "cambrowser",
+  "en": "Opening the camera works in the NEXA Android app, not in the browser.",
+  "hi": "कैमरा नेक्सा ऐप में खुलेगा, ब्राउज़र में नहीं।"
+ },
+ {
+  "key": "openingvideo",
+  "en": "Opening the video camera.",
+  "hi": "वीडियो कैमरा खोल रही हूँ।"
+ },
+ {
+  "key": "openingcamera",
+  "en": "Opening the camera.",
+  "hi": "कैमरा खोल रही हूँ।"
+ },
+ {
+  "key": "nocamera",
+  "en": "This phone has no camera app I can open.",
+  "hi": "इस फ़ोन में खुलने वाला कैमरा ऐप नहीं है।"
+ },
+ {
+  "key": "screenbrowser",
+  "en": "Reading the screen works in the NEXA Android app with the accessibility service on.",
+  "hi": "स्क्रीन पढ़ना नेक्सा ऐप में एक्सेसिबिलिटी सेवा के साथ चलेगा।"
+ },
+ {
+  "key": "screenempty",
+  "en": "The screen is empty.",
+  "hi": "स्क्रीन खाली है।"
+ },
+ {
+  "key": "scrollbrowser",
+  "en": "Scrolling by voice works in the NEXA Android app.",
+  "hi": "आवाज़ से स्क्रॉल नेक्सा ऐप में चलेगा।"
+ },
+ {
+  "key": "noscroll",
+  "en": "This screen does not scroll.",
+  "hi": "यह स्क्रीन स्क्रॉल नहीं होती।"
+ },
+ {
+  "key": "noback",
+  "en": "Could not go back.",
+  "hi": "पीछे नहीं जा सकी।"
+ },
+ {
+  "key": "nohome",
+  "en": "Could not go home.",
+  "hi": "होम पर नहीं जा सकी।"
+ },
+ {
+  "key": "recentsbrowser",
+  "en": "Recent apps works in the NEXA Android app.",
+  "hi": "हाल के ऐप्स नेक्सा ऐप में चलेंगे।"
+ },
+ {
+  "key": "showingrecents",
+  "en": "Showing recent apps.",
+  "hi": "हाल के ऐप्स दिखा रही हूँ।"
+ },
+ {
+  "key": "norecents",
+  "en": "Could not open recent apps.",
+  "hi": "हाल के ऐप्स नहीं खुल सके।"
+ },
+ {
+  "key": "shotbrowser",
+  "en": "Screenshots by voice work in the NEXA Android app.",
+  "hi": "आवाज़ से स्क्रीनशॉट नेक्सा ऐप में होगा।"
+ },
+ {
+  "key": "shottaken",
+  "en": "Screenshot taken.",
+  "hi": "स्क्रीनशॉट ले लिया।"
+ },
+ {
+  "key": "tapbrowser",
+  "en": "Tapping by voice works in the NEXA Android app.",
+  "hi": "आवाज़ से टैप नेक्सा ऐप में होगा।"
+ },
+ {
+  "key": "typebrowser",
+  "en": "Typing by voice works in the NEXA Android app.",
+  "hi": "आवाज़ से टाइप नेक्सा ऐप में होगा।"
+ },
+ {
+  "key": "typed",
+  "en": "Typed into the focused field.",
+  "hi": "जिस फ़ील्ड पर कर्सर था, वहाँ टाइप कर दिया।"
+ },
+ {
+  "key": "nofield",
+  "en": "No editable field is focused.",
+  "hi": "कोई भरने योग्य फ़ील्ड चुनी हुई नहीं है।"
+ },
+ {
+  "key": "askalarmtime",
+  "en": "Tell me the time for the alarm, like set an alarm for 6 am.",
+  "hi": "अलार्म का समय बताइए, जैसे सुबह छह बजे का अलार्म।"
+ },
+ {
+  "key": "asktimer",
+  "en": "Tell me how long, like set a 10 minute timer.",
+  "hi": "बताइए कितने समय का, जैसे दस मिनट का टाइमर।"
+ },
+ {
+  "key": "askremind",
+  "en": "When should I remind you? Say the time, like remind me at 7:30 pm.",
+  "hi": "कब याद दिलाऊँ? समय बताइए, जैसे शाम सात बजे।"
+ },
+ {
+  "key": "askremember",
+  "en": "What should I remember?",
+  "hi": "क्या याद रखना है?"
+ },
+ {
+  "key": "whatsappapp",
+  "en": "WhatsApp needs the Android app.",
+  "hi": "व्हाट्सएप के लिए एंड्रॉयड ऐप चाहिए।"
+ },
+ {
+  "key": "femaleselected",
+  "en": "Female voice selected.",
+  "hi": "महिला आवाज़ चुन ली।"
+ },
+ {
+  "key": "maleselected",
+  "en": "Male voice selected.",
+  "hi": "पुरुष आवाज़ चुन ली।"
+ },
+ {
+  "key": "assameseselected",
+  "en": "Assamese selected.",
+  "hi": "অসমীয়া বাছনি কৰা হ'ল।"
+ },
+ {
+  "key": "hindiselected",
+  "en": "Hindi selected.",
+  "hi": "हिंदी चुन ली।"
+ },
+ {
+  "key": "englishselected",
+  "en": "English selected.",
+  "hi": "अंग्रेज़ी चुन ली।"
+ },
+ {
+  "key": "appsbrowser",
+  "en": "Opening apps works in the NEXA Android app, not in the browser version.",
+  "hi": "ऐप खोलना नेक्सा ऐप में चलेगा, ब्राउज़र में नहीं।"
+ },
+ {
+  "key": "voicenotsupported",
+  "en": "Voice isn't supported here. Use Type.",
+  "hi": "यहाँ आवाज़ काम नहीं करती। टाइप कीजिए।"
+ },
+ {
+  "key": "micbusy",
+  "en": "The mic is busy. Turn Hey NEXA off and try again.",
+  "hi": "माइक व्यस्त है। हे नेक्सा बंद कर फिर कोशिश करें।"
+ },
+ {
+  "key": "nospeech",
+  "en": "This phone has no speech service.",
+  "hi": "इस फ़ोन में स्पीच सेवा नहीं है।"
+ },
+ {
+  "key": "didntcatch",
+  "en": "Didn't catch that. Tap the mic.",
+  "hi": "समझ नहीं आया। माइक दबाइए।"
+ },
+ {
+  "key": "calmplan",
+  "en": "Sure! Here is a calm plan for your day.",
+  "hi": "ज़रूर! आपके दिन की एक शांत योजना।"
+ },
+ {
+  "key": "gotit",
+  "en": "Got it. I'll remember that.",
+  "hi": "समझ गई। याद रखूँगी।"
+ },
+ {
+  "key": "screenonly",
+  "en": "NEXA reads the screen and taps, types or scrolls only when you ask it to.",
+  "hi": "नेक्सा स्क्रीन पढ़ती है और सिर्फ़ आपके कहने पर टैप, टाइप या स्क्रॉल करती है।"
+ },
+ {
+  "key": "nothingpasted",
+  "en": "Paste your API key first.",
+  "hi": "पहले अपनी एपीआई कुंजी चिपकाइए।"
+ },
+ {
+  "key": "keycleared",
+  "en": "Saved key cleared.",
+  "hi": "सेव की गई कुंजी हटा दी।"
+ },
+ {
+  "key": "remembertea",
+  "en": "Nothing saved yet. Say remember that I like tea.",
+  "hi": "अभी कुछ सेव नहीं है। कहिए, याद रखो मुझे चाय पसंद है।"
+ },
+ {
+  "key": "remindmom",
+  "en": "No reminders. Say remind me to call mom.",
+  "hi": "कोई रिमाइंडर नहीं है। कहिए, माँ को कॉल करने की याद दिलाओ।"
+ }
+]

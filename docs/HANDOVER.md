@@ -102,6 +102,33 @@ How it works in the app:
 | Playback | `playVoiceClip` plays the local MP3 through `MediaPlayer`; `speak()` uses a clip only when the text is one of the fixed lines, otherwise the device voice answers |
 | Privacy | the download is the only network call in the pack path; nothing is uploaded and the clips stay in app storage |
 
+### Voice pack v3: 444 clips, English and Hindi (0.7.0)
+
+The pack held 20 clips for 10 English lines, so NEXA's own voice only covered a handful of
+its replies and everything else fell back to the device voice mid-sentence. v3 rebuilds it
+from one source of truth, `scripts/voicepack/lines.json`:
+
+- **111 lines, 444 clips, 4,144,519 B**, published as `voicepack-v3/nexa-voicepack-v3.zip`
+  with SHA-256 `2057ddc9b240cc0b2ceff0b902f031d2b9c68017931329d616674667121d261e`.
+  English (en_US amy / ryan) and Hindi (hi_IN priyamvada / pratham) via Piper, encoded to
+  32 kbps mono mp3. The download stayed well under the 100 MB limit.
+- **Real audio, checked by listening**: `m_hello.mp3` transcribes as "Hello, I'm Nexa. How
+  can I help?" and `hi_f_hello.mp3` as "नमस्ते, मैं नेक्सा हूँ, बताइए क्या मदद करूँ?".
+- **Measured coverage**: `scripts/voicepack/coverage.mjs` extracts the 92 fixed sentences the
+  shell can speak and matches them after normalisation. Coverage went **15% -> 65%**; the
+  remaining 32 are permission-modal copy that is never spoken. Integrity check: 0 problems
+  (every line has both genders and both languages, every listed clip exists).
+- **The pack is self-describing**: `manifest.json` lists each clip's text, language and
+  gender, and the new `voicePackLines` bridge method hands that to the shell, which builds its
+  lookup at runtime. New lines now need a new pack, not a new APK. The ten v1 lines remain as
+  a fallback, and an installed v1 pack shows **Update** instead of a dead Ready.
+- **Matching** normalises case, curly quotes, trailing punctuation and spacing, and prefers a
+  Hindi clip for a Hindi listener, falling back to English rather than silence.
+
+Not done: no Assamese neural voice (no published offline model), and the pack still cannot
+speak free-form answers, which stay on the device TTS. Device testing of playback remains
+outstanding.
+
 ### Voice Pack Pro: offline "Hey NEXA" on the device (0.6.0)
 
 The remaining Voice Pack Pro gap was that the wake word still went through the WebView's

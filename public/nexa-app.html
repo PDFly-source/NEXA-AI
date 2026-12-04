@@ -1253,8 +1253,9 @@ document.body.insertAdjacentHTML('beforeend','<div class="pm" id="permModal" ari
    say so instead of showing a progress bar that never moves. */
 /* The pack is hosted as a public GitHub release asset, and its SHA-256 is pinned here, so
    the phone refuses a truncated or swapped file instead of installing it. */
-const PACK_URL='https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v1/nexa-voicepack-v1.zip';
-const PACK_SHA256='6b7f0d69e0e3bd5095bf571892697bf03bf3ce3c427c4adff98d6ae5fbcdeb2a';
+const PACK_URL='https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip';
+const PACK_SHA256='2057ddc9b240cc0b2ceff0b902f031d2b9c68017931329d616674667121d261e';
+const PACK_VERSION=3;
 /* Offline wake word: a 39 MB Vosk model decoded on the phone. Same contract as the pack -
    pinned SHA-256, real progress, retry, and Ready only after the files unpack. */
 const WAKE_URL='https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip';
@@ -1262,13 +1263,35 @@ const WAKE_SHA256='30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942
 const WAKE_BYTES=41205931;
 let wakeInfo={ready:false,downloading:false,percent:-1,error:'',engine:false},wakePoll=null,wakeEvt=null;
 /* Fixed lines the pack can speak in its own voice. Anything else still goes to the device voice. */
-const PACK_LINES={'yes':"wake",'i\'m listening':'listening','okay, stopping':'stop','sorry, i didn\'t catch that':'notunderstood','i need microphone permission to listen':'micdenied','opening it now':'opening','i couldn\'t open that on this phone':'noapp','nexa is ready':'ready','battery is low':'batterylow','your timer is done':'timerdone'};
+/* The pack describes itself: manifest.json lists every clip with its text, language and
+   gender, so this build reads 60 lines x 2 languages without hard-coding them. The ten
+   original v1 lines stay here as a fallback for a pack downloaded before the upgrade. */
+const LEGACY_LINES={'yes':"wake",'i\'m listening':'listening','okay, stopping':'stop','sorry, i didn\'t catch that':'notunderstood','i need microphone permission to listen':'micdenied','opening it now':'opening','i couldn\'t open that on this phone':'noapp','nexa is ready':'ready','battery is low':'batterylow','your timer is done':'timerdone'};
+let packIndex={en:{},hi:{}};
+/* Matching is on a normalised line: case, curly quotes, trailing punctuation and spacing
+   all vary between the canned reply and the recorded text. */
+function normLine(t){return String(t==null?'':t).toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[.,!?;:\u0964]+$/,'').replace(/\s+/g,' ').trim()}
+async function loadPackIndex(){
+  const r=await nn('voicePackLines');
+  const rows=r&&r.lines?r.lines:null;
+  if(!rows||!rows.length)return;
+  const next={en:{},hi:{}};
+  for(const row of rows){
+    const lang=row.lang==='hi'?'hi':'en';
+    const key=normLine(row.text);
+    if(!key||!row.id)continue;
+    const bucket=next[lang][key]||(next[lang][key]={});
+    if(row.gender==='male')bucket.male=row.id;else bucket.female=row.id;
+  }
+  packIndex=next;
+}
 let packInfo={ready:false,downloading:false,percent:-1,error:'',clips:0,version:0},packPoll=null;
 const packReady=()=>!!packInfo.ready;
 function packPill(nat){
   if(!nat)return '<span class="pill wait">Android only</span>';
   if(packInfo.downloading)return '<span class="pill wait">'+Math.max(0,packInfo.percent)+'%</span>';
-  if(packInfo.ready)return '<span class="pill ok">✓ Ready · '+packInfo.clips+' clips</span>';
+  if(packInfo.ready&&packInfo.version>=PACK_VERSION)return '<span class="pill ok">✓ Ready · '+packInfo.clips+' clips</span>';
+  if(packInfo.ready)return '<button class="pill go" data-pack="1">Update</button>';
   if(packInfo.error)return '<button class="pill go" data-pack="retry">Retry</button>';
   return '<button class="pill go" data-pack="1">Download</button>';
 }
@@ -1310,9 +1333,18 @@ function startWakeDownload(){
 }
 function packClipFor(text){
   if(!packInfo.ready)return null;
-  const key=String(text).trim().replace(/[.!?]+$/,'').toLowerCase();
-  const line=PACK_LINES[key];if(!line)return null;
-  return (voiceGender()==='male'?'m_':'f_')+line;
+  const key=normLine(text);
+  if(!key)return null;
+  const gender=voiceGender()==='male'?'male':'female';
+  /* A Hindi listener gets the Hindi clip; if that line has none, English beats silence. */
+  const order=voiceLang()==='hi-IN'?['hi','en']:['en','hi'];
+  for(const lang of order){
+    const bucket=packIndex[lang]&&packIndex[lang][key];
+    if(bucket&&bucket[gender])return bucket[gender];
+  }
+  const legacy=LEGACY_LINES[key];
+  if(legacy)return (gender==='male'?'m_':'f_')+legacy;
+  return null;
 }
 async function pollPack(){
   if(packPoll)return;
@@ -1322,6 +1354,7 @@ async function pollPack(){
     packInfo={ready:!!st.ready,downloading:!!st.downloading,percent:typeof st.percent==='number'?st.percent:-1,error:st.error||'',clips:st.clips||0,version:st.version||0};
     if(pmKey)renderPerm();
     if(!packInfo.downloading){clearInterval(packPoll);packPoll=null;
+      if(packInfo.ready)loadPackIndex();
       if(packInfo.ready)toast('Voice pack ready — NEXA speaks its own lines now');
       else if(packInfo.error)toast('Voice pack failed: '+packInfo.error+' — tap Retry')}
   },700);

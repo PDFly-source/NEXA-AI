@@ -10,3 +10,4 @@ tsconfig.tsbuildinfo
 smoke.png
 smoke-report/
 dist-test/
+build/

@@ -1,7 +1,7 @@
 {
   "name": "nexa-ai",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -12,7 +12,9 @@
     "smoke": "node scripts/smoke/check.mjs",
     "smoke:all": "node scripts/smoke/run-all.mjs",
     "check:native-contract": "node scripts/check-native-contract.mjs",
-    "check:boot": "node scripts/smoke/boot-recovery.mjs 9227"
+    "check:boot": "node scripts/smoke/boot-recovery.mjs 9227",
+    "pack:build": "python3 scripts/voicepack/build.py",
+    "pack:check": "node scripts/voicepack/coverage.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
