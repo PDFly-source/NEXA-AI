@@ -11,9 +11,9 @@ fs.mkdirSync(javaDir, { recursive: true });
 
 function addPermission(xml, name) {
   if (xml.includes('android:name="' + name + '"')) return xml;
-  const tag = xml.match(/<manifest\\b[^>]*>/);
+  const tag = xml.match(/<manifest\b[^>]*>/);
   if (!tag) throw new Error("Android manifest root is missing");
-  return xml.replace(tag[0], tag[0] + '\\n    <uses-permission android:name="' + name + '"/>');
+  return xml.replace(tag[0], tag[0] + '\n    <uses-permission android:name="' + name + '"/>');
 }
 
 let xml = manifest;
@@ -177,8 +177,8 @@ const activityPath = path.join(javaDir, "MainActivity.java");
 if (!fs.existsSync(activityPath)) throw new Error("Capacitor MainActivity.java was not generated");
 let activity = fs.readFileSync(activityPath, "utf8");
 if (!activity.includes("NexaNativePlugin.class")) {
-  activity = activity.replace(/import com\\.getcapacitor\\.BridgeActivity;/, "import com.getcapacitor.BridgeActivity;\\nimport ai.nexa.personal.NexaNativePlugin;");
-  activity = activity.replace(/public class MainActivity extends BridgeActivity \\{/, "public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(android.os.Bundle savedInstanceState) {\\n        registerPlugin(NexaNativePlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }");
+  activity = activity.replace(/import com\.getcapacitor\.BridgeActivity;/, "import com.getcapacitor.BridgeActivity;\nimport ai.nexa.personal.NexaNativePlugin;");
+  activity = activity.replace(/public class MainActivity extends BridgeActivity \{/, "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(NexaNativePlugin.class);\n        super.onCreate(savedInstanceState);\n    }");
   fs.writeFileSync(activityPath, activity);
 }
 console.log("Installed NEXA Capacitor native foundation: capabilities, runtime microphone permission, Android TTS and privileged-settings launchers.");
