@@ -562,7 +562,7 @@ $('pdel').onclick=()=>parent.postMessage({type:'NEXA_OPEN_PRIVACY'},location.ori
 $('pkey').onclick=$('akey').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
 window.addEventListener('message',e=>{if(e.source!==parent)return;const d=e.data||{};
  if(d.type==='NEXA_HOST_CONFIG'){ai.key=d.keyAvailable?'__NEXA_HOST_MANAGED__':'';if(d.model)ai.model=d.model;
-  if(Array.isArray(d.threads)&&convs.length===0&&d.threads.length){convs=d.threads.map(t=>({id:t.id,title:t.title||'Conversation',m:(t.messages||[]).map(m=>[m.role==='user'?'u':'a',m.text||''])}));cid=convs[0]?.id??null;saveC();renderConvs();}
+  if(Array.isArray(d.threads)&&d.threads.length){const byId=new Map(convs.map(c=>[String(c.id),c]));d.threads.forEach(t=>{const id=String(t.id);if(!byId.has(id))byId.set(id,{id:t.id,title:t.title||'Conversation',m:(t.messages||[]).map(m=>[m.role==='user'?'u':'a',m.text||''])})});convs=Array.from(byId.values()).slice(0,40);if(!cid&&convs.length)cid=convs[0].id;saveC();renderConvs();}
   fillModels();$('amod').value=ai.model;
  }
  if(d.type==='NEXA_GEMINI_RESPONSE'){const p=hostGeminiPending.get(d.id);if(!p)return;clearTimeout(p.timer);hostGeminiPending.delete(d.id);if(d.error)p.reject(new Error(d.error));else p.resolve(d.text||'');}
