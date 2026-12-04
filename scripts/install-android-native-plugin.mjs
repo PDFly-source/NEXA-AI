@@ -31,6 +31,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
@@ -50,6 +51,8 @@ import java.util.Set;
 public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListener {
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
+    private PluginCall activeSpeakCall;
+    private String activeUtteranceId = "";
 
     @Override public void load() {
         super.load();
@@ -61,7 +64,33 @@ public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListe
         if (ttsReady && tts != null) {
             int result = tts.setLanguage(new Locale("en", "IN"));
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.getDefault());
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String utteranceId) { notifySpeaking(true, utteranceId); }
+                @Override public void onDone(String utteranceId) { finishSpeak(utteranceId, null); }
+                @Override public void onError(String utteranceId) { finishSpeak(utteranceId, "Android TTS playback failed"); }
+                @Override public void onStop(String utteranceId, boolean interrupted) { finishSpeak(utteranceId, interrupted ? "Speech stopped" : null); }
+            });
         }
+    }
+
+    private void notifySpeaking(boolean speaking, String utteranceId) {
+        JSObject event = new JSObject();
+        event.put("speaking", speaking);
+        event.put("utteranceId", utteranceId);
+        notifyListeners("speakingState", event);
+    }
+
+    private void finishSpeak(String utteranceId, String error) {
+        if (activeSpeakCall == null || !utteranceId.equals(activeUtteranceId)) return;
+        PluginCall finished = activeSpeakCall;
+        activeSpeakCall = null;
+        activeUtteranceId = "";
+        getActivity().runOnUiThread(() -> {
+            notifySpeaking(false, utteranceId);
+            if (error == null) {
+                JSObject result = new JSObject(); result.put("completed", true); finished.resolve(result);
+            } else finished.reject(error);
+        });
     }
 
     @PluginMethod public void getCapabilities(PluginCall call) {
@@ -110,14 +139,33 @@ public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListe
             }
             tts.setPitch((float)Math.max(0.5, Math.min(2.0, pitchValue == null ? 1.0 : pitchValue)));
             tts.setSpeechRate((float)Math.max(0.5, Math.min(2.0, rateValue == null ? 1.0 : rateValue)));
-            int result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nexa-native-" + System.currentTimeMillis());
-            if (result == TextToSpeech.ERROR) { call.reject("Android TTS could not start"); return; }
-            JSObject out = new JSObject(); out.put("accepted", true); call.resolve(out);
+            if (activeSpeakCall != null) {
+                PluginCall previous = activeSpeakCall;
+                activeSpeakCall = null;
+                activeUtteranceId = "";
+                JSObject stopped = new JSObject(); stopped.put("completed", false);
+                previous.resolve(stopped);
+            }
+            String utteranceId = "nexa-native-" + System.currentTimeMillis();
+            activeSpeakCall = call;
+            activeUtteranceId = utteranceId;
+            call.setKeepAlive(true);
+            int result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+            if (result == TextToSpeech.ERROR) {
+                activeSpeakCall = null; activeUtteranceId = "";
+                call.reject("Android TTS could not start"); return;
+            }
         } catch (Exception error) { call.reject("Native speech failed: " + error.getMessage()); }
     }
 
     @PluginMethod public void stopSpeaking(PluginCall call) {
         if (tts != null) tts.stop();
+        if (activeSpeakCall != null) {
+            PluginCall previous = activeSpeakCall;
+            activeSpeakCall = null; activeUtteranceId = "";
+            JSObject stopped = new JSObject(); stopped.put("completed", false);
+            previous.resolve(stopped);
+        }
         call.resolve();
     }
 
