@@ -1,6 +1,6 @@
 # NEXA AI - Production roadmap
 
-Updated on 2026-12-04 for merged version 0.5.2 and verified signed release (base commit `f6a8d8f`, plus
+Updated on 2026-12-04 for merged version 0.5.3 and verified signed release (base commit `f6a8d8f`, plus
 the 0.4.0 audit commit). Every status below was checked against the code, the workflows or the
 built artifacts. Nothing here is inherited from the previous roadmap, which mixed "the source
 exists" with "it works on the phone".
@@ -21,6 +21,26 @@ Pair this with `docs/HANDOVER.md` (architecture, gotchas, test recipes).
 artifact inspection, or the owner's report from the phone. A green CI run is never device
 evidence.
 
+
+## 0.5.3 — blank-startup recovery (merged; signed APK built)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Prevent React host mount from prematurely removing splash | **DONE (CI)** | `src/main.tsx` no longer clears splash based on any root child |
+| Dismiss splash only after full assistant shell injection | **DONE (CI)** | `NEXA_BOOT_OK` explicit ready signal from `src/App.tsx` |
+| Visible diagnostic fallback instead of silent blank screen | **DONE (CI)** | 15-second watchdog and shell initialization error/retry panel |
+| Typecheck, production build, shell/native contract | **PASS** | CI run #47397696157 |
+| Browser smoke tests | **PASS** | CI run #47397696157, web-root and `/NEXA-AI/` mounts |
+| GitHub Pages deploy | **PASS** | run #47397696242 |
+| Android debug build | **PASS** | run #47397695953 |
+| Signed APK / AAB | **PASS** | release run #47397696177; APK v2+v3 signatures and zipalign verified |
+| APK identity | **0.5.3 / code 503** | `ai.nexa.personal`, minSdk 24, targetSdk 35 |
+| Signing-key continuity | **PASS** | cert SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`, same as previous release |
+| Physical Infinix Android 16 startup/upgrade test | **PENDING** | automated CI cannot install/run on owner's phone |
+
+APK SHA-256: `59be4433e6bf86bada7c4475d4b52c7b2f7beb6631b3b92c449fa8def40fef52`.
+
+The Pro neural voice pack is not part of this release. Vosk/Sherpa runtime, Aura/Nova ONNX voice models and Assamese acoustic models remain unimplemented/unpackaged; the existing 20-clip pack and Android device TTS remain the shipped voice path.
 
 ## 0.5.2 — native Android permission prompts (merged; signed release built)
 
