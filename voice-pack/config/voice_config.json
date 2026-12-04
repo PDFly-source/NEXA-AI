@@ -1,0 +1,54 @@
+{
+  "pack_version": "1.0.0",
+  "pack_name": "NEXA Premium Voice Studio",
+  "default_persona": "aura",
+  "default_language": "device",
+  "audio_ducking": {
+    "enabled": true,
+    "duck_volume_ratio": 0.2,
+    "fade_ms": 180,
+    "platform_support_required": true
+  },
+  "pauses_ms": {
+    "comma": 120,
+    "period": 240,
+    "paragraph": 380
+  },
+  "speech_cleanup": {
+    "strip_markdown": true,
+    "strip_bullet_prefixes": true,
+    "strip_raw_urls": true,
+    "preserve_code_when_explicitly_requested": false,
+    "max_chunk_characters": 220
+  },
+  "personas": {
+    "aura": {
+      "name": "NEXA Aura",
+      "style": "warm_confident",
+      "presentation": "male",
+      "pitch": 0.94,
+      "speech_rate": 0.96,
+      "preferred_language_voice": {
+        "en-IN": "approved-piper-en-male",
+        "hi-IN": "piper-rohan-hi-IN",
+        "as-IN": "android-device-voice"
+      }
+    },
+    "nova": {
+      "name": "NEXA Nova",
+      "style": "smooth_expressive",
+      "presentation": "female",
+      "pitch": 1.04,
+      "speech_rate": 0.99,
+      "preferred_language_voice": {
+        "en-IN": "approved-piper-en-female",
+        "hi-IN": "piper-priyamvada-hi-IN",
+        "as-IN": "android-device-voice"
+      }
+    }
+  },
+  "fallback": {
+    "order": ["downloaded-neural", "android-device-tts", "online-with-explicit-consent"],
+    "never_claim_offline_without_verified_local_model": true
+  }
+}
