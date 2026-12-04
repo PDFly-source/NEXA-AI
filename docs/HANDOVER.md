@@ -90,6 +90,44 @@ upgrade installs; the release workflow still requires the owner's `DEPLOY-PRODUC
 
 ---
 
+## Premium Voice Pack Pro v1 (PR #20)
+
+The voice-pack work is being built as a separate modular feature. Do not describe it as fully operational until the Android CI build and physical-device tests pass.
+
+| Component | Current state |
+| --- | --- |
+| Aura/Nova personas and speech configuration | CONFIGURED; existing native TTS remains the actual speaker |
+| Wake phrases and Assamese romanized command lexicon | CONFIGURED; these are phrase/normalization rules, not an Assamese acoustic model |
+| Model manifest and size/license notes | CONFIGURED; candidate models are not yet bundled or released |
+| Native app-private pack manager | IMPLEMENTED IN SOURCE; HTTPS-only download, SHA-256 verification, ZIP traversal checks, archive/unpacked size and entry limits, staging folder, install/list/remove |
+| Pack runtime loading | NOT IMPLEMENTED; installed files are data only and are never reported as a loaded TTS/STT engine |
+| Vosk/Sherpa Android inference runtime | NOT IMPLEMENTED |
+| Aura/Nova neural voice models | NOT PACKAGED |
+| Assamese offline neural TTS | NOT AVAILABLE AS A VERIFIED BUNDLED ASSET; use installed Android voice data when present |
+| Real GitHub Release archive/checksum | NOT PUBLISHED |
+| Premium clips and original SFX | NOT PACKAGED |
+| Physical Android 16 / Infinix test | PENDING |
+
+### Native pack manager contract
+
+Capacitor methods:
+- `installVoicePack({ packId, url, sha256 })`
+- `listVoicePacks()`
+- `removeVoicePack({ packId })`
+
+Archives must include a `manifest.json`. Only HTTPS URLs and 64-character SHA-256 values are accepted. Install is into app-private files, not external/shared storage. The manager rejects unsafe ZIP paths, archives over 250 MiB, expanded data over 650 MiB, and more than 12,000 entries. A successful archive install returns `runtimeLoaded: false` intentionally.
+
+Before a release pack is offered in the UI:
+1. Choose exact model revisions and verify model + dataset licenses.
+2. Publish the archives and measured SHA-256 hashes.
+3. Add compatible Vosk/Sherpa Android runtime dependencies and ABI coverage.
+4. Implement model load/unload and expose actual runtime readiness.
+5. Add progress/cancel/resume and robust process-death handling.
+6. Run Android CI and physical-device offline tests.
+7. Only then set a real pack URL and display a Download action.
+
+The existing `PACK_URL` in `public/nexa-app.html` is still empty. Do not set it to a placeholder URL and do not claim that the new manager makes the existing modal's Download button live.
+
 ## 1. Product and links
 
 NEXA AI is a privacy-first personal assistant that runs as a web app, a PWA and an Android
