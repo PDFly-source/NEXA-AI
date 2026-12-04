@@ -12,7 +12,7 @@ new Script(scripts[0][1], { filename: "public/nexa-app.html" });
 for (const id of ["app", "voice", "orb", "gl", "mic", "type", "msgs", "nav", "pfw", "aiw", "akey", "arem", "pdel"]) {
   assert.ok(html.includes('id="' + id + '"') || html.includes("id='" + id + "'"), "Missing required NEXA UI element: " + id);
 }
-for (const event of ["NEXA_HOST_CONFIG", "NEXA_GEMINI_REQUEST", "NEXA_GEMINI_RESPONSE", "NEXA_GEMINI_MODELS_REQUEST", "NEXA_GEMINI_MODELS_RESPONSE", "NEXA_LEGACY_KEY_IMPORT", "NEXA_OPEN_AI_SETTINGS", "NEXA_OPEN_PRIVACY", "NEXA_CLEAR_CHATS"]) {
+for (const event of ["NEXA_HOST_CONFIG", "NEXA_GEMINI_REQUEST", "NEXA_GEMINI_RESPONSE", "NEXA_GEMINI_MODELS_REQUEST", "NEXA_GEMINI_MODELS_RESPONSE", "NEXA_LEGACY_KEY_IMPORT", "NEXA_OPEN_AI_SETTINGS", "NEXA_OPEN_PRIVACY", "NEXA_NAVIGATE", "NEXA_CLEAR_CHATS"]) {
   assert.ok(html.includes(event), "Missing host bridge event: " + event);
 }
 assert.match(html, /getContext\(['"]webgl['"]/i, "WebGL orb renderer is missing.");
