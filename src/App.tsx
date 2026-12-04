@@ -167,6 +167,8 @@ export default function App() {
      box.appendChild(retry);
      root.replaceChildren(box);
     }
+    // The error view is now visible, so dismiss the splash without leaving a blank screen.
+    (window as unknown as { NEXA_BOOT_OK?: () => void }).NEXA_BOOT_OK?.();
    }
   })();
   return()=>{cancelled=true;};
