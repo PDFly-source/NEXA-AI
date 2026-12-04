@@ -121,6 +121,12 @@ export default function App() {
    const d=event.data||{};
    if(d.type==="NEXA_OPEN_AI_SETTINGS"){setSettingsOpen(true);return;}
    if(d.type==="NEXA_OPEN_PRIVACY"){setPrivacy(true);return;}
+   if(d.type==="NEXA_CLEAR_CHATS"){
+    setThreads([]);setActiveId(null);setAiError("");
+    try{localStorage.removeItem("nexa-threads");localStorage.removeItem("nexa-convs");}catch{}
+    return;
+   }
+
    if(d.type==="NEXA_NAVIGATE"){
     const map:Record<string,View>={"Notes":"notes","Tasks":"tasks","Agent missions":"missions","Capabilities":"capabilities","Knowledge vault":"vault"};
     const next=map[d.view];if(next)setView(next);return;
@@ -164,7 +170,7 @@ export default function App() {
  function addNote(){if(!noteTitle.trim()&&!noteBody.trim())return;setNotes(p=>[{id:crypto.randomUUID(),title:noteTitle.trim()||"Untitled note",body:noteBody.trim(),updatedAt:Date.now()},...p]);setNoteTitle("");setNoteBody("");}
  function addTask(){if(!taskTitle.trim())return;setTasks(p=>[{id:crypto.randomUUID(),title:taskTitle.trim(),due:taskDue,done:false,createdAt:Date.now()},...p]);setTaskTitle("");setTaskDue("");}
  const shown=threads.filter(t=>t.title.toLowerCase().includes(query.toLowerCase())||t.messages.some(m=>m.text.toLowerCase().includes(query.toLowerCase())));
- return <><div className="shell" style={{display:view==="assistant"?"none":"block"}}>
+ return <><div className="shell" style={{display:view==="assistant"&&!settingsOpen&&!privacy?"none":"block"}}>
  {menu&&<button className="scrim" onClick={()=>setMenu(false)} aria-label="Close menu"/>}
  <aside className={menu?"sidebar open":"sidebar"}>
   <div className="brand"><div className="brand-icon"><Sparkles/></div><div><b>NEXA</b><small>PERSONAL INTELLIGENCE</small></div><button className="icon mobile-close" onClick={()=>setMenu(false)}><X/></button></div>
