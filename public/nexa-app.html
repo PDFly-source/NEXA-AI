@@ -490,7 +490,8 @@ const pop=$('pop');
 $('menuBtn').onclick=e=>{e.stopPropagation();pop.classList.toggle('show')};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
 $('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
-function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===prefs.voice));document.querySelectorAll('.vl').forEach(e=>e.textContent=prefs.voice==='female'?'Female':'Male')}\ndocument.querySelectorAll('.tg').forEach(t=>t.onclick=async()=>{const k=t.dataset.k;const next=!prefs[k];
+function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===prefs.voice));document.querySelectorAll('.vl').forEach(e=>e.textContent=prefs.voice==='female'?'Female':'Male')}
+document.querySelectorAll('.tg').forEach(t=>t.onclick=async()=>{const k=t.dataset.k;const next=!prefs[k];
   if(window.NexaNative&&window.NexaNative.setFeatureToggle){
     if(!next){prefs[k]=false;sv('nexa-prefs',prefs);syncUI();if(k==='hey')stopWake();toast('Disabled.');return}
     prefs[k]=false;sv('nexa-prefs',prefs);syncUI();
