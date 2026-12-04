@@ -21,6 +21,16 @@ the code disagreed, the code won and the old claim is listed in section 15.
 
 ---
 
+## 0.5.3 — on-device voice playback polish (draft branch; CI pending)
+
+- Package version is bumped to 0.5.3 on `feature/voice-studio-speech-polish-v0.5.3`.
+- Native Android TTS now strips common Markdown markers, bullets and raw URLs before speaking.
+- Text is split at punctuation and queued with short punctuation pauses.
+- Playback requests transient music audio focus with ducking to reduce background audio while NEXA speaks.
+- The existing Android-installed TTS engine remains the speaker. This is playback/prosody polish, **not** a new Aura/Nova neural voice model.
+- No Vosk/Sherpa inference runtime, ONNX models, Assamese acoustic STT/TTS model, new studio clips, or production voice archive is added in this branch.
+- CI and physical Android 16 verification are pending; do not describe v0.5.3 as released.
+
 ## 0.5.2 permission prompt correction (merged to main)
 
 - Removed the custom HTML permission overlay that produced the narrow, awkward permission card seen in the owner's screenshot.
