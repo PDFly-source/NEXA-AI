@@ -130,10 +130,10 @@ export default function App() {
    setFeatureToggle:async(key,enabled)=>{
     if(!enabled)return {enabled:false,message:"Feature disabled."};
     try{
-     if(key==="sr"||key==="sc"){await NexaNativePluginInstance.openAccessibilitySettings();return {enabled:false,message:"Enable NEXA manually in Accessibility settings. This feature is not active yet."};}
-     if(key==="notif"){await NexaNativePluginInstance.openNotificationAccessSettings();return {enabled:false,message:"Grant notification access in Android settings. Reading controls are not active yet."};}
-     if(key==="bub"){await NexaNativePluginInstance.openOverlaySettings();return {enabled:false,message:"Overlay permission page opened. Floating bubble service is not implemented yet."};}
-     if(key==="hey"){await NexaNativePluginInstance.requestMicrophonePermission();return {enabled:false,message:"Microphone permission checked. Offline Hey NEXA wake engine is not implemented yet."};}
+     if(key==="sr"||key==="sc"){await NexaNativePluginInstance.openAccessibilitySettings();return {enabled:false,message:"Enable NEXA manually in Accessibility settings. Screen reading and tap commands are available after enabling."};}
+     if(key==="notif"){await NexaNativePluginInstance.openNotificationAccessSettings();return {enabled:false,message:"Grant NEXA notification access in Android settings, then ask to read notifications."};}
+     if(key==="bub"){await NexaNativePluginInstance.openOverlaySettings();return {enabled:false,message:"Overlay permission page opened. Floating bubble is not implemented yet."};}
+     if(key==="hey"){await NexaNativePluginInstance.requestMicrophonePermission();return {enabled:false,message:"Microphone permission checked. Background wake-word service is not implemented yet."};}
      return {enabled:false,message:"This native feature is not implemented yet."};
     }catch(error){return {enabled:false,message:error instanceof Error?error.message:"Native permission request failed."};}
    }
