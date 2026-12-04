@@ -130,12 +130,14 @@ jobs:
           "$BUILD_TOOLS/aapt2" dump badging "$APK" > artifacts/badging.txt 2>&1
           head -3 artifacts/badging.txt | tee -a artifacts/verification.txt
 
-          # Fail loudly if any signature scheme or alignment check regressed.
+          # Fail loudly if a required scheme or the alignment check regressed.
+          # v2 and v3 are what Android 7+ actually verifies; v1 (JAR) is only needed for
+          # API < 24 and AGP drops it once minSdk >= 24, so it is recorded, not required.
           grep -q "Verifies" artifacts/apksigner.txt
-          grep -q "Verified using v1 scheme (JAR signing): true" artifacts/apksigner.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" artifacts/apksigner.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" artifacts/apksigner.txt
           grep -q "Verification succesful" artifacts/zipalign.txt
+          echo "v1 (JAR, API<24 only): $(grep 'v1 scheme' artifacts/apksigner.txt)" | tee -a artifacts/verification.txt
 
       - name: Upload signed APK
         if: steps.signing.outputs.present == 'true'
