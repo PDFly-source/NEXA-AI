@@ -186,6 +186,68 @@ public class NexaNativePlugin extends Plugin {
         call.resolve();
     }
 
+    // ---- offline wake word (Vosk on the device) ----
+
+    @PluginMethod
+    public void wakeModelStatus(PluginCall call) {
+        JSObject out = new JSObject();
+        try {
+            out.put("status", new JSObject(NexaBridge.modelStatus(getContext())));
+            out.put("engine", new JSObject().put("running", NexaWakeWord.isRunning()).put("error", NexaWakeWord.lastError()));
+        } catch (Exception e) {
+            out.put("status", new JSObject());
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void downloadWakeModel(PluginCall call) {
+        String url = call.getString("url", "");
+        String sha = call.getString("sha256", "");
+        if (url == null || url.isEmpty()) {
+            call.reject("wake model url is missing");
+            return;
+        }
+        NexaBridge.downloadModelPack(getContext(), url, sha);
+        call.resolve();
+    }
+
+    /** Offline listening. Audio is decoded on the phone; nothing is uploaded. */
+    @PluginMethod
+    public void startWakeWord(PluginCall call) {
+        if (NexaBridge.voskModelDir(getContext()) == null) {
+            call.reject("wake model not downloaded");
+            return;
+        }
+        NexaWakeWord.setListener(new NexaWakeWord.Listener() {
+            @Override public void onWake(String phrase) {
+                JSObject data = new JSObject();
+                data.put("phrase", phrase == null ? "hey nexa" : phrase);
+                data.put("engine", "offline");
+                notifyListeners("wakeWord", data);
+            }
+            @Override public void onEngineError(String message) {
+                JSObject data = new JSObject();
+                data.put("error", message == null ? "wake engine error" : message);
+                notifyListeners("wakeWordError", data);
+            }
+            @Override public void onEngineState(boolean running, String reason) {
+                JSObject data = new JSObject();
+                data.put("running", running);
+                data.put("reason", reason == null ? "" : reason);
+                notifyListeners("wakeWordState", data);
+            }
+        });
+        NexaWakeWord.start(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopWakeWord(PluginCall call) {
+        NexaWakeWord.stop();
+        call.resolve();
+    }
+
     @PluginMethod
     public void playVoiceClip(PluginCall call) {
         String id = call.getString("id", "");

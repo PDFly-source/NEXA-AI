@@ -72,6 +72,7 @@ Voice pack remains the existing hosted 20-clip fixed-response pack. Arbitrary re
 | STT / typo healer | **DONE** | `healSpeech` + narrow fuzzy repair, 75/75 smoke still green |
 | PDF.js RCE advisory (GHSA-hq66-cqwq-w95j) | **FIXED in 0.5.5** | pdfjs-dist 5.7.284 -> 6.5.438, worker released via task.destroy(); parsed a real PDF in the built bundle; prod audit 0 vulnerabilities |
 | First-launch blank screen | **FIXED in 0.5.4** | onboarding's unclosed `<style>` swallowed the body (0 chars); closed it, added a tag-balance gate and a boot-recovery panel with Reload, plus a CI job that proves both |
+| Offline wake word (Vosk on device) | **DONE in 0.6.0** | vosk-android 0.3.47, NexaWakeWord engine, 39 MB model with pinned SHA-256 and verified download, native engine preferred with the online recogniser as fallback. Needs device testing. |
 | Voice pack download (<100 MB) | **DONE** | 426,967-byte hosted pack (20 clips, female + male), SHA-256 pinned in the app, progress bar, retry, Ready state, MediaPlayer playback; free-form text still uses the device voice |
 | `android:allowBackup="false"` | **DEVICE TEST PENDING** | manifest patch; needs an upgrade install to confirm nothing depends on restore |
 | Signed release of 0.5.0 | **DONE** | run #14, v2+v3 verified, cert SHA-256 `36fa115f…` (same key as 0.4.0, so upgrade installs work), APK 5,463,705 B sha256 `a7a22dfa…` |

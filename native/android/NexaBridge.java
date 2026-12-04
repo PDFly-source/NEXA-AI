@@ -582,6 +582,110 @@ public final class NexaBridge {
         }, "nexa-voicepack").start();
     }
 
+    // ------------------------------------------------------------------
+    // Offline wake-word model: the same verified-download contract as the voice pack,
+    // in its own folder. The model is a Vosk archive (about 39 MB, 71 MB unpacked) that
+    // ships one top-level directory, so the folder that holds am/final.mdl is found by
+    // searching one level down instead of hard-coding the upstream folder name.
+    // ------------------------------------------------------------------
+    private static final String MODEL_DIR = "voskmodel";
+    private static final String MODEL_ZIP = "voskmodel.zip";
+    private static volatile int modelPercent = -1;
+    private static volatile boolean modelDownloading = false;
+    private static volatile String modelError = "";
+
+    public static File modelPackDir(Context ctx) {
+        return new File(ctx.getFilesDir(), MODEL_DIR);
+    }
+
+    /** The directory Vosk should load: the one containing am/final.mdl, or null. */
+    public static File voskModelDir(Context ctx) {
+        File base = modelPackDir(ctx);
+        if (new File(base, "am/final.mdl").isFile()) return base;
+        File[] kids = base.listFiles();
+        if (kids != null) {
+            for (File kid : kids) {
+                if (kid.isDirectory() && new File(kid, "am/final.mdl").isFile()) return kid;
+            }
+        }
+        return null;
+    }
+
+    public static boolean modelReady(Context ctx) {
+        return voskModelDir(ctx) != null;
+    }
+
+    public static String modelStatus(Context ctx) {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("ready", modelReady(ctx));
+            out.put("downloading", modelDownloading);
+            out.put("percent", modelPercent);
+            out.put("error", modelError == null ? "" : modelError);
+            out.put("bytes", dirBytes(modelPackDir(ctx)));
+        } catch (Exception e) {
+            Log.w(TAG, "modelStatus: " + e);
+        }
+        return out.toString();
+    }
+
+    /** Downloads, verifies and unpacks the wake model. Never leaves a half-ready folder. */
+    public static void downloadModelPack(final Context ctx, final String url, final String expectedSha) {
+        if (modelDownloading) return;
+        modelDownloading = true;
+        modelPercent = 0;
+        modelError = "";
+        new Thread(new Runnable() {
+            @Override public void run() {
+                File tmp = new File(ctx.getFilesDir(), MODEL_ZIP + ".tmp");
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(url).openConnection();
+                    conn.setConnectTimeout(20000);
+                    conn.setReadTimeout(60000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("Accept", "application/zip,application/octet-stream,*/*");
+                    int code = conn.getResponseCode();
+                    if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+                    long total = conn.getContentLength();
+                    InputStream in = conn.getInputStream();
+                    FileOutputStream out = new FileOutputStream(tmp);
+                    byte[] buf = new byte[16384];
+                    long done = 0;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        done += n;
+                        if (total > 0) modelPercent = (int) Math.min(99, done * 100 / total);
+                    }
+                    out.close();
+                    in.close();
+                    if (expectedSha != null && expectedSha.length() == 64) {
+                        String actual = sha256(tmp);
+                        if (!actual.equalsIgnoreCase(expectedSha)) throw new Exception("checksum mismatch");
+                    }
+                    File dir = modelPackDir(ctx);
+                    if (dir.exists()) {
+                        File[] old = dir.listFiles();
+                        if (old != null) for (File f : old) deleteTree(f);
+                    }
+                    unzip(tmp, dir);
+                    if (voskModelDir(ctx) == null) throw new Exception("model files missing after unzip");
+                    modelPercent = 100;
+                    modelError = "";
+                } catch (Exception e) {
+                    modelError = String.valueOf(e.getMessage() == null ? e.toString() : e.getMessage());
+                    modelPercent = -1;
+                    Log.w(TAG, "downloadModelPack: " + modelError);
+                } finally {
+                    if (conn != null) conn.disconnect();
+                    if (tmp.exists()) tmp.delete();
+                    modelDownloading = false;
+                }
+            }
+        }, "nexa-voskmodel").start();
+    }
+
     private static void deleteTree(File f) {
         if (f.isDirectory()) {
             File[] kids = f.listFiles();

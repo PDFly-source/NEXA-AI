@@ -102,6 +102,38 @@ How it works in the app:
 | Playback | `playVoiceClip` plays the local MP3 through `MediaPlayer`; `speak()` uses a clip only when the text is one of the fixed lines, otherwise the device voice answers |
 | Privacy | the download is the only network call in the pack path; nothing is uploaded and the clips stay in app storage |
 
+### Voice Pack Pro: offline "Hey NEXA" on the device (0.6.0)
+
+The remaining Voice Pack Pro gap was that the wake word still went through the WebView's
+SpeechRecognition, which needs a network round trip and dies offline. 0.6.0 puts a real
+on-device engine behind it:
+
+- **Vosk runtime**: `com.alphacephei:vosk-android:0.3.47` + `net.java.dev.jna:jna:5.13.0@aar`,
+  added to the generated project by `scripts/apply-android-native.mjs` (both on Maven Central,
+  no AAR committed).
+- **`native/android/NexaWakeWord.java`**: loads the model off the main thread, decodes 16 kHz
+  PCM with `SpeechService`, matches `hey nexa` (tolerating "neksa"/"nex a"), ignores repeats for
+  4 s so its own reply cannot re-trigger it, restarts after a pause, and reports load or mic
+  failures instead of dying silently.
+- **Model download**: `NexaBridge.downloadModelPack` mirrors the voice-pack contract in its own
+  folder (`voskmodel`), with progress, retry, a pinned SHA-256 and a Ready state that requires
+  `am/final.mdl` to exist. Model: `vosk-model-small-en-us-0.15`, 41,205,931 B,
+  SHA-256 `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`, 71 MB unpacked,
+  downloaded straight from alphacephei.com and verified locally before the hash was pinned.
+- **Shell**: the Hey NEXA sheet now has an "Offline wake word model" row (Download, x%, Retry,
+  Ready) and a live status line. `wakeStart()` prefers the native engine when the model is ready
+  and keeps the online recogniser as the fallback, so Hey NEXA works before the download too.
+  Battery unrestricted is still optional and never gates the toggle.
+- **Bridge**: `wakeModelStatus`, `downloadWakeModel`, `startWakeWord`, `stopWakeWord`, with
+  `wakeWord` / `wakeWordError` / `wakeWordState` events. Contract gate: 26 calls, 52 methods,
+  every call matched.
+
+Still open, and deliberately not claimed as done: **ONNX neural voices and an Assamese neural
+voice**. There is no official sherpa-onnx AAR on Maven Central and no published Assamese offline
+TTS model, so shipping either would mean committing an unverifiable binary. Free-form speech
+still uses the device voice; the premium pack covers NEXA's fixed lines. Device testing of the
+Vosk engine (mic permission, real recognition accuracy, battery) is also outstanding.
+
 ### Security: PDF.js arbitrary-code-execution fix (0.5.5)
 
 `npm audit --omit=dev` reported one high-severity production advisory:

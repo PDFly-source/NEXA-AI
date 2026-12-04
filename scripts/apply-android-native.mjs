@@ -199,6 +199,28 @@ if (existsSync(variablesPath)) {
   writeFileSync(variablesPath, variables);
 }
 
+// ---------------------------------------------------------------- native dependencies
+
+// The offline wake word needs Vosk and the JNA binding it uses for its JNI entry points.
+// Both are on Maven Central, so the build stays reproducible and no AAR is committed.
+// Added once per generated project: the block is skipped when the dependency is present.
+{
+  const gradleFile = join(androidApp, "build.gradle");
+  if (existsSync(gradleFile)) {
+    let gradle = readFileSync(gradleFile, "utf8");
+    if (!gradle.includes("com.alphacephei:vosk-android")) {
+      gradle += `
+dependencies {
+    // Offline \"Hey NEXA\": small Vosk model decoded on the phone, no network round trip.
+    implementation 'com.alphacephei:vosk-android:0.3.47'
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+}
+`;
+      writeFileSync(gradleFile, gradle);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- version from package.json
 
 const gradlePath = join(androidApp, "build.gradle");

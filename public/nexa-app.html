@@ -1216,7 +1216,8 @@ const PM={
   hey:{icon:'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',title:'Turn on Hey NEXA',sub:'NEXA listens on-device for “Hey NEXA” and answers without you opening the app.',
     why:'Wake-word audio is processed on your phone and never uploaded. The microphone indicator stays visible while NEXA listens, and the listener uses a little battery.',
     rows:[{k:'mic',label:'Microphone',desc:'Required to hear “Hey NEXA”',open:'requestMicrophone'},
-      {k:'pack',label:'NEXA Voice Pack',desc:'Premium offline wake-word + studio voice pack (~65 MB, under 100 MB · Wi-Fi recommended, needs internet once)',pack:true},
+      {k:'pack',label:'NEXA Voice Pack',desc:'Studio clips for NEXA\'s fixed lines (0.4 MB · needs internet once)',pack:true},
+      {k:'wake',label:'Offline wake word model',desc:'Lets “Hey NEXA” work with no internet (39 MB · Wi-Fi recommended)',wake:true},
       {k:'ntf',label:'Allow notifications',desc:'Lets NEXA keep listening reliably and notify you when needed',open:'requestNotifications'},
       {k:'ovl',label:'Display over other apps',desc:'Lets NEXA pop up automatically when you say “Hey NEXA”',open:'openOverlaySettings'},
       {k:'bat',label:'Battery unrestricted',desc:'Recommended so Android does not pause Hey NEXA. Realme, Xiaomi and Oppo also need auto-start.',open:'openBatterySettings',optional:true}],
@@ -1254,6 +1255,12 @@ document.body.insertAdjacentHTML('beforeend','<div class="pm" id="permModal" ari
    the phone refuses a truncated or swapped file instead of installing it. */
 const PACK_URL='https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v1/nexa-voicepack-v1.zip';
 const PACK_SHA256='6b7f0d69e0e3bd5095bf571892697bf03bf3ce3c427c4adff98d6ae5fbcdeb2a';
+/* Offline wake word: a 39 MB Vosk model decoded on the phone. Same contract as the pack -
+   pinned SHA-256, real progress, retry, and Ready only after the files unpack. */
+const WAKE_URL='https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip';
+const WAKE_SHA256='30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498';
+const WAKE_BYTES=41205931;
+let wakeInfo={ready:false,downloading:false,percent:-1,error:'',engine:false},wakePoll=null,wakeEvt=null;
 /* Fixed lines the pack can speak in its own voice. Anything else still goes to the device voice. */
 const PACK_LINES={'yes':"wake",'i\'m listening':'listening','okay, stopping':'stop','sorry, i didn\'t catch that':'notunderstood','i need microphone permission to listen':'micdenied','opening it now':'opening','i couldn\'t open that on this phone':'noapp','nexa is ready':'ready','battery is low':'batterylow','your timer is done':'timerdone'};
 let packInfo={ready:false,downloading:false,percent:-1,error:'',clips:0,version:0},packPoll=null;
@@ -1269,6 +1276,37 @@ function packBar(){
   if(!packInfo.downloading)return '';
   const w=Math.max(2,Math.min(100,packInfo.percent));
   return '<div class="pkbar"><i style="width:'+w+'%"></i></div>';
+}
+function wakePill(nat){
+  if(!nat)return '<span class="pill wait">Android only</span>';
+  if(wakeInfo.downloading)return '<span class="pill wait">'+Math.max(0,wakeInfo.percent)+'%</span>';
+  if(wakeInfo.ready)return '<span class="pill ok">✓ Ready</span>';
+  if(wakeInfo.error)return '<button class="pill go" data-wake="retry">Retry</button>';
+  return '<button class="pill go" data-wake="1">Download</button>';
+}
+function wakeBar(){
+  if(!wakeInfo.downloading)return '';
+  const w=Math.max(2,Math.min(100,wakeInfo.percent));
+  return '<div class="pkbar"><i style="width:'+w+'%"></i></div>';
+}
+async function pollWake(){
+  if(wakePoll)return;
+  wakePoll=setInterval(async()=>{
+    const r=await nn('wakeModelStatus'),st=r&&r.status?r.status:null;
+    if(!st)return;
+    wakeInfo={ready:!!st.ready,downloading:!!st.downloading,percent:typeof st.percent==='number'?st.percent:-1,error:st.error||'',engine:!!(r.engine&&r.engine.running)};
+    if(pmKey==='hey')renderPerm();
+    if(!wakeInfo.downloading){clearInterval(wakePoll);wakePoll=null;
+      if(wakeInfo.ready)toast('Offline wake word ready — “Hey NEXA” works without internet');
+      else if(wakeInfo.error)toast('Wake model failed: '+wakeInfo.error+' — tap Retry')}
+  },700);
+}
+function startWakeDownload(){
+  if(wakeInfo.downloading){toast('Already downloading — '+Math.max(0,wakeInfo.percent)+'%');return}
+  wakeInfo={ready:false,downloading:true,percent:0,error:'',engine:false};
+  nn('downloadWakeModel',{url:WAKE_URL,sha256:WAKE_SHA256});
+  if(pmKey)renderPerm();
+  pollWake();
 }
 function packClipFor(text){
   if(!packInfo.ready)return null;
@@ -1302,15 +1340,16 @@ function renderPerm(){const m=PM[pmKey];if(!m)return;const nat=isNative();
     const ok=!!pstate[r.k];
     let right;
     if(r.pack)right=packPill(nat);
+    else if(r.wake)right=wakePill(nat);
     else if(ok)right='<span class="pill ok">✓ Allowed</span>';
     else if(r.optional)right='<button class="pill '+(nat?'wait':'wait')+'" data-ask="'+r.k+'">'+(nat?'Recommended':'Android only')+'</button>';
     else right='<button class="pill '+(nat?'go':'wait')+'" data-ask="'+r.k+'">'+(nat?'Allow':'Android only')+'</button>';
-    return '<div class="pmrow'+(r.pack&&packInfo.downloading?' busy':'')+'"><div class="txt"><b>'+r.label+'</b><small>'+r.desc+'</small></div>'+right+'</div>'+(r.pack?packBar():'')}).join('');
+    return '<div class="pmrow'+((r.pack&&packInfo.downloading)||(r.wake&&wakeInfo.downloading)?' busy':'')+'"><div class="txt"><b>'+r.label+'</b><small>'+r.desc+'</small></div>'+right+'</div>'+(r.pack?packBar():r.wake?wakeBar():'')}).join('');
   $('pmSteps').innerHTML=m.steps.map(s=>'<li>'+s+'</li>').join('');
   const live=[];
   if(pmKey==='sr'||pmKey==='sc')live.push('Screen service '+(pstate.accSvc?'running':'not connected'));
   if(pmKey==='notif'||pmKey==='call')live.push('Notification listener '+(pstate.lisSvc?'running':'not connected'));
-  if(pmKey==='hey')live.push('Wake listener '+(pstate.wake?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'),'Voice pack '+(packInfo.ready?'ready ('+packInfo.clips+' clips)':packInfo.downloading?'downloading '+Math.max(0,packInfo.percent)+'%':'not downloaded'));
+  if(pmKey==='hey')live.push('Wake listener '+(pstate.wake?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'),'Voice pack '+(packInfo.ready?'ready ('+packInfo.clips+' clips)':packInfo.downloading?'downloading '+Math.max(0,packInfo.percent)+'%':'not downloaded'),'Offline wake '+(wakeInfo.ready?(wakeInfo.engine?'listening on-device':'ready'):wakeInfo.downloading?'downloading '+Math.max(0,wakeInfo.percent)+'%':'model not downloaded'));
   if(pmKey==='call')live.push('Call screening role '+(pstate.call?'on':'off'));
   $('pmNote').textContent=(m.note||'')+(live.length?(m.note?'  ·  ':'')+live.join(' · '):'');
   $('pmSec').innerHTML=(m.extra||[]).map(e=>'<button data-nn="'+e[1]+'">'+e[0]+'</button>').join('');
@@ -1324,7 +1363,7 @@ async function refreshPerm(){
       pstate.accSvc=!!r.accessibilityService;pstate.lisSvc=!!r.listenerService;pstate.wake=!!r.wakeService;pstate.mic=!!r.microphone;pstate.call=!!r.callScreening;
       pstate.cam=!!r.camera;pstate.ph=!!r.phoneState;pstate.cl=!!r.callLog;pstate.ct=!!r.contacts;pstate.an=!!r.answerCalls;pstate.pack=packReady()}}
   else if(typeof Notification!=='undefined'){pstate.ntf=Notification.permission==='granted'}
-  if(pmKey==='hey'&&isNative())pollPack();
+  if(pmKey==='hey'&&isNative()){pollPack();pollWake();}
   if(pmKey)renderPerm()}
 function setToggle(k,v){prefs[k]=v;sv('nexa-prefs',prefs);syncUI();gest=true;
   if(k==='hey'){if(v){toast('Hey NEXA is on. Say “Hey NEXA”');wakeStart();if(isNative())nn('startWakeService')}else{stopWake();if(isNative())nn('stopWakeService')}}
@@ -1342,6 +1381,8 @@ $('pmRows').onclick=e=>{
     if(!isNative()){toast('Grant this in the NEXA Android app');return}
     nn(batchBtn.dataset.batch);toast('Accept the prompts, then come back to NEXA');return;
   }
+  const wakeBtn=e.target.closest('[data-wake]');
+  if(wakeBtn){startWakeDownload();return}
   const packBtn=e.target.closest('[data-pack]');
   if(packBtn){
     if(packInfo.downloading){toast('Already downloading — '+Math.max(0,packInfo.percent)+'%');return}
@@ -1364,13 +1405,36 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState!==
     if(isNative()&&need.some(key=>!pstate[key])){setToggle(k,false);toast('Permission still off — the switch stays off')}})});
 
 /* wake word (works while this page is open) */
-let wakeRec=null,gest=false;addEventListener('pointerdown',()=>gest=true,{once:true});
-function stopWake(){const w=wakeRec;wakeRec=null;try{w&&w.abort()}catch(e){}}
-function wakeStart(){if(!SR||!prefs.hey||!gest||active||demoOn||mode!=='voice'||wakeRec)return;const w=new SR();wakeRec=w;w.continuous=true;w.interimResults=true;w.lang='en-IN';
+let wakeRec=null,gest=false,wakeNative=false;addEventListener('pointerdown',()=>gest=true,{once:true});
+/* The offline engine is preferred when its model is downloaded: no network, no round trip.
+   The WebView recogniser stays as the fallback, so Hey NEXA still works before the model. */
+function wakeNativeStart(){
+  if(wakeNative||!isNative())return false;
+  const p=NN();
+  if(!p||typeof p.startWakeWord!=='function'||typeof p.addListener!=='function')return false;
+  if(!wakeInfo.ready)return false;
+  if(!wakeEvt){
+    try{
+      p.addListener('wakeWord',d=>{if(prefs.hey&&!active&&mode==='voice'){toast('“Hey NEXA”');toggle()}});
+      p.addListener('wakeWordError',d=>{toast('Offline wake stopped: '+((d&&d.error)||'engine error')+' — using online listening');wakeNative=false;setTimeout(wakeStart,400)});
+      wakeEvt=true;
+    }catch(e){return false}
+  }
+  nn('startWakeWord');
+  wakeNative=true;
+  return true;
+}
+function refreshWake(){const q=nn('wakeModelStatus');if(!q||typeof q.then!=='function')return;q.then(r=>{const st=r&&r.status?r.status:null;if(st)wakeInfo={ready:!!st.ready,downloading:!!st.downloading,percent:typeof st.percent==='number'?st.percent:-1,error:st.error||'',engine:!!(r.engine&&r.engine.running)};});}
+function stopWake(){const w=wakeRec;wakeRec=null;try{w&&w.abort()}catch(e){}
+  if(wakeNative){wakeNative=false;nn('stopWakeWord')}}
+function wakeStart(){if(!prefs.hey||!gest||active||demoOn||mode!=='voice'||wakeRec||wakeNative)return;
+  if(wakeNativeStart())return;
+  if(!SR)return;const w=new SR();wakeRec=w;w.continuous=true;w.interimResults=true;w.lang='en-IN';
   w.onresult=e=>{const s=Array.from(e.results).map(r=>r[0].transcript).join(' ').toLowerCase();if(/hey ?(nexa|next|nexus)|ok nexa/.test(s)){stopWake();if(!active&&mode==='voice')toggle()}};
   w.onerror=e=>{if(e.error==='not-allowed'){prefs.hey=false;sv('nexa-prefs',prefs);syncUI();wakeRec=null;toast('Hey NEXA needs microphone access')}};
   w.onend=()=>{if(wakeRec===w){wakeRec=null;setTimeout(wakeStart,300)}};try{w.start()}catch(e){wakeRec=null}}
 const _ss=setState;setState=function(s,l){_ss(s,l);if(s==='idle')setTimeout(wakeStart,500);else stopWake()};
+if(isNative())setTimeout(refreshWake,1200);
 
 /* profile & memory panel */
 const EMPTY={saved:'Nothing saved yet. Say “remember that I like tea”.',rem:'No reminders. Say “remind me to call mom”.',rout:''};

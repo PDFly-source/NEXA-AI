@@ -260,6 +260,20 @@
         "at": 1796412600000,
         "kind": "reminder",
         "repeat": null
+       },
+       {
+        "n": "medicine",
+        "d": "daily tomorrow 8:00 AM",
+        "at": 1796457600000,
+        "kind": "reminder",
+        "repeat": "daily"
+       },
+       {
+        "n": "7.",
+        "d": "7:30 PM",
+        "at": 1796412600000,
+        "kind": "reminder",
+        "repeat": null
        }
       ]
      },
@@ -346,6 +360,8 @@
        "milk",
        "I kept keys on the table",
        "milk",
+       "I kept keys on the table",
+       "milk",
        "I kept keys on the table"
       ]
      },
@@ -375,7 +391,7 @@
       "calls": [],
       "speech": [
        {
-        "text": "It is 6:56 PM.",
+        "text": "It is 7:09 PM.",
         "lang": "en-IN"
        }
       ]
@@ -496,7 +512,7 @@
       "calls": [],
       "speech": [
        {
-        "text": "It is 6:56 PM on Friday, December 4. Your reminders: 7.; medicine; 7.; medicine. You asked me to remember: I kept keys on the table; milk; I kept keys on the table.",
+        "text": "It is 7:09 PM on Friday, December 4. Your reminders: 7.; medicine; 7.; medicine. You asked me to remember: I kept keys on the table; milk; I kept keys on the table.",
         "lang": "en-IN"
        }
       ]
@@ -510,6 +526,20 @@
        }
       ],
       "saved": [
+       {
+        "n": "medicine",
+        "d": "daily tomorrow 8:00 AM",
+        "at": 1796457600000,
+        "kind": "reminder",
+        "repeat": "daily"
+       },
+       {
+        "n": "7.",
+        "d": "7:30 PM",
+        "at": 1796412600000,
+        "kind": "reminder",
+        "repeat": null
+       },
        {
         "n": "medicine",
         "d": "daily tomorrow 8:00 AM",
@@ -828,6 +858,20 @@
       "at": 1796412600000,
       "kind": "reminder",
       "repeat": null
+     },
+     {
+      "n": "medicine",
+      "d": "daily tomorrow 8:00 AM",
+      "at": 1796457600000,
+      "kind": "reminder",
+      "repeat": "daily"
+     },
+     {
+      "n": "7.",
+      "d": "7:30 PM",
+      "at": 1796412600000,
+      "kind": "reminder",
+      "repeat": null
      }
     ]
    }
@@ -942,6 +986,8 @@
      "milk",
      "I kept keys on the table",
      "milk",
+     "I kept keys on the table",
+     "milk",
      "I kept keys on the table"
     ]
    }
@@ -983,7 +1029,7 @@
     "calls": [],
     "speech": [
      {
-      "text": "It is 6:56 PM.",
+      "text": "It is 7:09 PM.",
       "lang": "en-IN"
      }
     ]
@@ -1148,7 +1194,7 @@
     "calls": [],
     "speech": [
      {
-      "text": "It is 6:56 PM on Friday, December 4. Your reminders: 7.; medicine; 7.; medicine. You asked me to remember: I kept keys on the table; milk; I kept keys on the table.",
+      "text": "It is 7:09 PM on Friday, December 4. Your reminders: 7.; medicine; 7.; medicine. You asked me to remember: I kept keys on the table; milk; I kept keys on the table.",
       "lang": "en-IN"
      }
     ]
@@ -1166,6 +1212,20 @@
      }
     ],
     "saved": [
+     {
+      "n": "medicine",
+      "d": "daily tomorrow 8:00 AM",
+      "at": 1796457600000,
+      "kind": "reminder",
+      "repeat": "daily"
+     },
+     {
+      "n": "7.",
+      "d": "7:30 PM",
+      "at": 1796412600000,
+      "kind": "reminder",
+      "repeat": null
+     },
      {
       "n": "medicine",
       "d": "daily tomorrow 8:00 AM",
@@ -1478,7 +1538,9 @@
    }
   }
  ],
- "errors": [],
+ "errors": [
+  "Error: simulated shell failure"
+ ],
  "failedRequests": [],
  "screenshot": "./smoke.png"
 }
