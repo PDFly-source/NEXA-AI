@@ -95,7 +95,7 @@ export default function App() {
   let cancelled=false;
   (async()=>{
    try{
-    const response=await fetch(`${import.meta.env.BASE_URL}nexa-app.html`);
+    const response=await fetch(`${import.meta.env.BASE_URL}nexa-app.html?build=${encodeURIComponent(__BUILD_ID__)}`,{cache:"no-store"});
     if(!response.ok)throw new Error("Could not load the NEXA app shell.");
     const source=await response.text();
     const doc=new DOMParser().parseFromString(source,"text/html");
