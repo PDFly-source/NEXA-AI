@@ -41,17 +41,17 @@
       "status": "asset-not-yet-published"
     },
     {
-      "id": "stt-hi-as",
+      "id": "stt-hi-in",
       "kind": "stt",
-      "language": ["hi-IN", "as-IN"],
-      "engine": "sherpa-onnx",
-      "modelFamily": "AI4Bharat-IndicConformer",
-      "license": "MIT-source-model",
+      "language": "hi-IN",
+      "engine": "vosk",
+      "model": "vosk-model-small-hi-0.22",
+      "license": "Apache-2.0",
       "required": false,
       "downloadOnDemand": true,
       "sha256": null,
       "sizeBytes": null,
-      "status": "requires-runtime-and-device-validation"
+      "status": "asset-not-yet-published"
     },
     {
       "id": "stt-hinglish",
