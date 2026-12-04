@@ -1,10 +1,33 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import MissionStudio from "./components/MissionStudio";
 import CapabilitiesStudio from "./components/CapabilitiesStudio";
 import KnowledgeVault from "./components/KnowledgeVault";
 import { Activity, ArrowUp, BrainCircuit, Check, FileText, LockKeyhole, Menu, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, ListTodo, Trash2, CalendarDays, MessageSquare, StickyNote, Cpu, Save } from "lucide-react";
 
-type Message = { id: string; role: "user" | "assistant"; text: string; time: number };
+
+type NexaNativePlugin = {
+ getCapabilities(): Promise<Record<string, unknown>>;
+ requestMicrophonePermission(): Promise<{granted:boolean}>;
+ speak(options:{text:string;locale?:string;voiceId?:string;pitch?:number;rate?:number}):Promise<{accepted:boolean}>;
+ stopSpeaking():Promise<void>;
+ openAccessibilitySettings():Promise<void>;
+ openNotificationAccessSettings():Promise<void>;
+ openOverlaySettings():Promise<void>;
+};
+const NexaNativePluginInstance = registerPlugin<NexaNativePlugin>("NexaNative");
+declare global {
+ interface Window {
+  NexaNative?: {
+   getCapabilities:()=>Promise<Record<string,unknown>>;
+   requestMicrophonePermission:()=>Promise<{granted:boolean}>;
+   speakNative:(text:string,gender:string,locale?:string)=>Promise<{accepted:boolean}>;
+   stopSpeaking:()=>Promise<void>;
+   setFeatureToggle:(key:string,enabled:boolean)=>Promise<{enabled:boolean;message:string}>;
+  };
+ }
+}
+\ntype Message = { id: string; role: "user" | "assistant"; text: string; time: number };
 type Thread = { id: string; title: string; updatedAt: number; messages: Message[] };
 type Note = { id: string; title: string; body: string; updatedAt: number };
 type Task = { id: string; title: string; due: string; done: boolean; createdAt: number };
@@ -82,6 +105,27 @@ export default function App() {
  const [taskTitle,setTaskTitle]=useState(""), [taskDue,setTaskDue]=useState("");
  const bottom=useRef<HTMLDivElement>(null);
  const referenceRoot = useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(!Capacitor.isNativePlatform())return;
+  window.NexaNative={
+   getCapabilities:()=>NexaNativePluginInstance.getCapabilities(),
+   requestMicrophonePermission:()=>NexaNativePluginInstance.requestMicrophonePermission(),
+   speakNative:(text,gender,locale="en-IN")=>NexaNativePluginInstance.speak({text,locale,pitch:gender==="male"?0.86:1.08,rate:1.0}),
+   stopSpeaking:()=>NexaNativePluginInstance.stopSpeaking(),
+   setFeatureToggle:async(key,enabled)=>{
+    if(!enabled)return {enabled:false,message:"Feature disabled."};
+    try{
+     if(key==="sr"||key==="sc"){await NexaNativePluginInstance.openAccessibilitySettings();return {enabled:false,message:"Enable NEXA manually in Accessibility settings. This feature is not active yet."};}
+     if(key==="notif"){await NexaNativePluginInstance.openNotificationAccessSettings();return {enabled:false,message:"Grant notification access in Android settings. Reading controls are not active yet."};}
+     if(key==="bub"){await NexaNativePluginInstance.openOverlaySettings();return {enabled:false,message:"Overlay permission page opened. Floating bubble service is not implemented yet."};}
+     if(key==="hey"){await NexaNativePluginInstance.requestMicrophonePermission();return {enabled:false,message:"Microphone permission checked. Offline Hey NEXA wake engine is not implemented yet."};}
+     return {enabled:false,message:"This native feature is not implemented yet."};
+    }catch(error){return {enabled:false,message:error instanceof Error?error.message:"Native permission request failed."};}
+   }
+  };
+  return()=>{delete window.NexaNative;};
+ },[]);
+
  const hostConfigRef = useRef({apiKey,model:aiSettings.model,threads});
  useEffect(()=>{hostConfigRef.current={apiKey,model:aiSettings.model,threads};},[apiKey,aiSettings.model,threads]);
  const active=threads.find(t=>t.id===activeId)||threads[0];
