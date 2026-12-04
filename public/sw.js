@@ -1,7 +1,8 @@
-const CACHE = "nexa-ai-shell-v4";
+const CACHE = "nexa-ai-shell-v5";
 // Scope-relative so the same worker works at /NEXA-AI/ on Pages and at the root.
 const BASE = new URL("./", self.location.href).pathname;
-const SHELL = [BASE, BASE + "manifest.webmanifest", BASE + "icon.svg"];
+const SHELL = [BASE, BASE + "manifest.webmanifest", BASE + "icon.svg",
+  BASE + "icons/icon-192.png", BASE + "icons/nexa-splash-logo.jpg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(

@@ -8,6 +8,17 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.database.Cursor;
+import android.media.AudioManager;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.os.BatteryManager;
+import android.provider.AlarmClock;
+import android.provider.CalendarContract;
+import android.provider.MediaStore;
+import java.util.Calendar;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -287,6 +298,18 @@ public class NexaNativePlugin extends Plugin {
         } else if ("back".equals(action)) {
             ok = service.back();
             message = ok ? "Went back." : "Could not go back.";
+        } else if ("home".equals(action)) {
+            ok = service.home();
+            message = ok ? "Went to the home screen." : "Could not go home.";
+        } else if ("recents".equals(action)) {
+            ok = service.recents();
+            message = ok ? "Showing recent apps." : "Could not open recent apps.";
+        } else if ("screenshot".equals(action)) {
+            ok = service.screenshot();
+            message = ok ? "Screenshot taken." : "This Android version does not allow the screenshot shortcut.";
+        } else if ("notifications".equals(action)) {
+            ok = service.notifications();
+            message = ok ? "Opened the notification shade." : "Could not open the notification shade.";
         } else {
             message = "Unknown action.";
         }
@@ -855,5 +878,461 @@ public class NexaNativePlugin extends Plugin {
             });
         } catch (Exception ignored) {}
         call.resolve();
+    }
+
+    // ------------------------------------------------------------------ alarms, timers, calendar
+    // These hand the request to the phone's own clock/calendar apps, so the alarm really
+    // rings and the event really lands in the user's calendar. Nothing is simulated.
+
+    @PluginMethod
+    public void setAlarm(PluginCall call) {
+        JSObject result = new JSObject();
+        int hour = call.getInt("hour", -1);
+        int minute = call.getInt("minute", -1);
+        if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+            result.put("ok", false);
+            result.put("error", "bad-time");
+            call.resolve(result);
+            return;
+        }
+        String label = call.getString("label", "NEXA alarm");
+        try {
+            Intent intent = new Intent(AlarmClock.ACTION_SET_ALARM);
+            intent.putExtra(AlarmClock.EXTRA_HOUR, hour);
+            intent.putExtra(AlarmClock.EXTRA_MINUTES, minute);
+            intent.putExtra(AlarmClock.EXTRA_MESSAGE, label == null || label.isEmpty() ? "NEXA alarm" : label);
+            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            result.put("ok", true);
+            result.put("hour", hour);
+            result.put("minute", minute);
+            result.put("label", label);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+            result.put("message", String.valueOf(e.getMessage()));
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setTimer(PluginCall call) {
+        JSObject result = new JSObject();
+        int seconds = call.getInt("seconds", -1);
+        if (seconds <= 0 || seconds > 24 * 3600) {
+            result.put("ok", false);
+            result.put("error", "bad-duration");
+            call.resolve(result);
+            return;
+        }
+        String label = call.getString("label", "NEXA timer");
+        try {
+            Intent intent = new Intent(AlarmClock.ACTION_SET_TIMER);
+            intent.putExtra(AlarmClock.EXTRA_LENGTH, seconds);
+            intent.putExtra(AlarmClock.EXTRA_MESSAGE, label == null || label.isEmpty() ? "NEXA timer" : label);
+            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            result.put("ok", true);
+            result.put("seconds", seconds);
+            result.put("label", label);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+            result.put("message", String.valueOf(e.getMessage()));
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void createCalendarEvent(PluginCall call) {
+        JSObject result = new JSObject();
+        String title = call.getString("title", "NEXA event");
+        long start = call.getLong("start", -1L);
+        long end = call.getLong("end", -1L);
+        if (start <= 0) {
+            result.put("ok", false);
+            result.put("error", "bad-time");
+            call.resolve(result);
+            return;
+        }
+        if (end <= start) end = start + 60L * 60L * 1000L;
+        try {
+            Intent intent = new Intent(Intent.ACTION_INSERT);
+            intent.setData(CalendarContract.Events.CONTENT_URI);
+            intent.putExtra(CalendarContract.Events.TITLE, title);
+            intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start);
+            intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end);
+            intent.putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, false);
+            intent.putExtra(CalendarContract.Reminders.MINUTES, 10);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            result.put("ok", true);
+            result.put("title", title);
+            result.put("start", start);
+            result.put("end", end);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+            result.put("message", String.valueOf(e.getMessage()));
+        }
+        call.resolve(result);
+    }
+
+    // ------------------------------------------------------------------ device controls
+
+    private CameraManager cameraManager() {
+        try {
+            return (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String torchCameraId(CameraManager manager) {
+        try {
+            for (String id : manager.getCameraIdList()) {
+                Boolean flash = manager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (flash != null && flash) return id;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    @PluginMethod
+    public void torch(PluginCall call) {
+        JSObject result = new JSObject();
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        CameraManager manager = cameraManager();
+        if (manager == null) {
+            result.put("ok", false);
+            result.put("error", "no-camera");
+            call.resolve(result);
+            return;
+        }
+        String id = torchCameraId(manager);
+        if (id == null) {
+            result.put("ok", false);
+            result.put("error", "no-flash");
+            call.resolve(result);
+            return;
+        }
+        try {
+            manager.setTorchMode(id, on);
+            result.put("ok", true);
+            result.put("on", on);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "failed");
+            result.put("message", String.valueOf(e.getMessage()));
+        }
+        call.resolve(result);
+    }
+
+    private AudioManager audio() {
+        try {
+            return (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private int musicPercent(AudioManager audio) {
+        try {
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int now = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            return max <= 0 ? 0 : Math.round(now * 100f / max);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    @PluginMethod
+    public void volume(PluginCall call) {
+        JSObject result = new JSObject();
+        AudioManager audio = audio();
+        if (audio == null) {
+            result.put("ok", false);
+            result.put("error", "no-audio");
+            call.resolve(result);
+            return;
+        }
+        String action = call.getString("action", "status");
+        try {
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if ("up".equals(action)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+            } else if ("down".equals(action)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+            } else if ("mute".equals(action)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+            } else if ("unmute".equals(action)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
+            } else if ("set".equals(action)) {
+                int percent = Math.max(0, Math.min(100, call.getInt("percent", 50)));
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * percent / 100f), AudioManager.FLAG_SHOW_UI);
+            }
+            result.put("ok", true);
+            result.put("percent", musicPercent(audio));
+            result.put("action", action);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "failed");
+            result.put("message", String.valueOf(e.getMessage()));
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void ringerMode(PluginCall call) {
+        JSObject result = new JSObject();
+        AudioManager audio = audio();
+        if (audio == null) {
+            result.put("ok", false);
+            result.put("error", "no-audio");
+            call.resolve(result);
+            return;
+        }
+        String mode = call.getString("mode", "normal");
+        NotificationManager notifications =
+            (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean canSilence = notifications != null && notifications.isNotificationPolicyAccessGranted();
+        try {
+            if ("silent".equals(mode)) {
+                // Android only lets an app choose silent when it holds notification policy access.
+                if (!canSilence) {
+                    result.put("ok", false);
+                    result.put("error", "dnd-permission");
+                    call.resolve(result);
+                    return;
+                }
+                audio.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+            } else if ("vibrate".equals(mode)) {
+                audio.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
+            } else {
+                audio.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+            }
+            int now = audio.getRingerMode();
+            result.put("ok", true);
+            result.put("mode", now == AudioManager.RINGER_MODE_SILENT ? "silent"
+                : now == AudioManager.RINGER_MODE_VIBRATE ? "vibrate" : "normal");
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "failed");
+            result.put("message", String.valueOf(e.getMessage()));
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void battery(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            BatteryManager manager = (BatteryManager) getContext().getSystemService(Context.BATTERY_SERVICE);
+            int percent = manager == null ? -1 : manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            Intent status = getContext().registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            boolean charging = false;
+            if (status != null) {
+                int plugged = status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+                charging = plugged != 0;
+            }
+            result.put("ok", percent >= 0);
+            result.put("percent", percent);
+            result.put("charging", charging);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "failed");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openSettingsPanel(PluginCall call) {
+        String panel = call.getString("panel", "settings");
+        JSObject result = new JSObject();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ("internet".equals(panel) || "wifi".equals(panel))) {
+                Intent intent = new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            } else if ("bluetooth".equals(panel)) {
+                open(Settings.ACTION_BLUETOOTH_SETTINGS, null);
+            } else if ("wifi".equals(panel)) {
+                open(Settings.ACTION_WIFI_SETTINGS, null);
+            } else if ("data".equals(panel)) {
+                open(Settings.ACTION_DATA_ROAMING_SETTINGS, null);
+            } else if ("hotspot".equals(panel)) {
+                open(Settings.ACTION_WIRELESS_SETTINGS, null);
+            } else if ("location".equals(panel)) {
+                open(Settings.ACTION_LOCATION_SOURCE_SETTINGS, null);
+            } else if ("display".equals(panel)) {
+                open(Settings.ACTION_DISPLAY_SETTINGS, null);
+            } else if ("sound".equals(panel)) {
+                open(Settings.ACTION_SOUND_SETTINGS, null);
+            } else if ("dnd".equals(panel)) {
+                open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, null);
+            } else if ("apps".equals(panel)) {
+                open(Settings.ACTION_APPLICATION_SETTINGS, null);
+            } else {
+                open(Settings.ACTION_SETTINGS, null);
+            }
+            result.put("ok", true);
+            result.put("panel", panel);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "failed");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void clipboard(PluginCall call) {
+        JSObject result = new JSObject();
+        String action = call.getString("action", "read");
+        try {
+            ClipboardManager manager = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            if (manager == null) {
+                result.put("ok", false);
+                result.put("error", "no-clipboard");
+                call.resolve(result);
+                return;
+            }
+            if ("write".equals(action)) {
+                String text = call.getString("text", "");
+                manager.setPrimaryClip(ClipData.newPlainText("NEXA", text == null ? "" : text));
+                result.put("ok", true);
+                result.put("length", text == null ? 0 : text.length());
+            } else {
+                ClipData clip = manager.getPrimaryClip();
+                String text = "";
+                if (clip != null && clip.getItemCount() > 0 && clip.getItemAt(0).coerceToText(getContext()) != null) {
+                    text = clip.getItemAt(0).coerceToText(getContext()).toString();
+                }
+                result.put("ok", !text.isEmpty());
+                result.put("text", text.length() > 2000 ? text.substring(0, 2000) : text);
+                if (text.isEmpty()) result.put("error", "empty");
+            }
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "failed");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void camera(PluginCall call) {
+        JSObject result = new JSObject();
+        String mode = call.getString("mode", "photo");
+        try {
+            Intent intent = new Intent("video".equals(mode)
+                ? MediaStore.INTENT_ACTION_VIDEO_CAMERA
+                : MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            result.put("ok", true);
+            result.put("mode", mode);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void dial(PluginCall call) {
+        JSObject result = new JSObject();
+        String number = call.getString("number", "");
+        String digits = number == null ? "" : number.replaceAll("[^0-9+*#]", "");
+        if (digits.isEmpty()) {
+            result.put("ok", false);
+            result.put("error", "no-number");
+            call.resolve(result);
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(digits)));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            result.put("ok", true);
+            result.put("number", digits);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void map(PluginCall call) {
+        JSObject result = new JSObject();
+        String query = call.getString("query", "");
+        String mode = call.getString("mode", "search");
+        if (query == null || query.trim().isEmpty()) {
+            result.put("ok", false);
+            result.put("error", "no-query");
+            call.resolve(result);
+            return;
+        }
+        String encoded = Uri.encode(query.trim());
+        String uri = "navigate".equals(mode) ? "google.navigation:q=" + encoded : "geo:0,0?q=" + encoded;
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            result.put("ok", true);
+            result.put("query", query);
+            result.put("mode", mode);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+        }
+        call.resolve(result);
+    }
+
+    /** Opens a search inside an installed app (YouTube, Play Store) or the browser. */
+    @PluginMethod
+    public void webSearch(PluginCall call) {
+        JSObject result = new JSObject();
+        String query = call.getString("query", "");
+        String site = call.getString("site", "google");
+        if (query == null || query.trim().isEmpty()) {
+            result.put("ok", false);
+            result.put("error", "no-query");
+            call.resolve(result);
+            return;
+        }
+        String encoded = Uri.encode(query.trim());
+        try {
+            if ("youtube".equals(site)) {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + encoded));
+                intent.setPackage("com.google.android.youtube");
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    getContext().startActivity(intent);
+                    result.put("ok", true);
+                    result.put("site", "youtube");
+                    result.put("inApp", true);
+                    call.resolve(result);
+                    return;
+                } catch (Exception notInstalled) {
+                    // fall through to the browser
+                }
+            }
+            String url = "youtube".equals(site)
+                ? "https://www.youtube.com/results?search_query=" + encoded
+                : "https://www.google.com/search?q=" + encoded;
+            Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(web);
+            result.put("ok", true);
+            result.put("site", site);
+            result.put("inApp", false);
+            result.put("url", url);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+        }
+        call.resolve(result);
     }
 }

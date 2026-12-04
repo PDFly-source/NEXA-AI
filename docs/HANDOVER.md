@@ -252,6 +252,30 @@ curl -s -H "Authorization: Bearer $GITHUB_ACCESS_TOKEN" \
 
 ---
 
+## 7b. Brand assets, splash and the command router
+
+- **Icons** are generated, never hand-edited: `python3 scripts/brand/generate-icons.py`
+  reads `assets/brand/nexa-emblem.png` and writes every web icon (`public/icons/*`),
+  `public/icon.svg`, all five Android densities (`ic_launcher`, `ic_launcher_round`,
+  `ic_launcher_foreground`) and `drawable-nodpi/nexa_splash_logo.png`. The adaptive
+  foreground keeps the mark inside the 66dp safe zone (measured: 60%).
+- **Splash, web:** `index.html` ships static markup plus CSS, so the brand is painted
+  before the bundle parses; the canvas particle wordmark is optional and the progress bar
+  only moves on real milestones (script ran → module loaded → interface mounted). Classes
+  are `nxsp-` prefixed for the same reason the shell uses `nx-` (gotcha 8).
+- **Splash, app:** the Android launch theme points at `@drawable/nexa_splash_logo` on
+  `#03031A`; the WebView then shows the same HTML splash, so there is no white frame and
+  no second, different logo.
+- **Commands** all live in one router: `commandAction()` in `public/nexa-app.html`,
+  published as `window.NexaShell.run`. `src/lib/voice-commands.ts` delegates to it when the
+  shell is mounted, so the mic, the wake word and the Device-powers box cannot drift apart.
+  Native side: `setAlarm`, `setTimer`, `createCalendarEvent`, `torch`, `volume`,
+  `ringerMode`, `battery`, `openSettingsPanel`, `clipboard`, `camera`, `dial`, `map`,
+  `webSearch`, plus `screenAction` home/recents/screenshot/notifications. See
+  `docs/COMMANDS.md` for the full list and the honest browser limits.
+
+---
+
 ## 8. Local test recipes
 
 ```sh

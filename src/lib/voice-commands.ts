@@ -238,6 +238,19 @@ export async function runVoiceCommand(
     return { intent, reply, ok, data };
   };
 
+  // The mounted shell owns the full command router (alarms, timers, torch, calendar,
+  // screen control...). Delegate to it so there is exactly one implementation, then
+  // speak whatever it returned.
+  const shell = (window as unknown as { NexaShell?: { run?: (t: string) => Promise<string | null> } }).NexaShell;
+  if (shell && typeof shell.run === "function") {
+    try {
+      const reply = await shell.run(original);
+      if (typeof reply === "string" && reply.trim()) return done("shell", reply, true);
+    } catch {
+      /* fall through to the local handlers below */
+    }
+  }
+
   if (/\b(what|which)\b.*\btime\b|\btime (is it|now)\b|\bcurrent time\b/.test(text)) {
     const now = new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     return done("time", `It is ${now}.`);

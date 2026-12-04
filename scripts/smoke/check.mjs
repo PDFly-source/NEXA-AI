@@ -108,7 +108,18 @@ await js(`(() => {
     openApp: (args) => { window.__apps = window.__apps || []; window.__apps.push(args && args.name); return Promise.resolve({ ok: true, app: "Instagram", package: "com.instagram.android" }); },
     openUrl: (args) => { window.__urls = window.__urls || []; window.__urls.push(args && args.url); return Promise.resolve({ ok: true }); },
     setVoiceLanguage: (args) => { window.__calls.push("setVoiceLanguage:" + (args && args.lang)); return Promise.resolve({ ok: true }); },
-    getPendingCommand: () => { window.__calls.push("getPendingCommand"); const pending = window.__pending || ""; window.__pending = ""; return Promise.resolve({ text: pending, at: pending ? Date.now() : 0 }); }
+    getPendingCommand: () => { window.__calls.push("getPendingCommand"); const pending = window.__pending || ""; window.__pending = ""; return Promise.resolve({ text: pending, at: pending ? Date.now() : 0 }); },
+    setAlarm: (args) => { window.__calls.push("setAlarm:" + JSON.stringify(args)); window.__alarms = (window.__alarms || []).concat([args]); return Promise.resolve({ ok: true, hour: args.hour, minute: args.minute }); },
+    setTimer: (args) => { window.__calls.push("setTimer:" + JSON.stringify(args)); window.__timers = (window.__timers || []).concat([args]); return Promise.resolve({ ok: true, seconds: args.seconds }); },
+    createCalendarEvent: (args) => { window.__calls.push("createCalendarEvent:" + JSON.stringify(args)); return Promise.resolve({ ok: true, title: args.title }); },
+    torch: (args) => { window.__calls.push("torch:" + !!(args && args.on)); return Promise.resolve({ ok: true, on: !!(args && args.on) }); },
+    volume: (args) => { window.__calls.push("volume:" + (args && args.action)); return Promise.resolve({ ok: true, percent: 60, action: args && args.action }); },
+    ringerMode: (args) => { window.__calls.push("ringerMode:" + (args && args.mode)); return Promise.resolve({ ok: true, mode: args && args.mode }); },
+    battery: () => { window.__calls.push("battery"); return Promise.resolve({ ok: true, percent: 72, charging: true }); },
+    clipboard: (args) => { window.__calls.push("clipboard:" + (args && args.action)); return Promise.resolve(args && args.action === "write" ? { ok: true, length: (args.text || "").length } : { ok: true, text: "Remember the keys" }); },
+    webSearch: (args) => { window.__calls.push("webSearch:" + (args && args.site) + ":" + (args && args.query)); return Promise.resolve({ ok: true, site: args && args.site }); },
+    dial: (args) => { window.__calls.push("dial:" + (args && args.number)); return Promise.resolve({ ok: true }); },
+    map: (args) => { window.__calls.push("map:" + (args && args.mode) + ":" + (args && args.query)); return Promise.resolve({ ok: true }); }
   } } };
 })();`);
 const native = await js(`(async () => {
@@ -184,6 +195,39 @@ const voice = await js(`(async () => {
   window.__calls.length = 0; window.__speech = []; window.__apps = [];
   await type("open instagram");
   out.app = { calls: window.__calls.slice(), speech: window.__speech.slice(), apps: window.__apps.slice() };
+  window.__calls.length = 0; window.__speech = []; window.__alarms = []; window.__timers = [];
+  await type("set alarm for 6 am");
+  out.alarm = { calls: window.__calls.slice(), speech: window.__speech.slice(), alarms: (window.__alarms || []).slice() };
+  window.__calls.length = 0; window.__speech = []; window.__alarms = [];
+  await type("Reminder ata add kora 7.30 pm");
+  out.reminder = { calls: window.__calls.slice(), speech: window.__speech.slice(), alarms: (window.__alarms || []).slice(), saved: JSON.parse(localStorage.getItem("nexa-profile") || "{}").rem || [] };
+  window.__calls.length = 0; window.__speech = []; window.__timers = [];
+  await type("set a 10 minute timer for tea");
+  out.timer = { calls: window.__calls.slice(), speech: window.__speech.slice(), timers: (window.__timers || []).slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("torch on kora");
+  out.torch = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("volume barhao");
+  out.volume = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("battery kiman percent ase");
+  out.battery = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("calculate 245 * 18");
+  out.math = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("silent mode on kora");
+  out.silent = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("remember that I kept keys on the table");
+  out.remember = { calls: window.__calls.slice(), speech: window.__speech.slice(), saved: JSON.parse(localStorage.getItem("nexa-profile") || "{}").saved || [] };
+  window.__calls.length = 0; window.__speech = [];
+  await type("scroll down");
+  out.scroll = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("search cricket news on youtube");
+  out.search = { calls: window.__calls.slice(), speech: window.__speech.slice() };
   window.__calls.length = 0; window.__speech = [];
   await type("what time is it");
   out.time = { calls: window.__calls.slice(), speech: window.__speech.slice() };
@@ -201,6 +245,23 @@ check("'read my notifications' summarises the top item",
   (v.notifications?.calls || []).includes("readNotifications") && /Asha/.test(v.notifications?.speech?.[0]?.text || ""), v.notifications);
 check("'open instagram' launches the app instead of tapping the screen",
   (v.app?.apps || []).includes("instagram") && !(v.app?.calls || []).some((c) => c.startsWith("screenAction:")) && /Opening /.test(v.app?.speech?.[0]?.text || ""), v.app);
+check("'set alarm for 6 am' sets a real device alarm",
+  (v.alarm?.alarms || []).some((a) => a.hour === 6) && /Alarm set for/.test(v.alarm?.speech?.[0]?.text || ""), v.alarm);
+check("'Reminder ata add kora 7.30 pm' sets 19:30 and saves the reminder",
+  (v.reminder?.alarms || []).some((a) => a.hour === 19 && a.minute === 30) && (v.reminder?.saved || []).length > 0, v.reminder);
+check("'set a 10 minute timer' starts a 600 second timer",
+  (v.timer?.timers || []).some((t) => t.seconds === 600) && /Timer started for 10 minutes/.test(v.timer?.speech?.[0]?.text || ""), v.timer);
+check("'torch on kora' switches the torch on", (v.torch?.calls || []).includes("torch:true"), v.torch);
+check("'volume barhao' raises the volume", (v.volume?.calls || []).includes("volume:up"), v.volume);
+check("'battery kiman percent ase' reports the real level", /72 percent/.test(v.battery?.speech?.[0]?.text || ""), v.battery);
+check("'calculate 245 * 18' answers 4,410", /4,410/.test(v.math?.speech?.[0]?.text || ""), v.math);
+check("'silent mode on kora' sets the silent profile", (v.silent?.calls || []).includes("ringerMode:silent"), v.silent);
+check("'remember that ...' lands in saved memory",
+  (v.remember?.saved || []).some((x) => /keys on the table/i.test(x)) && /Saved:/.test(v.remember?.speech?.[0]?.text || ""), v.remember);
+check("'scroll down' uses the accessibility scroll action",
+  (v.scroll?.calls || []).some((c) => c.startsWith("screenAction:") && c.includes("scroll")), v.scroll);
+check("'search cricket news on youtube' searches YouTube",
+  (v.search?.calls || []).some((c) => c.startsWith("webSearch:youtube:")), v.search);
 check("'what time is it' answers without touching native services",
   (v.time?.calls || []).length === 0 && /It is /.test(v.time?.speech?.[0]?.text || ""), v.time);
 

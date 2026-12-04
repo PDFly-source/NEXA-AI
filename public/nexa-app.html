@@ -517,6 +517,388 @@ function cleanAppTarget(value){
   }
   return t;
 }
+/* ===== commands ==========================================================
+   One router for every local command, run before the AI. A device action that
+   the phone can really perform (alarm, timer, torch, calendar, screen) is done
+   first and reported from what the bridge returned; nothing is claimed that the
+   device did not confirm. Returns a reply string, or null to fall through. */
+const BN_DIGITS={'০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9','०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'};
+function asciiDigits(v){return String(v==null?'':v).replace(/[০-৯०-९]/g,c=>BN_DIGITS[c]||c)}
+const NUM_WORDS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,forty:40,fortyfive:45,sixty:60,ninety:90,half:30,ek:1,do:2,teen:3,char:4,paanch:5,panch:5,dus:10,pancholis:15,panchash:50};
+function toNumber(v){const s=asciiDigits(String(v||'').toLowerCase()).trim();if(/^\d+$/.test(s))return parseInt(s,10);return NUM_WORDS[s]||null}
+function unitSeconds(unit){
+  if(!unit)return 60;
+  if(/^(s|sec)/.test(unit))return 1;
+  if(/^(h|hour|hr|ghonta|ঘণ্টা|घंटा|घंटे)/.test(unit))return 3600;
+  return 60;
+}
+/* Understands "7.30 pm", "19:30", "7 baje", "kal 4 baje", "in 15 minutes",
+   "2 ghonta pisot", "10 minute baad". Returns null when there is no time. */
+function parseWhen(text){
+  const t=asciiDigits(String(text||'').toLowerCase()).replace(/(\d)[.](\d)/g,'$1:$2').replace(/\s+/g,' ');
+  let m=t.match(/\b(?:in|after|pisot|porot|pore|por|baad|baadot|later|পিছত|পাছত|पछि|बाद)\s+([a-z0-9]+)\s*(second|sec|s|minute|min|m|hour|hr|h|ghonta|minit|মিনিট|ঘণ্টা|घंटा|मिनट)?\b/);
+  if(!m)m=t.match(/([a-z0-9]+)\s*(second|sec|minute|min|minit|hour|hr|ghonta|মিনিট|ঘণ্টা|घंटा|मिनट)s?\s*(?:pisot|porot|pore|por|baad|baadot|later|পিছত|पछि|बाद)/);
+  if(m){
+    const amount=toNumber(m[1]);
+    if(amount!=null){
+      const unit=(m[2]||'').trim();
+      const seconds=amount*unitSeconds(unit);
+      if(seconds>0&&seconds<=24*3600)return {relSeconds:seconds,amount:amount,unit:unit||'min'};
+    }
+  }
+  const dayOffset=/(day after|paruh|পৰহি|परसों)/.test(t)?2:/(tomorrow|kal|kali|কালি|কাল|कल)/.test(t)?1:0;
+  let hm=t.match(/\b(\d{1,2}):(\d{2})\s*(am|pm|a m|p m|baje|বজা|वाजे)?/);
+  if(!hm)hm=t.match(/\b(\d{1,2})\s*(am|pm|baje|বজা|वाजे|o'?clock)\b/);
+  if(!hm){
+    /* "10 minute timer", "2 ghonta" - a bare duration, only when a duration unit is there. */
+    const bare=t.match(/\b([a-z0-9]+)\s*(second|sec|minute|min|minit|hour|hr|ghonta|মিনিট|ঘণ্টা|घंटा|मिनट)\b/);
+    if(bare){
+      const amount=toNumber(bare[1]);
+      if(amount!=null){
+        const seconds=amount*unitSeconds(bare[2]);
+        if(seconds>0&&seconds<=24*3600)return {relSeconds:seconds,amount:amount,unit:bare[2]};
+      }
+    }
+    return null;
+  }
+  let hour=parseInt(hm[1],10);
+  let minute=hm[2]&&/^\d{2}$/.test(hm[2])?parseInt(hm[2],10):0;
+  const mer=(hm[3]||'').replace(/\s+/g,'').toLowerCase();
+  let explicit=false;
+  if(mer==='pm'||mer==='pm'){explicit=true;if(hour<12)hour+=12}
+  else if(mer==='am'){explicit=true;if(hour===12)hour=0}
+  if(!explicit){
+    if(/(ratipua|raat|night|evening|সন্ধিয়া|শালি|शाम|रात)/.test(t)&&hour<12)hour+=12;
+    else if(/(pora|morning|ৰাতিপুৱা|सुबह)/.test(t)&&hour===12)hour=0;
+    else if(dayOffset>0&&hour>=1&&hour<=7)hour+=12;      /* "kal 4 baje" = tomorrow 4 pm */
+  }
+  if(hour>23||minute>59)return null;
+  return {hour:hour,minute:minute,dayOffset:dayOffset,explicit:explicit};
+}
+function whenDate(w){
+  const now=new Date();
+  if(!w)return null;
+  if(w.relSeconds)return new Date(now.getTime()+w.relSeconds*1000);
+  const d=new Date(now.getTime());
+  d.setHours(w.hour,w.minute,0,0);
+  if(w.dayOffset)d.setDate(d.getDate()+w.dayOffset);
+  else if(d.getTime()<=now.getTime())d.setDate(d.getDate()+1);   /* next occurrence */
+  return d;
+}
+function fmtClock(d){return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+function fmtWhen(d){
+  const now=new Date();
+  const sameDay=d.toDateString()===now.toDateString();
+  const tomorrow=new Date(now.getTime()+86400000).toDateString()===d.toDateString();
+  return (sameDay?'':tomorrow?'tomorrow ':(d.toLocaleDateString([],{weekday:'short'})+' '))+fmtClock(d);
+}
+function fmtDuration(seconds){
+  if(seconds%3600===0&&seconds>=3600)return (seconds/3600)+' hour'+(seconds>=7200?'s':'');
+  if(seconds%60===0)return (seconds/60)+' minute'+(seconds>=120?'s':'');
+  return seconds+' seconds';
+}
+/* Strips the words that describe the command so only the subject is left. */
+const CMD_FILLER=/\b(please|pls|kindly|nexa|hey|for me|add|kora|koro|karo|kar|do|dia|diyo|de|dao|lagao|lagai|lagabo|set|create|make|new|ata|eta|tu|ta|the|a|an|at|on|a?t? ?o'?clock|baje|am|pm|reminder|remind|alarm|timer|event|meeting|calendar|schedule|note|appointment|daily|everyday|every day|protidin|kal|kali|tomorrow|today|aji|in|after|pisot|porot|pore|baad|later)\b/g;
+function subjectOf(text,when){
+  let s=' '+asciiDigits(String(text||'').toLowerCase())+' ';
+  s=s.replace(/\b\d{1,2}:\d{2}\s*(am|pm)?/g,' ').replace(/\b\d{1,2}\s*(am|pm|baje|o'?clock)\b/g,' ');
+  s=s.replace(/\b(in|after)\s+[a-z0-9]+\s*(second|sec|minute|min|hour|hr|ghonta|minit)s?\b/g,' ');
+  s=s.replace(CMD_FILLER,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/^[\s\-:,]+|[\s\-:,]+$/g,'');
+  return s;
+}
+function mathAnswer(text){
+  let s=asciiDigits(String(text||'').toLowerCase())
+    .replace(/\b(what is|what's|whats|calculate|calc|compute|kiman|koto|equals?|hoy|হয়|kitna|answer)\b/g,' ')
+    .replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-')
+    .replace(/\b(times|multiplied by|multiply by|into|gun)\b/g,'*')
+    .replace(/\b(divided by|divide by|upon|bhag)\b/g,'/')
+    .replace(/[×✕]/g,'*').replace(/[÷]/g,'/').replace(/,/g,'')
+    .replace(/[=?]/g,'').replace(/\s+/g,'');
+  if(!/^[-+*/%().0-9]+$/.test(s))return null;
+  if(!/[0-9]/.test(s)||!/[-+*/%]/.test(s))return null;
+  try{
+    const value=Function('"use strict";return ('+s+')')();
+    if(typeof value!=='number'||!isFinite(value))return null;
+    const rounded=Math.round(value*1e6)/1e6;
+    return 'That is '+rounded.toLocaleString()+'.';
+  }catch(e){return null}
+}
+function addReminder(item){
+  try{
+    prof.rem=prof.rem||[];
+    prof.rem.unshift(item);
+    saveP();
+    if(typeof renderLists==='function')renderLists();
+  }catch(e){}
+}
+function armWebReminder(item){
+  /* In a browser there is no alarm API: a reminder can only fire while this page is
+     open, so it says exactly that instead of pretending to be a system alarm. */
+  const ms=item.at-Date.now();
+  if(!(ms>0)||ms>12*3600*1000)return false;
+  setTimeout(function(){
+    try{
+      if(window.Notification&&Notification.permission==='granted')new Notification('NEXA reminder',{body:item.n});
+    }catch(e){}
+    toast('Reminder: '+item.n);
+    if(typeof speak==='function')speak('Reminder. '+item.n);
+  },ms);
+  return true;
+}
+async function commandAction(text){
+  const raw=String(text||'').trim();
+  if(!raw)return null;
+  const t=asciiDigits(raw.toLowerCase()).replace(/[!?]+$/,'').replace(/\s+/g,' ').trim();
+  const nv=NV();
+
+  if(/^(stop|chup|chup koro|quiet|shut up|stop speaking|bondho koro|থাম|चुप)\b/.test(t)){
+    try{if(nv&&nv.stopSpeaking)await nv.stopSpeaking()}catch(e){}
+    try{if('speechSynthesis'in window)speechSynthesis.cancel()}catch(e){}
+    return 'Stopped.';
+  }
+
+  const math=mathAnswer(raw);
+  if(math)return math;
+
+  if(/\b(battery|charge|চাৰ্জ|बैटरी)\b/.test(t)){
+    const b=nv&&nv.battery?await nv.battery().catch(()=>null):null;
+    if(b&&b.ok&&typeof b.percent==='number')return 'Battery is at '+b.percent+' percent'+(b.charging?' and charging.':'.');
+    return 'I can read the battery level in the NEXA Android app, not in the browser.';
+  }
+
+  if(/\b(torch|flashlight|মশাল|টর্চ|टॉर्च)\b/.test(t)){
+    const off=/\b(off|band|bondho|nokora|বন্ধ|बंद)\b/.test(t);
+    if(!nv||!nv.torch)return 'The torch works in the NEXA Android app, not in the browser.';
+    const r=await nv.torch({on:!off}).catch(()=>null);
+    if(r&&r.ok)return off?'Torch off.':'Torch on.';
+    if(r&&r.error==='no-flash')return 'This phone has no torch I can control.';
+    return 'I could not switch the torch on this phone.';
+  }
+
+  if(/\b(volume|awaj|আৱাজ|आवाज|sound level)\b/.test(t)){
+    if(!nv||!nv.volume)return 'Volume control works in the NEXA Android app, not in the browser.';
+    let action='status';
+    if(/\b(up|barhao|barha|increase|wadh|বঢ়োৱা|बढ़ाओ)\b/.test(t))action='up';
+    else if(/\b(down|komao|kamao|decrease|kam|কমোৱা|कम करो)\b/.test(t))action='down';
+    else if(/\b(mute|silent|bondho)\b/.test(t))action='mute';
+    else if(/\b(unmute|on koro)\b/.test(t))action='unmute';
+    else{const pct=t.match(/(\d{1,3})\s*(%|percent)?/);if(pct){action='set'}}
+    const pctMatch=t.match(/(\d{1,3})\s*(?:%|percent)?/);
+    const r=await nv.volume(action==='set'?{action:'set',percent:pctMatch?parseInt(pctMatch[1],10):50}:{action:action}).catch(()=>null);
+    if(r&&r.ok)return action==='status'?('Volume is at '+r.percent+' percent.'):('Volume is now '+r.percent+' percent.');
+    return 'I could not change the volume on this phone.';
+  }
+
+  if(/^(silent|vibrate|ring)( mode)?\b/.test(t)||/\b(silent mode|vibrate mode|ring mode|dnd)\b/.test(t)){
+    const mode=/vibrate/.test(t)?'vibrate':/ring|normal/.test(t)?'normal':'silent';
+    if(!nv||!nv.ringerMode)return 'Sound profiles work in the NEXA Android app, not in the browser.';
+    const r=await nv.ringerMode({mode:mode}).catch(()=>null);
+    if(r&&r.ok)return mode==='silent'?'Silent mode on.':mode==='vibrate'?'Vibrate mode on.':'Ring mode on.';
+    if(r&&r.error==='dnd-permission')return 'Android needs notification access before I can go silent. Open Do Not Disturb access and allow NEXA.';
+    return 'I could not change the sound profile on this phone.';
+  }
+
+  if(/^(read|copy)?\s*(the )?clipboard\b/.test(t)||/^copy\b/.test(t)){
+    const write=t.match(/^copy\s+(.+)/);
+    if(!nv||!nv.clipboard)return 'The clipboard is only available in the NEXA Android app.';
+    if(write){
+      const r=await nv.clipboard({action:'write',text:write[1]}).catch(()=>null);
+      return r&&r.ok?'Copied.':'I could not copy that.';
+    }
+    const r=await nv.clipboard({action:'read'}).catch(()=>null);
+    if(r&&r.ok&&r.text)return 'The clipboard says: '+r.text;
+    return 'The clipboard is empty.';
+  }
+
+  if(/^(read (the )?screen|screen porh|screen-ot ki|summar(y|ise) (this )?(screen|page))/.test(t)){
+    if(!nv||!nv.readScreen)return 'Reading the screen works in the NEXA Android app with the accessibility service on.';
+    const r=await nv.readScreen().catch(()=>null);
+    if(!r||!r.ok)return 'I could not read the screen. Turn on the NEXA accessibility service first.';
+    const words=String(r.text||'').split(/\s+/).filter(Boolean).slice(0,28).join(' ');
+    return words?('On screen: '+words+(String(r.text||'').split(/\s+/).length>28?'…':'')):'The screen is empty.';
+  }
+  if(/^(scroll (down|up|koro)|scroll koro)/.test(t)){
+    const dir=/up/.test(t)?'up':'down';
+    if(!nv||!nv.screenAction)return 'Scrolling by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'scroll',direction:dir}).catch(()=>null);
+    return r&&r.ok?('Scrolled '+dir+'.'):'This screen does not scroll.';
+  }
+  if(/^(go back|back|pisot ja)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Going back by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'back'}).catch(()=>null);
+    return r&&r.ok?'Went back.':'Could not go back.';
+  }
+  if(/^(home screen|go home|home)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Home works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'home'}).catch(()=>null);
+    return r&&r.ok?'Home.':'Could not go home.';
+  }
+  if(/^(recent apps|recents|last apps)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Recent apps works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'recents'}).catch(()=>null);
+    return r&&r.ok?'Showing recent apps.':'Could not open recent apps.';
+  }
+  if(/^(screenshot|screen shot|take a screenshot)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Screenshots by voice work in the NEXA Android app.';
+    const r=await nv.screenAction({action:'screenshot'}).catch(()=>null);
+    return r&&r.ok?'Screenshot taken.':'This Android version does not allow the screenshot shortcut.';
+  }
+  if(/^tap /.test(t)){
+    const label=raw.replace(/^tap\s+/i,'').trim();
+    if(!nv||!nv.screenAction)return 'Tapping by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'click',text:label}).catch(()=>null);
+    return r&&r.ok?('Tapped '+label+'.'):('No tappable element matched '+label+'.');
+  }
+  if(/^type /.test(t)){
+    const value=raw.replace(/^type\s+/i,'').trim();
+    if(!nv||!nv.screenAction)return 'Typing by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'type',text:value}).catch(()=>null);
+    return r&&r.ok?'Typed into the focused field.':'No editable field is focused.';
+  }
+
+  /* ---- alarms, timers, reminders, calendar ---- */
+  const when=parseWhen(t);
+  const daily=/\b(daily|every ?day|protidin|প্রতিদিন|रोज)\b/.test(t);
+
+  if(/\b(alarm|এলার্ম|अलार्म)\b/.test(t)){
+    if(!when)return 'Tell me the time for the alarm, like “set an alarm for 6 am”.';
+    const date=whenDate(when);
+    const label=subjectOf(t,when)||'NEXA alarm';
+    if(nv&&nv.setAlarm){
+      const r=await nv.setAlarm({hour:date.getHours(),minute:date.getMinutes(),label:label}).catch(()=>null);
+      if(r&&r.ok)return 'Alarm set for '+fmtWhen(date)+'.';
+    }
+    addReminder({n:label,d:fmtWhen(date),at:date.getTime(),kind:'alarm'});
+    armWebReminder({n:label,at:date.getTime()});
+    return 'No system alarm in the browser, so I saved an alarm for '+fmtWhen(date)+' and it will ring while NEXA is open.';
+  }
+
+  if(/\b(timer|টাইমাৰ|टाइमर)\b/.test(t)||(when&&when.relSeconds&&/\b(remind|reminder|timer)\b/.test(t))){
+    if(!when||!when.relSeconds)return 'Tell me how long, like “set a 10 minute timer”.';
+    const seconds=when.relSeconds;
+    const label=subjectOf(t,when)||'NEXA timer';
+    if(nv&&nv.setTimer){
+      const r=await nv.setTimer({seconds:seconds,label:label}).catch(()=>null);
+      if(r&&r.ok)return 'Timer started for '+fmtDuration(seconds)+'.';
+    }
+    addReminder({n:label,d:'in '+fmtDuration(seconds),at:Date.now()+seconds*1000,kind:'timer'});
+    armWebReminder({n:label,at:Date.now()+seconds*1000});
+    return 'No system timer in the browser, so I set a '+fmtDuration(seconds)+' timer that runs while NEXA is open.';
+  }
+
+  if(/\b(remind|reminder|mone rakhu|mone korai|মনে ৰাখ|মনে কৰাই|याद)\b/.test(t)){
+    if(!when)return 'When should I remind you? Say the time, like “remind me at 7:30 pm”.';
+    const date=whenDate(when);
+    const label=subjectOf(t,when)||'Reminder';
+    const entry={n:label,d:(daily?'daily ':'')+fmtWhen(date),at:date.getTime(),kind:'reminder',repeat:daily?'daily':null};
+    addReminder(entry);
+    if(nv&&nv.setAlarm&&!daily){
+      const r=await nv.setAlarm({hour:date.getHours(),minute:date.getMinutes(),label:label}).catch(()=>null);
+      if(r&&r.ok)return 'Reminder set for '+fmtWhen(date)+'. The phone alarm will ring.';
+    }
+    const armed=armWebReminder(entry);
+    if(daily)return 'Daily reminder saved for '+fmtClock(date)+'. It is in your reminders list; the phone alarm covers today.';
+    return armed?('Reminder set for '+fmtWhen(date)+'. It will alert while NEXA is open.'):('Reminder saved for '+fmtWhen(date)+'.');
+  }
+
+  if(when&&/\b(calendar|event|meeting|appointment|schedule|miti|মিটিং|मीटिंग)\b/.test(t)){
+    const date=whenDate(when);
+    const label=subjectOf(t,when)||'NEXA event';
+    if(nv&&nv.createCalendarEvent){
+      const r=await nv.createCalendarEvent({title:label,start:date.getTime(),end:date.getTime()+3600000}).catch(()=>null);
+      if(r&&r.ok)return 'Opening your calendar to add “'+label+'” at '+fmtWhen(date)+'.';
+    }
+    addReminder({n:label,d:fmtWhen(date),at:date.getTime(),kind:'event'});
+    return 'No calendar here, so I saved “'+label+'” for '+fmtWhen(date)+' in your reminders.';
+  }
+
+  /* ---- notes, memory, lists ---- */
+  const remember=/^(please )?(remember|note|মনে ৰাখ|লিখি ৰাখ|याद रख)\b/.test(t);
+  const listAdd=t.match(/\b(shopping list|bazar list|list|notes?)\b.*\b(add|lagao|kora|লগাও|जोड़ो)\b/)||/\b(add|lagao)\b.*\b(to )?(shopping list|list|notes?)\b/.test(t);
+  if(remember||listAdd){
+    let body=raw.replace(/^(please\s+)?(remember|note)\s+(that\s+)?/i,'').replace(/\b(shopping list|bazar list|list|notes?)\s*(ot|ot|ত)?\s*/i,'').replace(/\b(add|lagao|kora|koro)\b/gi,'').trim();
+    if(!body)return 'What should I remember?';
+    prof.saved=prof.saved||[];
+    prof.saved.unshift(body);
+    saveP();
+    if(typeof renderLists==='function')renderLists();
+    return 'Saved: '+body;
+  }
+
+  if(/\b(briefing|good morning|aji ki ki|ki ki kaam|what.s my day)\b/.test(t)){
+    const now=new Date();
+    const rem=(prof.rem||[]).slice(0,4).map(function(x){return typeof x==='string'?x:x.n});
+    const saved=(prof.saved||[]).slice(0,3);
+    let line='It is '+fmtClock(now)+' on '+now.toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+'.';
+    if(rem.length)line+=' Your reminders: '+rem.join('; ')+'.';
+    if(saved.length)line+=' You asked me to remember: '+saved.join('; ')+'.';
+    if(!rem.length&&!saved.length)line+=' Nothing is on your list yet.';
+    return line;
+  }
+
+  /* ---- search, maps, calls ---- */
+  const searchMatch=raw.match(/\b(?:search|khuj|खोज)\s+(?:for\s+)?(.+?)(?:\s+on\s+(youtube|google|play store|maps))?$/i);
+  if(searchMatch){
+    const query=searchMatch[1].trim();
+    const site=(searchMatch[2]||'google').toLowerCase();
+    if(nv&&nv.webSearch){
+      const r=await nv.webSearch({query:query,site:/youtube/.test(site)?'youtube':'google'}).catch(()=>null);
+      if(r&&r.ok)return 'Searching '+query+' on '+site+'.';
+    }
+    const url=/youtube/.test(site)?('https://www.youtube.com/results?search_query='+encodeURIComponent(query)):('https://www.google.com/search?q='+encodeURIComponent(query));
+    if(nv&&nv.openUrl){const o=await nv.openUrl({url:url}).catch(()=>null);if(o&&o.ok)return 'Searching '+query+' on '+site+'.'}
+    return 'Searching '+query+' needs the Android app or an open browser tab.';
+  }
+
+  const navMatch=raw.match(/\b(?:navigate to|directions to|rasta|route to|nearest)\s+(.+)$/i);
+  if(navMatch){
+    const place=navMatch[1].trim();
+    if(nv&&nv.map){
+      const r=await nv.map({query:place,mode:/navigate|directions|route|rasta/i.test(raw)?'navigate':'search'}).catch(()=>null);
+      if(r&&r.ok)return 'Opening maps for '+place+'.';
+    }
+    return 'Maps navigation works in the NEXA Android app.';
+  }
+
+  const callMatch=raw.match(/\b(?:call|dial|phone)\s+([+0-9][0-9\s\-]{4,})$/i);
+  if(callMatch){
+    const number=callMatch[1].replace(/[^0-9+]/g,'');
+    if(nv&&nv.dial){
+      const r=await nv.dial({number:number}).catch(()=>null);
+      if(r&&r.ok)return 'Opening the dialer for '+number+'.';
+    }
+    return 'Calling needs the NEXA Android app.';
+  }
+
+  const waMatch=raw.match(/\bwhatsapp\b.*?([+0-9][0-9\s\-]{6,})/i);
+  if(waMatch){
+    const number=waMatch[1].replace(/[^0-9]/g,'');
+    const url='https://wa.me/'+number;
+    if(nv&&nv.openUrl){const r=await nv.openUrl({url:url}).catch(()=>null);if(r&&r.ok)return 'Opening WhatsApp for '+number+'.'}
+    return 'WhatsApp needs the Android app.';
+  }
+
+  /* ---- theme, voice, language ---- */
+  if(/\b(theme|colour|color|ultra violet|cyber neon|stealth ice|aurora|emerald)\b/.test(t)){
+    const idx=THEMES.findIndex(function(x){return t.indexOf(x[0].toLowerCase().split(' ')[0])>=0});
+    if(idx>=0){if(auto){clearInterval(autoT);auto=false}applyTheme(idx);return 'Switched to '+THEMES[ti][0]+'.'}
+  }
+  if(/\b(male|female|man|woman)\s*(voice|kantho|awaj)?\b/.test(t)&&/\bvoice|kantho|awaj|মাত\b/.test(t)){
+    const want=/female|woman/.test(t)?'female':'male';
+    prefs.voice=want;sv('nexa-prefs',prefs);
+    try{writeCapabilities({voice:want})}catch(e){}
+    const nv2=NV();if(nv2&&nv2.setVoiceLanguage)try{await nv2.setVoiceLanguage({lang:voiceLang(),gender:want})}catch(e){}
+    return want==='female'?'Female voice selected.':'Male voice selected.';
+  }
+  if(/\b(assamese|অসমীয়া|as-in)\b/.test(t)&&/\b(language|switch|koro|change|bolo)\b/.test(t)){li=2;return 'Assamese selected.'}
+  if(/\b(hindi|हिन्दी|hi-in)\b/.test(t)&&/\b(language|switch|koro|change|bolo)\b/.test(t)){li=1;return 'Hindi selected.'}
+  if(/\b(english|en-in)\b/.test(t)&&/\b(language|switch|koro|change|bolo)\b/.test(t)){li=0;return 'English selected.'}
+
+  return null;
+}
+window.NexaShell={run:commandAction,parseWhen:parseWhen,whenDate:whenDate,mathAnswer:mathAnswer};
+
 /* Real device actions run before any chat answer, so "open YouTube" opens YouTube. */
 function localAction(text){
   const raw=String(text||'').trim();
@@ -547,7 +929,9 @@ function localAction(text){
 }
 
 async function handle(text){setState('thinking');$('say').textContent=text;
-  let r=null;const act=localAction(text);if(act){try{r=await act}catch(e){r='I could not run that on this phone.'}}
+  let r=null;
+  try{r=await commandAction(text)}catch(e){console.warn('NEXA command failed',e)}
+  if(!r){const act=localAction(text);if(act){try{r=await act}catch(e){r='I could not run that on this phone.'}}}
   if(!r)r=await reply(text);
   if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
 function listen(){const nv=NV();if(nv){nativeListen(nv);return}

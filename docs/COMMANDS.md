@@ -1,0 +1,71 @@
+# NEXA command reference
+
+Every command below runs through one router (`commandAction` in
+`public/nexa-app.html`, exposed as `window.NexaShell.run`). The router runs before the AI:
+if the phone can really do the thing, NEXA does it and reports what the device confirmed.
+If nothing matches, the text goes to the AI. Nothing is ever claimed that the device did
+not return.
+
+The same router serves the mic inside the app, the wake word, and the **Voice commands**
+box in Device powers.
+
+## Reminders, alarms, timers, calendar
+
+| Say | What happens |
+| --- | --- |
+| "Set alarm for 6 am", "7.30 pm alarm lagao", "Ratipua 5 baje alarm dia" | Real alarm in the phone's clock app (`AlarmClock.ACTION_SET_ALARM`, `SET_ALARM` permission) |
+| "Set a 10 minute timer for tea", "5 minute timer lagao" | Real countdown in the clock app (`ACTION_SET_TIMER`) |
+| "Remind me at 7:30 pm", "Kal 4 baje meeting reminder dia", "2 ghonta pisot reminder" | Saved in Reminders **and** a real alarm at that minute |
+| "Daily 8 pm medicine reminder", "Protidin ratipua 7 baje walk reminder" | Saved as a daily reminder; the alarm covers the next occurrence |
+| "Schedule a meeting tomorrow at 3 pm", "10 December-ot dentist appointment" | Opens the calendar with the event filled in (`ACTION_INSERT` + 10 minute reminder) |
+| "Give me my morning briefing", "Aji ki ki kaam ase" | Reads the time, date, reminders and saved notes aloud |
+
+Time understanding covers `7.30 pm`, `19:30`, `7 baje`, `kal 4 baje`, `tomorrow at 10 am`,
+`in 15 minutes`, `2 ghonta pisot`, `10 minute baad`, and Assamese/Bengali/Devanagari digits.
+A time that already passed today means the next occurrence.
+
+**Browser limit, stated plainly:** a web page has no alarm API. In the browser the reminder
+is saved, a timer runs while the tab is open, and NEXA says exactly that instead of
+pretending a system alarm was set.
+
+## Device controls
+
+| Say | Native call |
+| --- | --- |
+| "Torch on kora", "Flashlight off karo" | `CameraManager.setTorchMode` |
+| "Volume barhao", "Volume komao", "Volume 40" | `AudioManager` music stream |
+| "Silent mode on kora", "Vibrate mode lagao", "Ring mode kor" | `AudioManager.setRingerMode` (silent needs notification-policy access) |
+| "Battery kiman percent ase?" | `BatteryManager` level and charging state |
+| "Open Wi-Fi settings", "Bluetooth settings kholo", "Hotspot settings" | Settings panels |
+| "Read clipboard", "Copy <text>" | Clipboard read/write |
+
+## Screen, navigation and search
+
+| Say | Native call |
+| --- | --- |
+| "Read my screen", "Screen-ot ki likha ase" | Accessibility `readScreenText` |
+| "Scroll down / up", "Go back", "Home", "Recent apps", "Screenshot" | `performGlobalAction` |
+| "Tap <label>", "Type <text>" | `clickText` / `typeText` on the accessibility tree |
+| "Open YouTube", "Instagram kholo", "Open google.com" | `PackageManager` launch, website fallback |
+| "Search cricket news on YouTube", "Search ... on Google" | Search intent inside the app, browser fallback |
+| "Navigate to Guwahati", "Nearest pharmacy dekhau" | `google.navigation:` / `geo:` intent |
+| "Call 98765 43210", "WhatsApp 98765 43210" | `ACTION_DIAL`, `wa.me` link |
+
+Screen actions need the NEXA accessibility service switched on. When it is off, NEXA says
+so instead of failing silently.
+
+## Notes, memory, utilities
+
+| Say | What happens |
+| --- | --- |
+| "Remember that I kept keys on the table" | Saved in the profile memory list |
+| "Shopping list-ot milk add kora" | Saved to the list |
+| "Calculate 245 * 18" | Local arithmetic (no network) |
+| "Switch to Ultra Violet", "Male voice", "Female voice", "Assamese language" | Theme, voice gender and language, stored in `nexa-ai.capabilities.v1` |
+| "Stop", "Chup kora" | Cancels speech immediately |
+
+## Deliberately not implemented
+
+These need data or permissions NEXA does not hold, so they are absent rather than faked:
+reading SMS, contacting a person by name from the address book, posting to social apps,
+and controlling other apps' internals. "Call <name>" resolves numbers only.

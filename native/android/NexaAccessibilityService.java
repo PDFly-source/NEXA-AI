@@ -189,6 +189,40 @@ public class NexaAccessibilityService extends AccessibilityService {
         }
     }
 
+    public boolean home() {
+        try {
+            return performGlobalAction(GLOBAL_ACTION_HOME);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean recents() {
+        try {
+            return performGlobalAction(GLOBAL_ACTION_RECENTS);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** API 28+ only; older devices simply report false. */
+    public boolean screenshot() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 28) return false;
+            return performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean notifications() {
+        try {
+            return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private AccessibilityNodeInfo activeRoot() {
         try {
             AccessibilityNodeInfo root = getRootInActiveWindow();

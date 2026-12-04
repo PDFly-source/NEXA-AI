@@ -240,6 +240,28 @@ export default function NativePanel() {
             Run
           </button>
         </div>
+        <div style={{ ...rowStyle, marginTop: 10 }}>
+          {[
+            "Set alarm for 6 am",
+            "Remind me at 7:30 pm",
+            "10 minute timer",
+            "Torch on",
+            "Battery",
+            "Calculate 245 * 18",
+            "Silent mode",
+            "Read my screen",
+            "Daily 8 pm medicine reminder",
+            "Navigate to Guwahati",
+          ].map((example) => (
+            <button
+              key={example}
+              style={{ ...button, padding: "7px 12px", fontSize: 12, fontWeight: 500 }}
+              onClick={() => setCommand(example)}
+            >
+              {example}
+            </button>
+          ))}
+        </div>
         <div style={rowStyle}>
           <button
             style={button}

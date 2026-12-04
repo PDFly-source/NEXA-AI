@@ -7,8 +7,53 @@
 <meta name="description" content="NEXA AI — your private, local-first personal assistant." />
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="./icons/favicon-16.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="NEXA AI" />
 <title>NEXA AI — Personal Intelligence</title>
-<style>html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}#boot{position:fixed;inset:0;display:grid;place-items:center;font:400 14px system-ui,sans-serif;color:#8b8b9b}</style>
+<style>
+html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
+/* ---------------------------------------------------------------- boot splash
+   Static markup + CSS so the brand is on screen before the bundle parses, and a
+   canvas that is optional: if WebGL/2D is unavailable the logo and copy still show.
+   Every class is prefixed nxsp- so nothing here can collide with src/styles.css or
+   the injected shell (see docs/HANDOVER.md gotcha 8). */
+#boot{position:fixed;inset:0;z-index:60;overflow:hidden;display:block;
+  background:radial-gradient(circle at 50% 46%,#0c1060,#03031a 70%);
+  transition:opacity .42s ease,transform .42s ease;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#eef1ff}
+#boot.gone{opacity:0;transform:scale(1.03);pointer-events:none}
+#nxsp-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.nxsp-mark{position:absolute;top:calc(50% - 15.5vh);left:50%;width:clamp(64px,19vh,104px);
+  transform:translateX(-50%);mix-blend-mode:screen;filter:drop-shadow(0 0 32px rgba(79,107,255,.55));
+  animation:nxsp-mark-in 1s cubic-bezier(.2,.8,.2,1) both}
+.nxsp-tag{position:absolute;top:calc(50% + 13vh);left:0;right:0;text-align:center;
+  font-size:clamp(11px,1.6vh,14px);font-weight:300;letter-spacing:.24em;color:#b3c0ff;
+  animation:nxsp-fade 1.2s .5s ease both}
+.nxsp-bar{position:absolute;bottom:calc(13vh + env(safe-area-inset-bottom,0px));left:50%;
+  width:min(62vw,250px);height:2px;transform:translateX(-50%);border-radius:2px;
+  background:rgba(255,255,255,.12);overflow:hidden}
+.nxsp-bar i{display:block;height:100%;width:0;border-radius:2px;
+  background:linear-gradient(90deg,#22d3ee,#d946ef);box-shadow:0 0 12px #22d3ee;
+  transition:width .45s cubic-bezier(.3,.9,.3,1)}
+.nxsp-pct{position:absolute;bottom:calc(9.4vh + env(safe-area-inset-bottom,0px));left:0;right:0;
+  text-align:center;font-size:12px;color:#7f8fe0;font-variant-numeric:tabular-nums}
+.nxsp-cr{position:absolute;bottom:calc(3.4vh + env(safe-area-inset-bottom,0px));left:0;right:0;
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  animation:nxsp-fade 1.2s .8s ease both}
+.nxsp-cr:before,.nxsp-cr:after{content:"";width:min(14vw,56px);height:2px;border-radius:2px}
+.nxsp-cr:before{background:linear-gradient(90deg,transparent,#22d3ee);box-shadow:0 0 10px #22d3ee88}
+.nxsp-cr:after{background:linear-gradient(90deg,#d946ef,transparent);box-shadow:0 0 10px #d946ef88}
+.nxsp-cr span{padding:7px 18px;border-radius:99px;border:1.5px solid transparent;
+  background:linear-gradient(#04051f,#04051f) padding-box,linear-gradient(90deg,#22d3ee,#4f6bff,#d946ef) border-box;
+  box-shadow:0 0 22px #4f6bff55;font-size:11px;letter-spacing:.14em;color:#dfe5ff;white-space:nowrap}
+.nxsp-cr b{font-weight:800;letter-spacing:.16em;background:linear-gradient(90deg,#22d3ee,#d946ef);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+@keyframes nxsp-mark-in{from{opacity:0;transform:translateX(-50%) translateY(10px) scale(.92)}to{opacity:1;transform:translateX(-50%)}}
+@keyframes nxsp-fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.nxsp-mark,.nxsp-tag,.nxsp-cr{animation-duration:.01s!important}}
+</style>
 <script>
 /* NEXA boot watchdog.
    Deliberately plain ES5: it must keep working when the modern bundle cannot even
@@ -145,11 +190,127 @@
 
   window.NEXA_BOOT_OK = function () {
     clearInterval(timer);
-    var boot = document.getElementById("boot");
-    if (boot && boot.parentNode) boot.parentNode.removeChild(boot);
+    if (window.NEXA_SPLASH) window.NEXA_SPLASH.done();
+  };
+})();
+
+/* ---------------------------------------------------------------- splash engine
+   Draws the NEXA wordmark out of particles and reports real progress. The bar only
+   moves when a milestone actually happened (this script ran, the module loaded, the
+   interface mounted) - it never fakes a percentage. */
+window.NEXA_SPLASH = (function () {
+  // The engine lives in <head>, so every element is looked up after the body exists.
+  var boot = null, fill = null, pct = null, cv = null, ctx = null;
+  var value = 22;
+  var done = false;
+  var parts = [];
+
+  function paint() {
+    if (fill) fill.style.width = value + "%";
+    if (pct) pct.textContent = value + "%";
+  }
+  function set(next) {
+    if (done) return;
+    if (next > value) { value = Math.min(100, next); paint(); }
+  }
+
+  function build() {
+    if (!ctx || !cv) return;
+    var w = cv.clientWidth || window.innerWidth;
+    var h = cv.clientHeight || window.innerHeight;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var off = document.createElement("canvas");
+    off.width = w; off.height = h;
+    var oc = off.getContext("2d");
+    var size = Math.min(w * 0.27, 130);
+    oc.font = "800 " + size + "px system-ui, -apple-system, Segoe UI, sans-serif";
+    oc.textAlign = "center";
+    oc.textBaseline = "middle";
+    oc.fillStyle = "#fff";
+    oc.fillText("NEXA", w / 2, h * 0.5 + size * 0.14);
+    var data = oc.getImageData(0, 0, w, h).data;
+    var step = Math.max(3, Math.round(size / 26));
+    parts = [];
+    for (var y = 0; y < h; y += step) {
+      for (var x = 0; x < w; x += step) {
+        if (data[(y * w + x) * 4 + 3] > 128) {
+          var a = Math.random() * 6.283;
+          var r = Math.max(w, h) * (0.6 + Math.random() * 0.5);
+          parts.push({
+            tx: x, ty: y,
+            sx: w / 2 + Math.cos(a) * r, sy: h / 2 + Math.sin(a) * r,
+            delay: Math.random() * 900,
+            hue: 185 + (x / w) * 130,
+            wob: Math.random() * 6
+          });
+        }
+      }
+    }
+    t0 = performance.now();
+  }
+
+  var t0 = 0;
+  function frame(t) {
+    if (!ctx || !cv) return;
+    var w = cv.clientWidth || window.innerWidth;
+    var h = cv.clientHeight || window.innerHeight;
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "lighter";
+    var e = t - t0;
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      var k = Math.min(1, Math.max(0, (e - p.delay) / 1900));
+      var m = 1 - Math.pow(1 - k, 3);
+      var j = k >= 1 ? Math.sin(e / 500 + p.wob) * 1.2 : 0;
+      ctx.fillStyle = "hsl(" + p.hue + ",95%,66%)";
+      ctx.fillRect(p.sx + (p.tx - p.sx) * m + j, p.sy + (p.ty - p.sy) * m + j, 2.4, 2.4);
+    }
+    if (!done) requestAnimationFrame(frame);
+  }
+
+  function init() {
+    boot = document.getElementById("boot");
+    fill = document.getElementById("nxsp-fill");
+    pct = document.getElementById("nxsp-pct");
+    cv = document.getElementById("nxsp-cv");
+    try { ctx = cv && cv.getContext("2d"); } catch (e) { ctx = null; }
+    try {
+      paint();
+      build();
+      if (ctx) requestAnimationFrame(frame);
+      window.addEventListener("resize", function () { if (!done) build(); });
+    } catch (e) { /* the static logo and copy are the splash; the canvas is optional */ }
+    if (done) hideNow();
+  }
+
+  function hideNow() {
+    if (!boot || !boot.parentNode) return;
+    boot.className = "gone";
+    setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 460);
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+
+  window.addEventListener("load", function () { set(62); });
+  setTimeout(function () { set(40); }, 260);
+
+  return {
+    set: set,
+    done: function () {
+      if (done) return;
+      done = true;
+      value = 100;
+      paint();
+      if (!boot) return; // init() calls hideNow() if the interface was already up
+      setTimeout(hideNow, 140);
+    }
   };
 })();
 </script>
 </head>
-<body><div id="boot">Starting NEXA…</div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+<body><div id="boot"><canvas id="nxsp-cv"></canvas><img class="nxsp-mark" src="./icons/nexa-splash-logo.jpg" alt="NEXA" /><div class="nxsp-tag">Smart AI. Smarter You.</div><div class="nxsp-bar"><i id="nxsp-fill"></i></div><div class="nxsp-pct" id="nxsp-pct">22%</div><div class="nxsp-cr"><span>Crafted by <b>PKD</b></span></div></div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

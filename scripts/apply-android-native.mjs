@@ -59,7 +59,7 @@ const copied = copyTree(join(nativeRoot, "res"), resDir);
 // The generated launcher background is white; NEXA's is the stage colour.
 writeFileSync(
   join(resDir, "values", "ic_launcher_background.xml"),
-  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#04040A</color>\n</resources>\n'
+  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#03031A</color>\n</resources>\n'
 );
 
 // ---------------------------------------------------------------- theme (no white splash)
@@ -67,11 +67,11 @@ writeFileSync(
 const stylesPath = join(resDir, "values", "styles.xml");
 let styles = readFileSync(stylesPath, "utf8");
 const launchTheme = `<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#04040A</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/nexa_splash_icon</item>
+        <item name="windowSplashScreenBackground">#03031A</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/nexa_splash_logo</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-        <item name="android:background">#04040A</item>
-        <item name="android:windowBackground">#04040A</item>
+        <item name="android:background">#03031A</item>
+        <item name="android:windowBackground">#03031A</item>
     </style>`;
 styles = styles.replace(/<style name="AppTheme\.NoActionBarLaunch"[\s\S]*?<\/style>/, launchTheme);
 styles = styles.replace(
@@ -94,6 +94,12 @@ const permissions = [
   "android.permission.FOREGROUND_SERVICE",
   "android.permission.FOREGROUND_SERVICE_MICROPHONE",
   "android.permission.MODIFY_AUDIO_SETTINGS",
+  // Alarms and timers are handed to the phone's clock app; the permission is what lets
+  // the AlarmClock intents through on every OEM build.
+  "android.permission.SET_ALARM",
+  // Silent mode is only allowed for apps the owner has granted notification policy access.
+  "android.permission.ACCESS_NOTIFICATION_POLICY",
+  "android.permission.VIBRATE",
 ];
 
 for (const permission of permissions) {
