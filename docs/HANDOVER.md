@@ -3,9 +3,18 @@
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
 working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Version: **0.4.0**. Last updated: 2026-12-04, on top of commit `f6a8d8f` (the 0.4.0 feature
-commit). This document was rewritten from the source during the 0.4.0 audit; where the old
-handover and the code disagreed, the code won and the old claim is listed in section 15.
+Version: **0.4.0**. Last updated: 2026-12-04.
+
+Audit commits on `main`:
+
+| Commit | What it is |
+| --- | --- |
+| `f6a8d8f` | the 0.4.0 feature commit that this document was audited against |
+| `2bd2f5b` | router fixes (script languages, morning/night, script time words, camera and settings routes), smoke job in CI, smoke grown to 71 assertions, these docs |
+| `55d8b39` | smoke cleanup fix so a green run cannot fail while removing the temporary Chrome profile |
+
+This document was rewritten from the source during the 0.4.0 audit; where the old handover and
+the code disagreed, the code won and the old claim is listed in section 15.
 
 ---
 
@@ -20,7 +29,8 @@ connects their own Gemini key, or uses the local router and local utilities with
 | Repo | `PDFly-source/NEXA-AI` (public, branch `main`, admin access) |
 | Live web | https://pdfly-source.github.io/NEXA-AI/ |
 | Last verified commit before this audit | `f6a8d8f17062f65c56e731a58144c5285ff37e24` |
-| Debug APK | Actions run [47355518063](https://github.com/PDFly-source/NEXA-AI/actions/runs/47355518063) (#76, SUCCESS), artifact `NEXA-AI-debug-apk`, id `15852291610`, 5.75 MB |
+| Debug APK (current) | Actions run [47362700475](https://github.com/PDFly-source/NEXA-AI/actions/runs/47362700475) (#78, SUCCESS, `55d8b39`), artifact `NEXA-AI-debug-apk`, id `15855639371`, 5.76 MB |
+| Debug APK (pre-audit) | run [47355518063](https://github.com/PDFly-source/NEXA-AI/actions/runs/47355518063) (#76, `f6a8d8f`), artifact id `15852291610`, 5.75 MB |
 | Signed release APK | Actions run [47356320267](https://github.com/PDFly-source/NEXA-AI/actions/runs/47356320267) (#13, SUCCESS), artifact `NEXA-AI-release-apk`, id `15852747098`, 4.78 MB |
 | Signed release AAB | same run, artifact `NEXA-AI-release-aab`, id `15851437684`, 4.85 MB |
 | APK verification report | same run, artifact `NEXA-AI-apk-verification`, id `15851577679` (`apksigner.txt`, `zipalign.txt`, `badging.txt`, `verification.txt`) |
@@ -35,8 +45,10 @@ copied from a log):
 | `app-release.apk` | 5,360,745 bytes | `ce6d26635d785ff87c9d5a5fa6efcd7e6817598f32e53b16432c51826daf78e9` |
 | `app-release.aab` | 5,177,528 bytes | `ef090b76ff7e1a7fe832baa7b9ea141e133c00a6952da7a826de9c2683611ce3` |
 
-That build is **not installed on a phone** (see section 15). It also predates this audit
-commit, so it does not contain the command router fixes described in section 5.
+That release build is **not installed on a phone** (see section 15) and it predates the audit
+commits, so it does not contain the command router fixes described in section 5. A new release
+build was deliberately not started: `android-release.yml` needs the owner's authorization, and
+a rebuild that nobody installs proves nothing new.
 
 The owner works in Assamese/English and tests on a real Infinix device running Android 16.
 They install the APK manually from the Actions artifact and report what they see.
@@ -384,6 +396,10 @@ Open security findings are listed in section 15 and in `docs/PRODUCTION-ROADMAP.
 | `npm run smoke:all` at the web root (`http://127.0.0.1:8125/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
 | `npm run smoke:all` under `/NEXA-AI/` (`http://127.0.0.1:8123/NEXA-AI/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
 | Negative control (bundle deliberately broken) | runner exits 1, so the gate is real |
+| `NEXA CI` #138 on `55d8b39`, job `smoke` | green: 71/71 at the web root and 71/71 under `/NEXA-AI/`, `exitCode: 0` for both targets |
+| `Deploy NEXA AI to GitHub Pages` #67 on `55d8b39` | SUCCESS |
+| `Build NEXA Android APK` #78 on `55d8b39` | SUCCESS, artifact `NEXA-AI-debug-apk` 5.76 MB |
+| `NEXA CI` #137 on `2bd2f5b` | the suite was green (71/71 both mounts) but the job failed on `ENOTEMPTY` while removing the temporary Chrome profile; fixed in `55d8b39` |
 
 `npm run smoke:all` is new: it serves `dist/` at both mount styles, starts a headless Chrome,
 runs `scripts/smoke/check.mjs` against each, and writes `smoke-report/`. CI now runs it in the
@@ -445,7 +461,7 @@ npm run smoke:all             # both mounts, headless Chrome, 71 assertions
 
 | Workflow | What it does |
 | --- | --- |
-| `ci.yml` (`NEXA CI`) | job `validate`: install, typecheck, build, shell validation. job `smoke`: install, build, install Chrome for Testing, `npm run smoke:all` against both mounts, upload `smoke-report/` on failure |
+| `ci.yml` (`NEXA CI`) | job `validate`: install, typecheck, build, shell validation. job `smoke`: install, build, install Chrome for Testing, `npm run smoke:all` against both mounts, upload `smoke-report/` on failure. Green on #138 |
 | `validate.yml` (`NEXA pull request validation`) | PR build gate |
 | `deploy.yml` | builds `dist/` and publishes to GitHub Pages |
 | `android-apk.yml` | debug APK, path-filtered on `src/**`, `public/**`, `native/**`, `scripts/**`, `package.json`, `capacitor.config.ts`, the workflow itself |
