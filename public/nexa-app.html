@@ -397,6 +397,23 @@ function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000)
   $('state').textContent=label||({idle:'Tap the mic to start',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…'})[s]}
 async function initMic(){if(analyser)return;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});const c=new (window.AudioContext||window.webkitAudioContext)();const src=c.createMediaStreamSource(s);analyser=c.createAnalyser();analyser.fftSize=128;src.connect(analyser);buf=new Uint8Array(analyser.frequencyBinCount)}catch(e){analyser=null}}
 async function reply(text){const t=text.toLowerCase();
+  if(window.NexaNative){
+    try{
+      if(/what(?:'s| is) on my screen|read (?:my )?screen|screen content/.test(t)){
+        const visible=await window.NexaNative.readScreen();
+        return visible.trim()?("Visible screen text:\\n"+visible.slice(0,5000)):"There is no readable text on the current screen, or screen access is not enabled.";
+      }
+      const tap=t.match(/^(?:please )?(?:tap|click|open) (.+)$/);
+      if(tap){const target=tap[1].trim();const clicked=await window.NexaNative.tapText(target);return clicked?("Tapped "+target+"."):("I couldn't find a clickable item labelled "+target+".");}
+      if(/read (?:my )?notifications|any notifications|recent notifications/.test(t)){
+        const notifications=await window.NexaNative.getNotifications();
+        return notifications||"There are no recent notifications available.";
+      }
+      if(/\\b(pause|play|resume) (?:the )?(?:music|song|media)\\b/.test(t)){await window.NexaNative.controlMedia("toggle");return "Sent the media play/pause command.";}
+      if(/\\bnext (?:song|track)\\b/.test(t)){await window.NexaNative.controlMedia("next");return "Sent the next-track command.";}
+      if(/\\bprevious (?:song|track)\\b/.test(t)){await window.NexaNative.controlMedia("previous");return "Sent the previous-track command.";}
+    }catch(error){return error instanceof Error?error.message:"That native Android feature is unavailable or permission has not been granted.";}
+  }
   if(NEXA_ENDPOINT){try{const r=await fetch(NEXA_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,lang:langs[li][1]})});return (await r.json()).reply}catch(e){return"I couldn’t reach my AI service. Check the connection and try again."}}
   await new Promise(r=>setTimeout(r,900));
   if(/colou?r|theme/.test(t)){const m=THEMES.findIndex(x=>t.includes(x[0].toLowerCase().split(' ')[0]));if(auto){clearInterval(autoT);auto=false}applyTheme(m>=0?m:(ti+1)%THEMES.length);return"Switched to "+THEMES[ti][0]+"."}
