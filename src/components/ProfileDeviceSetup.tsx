@@ -3,7 +3,7 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 import {UserCircle,Mic,KeyRound,Brain,Bell,ShieldCheck,Battery,Accessibility,Camera,Clock,Moon,ChevronDown,ChevronLeft,X,Save,RefreshCw,CheckCircle2,XCircle,AlertCircle,ExternalLink} from "lucide-react";
 type K="overlay"|"microphone"|"notifications"|"battery"|"accessibility"|"notificationAccess"|"camera"|"alarms"|"dnd"|"phone"|"callLog"|"contacts"|"sms";type Status=Record<K,boolean>;
 const empty:Status={overlay:false,microphone:false,notifications:false,battery:false,accessibility:false,notificationAccess:false,camera:false,alarms:false,dnd:false,phone:false,callLog:false,contacts:false,sms:false};
-const Native=registerPlugin<{checkStatus():Promise<Status>;openSetting(o:{permission:K}):Promise<void>}>("NexaPermissions");
+const Native=registerPlugin<{checkStatus():Promise<Status>;openSetting(o:{permission:K}):Promise<void>;readVisibleScreen():Promise<{text:string}>;recentNotifications():Promise<{notifications:unknown[]}>;listContacts():Promise<{contacts:unknown[]}>;recentCalls():Promise<{calls:unknown[]}>;openDialer(o?:Record<string,never>):Promise<void>;composeSms(o?:Record<string,never>):Promise<void>}>("NexaPermissions");
 const checks:{key:K;title:string;desc:string;icon:any;optional?:boolean;unused?:boolean}[]=[
 {key:"overlay",title:"Display over other apps",desc:"Needed for Hey NEXA, floating bubble and background launches",icon:ExternalLink},
 {key:"microphone",title:"Microphone",desc:"Needed to hear your voice and enabled wake-word features",icon:Mic},
