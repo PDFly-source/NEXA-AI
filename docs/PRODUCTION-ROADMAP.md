@@ -1,6 +1,6 @@
 # NEXA AI - Production roadmap
 
-Updated on 2026-12-04 for version 0.5.2 permission-prompt correction branch (based on 0.5.1) (base commit `f6a8d8f`, plus
+Updated on 2026-12-04 for merged version 0.5.2 and verified signed release (base commit `f6a8d8f`, plus
 the 0.4.0 audit commit). Every status below was checked against the code, the workflows or the
 built artifacts. Nothing here is inherited from the previous roadmap, which mixed "the source
 exists" with "it works on the phone".
@@ -22,7 +22,7 @@ artifact inspection, or the owner's report from the phone. A green CI run is nev
 evidence.
 
 
-## 0.5.2 — native Android permission prompts (branch validation pending)
+## 0.5.2 — native Android permission prompts (merged; signed release built)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -32,11 +32,11 @@ evidence.
 | Standard Android permission appearance | **DEVICE TEST PENDING** | Android owns the dialog appearance; OEM may display camera and microphone separately |
 | Continue onboarding after request | **IMPLEMENTED (source)** | onboarding proceeds without a custom overlay; individual features remain permission-gated |
 | Package version | **0.5.2** | package.json bumped |
-| CI / Android build | **PENDING** | PR CI must complete |
-| Signed production APK | **NOT BUILT** | requires passing CI and production release workflow |
+| CI / Android build | **DONE** | PR validation, smoke suite and debug APK build passed (runs #47391072654, #47391483084, #47391483615) |
+| Signed production APK | **DONE (artifact)** | run #47391483083; v2+v3 signature verification and zipalign passed; APK SHA-256 `35e8917169137c6d37f646039a4ec0123f1089768819721f99c40e3c431c85ce` |
 | Infinix Android 16 test | **PENDING** | must confirm the native prompt visually and confirm both permissions work |
 
-Voice pack remains the existing hosted 20-clip fixed-response pack. Arbitrary responses still use Android's installed TTS. Full offline neural TTS/STT and Assamese acoustic models are not included in this permission fix.
+Voice pack remains the existing hosted 20-clip fixed-response pack. Arbitrary responses still use Android's installed TTS. Full offline neural TTS/STT and Assamese acoustic models are not included in this permission fix. Physical Infinix / Android 16 validation remains pending.
 
 ## 0. 0.5.0 status
 
