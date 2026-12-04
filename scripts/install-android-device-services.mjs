@@ -26,7 +26,7 @@ public class NexaAccessibilityService extends AccessibilityService{
  @Override public void onInterrupt(){}
  @Override public void onDestroy(){if(instance==this)instance=null;super.onDestroy();}
  public String visibleText(){AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null)return "";StringBuilder out=new StringBuilder();collect(root,out,0);return out.toString();}
- private void collect(AccessibilityNodeInfo n,StringBuilder out,int depth){if(n==null||depth>35||out.length()>12000)return;CharSequence t=n.getText();if(t!=null&&t.length()>0)out.append(t).append('\n');for(int i=0;i<n.getChildCount();i++)collect(n.getChild(i),out,depth+1);}
+ private void collect(AccessibilityNodeInfo n,StringBuilder out,int depth){if(n==null||depth>35||out.length()>12000)return;CharSequence t=n.getText();if(t!=null&&t.length()>0)out.append(t).append('\\n');for(int i=0;i<n.getChildCount();i++)collect(n.getChild(i),out,depth+1);}
  public boolean tapText(String target){AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null)return false;return tap(root,target);}
  private boolean tap(AccessibilityNodeInfo n,String target){if(n==null)return false;CharSequence t=n.getText();if(t!=null&&t.toString().equalsIgnoreCase(target)&&n.isClickable())return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);for(int i=0;i<n.getChildCount();i++)if(tap(n.getChild(i),target))return true;return false;}
 }`);
