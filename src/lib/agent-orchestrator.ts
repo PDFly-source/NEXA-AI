@@ -65,6 +65,7 @@ export async function runMission(task: string, adapter: AgentAdapter, options: {
 }
 function finish(id: string, task: string, agents: AgentResult[], result: string, createdAt: number): MissionResult {
   const completedAt = Date.now(), successes = agents.filter(x => x.status === "completed").length;
-  const status = result ? "completed" : successes ? "partial" : agents.some(x => x.status === "cancelled") ? "cancelled" : "failed";
+  const wasCancelled = agents.some(x => x.status === "cancelled");
+  const status = wasCancelled ? "cancelled" : result ? "completed" : successes ? "partial" : "failed";
   return { id, task, status, result, agents, createdAt, completedAt };
 }
