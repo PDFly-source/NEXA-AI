@@ -72,6 +72,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
 (function () {
   var errors = [];
   var panelShown = false;
+  var bootComplete = false;
   var started = Date.now();
 
   function report(message) {
@@ -86,9 +87,10 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
     } catch (e) {}
   }
 
+  // React mounting its wrapper is NOT proof that the nested assistant UI rendered.
+  // Only the explicit NEXA_BOOT_OK signal ends the native startup watchdog.
   function rootEmpty() {
-    var root = document.getElementById("root");
-    return !root || root.children.length === 0;
+    return !bootComplete;
   }
 
   function webviewInfo() {
@@ -106,7 +108,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
   }
 
   function paint(reason) {
-    if (panelShown || !rootEmpty()) return;
+    if (panelShown || bootComplete) return;
     panelShown = true;
     try {
       var wrap = document.createElement("div");
@@ -169,8 +171,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
       wrap.appendChild(list);
       wrap.appendChild(row);
 
-      var host = document.getElementById("root") || document.body;
-      host.appendChild(wrap);
+      document.body.appendChild(wrap);
     } catch (e) {}
   }
 
@@ -179,7 +180,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
     function (event) {
       var message = (event && event.message) || (event && event.target && (event.target.src || event.target.href)) || "Unknown script error";
       report(message);
-      setTimeout(function () { if (rootEmpty()) paint("A script could not start on this device."); }, 1500);
+      setTimeout(function () { if (!bootComplete) paint("A script could not start on this device."); }, 1500);
     },
     true
   );
@@ -187,18 +188,19 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
   window.addEventListener("unhandledrejection", function (event) {
     var reason = event && event.reason;
     report((reason && reason.message) || reason);
-    setTimeout(function () { if (rootEmpty()) paint("Startup stopped before the interface was drawn."); }, 1500);
+    setTimeout(function () { if (!bootComplete) paint("Startup stopped before the interface was drawn."); }, 1500);
   });
 
   var timer = setInterval(function () {
-    if (!rootEmpty()) { clearInterval(timer); return; }
-    if (Date.now() - started > 9000) {
+    if (bootComplete) { clearInterval(timer); return; }
+    if (Date.now() - started > 12000) {
       clearInterval(timer);
-      paint("The interface did not finish loading. The device may be running an old Android System WebView.");
+      paint("The assistant interface did not finish rendering. You can copy the diagnostics and send them for a targeted fix.");
     }
   }, 400);
 
   window.NEXA_BOOT_OK = function () {
+    bootComplete = true;
     clearInterval(timer);
     if (window.NEXA_SPLASH) window.NEXA_SPLASH.done();
   };
