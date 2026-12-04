@@ -5,21 +5,12 @@ name: Build NEXA Release
 #   KEYSTORE_PASSWORD   store password
 #   KEY_ALIAS           key alias inside the keystore
 #   KEY_PASSWORD        key password
+# Signed releases are owner-gated: the owner's standing rule is that a production signed
+# release is never published without their exact confirmation "DEPLOY-PRODUCTION".
+# Until 0.5.3 this workflow also fired on every push to main, which published signed
+# builds nobody approved (0.5.4 went out that way). Manual dispatch only.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "public/**"
-      - "src/**"
-      - "index.html"
-      - "native/**"
-      - "scripts/**"
-      - "package.json"
-      - "capacitor.config.ts"
-      - ".github/workflows/android-release.yml"
-    tags:
-      - "v*"
 
 permissions:
   contents: read

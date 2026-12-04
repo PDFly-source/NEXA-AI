@@ -16,8 +16,11 @@ export default function KnowledgeVault() {
     if(extension==="pdf"){
       const pdfjs=await import("pdfjs-dist");
       pdfjs.GlobalWorkerOptions.workerSrc=new URL("pdfjs-dist/build/pdf.worker.min.mjs",import.meta.url).toString();
-      const document=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
-      if(document.numPages>100){await document.destroy();throw new Error("PDF is over the 100-page import limit.");}
+      // pdfjs-dist 6 removed PDFDocumentProxy.destroy(); the loading task owns the worker now.
+      // Releasing it through the task keeps the worker from leaking after every import.
+      const task=pdfjs.getDocument({data:await file.arrayBuffer()});
+      const document=await task.promise;
+      if(document.numPages>100){await task.destroy();throw new Error("PDF is over the 100-page import limit.");}
       const pages:string[]=[];
       try{
         for(let pageNumber=1;pageNumber<=document.numPages;pageNumber++){
@@ -25,7 +28,7 @@ export default function KnowledgeVault() {
           const content=await page.getTextContent();
           pages.push(content.items.map(item=>"str" in item?item.str:"").join(" "));
         }
-      }finally{await document.destroy();}
+      }finally{await task.destroy();}
       return pages.join("\n\n");
     }
     if(extension==="docx"){

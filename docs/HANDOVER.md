@@ -102,6 +102,28 @@ How it works in the app:
 | Playback | `playVoiceClip` plays the local MP3 through `MediaPlayer`; `speak()` uses a clip only when the text is one of the fixed lines, otherwise the device voice answers |
 | Privacy | the download is the only network call in the pack path; nothing is uploaded and the clips stay in app storage |
 
+### Security: PDF.js arbitrary-code-execution fix (0.5.5)
+
+`npm audit --omit=dev` reported one high-severity production advisory:
+**GHSA-hq66-cqwq-w95j**, arbitrary JavaScript execution when opening a malicious PDF, in
+`pdfjs-dist` `>=5.6.83 <6.2.108`. The app imports user PDFs in Knowledge Vault, so this was
+reachable, not theoretical. Upgraded `5.7.284 -> 6.5.438`.
+
+pdfjs 6 removed `PDFDocumentProxy.destroy()`, so `KnowledgeVault.extractDocumentText` now keeps
+the loading task and releases the worker with `task.destroy()`. Verified by parsing a generated
+one-page PDF through the built bundle in headless Chrome: `{"pages":1,"text":"NEXA PDF TEST"}`,
+no console errors. `npm audit --omit=dev` is now **0 vulnerabilities**.
+
+Remaining advisory is `tar` (high, `>=7.5.22 <8.0.0`) pulled in by `@capacitor/cli`, a
+**dev-only** build tool. It is not in the APK; the production audit is clean.
+
+### Signed releases are owner-gated again (0.5.5)
+
+`android-release.yml` had gained a `push: branches: [main]` trigger, so any push published a
+signed APK and AAB without approval (0.5.4 went out that way). It is now `workflow_dispatch`
+only, matching the standing rule that a production signed release needs the owner's exact
+`DEPLOY-PRODUCTION`. The debug-APK workflow still builds on push for device testing.
+
 ### Blank/blue screen on first launch — root cause found and fixed (0.5.4)
 
 The 0.5.3 blank screen was not a WebView, WebGL or splash problem. `public/nexa-onboarding.html`
