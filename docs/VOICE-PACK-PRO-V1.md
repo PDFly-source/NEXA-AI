@@ -16,8 +16,8 @@ Target languages: Indian English, Hindi, Hinglish, Assamese. All model assets ar
 A single 140–185 MB archive containing every requested STT and TTS model is not a verified or realistic target:
 
 - The official Vosk catalogue lists `vosk-model-small-en-in-0.4` at 36 MB, Apache-2.0.
-- The same official Vosk catalogue does not list a 42 MB small Hindi model. Do not ship a made-up model path or size.
-- An Android-ready IndicConformer export listing includes Assamese and Hindi, but estimates about 190 MB per language model plus shared tokens. Assamese STT alone can exceed the original total archive budget.
+- The official Vosk catalogue lists `vosk-model-small-hi-0.22` at 42 MB, Apache-2.0. It is a valid candidate for the Hindi module.
+- An Android-ready IndicConformer export includes Assamese and Hindi, estimating about 190 MB per language model plus shared tokens. This is a larger alternative to the smaller Hindi Vosk model; Assamese STT alone can exceed the original total archive budget.
 - The Sherpa-ONNX published TTS catalogue includes Hindi and English model families, but not Assamese in its listed monolingual set.
 
 Therefore v1 uses **modular packs** instead of one mandatory ZIP. Users download only the languages/personas they want. A future size budget must be based on the exact model files and measured compressed/uncompressed sizes.
