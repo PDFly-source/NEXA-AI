@@ -1,0 +1,220 @@
+package ai.nexa.personal;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.util.Log;
+import android.webkit.WebSettings;
+
+import java.util.Locale;
+
+/**
+ * Small shared helper used by the NEXA native services and the Capacitor plugin.
+ * Everything here is on-device: no network, no upload, no analytics.
+ */
+public final class NexaBridge {
+
+    private static final String TAG = "NexaBridge";
+    public static final String PREFS = "nexa-native";
+    public static final String KEY_LAST_WEB_ERROR = "lastWebError";
+    public static final String KEY_LAST_CALL = "lastCall";
+    public static final String KEY_WAKE_AT = "lastWakeAt";
+    public static final String KEY_TTS_LANG = "ttsLang";
+
+    /**
+     * Packages NEXA refuses to read or touch: money, credentials, keyboards and the
+     * system settings screens that hold them.
+     */
+    private static final String[] BLOCKED = new String[] {
+        "bank", "paisa", "paytm", "phonepe", "one97", "upi", "wallet", "cred",
+        "zerodha", "groww", "indmoney", "kuvera", "coinbase", "binance", "wazirx",
+        "password", "1password", "bitwarden", "lastpass", "dashlane", "keepass",
+        "authenticator", "authy", "inputmethod", "keyboard", "autofill",
+        "com.android.settings", "com.google.android.settings", "vault"
+    };
+
+    private NexaBridge() {}
+
+    public static boolean isBlockedPackage(String pkg) {
+        if (pkg == null) return true;
+        String value = pkg.toLowerCase(Locale.US);
+        if (value.isEmpty()) return true;
+        for (String needle : BLOCKED) {
+            if (value.contains(needle)) return true;
+        }
+        return false;
+    }
+
+    /** Removes one-time-password style values from anything we are about to surface. */
+    public static String stripSecrets(String text) {
+        if (text == null) return "";
+        String cleaned = text;
+        try {
+            cleaned = cleaned.replaceAll(
+                "(?i)((?:otp|o\\.t\\.p|one[\\s-]?time(?:\\s+password|\\s+code)?|verification\\s+code|security\\s+code|code)\\D{0,14})(\\d{3,8})",
+                "$1••••"
+            );
+            cleaned = cleaned.replaceAll("(?i)\\b(\\d{4,8})\\s+is\\s+your\\b", "•••• is your");
+        } catch (Exception ignored) {}
+        return cleaned;
+    }
+
+    public static boolean accessibilityEnabled(Context ctx) {
+        try {
+            String enabled = Settings.Secure.getString(ctx.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (enabled == null) return false;
+            return enabled.toLowerCase(Locale.US).contains(ctx.getPackageName().toLowerCase(Locale.US));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean accessibilityConnected() {
+        return NexaAccessibilityService.get() != null;
+    }
+
+    public static boolean listenerEnabled(Context ctx) {
+        try {
+            String enabled = Settings.Secure.getString(ctx.getContentResolver(), "enabled_notification_listeners");
+            if (enabled == null) return false;
+            return enabled.toLowerCase(Locale.US).contains(ctx.getPackageName().toLowerCase(Locale.US));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean overlayAllowed(Context ctx) {
+        try {
+            return Settings.canDrawOverlays(ctx);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static String webViewVersion(Context ctx) {
+        try {
+            String ua = WebSettings.getDefaultUserAgent(ctx);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Chrome/([0-9.]+)").matcher(ua);
+            if (m.find()) return m.group(1);
+            return ua;
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    public static void remember(Context ctx, String key, String value) {
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            prefs.edit().putString(key, value).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static String recall(Context ctx, String key) {
+        try {
+            return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, "");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    // ---------------------------------------------------------------- text to speech
+
+    private static TextToSpeech tts;
+    private static boolean ttsReady;
+    private static String pendingText;
+    private static String pendingLang;
+
+    public static void speak(final Context ctx, final String text) {
+        speak(ctx, text, recall(ctx, KEY_TTS_LANG));
+    }
+
+    /** Speaks on the device engine. Falls back to the default locale when the voice is missing. */
+    public static void speak(final Context ctx, final String text, final String lang) {
+        if (text == null || text.trim().isEmpty()) return;
+        final Context app = ctx.getApplicationContext();
+        Runnable work = new Runnable() {
+            public void run() {
+                try {
+                    if (tts == null) {
+                        pendingText = text;
+                        pendingLang = lang;
+                        tts = new TextToSpeech(app, new TextToSpeech.OnInitListener() {
+                            public void onInit(int status) {
+                                ttsReady = status == TextToSpeech.SUCCESS;
+                                if (ttsReady) applyLanguage(pendingLang);
+                                String queued = pendingText;
+                                pendingText = null;
+                                if (ttsReady && queued != null) speakNow(queued);
+                                if (!ttsReady) Log.w(TAG, "TTS engine unavailable");
+                            }
+                        });
+                        return;
+                    }
+                    if (!ttsReady) return;
+                    applyLanguage(lang);
+                    speakNow(text);
+                } catch (Exception e) {
+                    Log.w(TAG, "speak failed", e);
+                }
+            }
+        };
+        new Handler(Looper.getMainLooper()).post(work);
+    }
+
+    private static void applyLanguage(String lang) {
+        if (tts == null) return;
+        try {
+            Locale locale = localeOf(lang);
+            int result = tts.setLanguage(locale);
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale.getDefault());
+            }
+            tts.setSpeechRate(0.98f);
+        } catch (Exception ignored) {}
+    }
+
+    public static Locale localeOf(String lang) {
+        if (lang == null || lang.trim().isEmpty()) return Locale.getDefault();
+        String value = lang.trim().replace('_', '-');
+        String[] parts = value.split("-");
+        if (parts.length >= 2) return new Locale(parts[0], parts[1]);
+        return new Locale(parts[0]);
+    }
+
+    private static void speakNow(String text) {
+        try {
+            String utteranceId = "nexa-" + System.currentTimeMillis();
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+        } catch (Exception ignored) {}
+    }
+
+    public static void stopSpeaking() {
+        try {
+            if (tts != null) tts.stop();
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean ttsAvailable() {
+        return ttsReady;
+    }
+
+    public static void setTtsLanguage(String lang) {
+        if (lang == null) return;
+        applyLanguage(lang);
+    }
+
+    static void attachProgressListener(UtteranceProgressListener listener) {
+        try {
+            if (tts != null) tts.setOnUtteranceProgressListener(listener);
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean isAtLeast(int sdk) {
+        return Build.VERSION.SDK_INT >= sdk;
+    }
+}

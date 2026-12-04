@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nexa_accessibility_label">NEXA screen reading and control</string>
+    <string name="nexa_accessibility_description">NEXA reads the screen and taps, types or scrolls only when you ask it to. It never reads passwords or one-time codes and never works inside banking, payment or password apps.</string>
+    <string name="nexa_listener_label">NEXA notification access</string>
+</resources>

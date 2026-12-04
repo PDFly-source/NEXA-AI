@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NEXA orb: the same violet/cyan identity as the in-app stage. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="62%p"
+        android:centerX="0.42"
+        android:centerY="0.36"
+        android:startColor="#E9D5FF"
+        android:centerColor="#A855F7"
+        android:endColor="#1B1030" />
+</shape>
