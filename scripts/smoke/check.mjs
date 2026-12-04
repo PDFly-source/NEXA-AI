@@ -174,12 +174,20 @@ const voice = await js(`(async () => {
   const input = section && section.querySelector('input[placeholder^="Say a command"]');
   const runButton = section && [...section.querySelectorAll("button")].find((b) => /^Run$/.test((b.textContent || "").trim()));
   const type = async (value) => {
+    // Wait for the reply instead of guessing a delay. A fixed 250 ms was enough on a fast
+    // machine and flaked on a cold CI runner, which failed an otherwise correct assertion.
+    const before = window.__speech.length + window.__calls.length;
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
     setter.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 40));
     runButton.click();
-    await new Promise((r) => setTimeout(r, 250));
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 40));
+      if (window.__speech.length + window.__calls.length > before) break;
+    }
+    await new Promise((r) => setTimeout(r, 100));
   };
   const out = {};
   if (!input || !runButton) return { ready: false };
