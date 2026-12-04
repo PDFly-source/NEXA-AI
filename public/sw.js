@@ -1,5 +1,6 @@
-const CACHE = "nexa-ai-shell-v1";
-const SHELL = ["/NEXA-AI/", "/NEXA-AI/manifest.webmanifest", "/NEXA-AI/icon.svg"];
+const CACHE = "nexa-ai-shell-v2";
+const BASE = new URL("./", self.location.href);
+const SHELL = [new URL("./", BASE).href, new URL("manifest.webmanifest", BASE).href, new URL("icon.svg", BASE).href, new URL("nexa-voice.html", BASE).href];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -12,9 +13,9 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).then(response => {
       const copy = response.clone();
-      caches.open(CACHE).then(cache => cache.put("/NEXA-AI/", copy));
+      caches.open(CACHE).then(cache => cache.put(new URL("./", BASE).href, copy));
       return response;
-    }).catch(() => caches.match("/NEXA-AI/")));
+    }).catch(() => caches.match(new URL("./", BASE).href)));
     return;
   }
   event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {

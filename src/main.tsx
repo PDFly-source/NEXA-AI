@@ -9,7 +9,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/NEXA-AI/sw.js").catch(error => {
+    const workerUrl = new URL("./sw.js", import.meta.env.BASE_URL);
+    navigator.serviceWorker.register(workerUrl).catch(error => {
       console.warn("NEXA offline worker registration failed", error);
     });
   });
