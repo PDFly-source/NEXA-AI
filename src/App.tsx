@@ -82,6 +82,8 @@ export default function App() {
  const [taskTitle,setTaskTitle]=useState(""), [taskDue,setTaskDue]=useState("");
  const bottom=useRef<HTMLDivElement>(null);
  const referenceRoot = useRef<HTMLDivElement>(null);
+ const hostConfigRef = useRef({apiKey,model:aiSettings.model,threads});
+ useEffect(()=>{hostConfigRef.current={apiKey,model:aiSettings.model,threads};},[apiKey,aiSettings.model,threads]);
  const active=threads.find(t=>t.id===activeId)||threads[0];
  useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(threads));},[threads]);
  useEffect(()=>{localStorage.setItem(NOTES_KEY,JSON.stringify(notes));},[notes]);
@@ -114,7 +116,7 @@ export default function App() {
      Array.from(document.body.childNodes).forEach(node=>{if(!beforeScriptNodes.has(node)&&node!==script)root.appendChild(node)});
      script.remove();
     }
-    window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
+    const config=hostConfigRef.current;window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!config.apiKey.trim(),model:config.model,threads:config.threads},"*");
    }catch(error){console.error("NEXA original UI failed to initialize",error);}
   })();
   return()=>{cancelled=true;};
