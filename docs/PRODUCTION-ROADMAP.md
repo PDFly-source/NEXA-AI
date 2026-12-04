@@ -34,11 +34,28 @@ evidence.
 | Call assistant four-permission batch | **DEVICE TEST PENDING** | `requestCallPermissions`, manifest permissions added |
 | Male/Female voice switching | **DONE (source)** | menu writes through to `setVoiceLanguage`; native applies a neutral voice instead of keeping the old one |
 | STT / typo healer | **DONE** | `healSpeech` + narrow fuzzy repair, 75/75 smoke still green |
-| Voice pack download (<100 MB) | **BLOCKED** | no hosted pack and no Vosk runtime in the APK; the row says "Not published" rather than faking progress |
+| Voice pack archive manager | **IMPLEMENTED (source + Android CI)** | app-private HTTPS download, SHA-256 verification, safe ZIP extraction, install/list/remove Capacitor APIs; PR #20 debug APK CI succeeds. UI is not wired and no archive is published |
+| Neural offline voice pack (Vosk/Sherpa TTS/STT) | **BLOCKED / NOT COMPLETE** | compatible inference runtime, model load/unload, licensed model binaries, verified GitHub Release asset, UI progress/cancel/resume and physical Android 16 tests remain outstanding |
 | `android:allowBackup="false"` | **DEVICE TEST PENDING** | manifest patch; needs an upgrade install to confirm nothing depends on restore |
 | Signed release of 0.5.0 | **BLOCKED on owner authorization** | the owner's own gate requires the exact words `DEPLOY-PRODUCTION` |
 
 ---
+
+### Premium Voice Pack Pro v1 — PR #20
+
+| Feature | Status | Evidence / gap |
+| --- | --- | --- |
+| Aura/Nova personas and speech configuration | **CONFIGURED** | JSON configuration exists; existing device TTS is still the actual speaker |
+| Wake phrase grammar and Assamese romanization lexicon | **CONFIGURED** | Text normalization only; not an acoustic Assamese STT model |
+| Model manifest | **CONFIGURED** | Candidate models are listed; release hashes/sizes are not filled until actual assets are selected and measured |
+| Native secure pack manager | **IMPLEMENTED (CI build)** | HTTPS-only downloads, SHA-256 verification, ZIP traversal checks, bounded archive/unpacked size, staging extraction, install/list/remove API |
+| Android debug APK with native pack manager | **DONE (CI artifact)** | PR workflow run #153 succeeded; artifact id 15870536027, 6,150,545 bytes |
+| Vosk/Sherpa Android runtime | **NOT STARTED** | No inference dependency/ABI integration |
+| Neural Aura/Nova models and model load/unload | **NOT STARTED** | No voice model assets or runtime |
+| Assamese offline neural TTS | **BLOCKED** | No verified bundled Assamese neural TTS asset; use Android installed voice data when available |
+| Studio clips and SFX | **NOT STARTED** | Need original/licensed source audio and packaging |
+| Voice modal downloader UI | **NOT STARTED** | Existing `PACK_URL` remains empty; no fake Download button |
+| Physical Android 16 validation | **PENDING** | CI build is not a physical device test |
 
 ## 1. v0.4.0 feature status
 
