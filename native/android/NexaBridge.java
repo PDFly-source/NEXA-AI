@@ -16,6 +16,7 @@ import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Log;
 import android.media.MediaPlayer;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.webkit.WebSettings;
 
@@ -214,7 +215,7 @@ public final class NexaBridge {
                                 if (ttsReady) applyLanguage(pendingLang, pendingGender);
                                 String queued = pendingText;
                                 pendingText = null;
-                                if (ttsReady && queued != null) speakNow(queued);
+                                if (ttsReady && queued != null) speakNow(app, queued);
                                 if (!ttsReady) Log.w(TAG, "TTS engine unavailable");
                             }
                         });
@@ -222,7 +223,7 @@ public final class NexaBridge {
                     }
                     if (!ttsReady) return;
                     applyLanguage(lang, gender);
-                    speakNow(text);
+                    speakNow(app, text);
                 } catch (Exception e) {
                     Log.w(TAG, "speak failed", e);
                 }
@@ -243,7 +244,14 @@ public final class NexaBridge {
         speak(ctx, text, lang, gender);
     }
 
+    private static AudioManager speechAudioManager;
+
     private static void finishSpeech(boolean spoken) {
+        AudioManager manager = speechAudioManager;
+        speechAudioManager = null;
+        if (manager != null) {
+            try { manager.abandonAudioFocus(null); } catch (Exception ignored) {}
+        }
         SpeechDone done = pendingDone;
         pendingDone = null;
         if (done == null) return;
@@ -346,17 +354,68 @@ public final class NexaBridge {
         return new Locale(parts[0]);
     }
 
-    private static void speakNow(String text) {
+    /**
+     * Clean assistant formatting and speak in short natural clauses. Android's installed
+     * offline voice remains the speech engine; punctuation pauses and audio focus improve
+     * the presentation without claiming a bundled neural voice.
+     */
+    private static String cleanSpeechText(String value) {
+        String text = value == null ? "" : value;
+        text = text.replaceAll("(?s)\\[([^\\]]+)\\]\\((https?://[^)]+)\\)", "$1");
+        text = text.replaceAll("https?://\\S+", " ");
+        text = text.replaceAll("(?m)^\\s{0,3}#{1,6}\\s*", "");
+        text = text.replaceAll("[*_`]{1,3}", "");
+        text = text.replaceAll("(?m)^\\s*[-•▪◦]+\\s*", "");
+        text = text.replaceAll("[\\t ]+", " ");
+        text = text.replaceAll(" *\\n *", "\\n");
+        return text.trim();
+    }
+
+    private static long pauseAfter(String clause) {
+        if (clause == null || clause.isEmpty()) return 0L;
+        if (clause.endsWith(",") || clause.endsWith(";") || clause.endsWith(":")) return 120L;
+        if (clause.endsWith(".") || clause.endsWith("!") || clause.endsWith("?") || clause.endsWith("।")) return 240L;
+        return 0L;
+    }
+
+    private static void speakNow(Context context, String originalText) {
         try {
-            String utteranceId = "nexa-" + System.currentTimeMillis();
+            final String text = cleanSpeechText(originalText);
+            if (text.isEmpty()) { finishSpeech(true); return; }
+            final String[] clauses = text.split("(?<=[,;:])|(?<=[.!?।])");
+            AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            if (manager != null) {
+                try {
+                    manager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                    speechAudioManager = manager;
+                } catch (Exception ignored) {}
+            }
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) {}
-                @Override public void onDone(String id) { finishSpeech(true); }
+                @Override public void onDone(String id) { if (id.endsWith("-last")) finishSpeech(true); }
                 @Override public void onError(String id) { finishSpeech(false); }
                 @Override public void onStop(String id, boolean interrupted) { finishSpeech(false); }
             });
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
-        } catch (Exception ignored) {}
+            boolean first = true;
+            int spokenParts = 0;
+            for (int i = 0; i < clauses.length; i++) {
+                String clause = clauses[i].trim();
+                if (clause.isEmpty()) continue;
+                if (!first) {
+                    long pause = pauseAfter(clauses[i - 1].trim());
+                    if (pause > 0) tts.playSilentUtterance(pause, TextToSpeech.QUEUE_ADD, "nexa-pause-" + i);
+                }
+                String id = "nexa-" + System.currentTimeMillis() + "-" + i;
+                boolean last = true;
+                for (int j = i + 1; j < clauses.length; j++) {
+                    if (!clauses[j].trim().isEmpty()) { last = false; break; }
+                }
+                tts.speak(clause, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, last ? id + "-last" : id);
+                first = false;
+                spokenParts++;
+            }
+            if (spokenParts == 0) finishSpeech(true);
+        } catch (Exception ignored) { finishSpeech(false); }
     }
 
     public static void stopSpeaking() {
