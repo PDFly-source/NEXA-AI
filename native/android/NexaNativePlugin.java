@@ -116,6 +116,34 @@ public class NexaNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * First-run onboarding requests camera and microphone through Android's native
+     * runtime permission controller. No HTML permission overlay is shown.
+     */
+    @PluginMethod
+    public void requestOnboardingPermissions(PluginCall call) {
+        try {
+            List<String> missing = new ArrayList<>();
+            if (!granted(Manifest.permission.CAMERA)) missing.add(Manifest.permission.CAMERA);
+            if (!granted(Manifest.permission.RECORD_AUDIO)) missing.add(Manifest.permission.RECORD_AUDIO);
+            if (missing.isEmpty()) {
+                JSObject result = new JSObject();
+                result.put("camera", true);
+                result.put("microphone", true);
+                result.put("requested", false);
+                call.resolve(result);
+                return;
+            }
+            getActivity().requestPermissions(missing.toArray(new String[0]), 7714);
+            JSObject result = new JSObject();
+            result.put("requested", true);
+            result.put("permissions", missing.size());
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Could not request Android camera and microphone permissions.", e);
+        }
+    }
+
     /** Microphone is what the Hey NEXA listener needs; the shell asks for it explicitly. */
     @PluginMethod
     public void requestMicrophone(PluginCall call) {
