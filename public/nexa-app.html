@@ -246,6 +246,11 @@ const THEMES=[
 ['Arctic Teal','#2dd4bf','#0891b2','#e0f2fe'],['Cosmic Dusk','#f472b6','#7c3aed','#38bdf8']];
 const AUTO=-1;
 const $=id=>document.getElementById(id),app=$('app'),root=document.documentElement;
+/* --- render resilience: the voice stage must always animate, even if a later init step throws --- */
+let __nexaLoopOn=false;
+function __nexaStartLoop(){if(__nexaLoopOn)return;__nexaLoopOn=true;try{if(typeof setState==='function')setState('idle')}catch(e){}try{requestAnimationFrame(loop)}catch(e){}}
+try{addEventListener('error',()=>setTimeout(__nexaStartLoop,0));addEventListener('unhandledrejection',()=>setTimeout(__nexaStartLoop,0));}catch(e){}
+setTimeout(__nexaStartLoop,0);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
 let li=0,ti=1,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
@@ -481,7 +486,7 @@ let prof=Object.assign({first:'',last:'',photo:'',mem:'',saved:[],rem:[],rout:[{
 let prefs=Object.assign({voice:'male',sr:false,sc:false,hey:false,bub:false,call:false,notif:false},ld('nexa-prefs',{}));
 const ai={key:'',rem:false,model:ld('nexa-model','gemini-2.5-flash'),models:ld('nexa-models',['gemini-3.5-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.5-pro'])};
 try{const k=localStorage.getItem('nexa-key');if(k){ai.key=k;ai.rem=true}}catch(e){}
-const saveP=()=>sv('nexa-profile',prof),persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}};
+const saveP=()=>sv('nexa-profile',prof);let persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}};
 const PER='<circle cx="12" cy="8" r="3.6"/>'+pa('M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5'),PAL=pa('M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.4-.8-.4-1.2 0-1 .8-1.9 1.9-1.9H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z')+'<circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',CHV=pa('M6 9l6 6 6-6'),XX=pa('M6 6l12 12M18 6L6 18');
 const hostGeminiPending=new Map();let hostGeminiSeq=0;async function gemini(body){if(!ai.key)throw new Error('Connect Gemini in NEXA AI connections first.');return await new Promise((resolve,reject)=>{const id='g'+(++hostGeminiSeq);const timer=setTimeout(()=>{hostGeminiPending.delete(id);reject(new Error('NEXA AI request timed out.'))},65000);hostGeminiPending.set(id,{resolve,reject,timer});parent.postMessage({type:'NEXA_GEMINI_REQUEST',id,body},location.origin)})}
 function pickVoice(){if(!('speechSynthesis' in window))return null;const vs=speechSynthesis.getVoices();if(!vs.length)return null;const base=langs[li][1].toLowerCase().slice(0,2),pool=vs.filter(v=>v.lang.toLowerCase().startsWith(base)),L=pool.length?pool:vs.filter(v=>/^en/i.test(v.lang));
@@ -581,7 +586,7 @@ window.addEventListener('message',e=>{if(e.source!==parent)return;const d=e.data
  if(d.type==='NEXA_GEMINI_MODELS_RESPONSE'){if(d.error){am('Failed: '+d.error,'#fb7185')}else{ai.models=d.models||[];if(ai.models.length)sv('nexa-models',ai.models);fillModels();am(ai.models.length+' models found.','#4ade80')}}
  if(d.type==='NEXA_CLEAR_CHATS'){convs=[];cid=null;renderConvs();}
 });
-setState('idle');requestAnimationFrame(loop);
+__nexaStartLoop();
 </script>
 </body>
 </html>

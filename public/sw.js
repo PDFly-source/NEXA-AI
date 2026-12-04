@@ -1,27 +1,53 @@
-const CACHE = "nexa-ai-shell-v2";
-const SHELL = ["/NEXA-AI/", "/NEXA-AI/manifest.webmanifest", "/NEXA-AI/icon.svg", "/NEXA-AI/nexa-app.html"];
+const CACHE = "nexa-ai-shell-v3";
+const SHELL = ["/NEXA-AI/", "/NEXA-AI/manifest.webmanifest", "/NEXA-AI/icon.svg"];
+
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(cache => Promise.allSettled(SHELL.map(url => cache.add(url))))
+      .then(() => self.skipWaiting())
+  );
 });
+
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
 });
+
+// Network-first for app documents and code so a new deploy always reaches the user.
+// Cache-first (with background refresh) only for static media.
+const NETWORK_FIRST = /(?:\.html?|\.js|\.mjs|\.css|\.webmanifest)$/i;
+
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
-  if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then(response => {
-      const copy = response.clone();
-      caches.open(CACHE).then(cache => cache.put("/NEXA-AI/", copy));
-      return response;
-    }).catch(() => caches.match("/NEXA-AI/")));
+
+  const url = new URL(request.url);
+  const isDocument = request.mode === "navigate" || url.pathname.endsWith("/") || NETWORK_FIRST.test(url.pathname);
+
+  if (isDocument) {
+    event.respondWith(
+      fetch(request, { cache: "no-store" })
+        .then(response => {
+          const copy = response.clone();
+          caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
+          return response;
+        })
+        .catch(() => caches.match(request).then(cached => cached || caches.match("/NEXA-AI/")))
+    );
     return;
   }
-  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
-    if (response.ok && response.type === "basic") {
-      const copy = response.clone();
-      caches.open(CACHE).then(cache => cache.put(request, copy));
-    }
-    return response;
-  })));
+
+  event.respondWith(
+    caches.match(request).then(cached => cached || fetch(request).then(response => {
+      if (response.ok && response.type === "basic") {
+        const copy = response.clone();
+        caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
+      }
+      return response;
+    }))
+  );
 });
