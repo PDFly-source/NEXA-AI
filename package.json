@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -b",
-    "validate:nexa-shell": "node scripts/validate-nexa-shell.mjs"
+    "validate:nexa-shell": "node scripts/validate-nexa-shell.mjs",
+    "smoke": "node scripts/smoke/check.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^7.4.3",

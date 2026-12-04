@@ -42,6 +42,12 @@ These require Android Kotlin/Java services, permission education screens, runtim
 - Ordinary workspace preferences and some profile fields use browser storage and are not encrypted. The Knowledge Vault and opt-in remembered Gemini key use separate encryption flows. Do not treat browser storage as a hardware-backed secure enclave.
 - The app does not include ad or analytics scripts.
 
+## Docs for the next maintainer
+
+- [`docs/HANDOVER.md`](docs/HANDOVER.md) — architecture, what is verified, gotchas, test recipes.
+- [`docs/PRODUCTION-ROADMAP.md`](docs/PRODUCTION-ROADMAP.md) — what is left before production.
+- [`scripts/smoke/README.md`](scripts/smoke/README.md) — one-command headless verification.
+
 ## Development
 
 ```sh
@@ -52,12 +58,22 @@ npm run build
 
 ## Android packaging
 
+The APK is built in CI (`.github/workflows/android-apk.yml`): it builds the web app,
+generates the Capacitor project, installs the native bridge
+(`scripts/apply-android-native.mjs`), and uploads `NEXA-AI-debug-apk`.
+
+Locally:
+
 ```sh
 npm run build
 npx cap add android
 npx cap sync android
+node scripts/apply-android-native.mjs
 npx cap open android
 ```
+
+The build must stay path-agnostic (`base: "./"`): Pages serves it under `/NEXA-AI/`, the
+APK serves it from `https://localhost/`.
 
 Release signing must use GitHub Actions secrets. Never commit keystores, API keys, or signing passwords.
 
