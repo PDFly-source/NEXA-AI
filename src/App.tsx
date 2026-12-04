@@ -106,7 +106,7 @@ export default function App() {
      const style=document.createElement("style");style.dataset.nexaOriginalStyle=String(index);style.textContent=node.textContent||"";document.head.appendChild(style);
     });
     doc.head.querySelectorAll('link[rel="stylesheet"]').forEach(node=>{
-     const link=document.createElement("link");link.rel="stylesheet";link.href=node.href;link.dataset.nexaOriginalStyle="font";document.head.appendChild(link);
+     const link=document.createElement("link");link.rel="stylesheet";link.href=(node as HTMLLinkElement).href;link.dataset.nexaOriginalStyle="font";document.head.appendChild(link);
     });
     if(appScript){const script=document.createElement("script");script.textContent=appScript;document.body.appendChild(script);}
     window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
