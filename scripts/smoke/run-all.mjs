@@ -247,14 +247,22 @@ try {
   console.error("[smoke] failed:", error instanceof Error ? error.message : error);
   exitCode = 2;
 } finally {
+  // Cleanup must never change the result of the run. Chrome keeps writing to its profile for
+  // a moment after the signal, which used to surface as ENOTEMPTY from rmSync and failed an
+  // otherwise green CI job, so the profile directory is removed only after the process exits.
   try {
     chrome?.kill("SIGKILL");
   } catch {
     /* already gone */
   }
+  if (chrome) await Promise.race([new Promise((resolve) => chrome.once("exit", resolve)), sleep(3000)]);
   rootServer.close();
   pagesServer.close();
-  fs.rmSync(profileDir, { recursive: true, force: true });
+  try {
+    fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  } catch (error) {
+    log("could not remove the temporary Chrome profile (ignored):", error instanceof Error ? error.code || error.message : error);
+  }
 }
 
 console.log(JSON.stringify({ report: OUT, targets: summary }, null, 2));
