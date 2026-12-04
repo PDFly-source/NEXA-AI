@@ -3,7 +3,8 @@
 Everything the next agent needs: what the product is, how the pieces fit, what is
 verified working, what is only scaffolded, and the rules that keep it from breaking.
 
-Last updated: 2026-12-04 (commit `9d99151`).
+Last updated: 2026-12-04 (commit `481fd5b`). Release signing fix + APK installation
+investigation added; see section 10.
 
 ---
 
@@ -18,6 +19,9 @@ the user connects their own Gemini key.
 | Repo | `PDFly-source/NEXA-AI` (public, branch `main`, admin access) |
 | Live web | https://pdfly-source.github.io/NEXA-AI/ |
 | Latest debug APK | GitHub → Actions → "Build NEXA Android APK" → run → Artifacts → `NEXA-AI-debug-apk` |
+| Latest signed release APK | Actions → "Build NEXA Release" → run → Artifacts → `NEXA-AI-release-apk` |
+| Latest signed release AAB | same run → Artifacts → `NEXA-AI-release-aab` |
+| APK verification report | same run → Artifacts → `NEXA-AI-apk-verification` (`apksigner.txt`, `zipalign.txt`, `badging.txt`) |
 | Pages deploy | `.github/workflows/deploy.yml` (builds `dist/`, publishes to Pages) |
 
 The user works in Assamese/English and tests on a real Android phone. They install the
@@ -134,6 +138,12 @@ CI on every push to `main`:
 | `validate.yml` | `validate:nexa-shell` |
 | `deploy.yml` | builds and publishes `dist/` to GitHub Pages |
 | `android-apk.yml` | builds the debug APK (path-filtered: `src/**`, `public/**`, `package.json`, `capacitor.config.ts`, the workflow itself) |
+| `android-release.yml` | signed release APK + AAB, `workflow_dispatch` or a `v*` tag; now fails the run unless `apksigner` verifies v1+v2+v3 and `zipalign -c 4` passes |
+
+**CI does not run `npm run smoke`.** The headless smoke suite (`scripts/smoke/check.mjs`,
+24 assertions) is a local/manual tool; it needs a Chrome started with
+`--remote-debugging-port` and is not wired into `ci.yml`, `validate.yml` or either APK
+workflow. Treat a green CI run as "typechecks, builds, shell validated" only.
 
 Check runs with the GitHub connector, or:
 
@@ -166,9 +176,19 @@ curl -s -H "Authorization: Bearer $GITHUB_ACCESS_TOKEN" \
 - **Nothing has been run on a physical phone in this environment.** The APK white-screen
   fix is verified by reproducing the failure mode (serving `dist/` at the web root) and
   by a green build, not by installing the artifact.
-- No real screen reading, screen control, bubble, call handling, notification listener,
-  wake word in background, or native TTS. The toggles and sheets exist; the Android
-  services behind them do not.
+- The native Android services **do exist** in `native/android/` and are compiled into both
+  APKs: `NexaAccessibilityService` (screen read + click/type/scroll), `NexaNotificationListener`
+  (last 40 notifications, OTP filtered, media controls), `NexaVoiceService` (microphone
+  foreground service, wake phrase, bubble), `NexaCallScreeningService` and `NexaBridge`
+  (TTS, settings intents, blocked-package list). What is missing is not source code, it is
+  **on-device evidence**: none of them has been exercised on the owner's phone yet.
+  Anything in this file that says "the services do not exist" is stale.
+- Call assistant scope: `NexaCallScreeningService` only **announces** an incoming call with
+  native TTS. It never answers, never rejects, never records, and it has no automatic
+  answer/end capability. Do not describe it as a call assistant that handles calls.
+- Release APK installation is **currently failing on the owner's Android 16 device**
+  ("Package installer has stopped"). The APK itself verifies clean (section 10); the cause
+  is not yet proven on hardware.
 - Browser speech recognition only listens while the page is open and only in
   Chrome-family browsers.
 - Gemini needs the user's own API key; without it the assistant answers locally/limited.

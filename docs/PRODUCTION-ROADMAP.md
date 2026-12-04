@@ -129,7 +129,7 @@ debug build without uninstalling.
 
 ---
 
-## Status update — 2026-12-04, version 0.2.0
+## Status update — 2026-12-04, version 0.3.0
 
 ### The white screen, explained
 
@@ -188,3 +188,60 @@ prints the raw answer, so a phone test is a tap, not a guess.
   needs a real phone run.
 - Play policy: accessibility and notification-listener use need an in-app disclosure
   before a Play release. The sheets already carry the privacy copy.
+
+---
+
+## Status update — 2026-12-04, version 0.3.0 (release APK installation)
+
+### What is proven, and how
+
+Three different levels of evidence, never mixed:
+
+| Level | Meaning | Current state |
+| --- | --- | --- |
+| Source implementation | code exists in `main` | Native services, bridge, shell, privacy filters are in `native/android/` and `src/` at commit `e4e2347` |
+| Automated / CI | builds and static checks pass | `NEXA CI` (typecheck + build + shell validation), `Deploy` (Pages), `Build NEXA Android APK` (debug), `Build NEXA Release` (signed APK + AAB) all green |
+| Physical device | real install + real interaction on hardware | **not done.** No feature may be called device-verified until it is |
+
+### Release APK: signing and build succeed, installation does not
+
+- Release run: `https://github.com/PDFly-source/NEXA-AI/actions/runs/47331084975` (commit
+  `e4e2347`), artifact `NEXA-AI-release-apk` id `15837904218`, APK `app-release.apk`
+  4,086,358 bytes, SHA-256 `620f5f00d287e03e9fb650eab14d35e17cb2a7a0b38c1935d8a174e660b8681b`.
+- The owner installed that APK on their Android 16 Infinix phone and the **package
+  installer crashed** ("Package installer has stopped") instead of installing.
+- Static inspection of that exact artifact (Android build-tools 34: `apksigner`,
+  `zipalign`, `aapt2`) says the file is *not* broken:
+  - ZIP integrity: 452 entries, no duplicates, no CRC errors, single `app-release.apk`.
+  - `apksigner verify`: Verifies, **v2 only** — v1 (JAR) `false`, v3 `false`.
+    Certificate `OU=Android release, O=PDFly-source, CN=NEXA AI`, RSA-2048,
+    SHA256withRSA, valid 2026-12-03 → 2056, digest
+    `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`.
+  - `zipalign -c -v 4`: successful; `resources.arsc` stored uncompressed and aligned.
+  - `aapt2 dump badging`: `ai.nexa.personal`, versionCode `300`, versionName `0.3.0`,
+    minSdk `24`, targetSdk `35`, compileSdk `35`, single `classes.dex` (dex 037, valid
+    checksum and header), no native libraries, no ABI split.
+- So "the package is broken" is disproven. The two defects worth fixing were in the
+  pipeline, not the file:
+  1. **v2-only signature.** No v1 JAR signature and no v3 block. Several OEM package
+     installers and third-party verifiers only understand a v1 JAR signature; a v2-only
+     APK is a common source of "installer stopped / invalid package" on non-stock ROMs.
+     Fixed in `android-release.yml` (`enableV1Signing/V2/V3 true`) plus a CI gate that
+     fails the build unless all three schemes verify and `zipalign -c 4` passes.
+  2. **Debug and release share `ai.nexa.personal` and versionCode 300 but use different
+     certificates** (debug: `CN=Android Debug`). Any debug build already on the phone
+     makes the release APK un-installable over it (signature mismatch). The fix is
+     uninstalling the debug build first, which **erases local app data** (saved API key,
+     chats, vault) — the owner must be warned, and the real error text checked first.
+
+### Open, in priority order
+
+1. Confirm the on-device error text / whether a debug build is installed; then install the
+   new v1+v2+v3 APK and record the result.
+2. Physical-device pass of the 17 acceptance checks (voice, screen read/control, OTP and
+   banking guards, notifications, media, Hey NEXA, bubble, Assamese/Hindi/English, TTS,
+   call announcement, theme, restart/offline persistence, key storage modes).
+3. Wire `npm run smoke` into CI (it is local-only today).
+4. Privacy re-audit of the current source (key storage, IndexedDB encryption, notification
+   retention, accessibility data, no silent uploads).
+5. AAB validity and upgrade path on Play (the AAB is signed by the same key as the APK).
