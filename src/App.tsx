@@ -108,8 +108,12 @@ export default function App() {
     doc.head.querySelectorAll('link[rel="stylesheet"]').forEach(node=>{
      const link=document.createElement("link");link.rel="stylesheet";link.href=(node as HTMLLinkElement).href;link.dataset.nexaOriginalStyle="font";document.head.appendChild(link);
     });
-    if(appScript){const script=document.createElement("script");script.textContent=appScript;document.body.appendChild(script);}
-    window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
+    if(appScript){
+     const beforeScriptNodes=new Set(Array.from(document.body.childNodes));
+     const script=document.createElement("script");script.textContent=appScript;document.body.appendChild(script);
+     Array.from(document.body.childNodes).forEach(node=>{if(!beforeScriptNodes.has(node)&&node!==script)root.appendChild(node)});
+     script.remove();
+    }
     window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
    }catch(error){console.error("NEXA original UI failed to initialize",error);}
   })();
