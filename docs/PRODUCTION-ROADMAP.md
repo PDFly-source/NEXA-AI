@@ -57,6 +57,23 @@ Voice pack remains the existing hosted 20-clip fixed-response pack. Arbitrary re
 
 ---
 
+## Premium Voice Pack Pro v1 — separate draft workstream
+
+| Component | Status | Notes |
+| --- | --- | --- |
+| Aura/Nova persona configuration | **CONFIGURED** | Persona metadata exists; it does not create a new neural voice by itself |
+| Wake phrase grammar / Assamese romanization | **CONFIGURED** | Phrase/normalization rules only; not an Assamese acoustic STT model |
+| Native app-private pack manager | **IMPLEMENTED ON DRAFT BRANCH** | PR #20; HTTPS download, SHA-256 verification, ZIP traversal and size limits, install/list/remove |
+| Android inference runtime (Vosk/Sherpa-ONNX) | **NOT IMPLEMENTED** | No runtime load/unload integration verified |
+| Aura/Nova ONNX neural models | **NOT PACKAGED** | No selected, licensed and published model binaries |
+| Assamese offline neural TTS/STT | **BLOCKED** | No verified Assamese model assets |
+| Model pack release archive + real checksum | **NOT PUBLISHED** | No real production pack URL/checksum |
+| Downloader UI and progress/cancel/resume | **NOT WIRED** | Existing UI continues to use the current 20-clip pack |
+| Studio clips / SFX expansion | **NOT COMPLETE** | Current hosted pack is 20 clips / 426,967 bytes |
+| Physical Android 16 validation | **PENDING** | Both pack installation and actual offline inference must be tested |
+
+PR #20 (`feature/premium-voice-pack-v1`) remains a draft, unmerged and separate from the v0.5.2 production release. Do not merge it as a completed neural voice pack. The native archive manager returning `runtimeLoaded: false` is intentional. Existing free-form speech continues to use Android device TTS.
+
 ## 1. v0.4.0 feature status
 
 ### Web, PWA and build
