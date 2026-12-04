@@ -72,31 +72,8 @@ h1{font-weight:800;font-size:2.1rem;letter-spacing:-.02em;line-height:1.1;margin
 .spk{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 10px 2px #7fb4ff;opacity:0;animation:spk 4s ease-in-out infinite;pointer-events:none}@keyframes spk{0%{opacity:0;transform:translateY(12px) scale(.4)}40%{opacity:1}100%{opacity:0;transform:translateY(-70px) scale(1)}}
 @media(max-height:680px){#s4 .ctr{margin-bottom:70px}}
 </style><style>
-/* ---- first-run permissions. Android shows its own dialog for each one:
-   "Allow NEXA to take pictures and record video?" and "Allow NEXA to record audio?" */
-#nxperm{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(2,2,14,.82);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity .35s ease}
-#nxperm.on{opacity:1;pointer-events:auto}
-#nxperm .card{width:100%;max-width:400px;border-radius:26px;border:1px solid rgba(120,140,255,.28);background:linear-gradient(160deg,rgba(18,20,48,.96),rgba(8,8,26,.98));box-shadow:0 30px 80px rgba(0,0,0,.6);padding:22px 20px 18px;position:relative;overflow:hidden}
-#nxperm .card:before{content:'';position:absolute;top:-90px;left:50%;transform:translateX(-50%);width:260px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(79,107,255,.42),transparent 70%);pointer-events:none}
-#nxperm h3{margin:0 0 6px;font-size:17px;font-weight:600;letter-spacing:-.01em}
-#nxperm p.lead{margin:0 0 16px;font-size:12.5px;line-height:1.5;color:#a3afe8}
-#nxperm .row{display:flex;align-items:center;gap:12px;padding:13px 13px;border-radius:16px;border:1px solid rgba(120,140,255,.18);background:rgba(255,255,255,.04);margin-bottom:10px}
-#nxperm .row .ic{flex:none;width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(34,211,238,.22),rgba(217,70,239,.22));border:1px solid rgba(120,140,255,.25)}
-#nxperm .row .ic svg{width:18px;height:18px;stroke:#dbe3ff;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#nxperm .row .txt{flex:1;min-width:0}
-#nxperm .row b{display:block;font-size:13px;font-weight:600}
-#nxperm .row small{display:block;font-size:11.5px;line-height:1.4;color:#8e9ad8;margin-top:2px}
-#nxperm .st{flex:none;font-size:11px;font-weight:600;padding:7px 12px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
-#nxperm .st.ok{color:#4ade80;background:rgba(74,222,128,.13);border-color:rgba(74,222,128,.32)}
-#nxperm .st.no{color:#fca5a5;background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.3)}
-#nxperm .st.go{color:#0b0b12;background:linear-gradient(135deg,#22d3ee,#5b74ff 55%,#d946ef);border:0;cursor:pointer}
-#nxperm .st.wait{color:#8e9ad8;background:rgba(255,255,255,.05);border-color:rgba(120,140,255,.2);cursor:default}
-#nxperm .note{font-size:11px;line-height:1.5;color:#7482c8;margin:6px 2px 14px}
-#nxperm .btnrow{display:flex;gap:10px}
-#nxperm button.main{flex:1;padding:14px;border-radius:16px;border:0;background:linear-gradient(100deg,#2563eb,#6d4cff 55%,#c026d3);color:#fff;font:600 13.5px Sora,system-ui,sans-serif;cursor:pointer;box-shadow:0 10px 26px rgba(91,116,255,.4)}
-#nxperm button.main:disabled{opacity:.45;box-shadow:none;cursor:default}
-#nxperm button.ghost{padding:14px 16px;border-radius:16px;border:1px solid rgba(120,140,255,.25);background:rgba(255,255,255,.04);color:#c9d2ff;font:600 13px Sora,system-ui,sans-serif;cursor:pointer}
-</style></head><body>
+/* Android's native permission controller owns all runtime permission UI. */
+</head><body>
 <div class="app" id="app">
 <div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="stars"></div><div class="vig"></div></div>
 
@@ -128,64 +105,21 @@ h1{font-weight:800;font-size:2.1rem;letter-spacing:-.02em;line-height:1.1;margin
 
 <div class="ft off" id="ft"><div class="dots" id="dots"><i></i><i></i><i></i></div><button class="btn" id="nx">Continue</button></div>
 <div class="toast" id="tt"></div>
-<div id="nxperm" aria-hidden="true"><div class="card" role="dialog" aria-modal="true" aria-labelledby="nxpTitle">
-  <h3 id="nxpTitle">Two permissions first</h3>
-  <p class="lead">NEXA needs the camera for photos and the microphone for voice. Nothing is recorded until you ask.</p>
-  <div class="row"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></div>
-    <div class="txt"><b>Camera</b><small>Take pictures and record video</small></div>
-    <button class="st go" id="nxpCam">Allow</button></div>
-  <div class="row"><div class="ic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
-    <div class="txt"><b>Microphone</b><small>Record audio for voice commands</small></div>
-    <button class="st go" id="nxpMic">Allow</button></div>
-  <p class="note">You can change both later in Android settings. NEXA works without them, but the camera and voice features stay off.</p>
-  <div class="btnrow"><button class="ghost" id="nxpSkip">Not now</button><button class="main" id="nxpGo" disabled>Continue</button></div>
-</div></div>
 <script>
 (function(){
-  const box=document.getElementById('nxperm'),cam=document.getElementById('nxpCam'),mic=document.getElementById('nxpMic'),go=document.getElementById('nxpGo'),skip=document.getElementById('nxpSkip');
-  const state={camera:null,microphone:null};
-  const bridge=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;return p||window.NexaNative||null}catch(e){return null}};
-  function paint(){
-    const set=(btn,key)=>{if(state[key]===true){btn.className='st ok';btn.textContent='✓ Allowed'}
-      else if(state[key]===false){btn.className='st no';btn.textContent='Denied';btn.disabled=false}
-      else{btn.className='st go';btn.textContent='Allow';btn.disabled=false}};
-    set(cam,'camera');set(mic,'microphone');
-    go.disabled=!(state.camera!==null&&state.microphone!==null);
-  }
-  async function ask(kind){
+  const bridge=()=>{try{return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative||window.NexaNative||null}catch(e){return null}};
+  async function requestNativePermissions(){
     const native=bridge();
-    try{
-      if(native){
-        if(kind==='camera'){
-          if(native.requestCamera){const r=await native.requestCamera();state.camera=!!(r&&r.granted);}
-          else state.camera=null;
-        }else{
-          if(native.requestMicrophone){await native.requestMicrophone();const s=await native.getPermissionStates();state.microphone=!!(s&&s.microphone);}
-        }
-      }else if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
-        const stream=await navigator.mediaDevices.getUserMedia(kind==='camera'?{video:true}:{audio:true});
-        state[kind]=true;stream.getTracks().forEach(t=>t.stop());
-      }else{state[kind]=null}
-    }catch(e){state[kind]=false}
-    paint();
+    if(native&&native.requestOnboardingPermissions){
+      try{await native.requestOnboardingPermissions()}catch(e){console.warn('NEXA permission request unavailable',e)}
+    }
+    const footer=document.getElementById('ft');
+    if(footer)footer.classList.remove('off');
+    try{document.dispatchEvent(new CustomEvent('nexa-onboarding-start'))}catch(e){}
   }
-  cam.onclick=()=>ask('camera');
-  mic.onclick=()=>ask('microphone');
-  skip.onclick=()=>{state.camera=state.camera===null?false:state.camera;state.microphone=state.microphone===null?false:state.microphone;box.classList.remove('on');box.setAttribute('aria-hidden','true');start()};
-  go.onclick=()=>{box.classList.remove('on');box.setAttribute('aria-hidden','true');start()};
-  function start(){const f=document.getElementById('ft');if(f)f.classList.remove('off');try{document.dispatchEvent(new CustomEvent('nexa-onboarding-start'))}catch(e){}}
-  box.classList.add('on');box.setAttribute('aria-hidden','false');paint();
-  /* Android reports the answer only after the dialog closes, so re-read the states when
-     the owner comes back to the page. */
-  document.addEventListener('visibilitychange',async()=>{
-    if(document.visibilityState!=='visible')return;
-    const native=bridge();if(!native||!native.getPermissionStates)return;
-    try{const s=await native.getPermissionStates();
-      if(s&&typeof s.camera==='boolean')state.camera=s.camera;
-      if(s&&typeof s.microphone==='boolean')state.microphone=s.microphone;
-      paint();
-    }catch(e){}
-  });
+  // No custom permission sheet: Android displays its own branded-by-system dialogs.
+  // Already-granted permissions are skipped by the native layer.
+  requestNativePermissions();
 })();
 </script>
 
