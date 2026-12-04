@@ -13,6 +13,8 @@ Audit commits on `main`:
 | `2bd2f5b` | router fixes (script languages, morning/night, script time words, camera and settings routes), smoke job in CI, smoke grown to 75 assertions, these docs |
 | `55d8b39` | smoke cleanup fix so a green run cannot fail while removing the temporary Chrome profile |
 | `c0feef1` | smoke harness waits for the reply instead of a fixed 250 ms, after CI #139 flaked on a cold runner |
+| `437ff78` | native contract check (`npm run check:native-contract`) in the validate job |
+| `bdce5d0` | four more script keyword lists unblocked (relative-time prefix, maths question words, shopping-list add verbs, search verb); smoke 75 assertions |
 
 This document was rewritten from the source during the 0.4.0 audit; where the old handover and
 the code disagreed, the code won and the old claim is listed in section 15.
@@ -408,6 +410,10 @@ Open security findings are listed in section 15 and in `docs/PRODUCTION-ROADMAP.
 | `npm run smoke:all` at the web root (`http://127.0.0.1:8125/`) | **75/75 assertions**, 0 JS exceptions, 0 failed requests |
 | `npm run smoke:all` under `/NEXA-AI/` (`http://127.0.0.1:8123/NEXA-AI/`) | **75/75 assertions**, 0 JS exceptions, 0 failed requests |
 | Negative control (bundle deliberately broken) | runner exits 1, so the gate is real |
+| `NEXA CI` #143 on `bdce5d0`, job `smoke` | green: 75/75 at the web root and 75/75 under `/NEXA-AI/` |
+| `Deploy NEXA AI to GitHub Pages` #72 on `bdce5d0` | SUCCESS, live site then passes 75/75 |
+| `Build NEXA Android APK` #81 on `bdce5d0` | SUCCESS |
+| `NEXA CI` #142 on `437ff78`, job `validate` | native contract check ran: 25 bridge calls, all present |
 | `NEXA CI` #140 on `c0feef1`, job `smoke` | green on both mounts (71 assertions at the time) |
 | `Deploy NEXA AI to GitHub Pages` #69 on `c0feef1` | SUCCESS |
 | `Build NEXA Android APK` #79 on `c0feef1` | SUCCESS |
