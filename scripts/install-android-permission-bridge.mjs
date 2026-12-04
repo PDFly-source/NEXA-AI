@@ -31,10 +31,10 @@ fs.writeFileSync(main,mainText);
 // Additional user-requested Android integrations: contacts, call log, dialer/SMS composer,
 // accessibility screen reader/actions and notification listener access.
 const extraPermissions=["android.permission.READ_CONTACTS","android.permission.READ_CALL_LOG"];
-const rootTag=xml.match(/<manifest\\b[^>]*>/);
-const extraDecl=extraPermissions.filter(p=>!xml.includes('android:name="'+p+'"')).map(p=>'    <uses-permission android:name="'+p+'"/>').join("\\n");
-if(extraDecl&&rootTag)xml=xml.replace(rootTag[0],rootTag[0]+"\\n"+extraDecl);
-const appTag=xml.match(/<application\\b[^>]*>/);
+const rootTag=xml.match(/<manifest\b[^>]*>/);
+const extraDecl=extraPermissions.filter(p=>!xml.includes('android:name="'+p+'"')).map(p=>'    <uses-permission android:name="'+p+'"/>').join("\n");
+if(extraDecl&&rootTag)xml=xml.replace(rootTag[0],rootTag[0]+"\n"+extraDecl);
+const appTag=xml.match(/<application\b[^>]*>/);
 if(!appTag)throw new Error("Android application tag missing.");
 const serviceXml=`
         <service android:name=".NexaAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="false" android:label="NEXA Screen Assistant">
@@ -44,7 +44,7 @@ const serviceXml=`
         <service android:name=".NexaNotificationListener" android:label="NEXA Notification Access" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="false">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>`;
-if(!xml.includes("NexaAccessibilityService"))xml=xml.replace("</application>",serviceXml+"\\n    </application>");
+if(!xml.includes("NexaAccessibilityService"))xml=xml.replace("</application>",serviceXml+"\n    </application>");
 fs.writeFileSync(manifest,xml);
 const resXml=path.join(root,"android/app/src/main/res/xml");fs.mkdirSync(resXml,{recursive:true});
 fs.writeFileSync(path.join(resXml,"nexa_accessibility_config.xml"),`<?xml version="1.0" encoding="utf-8"?>
