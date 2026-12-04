@@ -1,3 +1,13 @@
+## Current release — 2026-12-04
+
+**v0.7.0**, Android versionCode **700**, source commit `13ba2baa6503f6f32af5297c515641c30f76b82a`. Signed APK and AAB built in [release workflow #20](https://github.com/PDFly-source/NEXA-AI/actions/runs/47410867123). APK: `ai.nexa.personal`, minSdk 24, targetSdk 35, 43,139,030 bytes. Signature v2/v3 verified; zipalign passed; previous signing certificate retained (SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`). APK SHA-256 `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5`.
+
+Voice Pack v3: [ZIP download](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip), 111 lines / 444 clips, English + Hindi, male + female; fixed-line coverage 65%. Free-form speech still uses device TTS; Assamese neural voice is not shipped. Vosk “Hey NEXA” is implemented with an English model but still needs physical-device verification.
+
+**Device status:** successful CI/build/signature verification is not proof of Android 16 installation or runtime behaviour. Infinix install/upgrade, startup, microphone, voice playback, background wake word and native services remain pending owner testing.
+
+---
+
 ## Current release status — 2026-12-04
 
 **Current main:** `13ba2baa6503f6f32af5297c515641c30f76b82a` (`13ba2ba`), release **0.7.0** / Android versionCode **700**.
