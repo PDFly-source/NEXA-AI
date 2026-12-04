@@ -3,7 +3,7 @@
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
 working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Version: **0.5.2 (merged to main; signed release artifact built)**. Last updated: 2026-12-04.
+Version: **0.5.3 (merged to main; signed release artifact built)**. Last updated: 2026-12-04.
 
 Audit commits on `main`:
 
@@ -20,6 +20,19 @@ This document was rewritten from the source during the 0.4.0 audit; where the ol
 the code disagreed, the code won and the old claim is listed in section 15.
 
 ---
+
+## 0.5.3 blank-startup recovery (merged and signed release built)
+
+- Owner reported v0.5.2 installed but showed a completely blank dark screen on an Infinix Android 16 device.
+- Root cause identified in `src/main.tsx`: the boot splash was removed as soon as React mounted any child under `#root`. The first React child is only the host; `src/App.tsx` then asynchronously fetches/parses/injects the actual assistant shell. A later shell failure could therefore leave a blank screen after the splash had already disappeared.
+- Fix: only the explicit `NEXA_BOOT_OK` signal from the completed shell injection dismisses the splash. A 15-second watchdog now renders an on-screen diagnostic panel even when the React root contains a host node. The shell initialization error fallback also signals readiness after rendering its visible error/retry UI.
+- Package version: `0.5.3`; Android versionCode `503`; package `ai.nexa.personal`; minSdk 24; targetSdk 35.
+- PR #22 merged to main as `faff1c9bea7b59c93e146253f53ee50fe6bf972b`.
+- CI validation and browser smoke suite passed (run #47397696157); GitHub Pages deployment passed (run #47397696242); debug APK build passed (run #47397695953).
+- Signed release build passed (run #47397696177). APK signature v2 and v3 verified; zipalign passed. Signing certificate SHA-256 remains `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`, matching the previous release signing key so Android can upgrade the installed package.
+- Release APK SHA-256: `59be4433e6bf86bada7c4475d4b52c7b2f7beb6631b3b92c449fa8def40fef52`; APK size 5,466,629 bytes.
+- **Physical install/startup test remains pending.** CI and signature checks cannot prove the owner's Android 16 device launches correctly. The app should now retain its branded splash until the shell is ready, and show diagnostics instead of a silent black screen if initialization still fails.
+- Premium offline neural voice pack remains a separate incomplete workstream: no bundled Vosk/Sherpa inference runtime, Aura/Nova ONNX models, or Assamese acoustic models are included in v0.5.3.
 
 ## 0.5.2 permission prompt correction (merged to main)
 
