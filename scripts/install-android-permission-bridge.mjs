@@ -4,10 +4,10 @@ const root=process.cwd(), manifest=path.join(root,"android/app/src/main/AndroidM
 if(!fs.existsSync(manifest))throw new Error("Android manifest missing after Capacitor project generation.");
 let xml=fs.readFileSync(manifest,"utf8");
 const permissions=["android.permission.SYSTEM_ALERT_WINDOW","android.permission.RECORD_AUDIO","android.permission.POST_NOTIFICATIONS","android.permission.CAMERA","android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS","android.permission.SCHEDULE_EXACT_ALARM"];
-const manifestTag=xml.match(/<manifest\\b[^>]*>/);
+const manifestTag=xml.match(/<manifest\b[^>]*>/);
 if(!manifestTag)throw new Error("Android manifest opening tag missing.");
-const declarations=permissions.filter(p=>!xml.includes('android:name="'+p+'"')).map(p=>'    <uses-permission android:name="'+p+'"/>').join("\\n");
-if(declarations)xml=xml.replace(manifestTag[0],manifestTag[0]+"\\n"+declarations);
+const declarations=permissions.filter(p=>!xml.includes('android:name="'+p+'"')).map(p=>'    <uses-permission android:name="'+p+'"/>').join("\n");
+if(declarations)xml=xml.replace(manifestTag[0],manifestTag[0]+"\n"+declarations);
 fs.writeFileSync(manifest,xml);
 const javaDir=path.join(root,"android/app/src/main/java/ai/nexa/personal");
 fs.mkdirSync(javaDir,{recursive:true});
