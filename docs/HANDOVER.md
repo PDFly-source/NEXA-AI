@@ -12,6 +12,7 @@ Audit commits on `main`:
 | `f6a8d8f` | the 0.4.0 feature commit that this document was audited against |
 | `2bd2f5b` | router fixes (script languages, morning/night, script time words, camera and settings routes), smoke job in CI, smoke grown to 71 assertions, these docs |
 | `55d8b39` | smoke cleanup fix so a green run cannot fail while removing the temporary Chrome profile |
+| `c0feef1` | smoke harness waits for the reply instead of a fixed 250 ms, after CI #139 flaked on a cold runner |
 
 This document was rewritten from the source during the 0.4.0 audit; where the old handover and
 the code disagreed, the code won and the old claim is listed in section 15.
@@ -396,10 +397,14 @@ Open security findings are listed in section 15 and in `docs/PRODUCTION-ROADMAP.
 | `npm run smoke:all` at the web root (`http://127.0.0.1:8125/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
 | `npm run smoke:all` under `/NEXA-AI/` (`http://127.0.0.1:8123/NEXA-AI/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
 | Negative control (bundle deliberately broken) | runner exits 1, so the gate is real |
+| `NEXA CI` #140 on `c0feef1`, job `smoke` | green: 71/71 at the web root and 71/71 under `/NEXA-AI/` |
+| `Deploy NEXA AI to GitHub Pages` #69 on `c0feef1` | SUCCESS |
+| `Build NEXA Android APK` #79 on `c0feef1` | SUCCESS |
 | `NEXA CI` #138 on `55d8b39`, job `smoke` | green: 71/71 at the web root and 71/71 under `/NEXA-AI/`, `exitCode: 0` for both targets |
 | `Deploy NEXA AI to GitHub Pages` #67 on `55d8b39` | SUCCESS |
 | `Build NEXA Android APK` #78 on `55d8b39` | SUCCESS, artifact `NEXA-AI-debug-apk` 5.76 MB |
 | `NEXA CI` #137 on `2bd2f5b` | the suite was green (71/71 both mounts) but the job failed on `ENOTEMPTY` while removing the temporary Chrome profile; fixed in `55d8b39` |
+| `NEXA CI` #139 on `01fca2c` | one assertion flaked on the root target (fixed 250 ms wait on a cold runner); fixed in `c0feef1` |
 
 `npm run smoke:all` is new: it serves `dist/` at both mount styles, starts a headless Chrome,
 runs `scripts/smoke/check.mjs` against each, and writes `smoke-report/`. CI now runs it in the
