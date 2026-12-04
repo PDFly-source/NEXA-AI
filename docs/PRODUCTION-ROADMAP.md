@@ -1,3 +1,59 @@
+# NEXA AI — Current production status (v0.7.0)
+
+> **Current release status — 2026-12-05.** This section supersedes older release snapshots and
+> historical status tables further down this file. Historical entries are retained for audit
+> context; do not interpret their old version numbers as the current app version.
+
+## v0.7.0 — signed release
+
+| Item | Status | Evidence / remaining work |
+| --- | --- | --- |
+| App version | **0.7.0** | `package.json`; Android `versionCode 700` |
+| Source release commit | **13ba2ba** | `main` release source recorded for this handover |
+| Signed release workflow | **PASS** | GitHub Actions release workflow run **#20** completed successfully |
+| APK and AAB artifacts | **BUILT / UPLOADED** | Release workflow produced both signed artifacts |
+| APK signature | **VERIFIED** | APK Signature Scheme v2 and v3 verified |
+| APK alignment | **VERIFIED** | `zipalign -c 4` passed in the release verification gate |
+| Package identity | **VERIFIED** | `ai.nexa.personal` |
+| Signing certificate continuity | **VERIFIED** | Existing production signing certificate retained; do not rotate it for an ordinary upgrade |
+| APK SHA-256 | **VERIFIED** | `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5` |
+| Physical install on owner's Android 16 device | **PENDING** | CI cannot establish successful install, launch or upgrade on the Infinix device |
+| Fresh-install / first-launch recovery | **PENDING DEVICE TEST** | Confirm installer completes and app opens without a blank/white screen |
+| Upgrade install over previous signed build | **PENDING DEVICE TEST** | Confirm the preserved signing identity allows an in-place upgrade |
+| Voice Pack v3 on device | **PENDING DEVICE TEST** | Verify download/install, playback and fallback behaviour on hardware |
+| Offline “Hey NEXA” | **PENDING DEVICE TEST** | Verify wake-word recognition with network disabled |
+| Microphone / background operation | **PENDING DEVICE TEST** | Verify Android permission, foreground service and OEM battery behaviour |
+
+### Release acceptance boundary
+
+The v0.7.0 release build and artifact-level signing checks are complete. This does **not** mean
+that the APK has been installed or functionally accepted on a physical Android 16 device.
+Keep the device-test rows above pending until the owner reports the actual result.
+
+### Next actions
+
+1. Install the v0.7.0 signed APK on the owner's Android 16 Infinix device.
+2. Test both a clean install and an upgrade over the currently installed NEXA build.
+3. Confirm the app launches without a blank/white screen and that the splash transitions into
+   the assistant shell.
+4. Test Voice Pack v3 download, playback and fallback; then test offline Hey NEXA.
+5. Test microphone permission and background operation, including the device's battery /
+   auto-start restrictions.
+6. Record each result with device/OS, APK version, pass/fail and reproducible notes. Do not
+   mark a device-only item DONE based solely on GitHub Actions.
+
+### Release security and signing rules
+
+- Keep the existing production keystore/certificate for upgrade compatibility.
+- Signed production releases remain manually gated. Do not dispatch a production signing
+  workflow unless the owner has explicitly supplied the exact approval phrase
+  `DEPLOY-PRODUCTION` for that release.
+- Never commit keystore files, passwords, aliases or signing secrets to the repository.
+- A green build, successful signature verification and an uploaded artifact are separate from
+  physical installation and runtime verification.
+
+---
+
 # NEXA AI - Production roadmap
 
 Updated on 2026-12-04 for merged version 0.5.3 and verified signed release (base commit `f6a8d8f`, plus
