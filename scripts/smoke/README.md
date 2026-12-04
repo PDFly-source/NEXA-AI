@@ -1,69 +1,110 @@
 # Smoke checks
 
-One command that proves the built app mounts, the permission flow behaves, and the command
-router calls the native bridge with the right arguments, at **both** mount styles:
+The smoke suite exercises the built NEXA web shell in headless Chrome at both supported mount
+styles. It is an automated browser/contract test, **not** a physical Android device test.
+
+## Run the complete suite
+
+From the repository root:
 
 ```sh
-npm run build      # smoke needs dist/
-npm run smoke:all  # serves dist/, starts headless Chrome, runs both targets
+npm ci
+npm run build
+npm run smoke:all
 ```
 
-`smoke:all` (`scripts/smoke/run-all.mjs`):
+Requirements:
 
-1. serves `dist/` at `http://127.0.0.1:8125/` (the web root, which is what the Capacitor
-   WebView loads) and at `http://127.0.0.1:8123/NEXA-AI/` (the GitHub Pages mount),
-2. starts a headless Chrome with a debugging port (`CHROME_BIN`, else `google-chrome`,
-   `google-chrome-stable`, `chromium` or `chromium-browser`),
-3. runs `scripts/smoke/check.mjs` against each URL,
-4. writes `smoke-report/root.json`, `smoke-report/pages.json`, the per-target screenshots and
-   the Chrome log, and exits non-zero if any assertion fails.
+- Node.js 22 (matches the release workflow).
+- Google Chrome / Chromium available as `google-chrome`, `google-chrome-stable`,
+  `chromium` or `chromium-browser`; otherwise set `CHROME_BIN`.
+- The runner starts a local static server and headless Chrome itself. Set `CHROME_PORT` only
+  when running the single-target checker manually.
 
-CI runs exactly this in the `smoke` job of `.github/workflows/ci.yml` and uploads
-`smoke-report/` when the job fails.
+## What `npm run smoke:all` does
 
-## What it asserts
+Implemented by `scripts/smoke/run-all.mjs`:
 
-75 assertions per target, grouped as:
+1. Builds/serves the already-built `dist/` output at the web root
+   (`http://127.0.0.1:8125/`, matching the Capacitor WebView mount).
+2. Serves the same output under the GitHub Pages base path
+   (`http://127.0.0.1:8123/NEXA-AI/`).
+3. Starts headless Chrome, then runs `scripts/smoke/check.mjs` against both URLs.
+4. Writes separate root and Pages JSON reports, screenshots and the Chrome log under
+   `smoke-report/`.
+5. Exits non-zero if an assertion fails, a JavaScript exception occurs, a request returns
+   HTTP 4xx/5xx, or a target produces no assertions.
 
-- the shell mounts: six toggles, orb, ring, equalizer, permission sheet in the DOM, dark first
-  paint (no white screen), boot placeholder cleared;
-- every toggle opens its own sheet with requirement rows and steps, and `Cancel` leaves it off;
-- the permission sheet reads real state (`✓ Allowed` / `Allow`), the row button fires the
-  settings intent, and the toggle reverts when the permission is still missing;
-- the Device powers panel opens and shows no boot-failure panel;
-- the command router, one assertion per phrase: screen read, media, tap, notifications, app
-  launch, alarm, Hinglish reminder, timer, torch, volume, battery, maths, silent mode, saved
-  memory, scroll, YouTube search, time, settings panel, camera, clipboard write and read,
-  dial, WhatsApp, maps, calendar, typing, home, briefing, daily reminder, Assamese digits,
-  theme, language, and four Assamese-script commands (`এলাৰ্ম ৭ বজা`, `মশাল on kora`,
-  `চাৰ্জ কিমান`, `কেমেৰা খোল`);
-- a command captured by the wake service is run, spoken and shown to the user;
-- the wordmark is vertically centred with the header buttons;
-- the female, male and system voice choices reach the speech engine;
-- `Instagram open kardo`, `open instagram`, `instagram kholo` and `YouTube open kardo` all
-  launch an app instead of tapping the screen.
+CI invokes `npm run smoke:all` from the `smoke` job in
+`.github/workflows/ci.yml` and retains the smoke report as a failure artifact.
 
-It fails on any failed assertion, any JS exception, any request that returns 4xx/5xx, or a
-suite that produced no assertions at all.
+## Coverage
 
-## The mock, stated plainly
+The current checker verifies these areas (the exact assertion list is defined by
+`scripts/smoke/check.mjs`):
 
-The native side is a **stub**: `check.mjs` installs a fake
-`window.Capacitor.Plugins.NexaNative` whose methods only record that they were called and
-return a canned answer. The report says so in every run (`"nativeBridge": "stubbed (mock) -
-not device evidence"`).
+- **Boot and shell:** assistant shell mounts, six capability toggles, orb/ring/equalizer,
+  permission sheet, dark first paint and removal of the boot placeholder.
+- **Permission sheets:** each toggle opens its own explanation sheet; cancel keeps it off;
+  permission state is reflected in the UI; settings intents are invoked; missing permissions
+  cause the toggle to revert.
+- **Device panel:** the Device powers panel renders its native-action controls without a
+  boot-failure panel.
+- **Command routing:** representative English, Hinglish, Hindi/Devanagari and Assamese
+  commands for screen reading/actions, notifications, app launch, alarms, reminders, timers,
+  torch, volume, battery, maths, clipboard, dialler, WhatsApp, maps, calendar, settings,
+  camera, theme, language and local briefing.
+- **Wake-service handoff:** a pending command is retrieved, routed, spoken and shown to the
+  user.
+- **Voice selection:** female, male and system choices are passed through to the speech
+  engine.
+- **Header layout and app launching:** wordmark alignment and common Instagram / YouTube
+  launch phrases.
 
-So a green smoke run proves the web shell, the permission sheets and the router's contract with
-the bridge. It is **not** device verification, and nothing in this repository may call it that.
+The checker is the source of truth for the live assertion count. Documentation intentionally
+does not hard-code a count that can become stale when coverage changes.
 
-## Single target, manual
+## Native bridge: mocked, not device evidence
+
+`scripts/smoke/check.mjs` installs a fake
+`window.Capacitor.Plugins.NexaNative`. Its methods record calls and return canned responses.
+The report labels this explicitly:
+
+```text
+nativeBridge: "stubbed (mock) - not device evidence"
+```
+
+Therefore, a passing smoke run proves that the web shell and command router interact with the
+expected bridge contract under the test stub. It does **not** prove that Android permissions
+were granted, native services work, microphone capture succeeds, wake-word recognition works,
+or that the APK installs and launches on a real device.
+
+Physical Android 16 verification must be recorded separately in
+`docs/PRODUCTION-ROADMAP.md`.
+
+## Run one target manually
+
+First build the app and start Chrome with remote debugging:
 
 ```sh
-ln -sfn "$PWD/dist" /tmp/serve/NEXA-AI
-python3 -m http.server 8123 --directory /tmp/serve &
-google-chrome --headless=new --remote-debugging-port=9222 --user-data-dir=/tmp/cdp --no-sandbox about:blank &
-CHROME_PORT=9222 node scripts/smoke/check.mjs http://127.0.0.1:8123/NEXA-AI/
+npm run build
+google-chrome --headless=new --remote-debugging-port=9222 \
+  --user-data-dir=/tmp/nexa-smoke-chrome --no-sandbox about:blank &
 ```
 
-Run it against the live site too:
-`node scripts/smoke/check.mjs https://pdfly-source.github.io/NEXA-AI/`
+In another terminal, serve `dist/` at the desired mount. Then run:
+
+```sh
+# Capacitor-style web root
+node scripts/smoke/check.mjs http://127.0.0.1:8125/
+
+# GitHub Pages base path
+node scripts/smoke/check.mjs http://127.0.0.1:8123/NEXA-AI/
+
+# Live GitHub Pages site (network access required)
+node scripts/smoke/check.mjs https://pdfly-source.github.io/NEXA-AI/
+```
+
+For a custom Chrome debugging port, set `CHROME_PORT`. To choose a screenshot output directory,
+set `SMOKE_SHOTS`. The checker exits non-zero on failed assertions, browser exceptions or failed
+network requests.
