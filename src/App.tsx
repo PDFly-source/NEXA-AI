@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import MissionStudio from "./components/MissionStudio";
 import CapabilitiesStudio from "./components/CapabilitiesStudio";
 import KnowledgeVault from "./components/KnowledgeVault";
+import ProfileDeviceSetup from "./components/ProfileDeviceSetup";
 import { Activity, ArrowUp, BrainCircuit, Check, FileText, LockKeyhole, Menu, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, ListTodo, Trash2, CalendarDays, MessageSquare, StickyNote, Cpu, Save } from "lucide-react";
 
 type Message = { id: string; role: "user" | "assistant"; text: string; time: number };
@@ -74,7 +75,7 @@ export default function App() {
  const [notes,setNotes]=useState<Note[]>(()=>read(NOTES_KEY,[]));
  const [tasks,setTasks]=useState<Task[]>(()=>read(TASKS_KEY,[]));
  const [activeId,setActiveId]=useState("welcome"), [input,setInput]=useState("");
- const [menu,setMenu]=useState(false), [privacy,setPrivacy]=useState(false), [query,setQuery]=useState("");
+ const [menu,setMenu]=useState(false), [privacy,setPrivacy]=useState(false), [profileOpen,setProfileOpen]=useState(false), [query,setQuery]=useState("");
  const [aiSettings,setAiSettings]=useState(()=>{const saved=read(AI_KEY,{provider:"gemini",model:"gemini-3.8-flash"});const legacyModel=/^(gpt-|claude-|openai\/)/i.test(saved.model||"");return {...saved,provider:"gemini",model:legacyModel?"gemini-3.8-flash":(saved.model||"gemini-3.8-flash")};});
  const [apiKey,setApiKey]=useState(""); const [availableGeminiModels,setAvailableGeminiModels]=useState<string[]>([]); const [loadingGeminiModels,setLoadingGeminiModels]=useState(false); const [rememberApiKey,setRememberApiKey]=useState(false); const [keyStorageBusy,setKeyStorageBusy]=useState(false); const [keyStorageMessage,setKeyStorageMessage]=useState(""); const [settingsOpen,setSettingsOpen]=useState(false); const [aiBusy,setAiBusy]=useState(false); const [aiError,setAiError]=useState(""); const [keyTest,setKeyTest]=useState(""); const [testingKey,setTestingKey]=useState(false);
  const [listening,setListening]=useState(false), [view,setView]=useState<View>("assistant");
@@ -106,9 +107,9 @@ export default function App() {
   <button className={view==="missions"?"nav active":"nav"} onClick={()=>{setView("missions");setMenu(false);}}><BrainCircuit size={17}/> Agent missions</button>
   <button className={view==="capabilities"?"nav active":"nav"} onClick={()=>{setView("capabilities");setMenu(false);}}><Sparkles size={17}/> Capabilities</button>
   <button className={view==="vault"?"nav active":"nav"} onClick={()=>{setView("vault");setMenu(false);}}><LockKeyhole size={17}/> Knowledge vault</button>
-  <button className="nav" onClick={()=>setSettingsOpen(true)}><Cpu size={17}/> AI connections</button><button className="nav" onClick={()=>setPrivacy(true)}><ShieldCheck size={17}/> Privacy center</button>
+  <button className="nav" onClick={()=>{setProfileOpen(true);setMenu(false);}}><ShieldCheck size={17}/> Profile & Memory</button><button className="nav" onClick={()=>setSettingsOpen(true)}><Cpu size={17}/> AI connections</button><button className="nav" onClick={()=>setPrivacy(true)}><ShieldCheck size={17}/> Privacy center</button>
   {view==="assistant"&&<><div className="history-label">RECENT CONVERSATIONS <Search size={14}/></div><input className="search" placeholder="Search conversations" value={query} onChange={e=>setQuery(e.target.value)}/><div className="threads">{shown.map(t=><button key={t.id} className={t.id===activeId?"thread current":"thread"} onClick={()=>{setActiveId(t.id);setMenu(false);}}>{t.title}</button>)}</div></>}
-  <div className="side-bottom"><div className="privacy-chip"><LockKeyhole size={15}/><span><b>Private by design</b><small>Stored on this device</small></span><Check size={14}/></div><button className="account" onClick={()=>setPrivacy(true)}><span className="avatar">N</span><span><b>Personal workspace</b><small>Local mode</small></span><Settings2 size={17}/></button></div>
+  <div className="side-bottom"><div className="privacy-chip"><LockKeyhole size={15}/><span><b>Private by design</b><small>Stored on this device</small></span><Check size={14}/></div><button className="account" onClick={()=>setProfileOpen(true)}><span className="avatar">N</span><span><b>Profile & Memory</b><small>Local mode</small></span><Settings2 size={17}/></button></div>
  </aside>
  <main className="main">
   <header className="topbar"><div className="top-left"><button className="icon menu-button" onClick={()=>setMenu(true)}><Menu/></button><span>Workspace <i>/</i> <b>{view==="assistant"?"Assistant":view==="notes"?"Notes":view==="tasks"?"Tasks":view==="missions"?"Agent missions":view==="vault"?"Knowledge vault":"Capabilities"}</b></span></div><div className="top-right"><span className="local-pill"><i/> LOCAL WORKSPACE</span><button className="icon" onClick={()=>setSettingsOpen(true)} aria-label="AI settings"><Cpu/></button><button className="icon" onClick={()=>setPrivacy(true)}><ShieldCheck/></button></div></header>
