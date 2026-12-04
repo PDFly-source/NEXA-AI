@@ -3,7 +3,7 @@
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
 working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Version: **0.5.2 (permission prompt fix branch; not yet released)**. Last updated: 2026-12-04.
+Version: **0.5.2 (merged to main; signed release artifact built)**. Last updated: 2026-12-04.
 
 Audit commits on `main`:
 
@@ -21,7 +21,7 @@ the code disagreed, the code won and the old claim is listed in section 15.
 
 ---
 
-## 0.5.2 permission prompt correction (branch: fix/native-permission-prompts-v0.5.2)
+## 0.5.2 permission prompt correction (merged to main)
 
 - Removed the custom HTML permission overlay that produced the narrow, awkward permission card seen in the owner's screenshot.
 - On first onboarding, the web page now calls the native Capacitor bridge method `requestOnboardingPermissions`.
@@ -29,7 +29,11 @@ the code disagreed, the code won and the old claim is listed in section 15.
 - Android controls the exact permission dialog appearance. It should look like the standard system prompt (as in the owner's third screenshot), not an app-created overlay. Depending on Android/OEM behavior, the two permissions may appear as separate native prompts.
 - The onboarding page continues after the native request call; permission denial does not block access to the app. Camera and voice features still require their respective grants.
 - Package version bumped to 0.5.2.
-- **Not yet verified on a physical Infinix / Android 16 device.** CI must pass and a signed release APK must be built before calling this fixed in production.
+- GitHub PR #21 merged to main as commit `afab63f`.
+- CI validation, native contract checks and browser smoke suite passed (run #47391483615).
+- Android debug build passed (run #47391483084; artifact `NEXA-AI-debug-apk`).
+- Signed release APK and AAB built successfully (run #47391483083). APK Signature Scheme v2 and v3 both verify; zipalign verification passed. Package is `ai.nexa.personal`, versionCode `502`, versionName `0.5.2`, targetSdk 35. APK SHA-256: `35e8917169137c6d37f646039a4ec0123f1089768819721f99c40e3c431c85ce`.
+- **Physical Infinix / Android 16 test remains pending.** The native system prompt is built into the release, but exact OEM appearance and install/upgrade behavior must be confirmed on-device.
 
 Voice pack remains the existing hosted 426,967-byte fixed-clip pack (20 clips, female and male). Free-form speech still uses Android device TTS. This change does not add an offline neural TTS/STT runtime or Assamese acoustic model.
 
