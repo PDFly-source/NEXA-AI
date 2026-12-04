@@ -2,14 +2,14 @@
   "name": "NEXA AI — Personal Intelligence",
   "short_name": "NEXA AI",
   "description": "Privacy-first personal AI assistant",
-  "start_url": "/NEXA-AI/",
-  "scope": "/NEXA-AI/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#090b12",
   "theme_color": "#090b12",
   "icons": [
     {
-      "src": "/NEXA-AI/icon.svg",
+      "src": "icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
@@ -18,7 +18,7 @@
   "shortcuts": [
     {
       "name": "New conversation",
-      "url": "/NEXA-AI/",
+      "url": "./",
       "description": "Open your NEXA workspace"
     }
   ]

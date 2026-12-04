@@ -1,5 +1,7 @@
-const CACHE = "nexa-ai-shell-v3";
-const SHELL = ["/NEXA-AI/", "/NEXA-AI/manifest.webmanifest", "/NEXA-AI/icon.svg"];
+const CACHE = "nexa-ai-shell-v4";
+// Scope-relative so the same worker works at /NEXA-AI/ on Pages and at the root.
+const BASE = new URL("./", self.location.href).pathname;
+const SHELL = [BASE, BASE + "manifest.webmanifest", BASE + "icon.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(
@@ -36,7 +38,7 @@ self.addEventListener("fetch", event => {
           caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
           return response;
         })
-        .catch(() => caches.match(request).then(cached => cached || caches.match("/NEXA-AI/")))
+        .catch(() => caches.match(request).then(cached => cached || caches.match(BASE)))
     );
     return;
   }

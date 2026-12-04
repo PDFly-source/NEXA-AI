@@ -7,10 +7,17 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode><App /></React.StrictMode>
 );
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+// Remove the first-paint placeholder so a slow bundle never leaves a blank screen.
+document.getElementById("boot")?.remove();
+
+// The Capacitor WebView already ships the bundle; a service worker there only
+// caches stale shells and breaks the native asset scheme.
+const isNativeShell = Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+
+if ("serviceWorker" in navigator && import.meta.env.PROD && !isNativeShell) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
-      .register("/NEXA-AI/sw.js", { updateViaCache: "none" })
+      .register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: "none" })
       .then(registration => registration.update().catch(() => {}))
       .catch(error => {
         console.warn("NEXA offline worker registration failed", error);

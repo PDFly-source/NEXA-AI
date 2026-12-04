@@ -117,7 +117,21 @@ export default function App() {
      script.remove();
     }
     const config=hostConfigRef.current;window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!config.apiKey.trim(),model:config.model,threads:config.threads},"*");
-   }catch(error){console.error("NEXA original UI failed to initialize",error);}
+   }catch(error){
+    console.error("NEXA original UI failed to initialize",error);
+    const root=referenceRoot.current;
+    if(root&&!cancelled){
+     const box=document.createElement("div");
+     box.style.cssText="position:fixed;inset:0;display:grid;place-items:center;gap:12px;padding:24px;text-align:center;background:#04040a;color:#f3f3f8;font:400 14px/1.6 system-ui,sans-serif;z-index:5";
+     box.innerHTML='<div><b style="font-size:16px">NEXA could not start the voice interface.</b><p style="color:#8b8b9b;margin:8px 0 16px">'+(error instanceof Error?error.message:"Unknown error")+'</p></div>';
+     const retry=document.createElement("button");
+     retry.textContent="Reload";
+     retry.style.cssText="padding:12px 22px;border-radius:999px;border:0;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#08080f;font:600 14px system-ui,sans-serif";
+     retry.onclick=()=>location.reload();
+     box.appendChild(retry);
+     root.replaceChildren(box);
+    }
+   }
   })();
   return()=>{cancelled=true;};
  },[]);
