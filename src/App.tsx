@@ -122,7 +122,7 @@ export default function App() {
    if(d.type==="NEXA_OPEN_AI_SETTINGS"){setSettingsOpen(true);return;}
    if(d.type==="NEXA_OPEN_PRIVACY"){setPrivacy(true);return;}
    if(d.type==="NEXA_CLEAR_CHATS"){
-    setThreads([]);setActiveId(null);setAiError("");
+    setThreads([welcome]);setActiveId("welcome");setAiError("");
     try{localStorage.removeItem("nexa-threads");localStorage.removeItem("nexa-convs");}catch{}
     return;
    }
