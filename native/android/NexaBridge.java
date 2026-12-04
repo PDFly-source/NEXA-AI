@@ -195,8 +195,12 @@ public final class NexaBridge {
 
     /** Same as speak(), but reports when the device engine has finished the sentence. */
     public static void speakWait(final Context ctx, final String text, final String lang, final SpeechDone onDone) {
+        speakWait(ctx, text, lang, null, onDone);
+    }
+
+    public static void speakWait(final Context ctx, final String text, final String lang, final String gender, final SpeechDone onDone) {
         pendingDone = onDone;
-        speak(ctx, text, lang);
+        speak(ctx, text, lang, gender);
     }
 
     private static void finishSpeech(boolean spoken) {
