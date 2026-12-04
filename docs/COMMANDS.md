@@ -1,3 +1,5 @@
+> **Release note (2026-12-04):** This command reference describes routed commands and their expected bridge calls; it is not proof of physical-device behaviour. Current signed Android release is v0.7.0 (versionCode 700), source commit `13ba2ba`. Native permission/service behaviour still needs testing on the target phone. The latest release verification is recorded in [HANDOVER](HANDOVER.md).
+
 # NEXA command reference
 
 Every command below runs through one router (`commandAction` in
