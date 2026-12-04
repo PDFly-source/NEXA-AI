@@ -23,7 +23,7 @@ for (const permission of [
 ]) manifest = addPermission(manifest, permission);
 fs.writeFileSync(manifestPath, manifest);
 
-const java = String.raw\`package ai.nexa.personal;
+const java = String.raw`package ai.nexa.personal;
 
 import android.Manifest;
 import android.content.Intent;
@@ -151,7 +151,7 @@ public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListe
         super.handleOnDestroy();
     }
 }
-\`;
+`;;
 fs.writeFileSync(path.join(javaDir, "NexaNativePlugin.java"), java);
 
 const activityPath = path.join(javaDir, "MainActivity.java");
