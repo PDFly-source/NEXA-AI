@@ -95,6 +95,17 @@ jobs:
           }
           EOF
 
+      # AGP's optimizeReleaseResources renames every res/ file (res/BW.xml, res/EJ.xml) and
+      # rewrites resources.arsc. That renaming is the only structural difference between the
+      # debug APK and the release APK, and the release one is what makes the phone's package
+      # installer crash while it loads the label/icon for the install dialog. Keep the plain
+      # resource table in release builds until the install path is proven on a device.
+      - name: Keep release resources unobfuscated
+        if: steps.signing.outputs.present == 'true'
+        run: |
+          echo "android.enableResourceOptimizations=false" >> android/gradle.properties
+          tail -3 android/gradle.properties
+
       - name: Build signed APK and AAB
         if: steps.signing.outputs.present == 'true'
         working-directory: android

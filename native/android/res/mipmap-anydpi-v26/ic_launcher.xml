@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon built from a PNG foreground on purpose. A <shape> gradient as the
+     foreground (the 0.3.0 build) is legal but unusual, and the Android package
+     installer loads this icon to show the install dialog — a plain bitmap keeps that
+     path boring and portable. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@drawable/nexa_orb" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
 </adaptive-icon>
