@@ -60,19 +60,18 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexa-release.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/nexa-release.keystore
+          ls -l android/app/nexa-release.keystore
 
       - name: Add signing config
         if: steps.signing.outputs.present == 'true'
-        env:
-          NEXA_KEYSTORE_PATH: ${{ runner.temp }}/nexa-release.keystore
         run: |
           cat >> android/app/build.gradle <<'EOF'
 
           android {
               signingConfigs {
                   nexaRelease {
-                      storeFile file(System.getenv("NEXA_KEYSTORE_PATH"))
+                      storeFile file("nexa-release.keystore")
                       storePassword System.getenv("KEYSTORE_PASSWORD")
                       keyAlias System.getenv("KEY_ALIAS")
                       keyPassword System.getenv("KEY_PASSWORD")

@@ -54,26 +54,37 @@ sync by the injection script and is useful for testing the shell without React.
 ### Android
 
 Capacitor 7. **The `android/` project is not committed** — the APK workflow generates it
-fresh with `npx cap add android`, then installs our native bridge:
+fresh with `npx cap add android`, then installs our native layer:
 
 ```
-native/android/NexaNativePlugin.java   → Capacitor plugin "NexaNative"
-native/android/MainActivity.java       → registers the plugin before super.onCreate
-scripts/apply-android-native.mjs       → copies both into the generated project and adds
-                                         POST_NOTIFICATIONS + RECORD_AUDIO to the manifest
+native/android/*.java                  → Capacitor plugin + the Android services
+native/android/res/**                  → accessibility config, strings, orb icon, splash mark
+scripts/apply-android-native.mjs       → copies all of it into the generated project,
+                                         patches the manifest, the dark launch theme,
+                                         minSdk (24) and versionCode/versionName
 ```
 
 Plugin methods (all called from the shell through `window.Capacitor.Plugins.NexaNative`):
 
-`openAccessibilitySettings`, `openOverlaySettings`, `openNotificationSettings`,
-`openAppInfo`, `openBatterySettings`, `requestNotifications`, `getPermissionStates`
-(returns `accessibility`, `overlay`, `notifications`, `battery`, `listener`), `setTheme`
-(status/navigation bar colour from the active orb theme).
+| Method | What it does |
+| --- | --- |
+| `openAccessibilitySettings`, `openOverlaySettings`, `openNotificationSettings`, `openAppInfo`, `openBatterySettings` | open the real Android settings screens |
+| `requestNotifications`, `requestMicrophone`, `requestCallScreeningRole` | runtime permission / role requests |
+| `getPermissionStates` | settings flags **and** connected service state (`accessibilityService`, `listenerService`, `wakeService`, `microphone`, `callScreening`) |
+| `readScreen` | active window text, password fields skipped, OTP-like values stripped, banking/payment/keyboard/settings packages refused |
+| `screenAction` | `click` by text, `type` into the focused field, `scroll` up/down, `back` |
+| `readNotifications`, `mediaControl` | last 40 notifications (OTP filtered), media play/pause/next/previous |
+| `speak`, `stopSpeaking` | native `TextToSpeech` with language fallback |
+| `startWakeService`, `stopWakeService` | the microphone foreground service with the on-device wake phrase and bubble |
+| `logWebError`, `getDiagnostics` | the boot watchdog's report, Android/WebView versions, service states |
+| `setTheme` | status/navigation bar colour from the active orb theme |
 
-These are **settings intents and state readers only**. No AccessibilityService,
-NotificationListenerService or call service is implemented yet — see the roadmap.
+Service classes: `NexaAccessibilityService`, `NexaNotificationListener`, `NexaVoiceService`,
+`NexaCallScreeningService`, with `NexaBridge` holding the blocked-package list, the OTP
+filter, TTS and the settings helpers.
 
----
+The **Device powers** screen (`src/components/NativePanel.tsx`, sidebar → Device powers)
+calls every one of them and prints the raw JSON answer, so a phone test needs no adb.
 
 ## 3. The 3-dot toggle flow (recent, important)
 
@@ -165,6 +176,13 @@ curl -s -H "Authorization: Bearer $GITHUB_ACCESS_TOKEN" \
 ---
 
 ## 7. Gotchas — these break the app if ignored
+
+0. **The launch theme must never be white again.** `splash.png` in the Capacitor template
+   is pure white and the launch theme used it as `android:background`, so a slow or failed
+   start showed an unexplained white screen. `scripts/apply-android-native.mjs` replaces
+   that theme with `#04040A` plus the orb mark, sets a dark `windowBackground`, and
+   `capacitor.config.ts` sets a dark WebView `backgroundColor`. The ES5 watchdog in
+   `index.html` paints the real error if the app still cannot start.
 
 1. **`base: "./"` in `vite.config.ts` is load-bearing.** Absolute `/NEXA-AI/...` URLs made
    the APK a blank white screen because Capacitor serves the bundle from
