@@ -17,30 +17,29 @@
 | Package identity | **VERIFIED** | `ai.nexa.personal` |
 | Signing certificate continuity | **VERIFIED** | Existing production signing certificate retained; do not rotate it for an ordinary upgrade |
 | APK SHA-256 | **VERIFIED** | `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5` |
-| Physical install on owner's Android 16 device | **PENDING** | CI cannot establish successful install, launch or upgrade on the Infinix device |
-| Fresh-install / first-launch recovery | **PENDING DEVICE TEST** | Confirm installer completes and app opens without a blank/white screen |
-| Upgrade install over previous signed build | **PENDING DEVICE TEST** | Confirm the preserved signing identity allows an in-place upgrade |
+| Physical install on owner's Android 16 device | **OWNER-CONFIRMED PASS** | Owner confirmed successful physical installation on Android 16 (2026-12-04) |
+| Fresh-install / first-launch recovery | **OWNER-CONFIRMED PASS** | Owner confirmed Android 16 installation and successful app launch (2026-12-04) |
+| Upgrade install over previous signed build | **OWNER-CONFIRMED PASS** | Owner confirmed successful upgrade installation over the previous signed build (2026-12-04) |
 | Voice Pack v3 on device | **PENDING DEVICE TEST** | Verify download/install, playback and fallback behaviour on hardware |
 | Offline “Hey NEXA” | **PENDING DEVICE TEST** | Verify wake-word recognition with network disabled |
 | Microphone / background operation | **PENDING DEVICE TEST** | Verify Android permission, foreground service and OEM battery behaviour |
 
 ### Release acceptance boundary
 
-The v0.7.0 release build and artifact-level signing checks are complete. This does **not** mean
-that the APK has been installed or functionally accepted on a physical Android 16 device.
-Keep the device-test rows above pending until the owner reports the actual result.
+The v0.7.0 release build, artifact-level signing checks, physical Android 16 installation,
+first launch and in-place upgrade are owner-confirmed complete. This confirmation covers the
+install/launch/upgrade path only; it does not independently verify Voice Pack v3, offline wake
+word, microphone/background operation or every native capability.
 
 ### Next actions
 
-1. Install the v0.7.0 signed APK on the owner's Android 16 Infinix device.
-2. Test both a clean install and an upgrade over the currently installed NEXA build.
-3. Confirm the app launches without a blank/white screen and that the splash transitions into
-   the assistant shell.
-4. Test Voice Pack v3 download, playback and fallback; then test offline Hey NEXA.
-5. Test microphone permission and background operation, including the device's battery /
+1. Physical Android 16 fresh install, first launch and in-place upgrade: **OWNER-CONFIRMED PASS**.
+2. Test Voice Pack v3 download, playback and fallback.
+3. Test offline Hey NEXA with network disabled and app backgrounded.
+4. Test microphone permission and background operation, including the device's battery /
    auto-start restrictions.
-6. Record each result with device/OS, APK version, pass/fail and reproducible notes. Do not
-   mark a device-only item DONE based solely on GitHub Actions.
+5. Record each remaining result with device/OS, APK version, pass/fail and reproducible notes.
+   Do not mark device-only capabilities DONE based solely on GitHub Actions.
 
 ### Release security and signing rules
 
