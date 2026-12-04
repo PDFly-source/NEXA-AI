@@ -1,0 +1,37 @@
+/* ---- permission & setup modal styles ---- */
+.pm{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:0 10px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(2,2,8,.64);backdrop-filter:blur(16px) saturate(1.2);opacity:0;pointer-events:none;transition:opacity .3s ease}
+.pm.show{opacity:1;pointer-events:auto}
+.pmb{position:relative;display:flex;flex-direction:column;width:min(100%,420px);max-height:min(86vh,720px);overflow:hidden;border-radius:28px;border:1px solid rgba(255,255,255,.13);background:linear-gradient(170deg,rgba(30,32,44,.97),rgba(11,12,19,.985));box-shadow:0 30px 80px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.09);transform:translateY(28px) scale(.97);opacity:0;transition:transform .44s cubic-bezier(.2,1.08,.3,1),opacity .3s}
+.pmbody{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:20px 18px 4px}
+.pm.show .pmb{transform:none;opacity:1}
+.pmg{position:absolute;left:8%;right:8%;top:-70px;height:190px;background:radial-gradient(closest-side,rgba(var(--cr),.42),transparent 78%);filter:blur(26px);pointer-events:none}
+.pmx{position:absolute;right:12px;top:12px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--mute);display:grid;place-items:center;cursor:pointer;z-index:2}
+.pmx svg{width:16px;height:16px}
+.pmh{display:flex;gap:12px;align-items:flex-start;position:relative;z-index:1;padding-right:34px}
+.pmi{width:46px;height:46px;border-radius:15px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,rgba(var(--ar),.34),rgba(var(--cr),.22));border:1px solid rgba(255,255,255,.15);color:#fff;box-shadow:0 8px 22px rgba(var(--cr),.28)}
+.pmi svg{width:22px;height:22px}
+.pmh h3{margin:0 0 4px;font-size:17.5px;font-weight:600;letter-spacing:-.01em}
+.pmh p{margin:0;font-size:12.5px;line-height:1.5;color:var(--mute)}
+.pmw{margin-top:14px;font-size:12.5px;line-height:1.62;color:rgba(243,243,248,.74);padding:12px 13px;border-radius:15px;border:1px solid var(--line);background:rgba(255,255,255,.035)}
+.pmw b{color:rgba(243,243,248,.92);font-weight:600}
+.pmr{margin-top:11px;display:flex;flex-direction:column;gap:8px}
+.pmrow{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:15px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.pmrow .txt{min-width:0;flex:1}
+.pmrow b{display:block;font-size:13px;font-weight:600}
+.pmrow small{display:block;font-size:11.5px;line-height:1.42;color:var(--mute);margin-top:2px}
+.pill{flex:none;font-size:11px;font-weight:600;padding:7px 12px;border-radius:999px;border:1px solid transparent;white-space:nowrap;font-family:'Sora',sans-serif}
+.pill.ok{color:#4ade80;background:rgba(74,222,128,.13);border-color:rgba(74,222,128,.32)}
+.pill.go{color:#0b0b12;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));border:0;cursor:pointer;box-shadow:0 6px 18px rgba(var(--cr),.34)}
+.pill.wait{color:var(--mute);background:rgba(255,255,255,.05);border-color:var(--line);cursor:default}
+.pms{margin-top:12px;padding:13px;border-radius:17px;border:1px solid var(--line);background:rgba(255,255,255,.028)}
+.pms h4{margin:0 0 9px;font-size:10.5px;letter-spacing:.2em;color:var(--mute);font-weight:600}
+.pms ol{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:7px}
+.pms li{font-size:12.5px;line-height:1.56;color:rgba(243,243,248,.82)}
+.pmn{margin-top:11px;font-size:11.5px;line-height:1.56;color:var(--mute);padding-left:2px}
+.pmsec{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.pmsec button{flex:1;min-width:132px;padding:11px;border-radius:14px;font:600 12.5px 'Sora',sans-serif;border:1px dashed rgba(255,255,255,.17);background:rgba(255,255,255,.03);color:rgba(243,243,248,.8);cursor:pointer}
+.pmf{flex:none;display:flex;gap:9px;padding:13px 18px calc(15px + env(safe-area-inset-bottom,0px));border-top:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,rgba(11,12,19,.2),rgba(11,12,19,.86))}
+.pmf button{flex:1;padding:14px;border-radius:16px;font:600 14px 'Sora',sans-serif;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);transition:transform .18s}
+.pmf button:active{transform:scale(.97)}
+.pmf .prim{flex:1.45;border:0;color:#0a0a12;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));box-shadow:0 12px 30px rgba(var(--cr),.34)}
+.pmf .prim:disabled{opacity:.5;box-shadow:none}
