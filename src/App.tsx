@@ -14,6 +14,10 @@ type NexaNativePlugin = {
  openAccessibilitySettings():Promise<void>;
  openNotificationAccessSettings():Promise<void>;
  openOverlaySettings():Promise<void>;
+ readScreen():Promise<{text:string}>;
+ tapText(options:{text:string}):Promise<{clicked:boolean}>;
+ getRecentNotifications():Promise<{items:Array<{packageName:string;title:string;text:string;time:number}>}>;
+ controlMedia(options:{action:string}):Promise<void>;
 };
 const NexaNativePluginInstance = registerPlugin<NexaNativePlugin>("NexaNative");
 declare global {
@@ -24,6 +28,10 @@ declare global {
    speakNative:(text:string,gender:string,locale?:string)=>Promise<{accepted:boolean}>;
    stopSpeaking:()=>Promise<void>;
    setFeatureToggle:(key:string,enabled:boolean)=>Promise<{enabled:boolean;message:string}>;
+   readScreen:()=>Promise<string>;
+   tapText:(text:string)=>Promise<boolean>;
+   getNotifications:()=>Promise<string>;
+   controlMedia:(action:string)=>Promise<void>;
   };
  }
 }
@@ -112,6 +120,13 @@ export default function App() {
    requestMicrophonePermission:()=>NexaNativePluginInstance.requestMicrophonePermission(),
    speakNative:(text,gender,locale="en-IN")=>NexaNativePluginInstance.speak({text,locale,pitch:gender==="male"?0.86:1.08,rate:1.0}),
    stopSpeaking:()=>NexaNativePluginInstance.stopSpeaking(),
+   readScreen:async()=> (await NexaNativePluginInstance.readScreen()).text,
+   tapText:async(text)=> (await NexaNativePluginInstance.tapText({text})).clicked,
+   getNotifications:async()=>{
+    const result=await NexaNativePluginInstance.getRecentNotifications();
+    return result.items.slice(0,5).map(item=>[item.title,item.text].filter(Boolean).join(": ")).join("\\n") || "No recent notifications.";
+   },
+   controlMedia:(action)=>NexaNativePluginInstance.controlMedia({action}),
    setFeatureToggle:async(key,enabled)=>{
     if(!enabled)return {enabled:false,message:"Feature disabled."};
     try{
