@@ -98,6 +98,25 @@ public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListe
         });
     }
 
+    @PluginMethod public void setTheme(PluginCall call) {
+        String primary = call.getString("primary", "#22d3ee");
+        String secondary = call.getString("secondary", "#6366f1");
+        String accent = call.getString("accent", "#a855f7");
+        if (!isHexColor(primary) || !isHexColor(secondary) || !isHexColor(accent)) { call.reject("Theme colors must be #RRGGBB values."); return; }
+        getContext().getSharedPreferences("nexa_native_theme", android.content.Context.MODE_PRIVATE).edit()
+            .putString("primary", primary).putString("secondary", secondary).putString("accent", accent)
+            .putBoolean("autoShift", call.getBoolean("autoShift", false)).apply();
+        Intent changed = new Intent("ai.nexa.personal.THEME_CHANGED");
+        changed.setPackage(getContext().getPackageName());
+        changed.putExtra("primary", primary); changed.putExtra("secondary", secondary); changed.putExtra("accent", accent);
+        getContext().sendBroadcast(changed);
+        JSObject out = new JSObject(); out.put("synced", true); call.resolve(out);
+    }
+
+    private boolean isHexColor(String value) {
+        return value != null && value.matches("^#[0-9a-fA-F]{6}$");
+    }
+
     @PluginMethod public void getCapabilities(PluginCall call) {
         JSObject out = new JSObject();
         boolean mic = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
