@@ -1,0 +1,43 @@
+{
+  "version": "1.0.0",
+  "wake_phrases": [
+    "hey nexa",
+    "okay nexa",
+    "hello nexa"
+  ],
+  "normalization": {
+    "case_fold": true,
+    "collapse_whitespace": true,
+    "strip_punctuation": true,
+    "roman_assamese_aliases": {
+      "khula": "khola",
+      "khuli diya": "khuli diya",
+      "kori dia": "kori diya",
+      "mon korai dia": "mon korai diya"
+    }
+  },
+  "commands": {
+    "open": {
+      "en": ["open", "launch", "show"],
+      "hi": [" kholo", "khol", "chalao"],
+      "as": ["khola", "khuli diya", "open kora"],
+      "as_roman": ["khola", "khuli diya", "open kora"]
+    },
+    "play": {
+      "en": ["play", "start playing"],
+      "hi": ["chalao", "bajao"],
+      "as": ["bajua", "bajai diya"],
+      "as_roman": ["bajua", "bajai diya"]
+    },
+    "confirm": {
+      "en": ["yes", "confirm", "do it"],
+      "hi": ["haan", "kar do"],
+      "as": ["hoi", "kori diya"],
+      "as_roman": ["hoi", "kori diya"]
+    }
+  },
+  "notes": [
+    "This is a command normalization lexicon, not a standalone Assamese acoustic speech-recognition model.",
+    "Never infer successful device actions from a grammar match; wait for the native action result."
+  ]
+}
