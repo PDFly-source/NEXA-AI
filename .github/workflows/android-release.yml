@@ -75,6 +75,13 @@ jobs:
                       storePassword System.getenv("KEYSTORE_PASSWORD")
                       keyAlias System.getenv("KEY_ALIAS")
                       keyPassword System.getenv("KEY_PASSWORD")
+                      // Sign with every scheme Android understands. A v2-only APK is
+                      // rejected by some OEM package installers ("package installer has
+                      // stopped" / "invalid package"), so v1 (JAR) and v3 are explicit.
+                      enableV1Signing true
+                      enableV2Signing true
+                      enableV3Signing true
+                      enableV4Signing false
                   }
               }
               buildTypes {
@@ -97,6 +104,39 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease bundleRelease
 
+      # A green Gradle build is not proof that the APK is installable. These checks are
+      # the gate: signature schemes, alignment and manifest facts are recorded and any
+      # failure fails the run.
+      - name: Verify release APK
+        if: steps.signing.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "build-tools: $BUILD_TOOLS"
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          mkdir -p artifacts
+          echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)" | tee artifacts/verification.txt
+          ls -l "$APK" | tee -a artifacts/verification.txt
+
+          echo "--- apksigner verify ---" | tee -a artifacts/verification.txt
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee -a artifacts/verification.txt
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" > artifacts/apksigner.txt 2>&1
+
+          echo "--- zipalign check ---" | tee -a artifacts/verification.txt
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" > artifacts/zipalign.txt 2>&1
+          tail -2 artifacts/zipalign.txt | tee -a artifacts/verification.txt
+
+          echo "--- badging ---" | tee -a artifacts/verification.txt
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" > artifacts/badging.txt 2>&1
+          head -3 artifacts/badging.txt | tee -a artifacts/verification.txt
+
+          # Fail loudly if any signature scheme or alignment check regressed.
+          grep -q "Verifies" artifacts/apksigner.txt
+          grep -q "Verified using v1 scheme (JAR signing): true" artifacts/apksigner.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" artifacts/apksigner.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" artifacts/apksigner.txt
+          grep -q "Verification succesful" artifacts/zipalign.txt
+
       - name: Upload signed APK
         if: steps.signing.outputs.present == 'true'
         uses: actions/upload-artifact@v4
@@ -113,4 +153,13 @@ jobs:
           name: NEXA-AI-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload APK verification report
+        if: steps.signing.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXA-AI-apk-verification
+          path: artifacts/
+          if-no-files-found: warn
           retention-days: 90
