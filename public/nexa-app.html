@@ -550,7 +550,7 @@ function unitSeconds(unit){
    "2 ghonta pisot", "10 minute baad". Returns null when there is no time. */
 function parseWhen(text){
   const t=asciiDigits(String(text||'').toLowerCase()).replace(/(\d)[.](\d)/g,'$1:$2').replace(/\s+/g,' ');
-  let m=t.match(/\b(?:in|after|pisot|porot|pore|por|baad|baadot|later|পিছত|পাছত|पछि|बाद)\s+([a-z0-9]+)\s*(second|sec|s|minute|min|m|hour|hr|h|ghonta|minit|মিনিট|ঘণ্টা|घंटा|मिनट)?\b/);
+  let m=t.match(/(?<![a-z0-9])(?:in|after|pisot|porot|pore|por|baad|baadot|later|পিছত|পাছত|पछि|बाद)\s+([a-z0-9]+)\s*(second|sec|s|minute|min|m|hour|hr|h|ghonta|minit|মিনিট|ঘণ্টা|घंटा|मिनट)?(?![a-z])/);
   if(!m)m=t.match(/([a-z0-9]+)\s*(second|sec|minute|min|minit|hour|hr|ghonta|মিনিট|ঘণ্টা|घंटा|मिनट)s?\s*(?:pisot|porot|pore|por|baad|baadot|later|পিছত|पछि|बाद)/);
   if(m){
     const amount=toNumber(m[1]);
@@ -626,7 +626,7 @@ function subjectOf(text,when){
 }
 function mathAnswer(text){
   let s=asciiDigits(String(text||'').toLowerCase())
-    .replace(/\b(what is|what's|whats|calculate|calc|compute|kiman|koto|equals?|hoy|হয়|kitna|answer)\b/g,' ')
+    .replace(/(?<![a-z0-9])(what is|what's|whats|calculate|calc|compute|kiman|koto|equals?|hoy|হয়|kitna|answer|কিমান|कितना|किती|है|हो)(?![a-z])/g,' ')
     .replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-')
     .replace(/\b(times|multiplied by|multiply by|into|gun)\b/g,'*')
     .replace(/\b(divided by|divide by|upon|bhag)\b/g,'/')
@@ -847,9 +847,9 @@ async function commandAction(text){
 
   /* ---- notes, memory, lists ---- */
   const remember=/^(please )?/.test(t)&&hit(t,['remember','note','মনে ৰাখ','লিখি ৰাখ','याद रख']);
-  const listAdd=t.match(/\b(shopping list|bazar list|list|notes?)\b.*\b(add|lagao|kora|লগাও|जोड़ो)\b/)||/\b(add|lagao)\b.*\b(to )?(shopping list|list|notes?)\b/.test(t);
+  const listAdd=t.match(/(?<![a-z0-9])(shopping list|bazar list|list|notes?)(?![a-z]).*(?<![a-z0-9])(add|lagao|kora|লগাও|जोड़ो)(?![a-z])/)||/(?<![a-z0-9])(add|lagao)(?![a-z]).*(?<![a-z0-9])(to )?(shopping list|list|notes?)(?![a-z])/.test(t);
   if(remember||listAdd){
-    let body=raw.replace(/^(please\s+)?(remember|note)\s+(that\s+)?/i,'').replace(/\b(shopping list|bazar list|list|notes?)\s*(ot|ot|ত)?\s*/i,'').replace(/\b(add|lagao|kora|koro)\b/gi,'').trim();
+    let body=raw.replace(/^(please\s+)?(remember|note)\s+(that\s+)?/i,'').replace(/\b(shopping list|bazar list|list|notes?)\s*(ot|ot|ত)?\s*/i,'').replace(/(?<![a-z0-9])(add|lagao|kora|koro|লগাও|जोड़ो)(?![a-z])/gi,'').trim();
     if(!body)return 'What should I remember?';
     prof.saved=prof.saved||[];
     prof.saved.unshift(body);
@@ -870,7 +870,7 @@ async function commandAction(text){
   }
 
   /* ---- search, maps, calls ---- */
-  const searchMatch=raw.match(/\b(?:search|khuj|खोज)\s+(?:for\s+)?(.+?)(?:\s+on\s+(youtube|google|play store|maps))?$/i);
+  const searchMatch=raw.match(/(?<![a-z0-9])(?:search|khuj|खोज)\s+(?:for\s+)?(.+?)(?:\s+on\s+(youtube|google|play store|maps))?$/i);
   if(searchMatch){
     const query=searchMatch[1].trim();
     const site=(searchMatch[2]||'google').toLowerCase();

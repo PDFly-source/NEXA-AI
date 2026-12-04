@@ -23,7 +23,7 @@ CI runs exactly this in the `smoke` job of `.github/workflows/ci.yml` and upload
 
 ## What it asserts
 
-71 assertions per target, grouped as:
+75 assertions per target, grouped as:
 
 - the shell mounts: six toggles, orb, ring, equalizer, permission sheet in the DOM, dark first
   paint (no white screen), boot placeholder cleared;

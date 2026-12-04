@@ -298,6 +298,19 @@ const voice = await js(`(async () => {
   window.__calls.length = 0; window.__speech = [];
   await type("কেমেৰা খোল");
   out.assameseCamera = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  // Parsers are asserted directly: the router only opens a timer when the phrase names one,
+  // so a bare "পিছত ৫ মিনিট" is a parser case, not a command case.
+  out.parsers = {
+    leadingScriptTime: window.NexaShell.parseWhen("পিছত ৫ মিনিট"),
+    scriptMaths: window.NexaShell.mathAnswer("245 * 18 হয় কিমান"),
+    scriptMathsHindi: window.NexaShell.mathAnswer("245 * 18 कितना है"),
+  };
+  window.__calls.length = 0; window.__speech = [];
+  await type("shopping list ত milk লগাও");
+  out.scriptListAdd = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("खोज cricket news");
+  out.scriptSearch = { calls: window.__calls.slice(), speech: window.__speech.slice() };
   return { ready: true, out };
 })()`);
 const v = voice.out || {};
@@ -371,6 +384,16 @@ check("'চাৰ্জ কিমান' reports the battery from Assamese scrip
   (v.assameseBattery?.calls || []).includes("battery") && /72 percent/.test(v.assameseBattery?.speech?.[0]?.text || ""), v.assameseBattery);
 check("'কেমেৰা খোল' opens the camera from Assamese script",
   (v.assameseCamera?.calls || []).includes("camera:photo"), v.assameseCamera);
+// The same ASCII-only \b problem also hid script words inside mixed keyword lists, where
+// the Latin alternative kept the branch alive. These four cover the converted lists.
+check("parseWhen reads a script word before the amount ('পিছত ৫ মিনিট')",
+  v.parsers?.leadingScriptTime?.relSeconds === 300, v.parsers);
+check("mathAnswer evaluates with script question words (হয় কিমান, कितना है)",
+  /4,410/.test(v.parsers?.scriptMaths || "") && /4,410/.test(v.parsers?.scriptMathsHindi || ""), v.parsers);
+check("'shopping list ত milk লগাও' saves the item from script",
+  /Saved:.*milk/i.test(v.scriptListAdd?.speech?.[0]?.text || ""), v.scriptListAdd);
+check("'खोज cricket news' searches from Devanagari",
+  (v.scriptSearch?.calls || []).some((c) => c.startsWith("webSearch:") && /cricket/i.test(c)), v.scriptSearch);
 
 const captured = await js(`(async () => {
   window.__calls.length = 0;

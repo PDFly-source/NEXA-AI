@@ -10,7 +10,7 @@ Audit commits on `main`:
 | Commit | What it is |
 | --- | --- |
 | `f6a8d8f` | the 0.4.0 feature commit that this document was audited against |
-| `2bd2f5b` | router fixes (script languages, morning/night, script time words, camera and settings routes), smoke job in CI, smoke grown to 71 assertions, these docs |
+| `2bd2f5b` | router fixes (script languages, morning/night, script time words, camera and settings routes), smoke job in CI, smoke grown to 75 assertions, these docs |
 | `55d8b39` | smoke cleanup fix so a green run cannot fail while removing the temporary Chrome profile |
 | `c0feef1` | smoke harness waits for the reply instead of a fixed 250 ms, after CI #139 flaked on a cold runner |
 
@@ -220,7 +220,12 @@ Coverage, verified by the smoke suite (section 15 has the numbers):
    words carry boundaries so `rati` cannot match inside `ratipua`.
 3. **Assamese/Hindi time words did not parse.** `৭ বজা` and `५ बजे` returned no time. The
    trailing `\b` after the time-word alternation is gone, and `বজাত` / `बजे` were added.
-4. **Two native powers were unreachable.** `openSettingsPanel` and `camera` existed in
+4. **Four more mixed keyword lists were half-broken.** The relative-time prefix, the maths
+   question words, the shopping-list add verbs and the search verb each began with `\b`, so
+   the script alternative inside them could never match: `পিছত ৫ মিনিট`, `হয় কিমান`, `লগাও`
+   and `खोज` were dead even though the branch existed. All four now use lookaround boundaries,
+   and the maths normaliser strips script question words (`কিমান`, `कितना`, `है`).
+5. **Two native powers were unreachable.** `openSettingsPanel` and `camera` existed in
    `NexaNativePlugin` but no route or UI called them. Both now have router branches, so
    "open wifi settings" and "open camera" work from voice.
 
@@ -400,16 +405,16 @@ Open security findings are listed in section 15 and in `docs/PRODUCTION-ROADMAP.
 | `npm run typecheck` | pass |
 | `npm run build` | pass (1921 modules, `dist/` built) |
 | `npm run validate:nexa-shell` | pass |
-| `npm run smoke:all` at the web root (`http://127.0.0.1:8125/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
-| `npm run smoke:all` under `/NEXA-AI/` (`http://127.0.0.1:8123/NEXA-AI/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
+| `npm run smoke:all` at the web root (`http://127.0.0.1:8125/`) | **75/75 assertions**, 0 JS exceptions, 0 failed requests |
+| `npm run smoke:all` under `/NEXA-AI/` (`http://127.0.0.1:8123/NEXA-AI/`) | **75/75 assertions**, 0 JS exceptions, 0 failed requests |
 | Negative control (bundle deliberately broken) | runner exits 1, so the gate is real |
-| `NEXA CI` #140 on `c0feef1`, job `smoke` | green: 71/71 at the web root and 71/71 under `/NEXA-AI/` |
+| `NEXA CI` #140 on `c0feef1`, job `smoke` | green on both mounts (71 assertions at the time) |
 | `Deploy NEXA AI to GitHub Pages` #69 on `c0feef1` | SUCCESS |
 | `Build NEXA Android APK` #79 on `c0feef1` | SUCCESS |
-| `NEXA CI` #138 on `55d8b39`, job `smoke` | green: 71/71 at the web root and 71/71 under `/NEXA-AI/`, `exitCode: 0` for both targets |
+| `NEXA CI` #138 on `55d8b39`, job `smoke` | green on both mounts (71 assertions at the time), `exitCode: 0` for both targets |
 | `Deploy NEXA AI to GitHub Pages` #67 on `55d8b39` | SUCCESS |
 | `Build NEXA Android APK` #78 on `55d8b39` | SUCCESS, artifact `NEXA-AI-debug-apk` 5.76 MB |
-| `NEXA CI` #137 on `2bd2f5b` | the suite was green (71/71 both mounts) but the job failed on `ENOTEMPTY` while removing the temporary Chrome profile; fixed in `55d8b39` |
+| `NEXA CI` #137 on `2bd2f5b` | the suite was green on both mounts (71 assertions at the time) but the job failed on `ENOTEMPTY` while removing the temporary Chrome profile; fixed in `55d8b39` |
 | `NEXA CI` #139 on `01fca2c` | one assertion flaked on the root target (fixed 250 ms wait on a cold runner); fixed in `c0feef1` |
 
 `npm run smoke:all` is new: it serves `dist/` at both mount styles, starts a headless Chrome,
@@ -440,7 +445,7 @@ above or the owner has reported it.
 ### Old claims corrected by this audit
 
 - "CI does not run `npm run smoke`" was true and is now false: the `smoke` job runs it.
-- "The smoke suite has 24 assertions" was stale: it had 52, and with this audit it has 71.
+- "The smoke suite has 24 assertions" was stale: it had 52, and with this audit it has 75.
 - "The native Android capability status is a product target, not a working feature" (README)
   was stale: the services exist, are compiled into both APKs, and are reachable from the
   Device powers screen. What is missing is device evidence, not source code.
@@ -463,7 +468,7 @@ npm run typecheck             # tsc -b
 npm run build                 # tsc -b && vite build  → dist/
 npm run validate:nexa-shell   # guards the shell (see gotchas)
 npm run check:native-contract # every bridge call exists as a @PluginMethod
-npm run smoke:all             # both mounts, headless Chrome, 71 assertions
+npm run smoke:all             # both mounts, headless Chrome, 75 assertions
 ```
 
 `smoke:all` needs a Chrome/Chromium. It uses `CHROME_BIN` if set, otherwise `google-chrome`,

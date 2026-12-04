@@ -30,7 +30,7 @@ evidence.
 | Feature | Status | Evidence / gap |
 | --- | --- | --- |
 | Production web build (`tsc -b` + `vite build`) | **DONE** | typecheck and build pass locally and in CI |
-| Relative-base bundle that runs at `/` and under `/NEXA-AI/` | **DONE** | smoke suite mounts both and passes 71/71 each |
+| Relative-base bundle that runs at `/` and under `/NEXA-AI/` | **DONE** | smoke suite mounts both and passes 75/75 each |
 | Shell validation guard (`validate:nexa-shell`) | **DONE** | in `ci.yml` |
 | Smoke suite in CI (both mounts, fails the run, uploads logs and screenshot) | **DONE** | `smoke` job in `.github/workflows/ci.yml`, `npm run smoke:all` |
 | Native contract check (shell calls versus `@PluginMethod`) | **DONE** | `npm run check:native-contract`, `validate` job in `ci.yml`: 25 calls, all present |
@@ -72,7 +72,7 @@ evidence.
 | Mathematics | **DONE** | local evaluation, no network, 1 assertion |
 | Language, theme and voice commands | **DONE (web)** | 5 assertions (Assamese, Hindi, English, theme, voice gender) |
 | English, Hinglish and romanised Assamese command parsing | **DONE** | 30+ assertions |
-| Assamese and Devanagari script keywords | **DONE (web)** | fixed in this audit (`hit()` helper), 4 assertions |
+| Assamese and Devanagari script keywords | **DONE (web)** | fixed in this audit (`hit()` helper) across 18 keyword branches, 6 assertions |
 | Assamese and Devanagari digits and time words | **DONE (web)** | `৭.৩০ pm`, `৭ বজা`, `সন্ধিয়া ৭ বজা`, `५ बजे`, `৫ মিনিট পিছত` all parse; unit-tested and covered in smoke |
 | Every command reports the real device result | **IMPLEMENTED** | no branch fabricates success; each returns what the bridge answered. Only a phone can confirm the bridge answers truthfully |
 
@@ -211,7 +211,7 @@ line; a line is only "verified" when the owner reports what the phone actually d
 | Assamese and Hindi time words parse (`৭ বজা`, `५ बजे`, `বজাত`) | `public/nexa-app.html` |
 | `openSettingsPanel` and `camera` wired into the router (were unreachable) | `public/nexa-app.html` |
 | One-command smoke runner for both mounts, artifact report, honest mock label | `scripts/smoke/run-all.mjs`, `package.json` |
-| Smoke suite grown from 52 to 71 assertions, and it fails when it produces nothing | `scripts/smoke/check.mjs` |
+| Smoke suite grown from 52 to 75 assertions, and it fails when it produces nothing | `scripts/smoke/check.mjs` |
 | Smoke job added to CI with Chrome setup and failure artifacts | `.github/workflows/ci.yml` |
 | Native contract check, because the smoke stub cannot see a missing bridge method | `scripts/check-native-contract.mjs`, `.github/workflows/ci.yml`, `package.json` |
 | This roadmap and the handover rewritten from the source | `docs/PRODUCTION-ROADMAP.md`, `docs/HANDOVER.md` |

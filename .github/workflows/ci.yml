@@ -29,7 +29,7 @@ jobs:
   # The smoke suite used to be a local-only tool, so CI proved typecheck + build + shell
   # validation while the app itself was never mounted. This job mounts the real dist/ in
   # headless Chrome, at the web root (what the APK WebView loads) and under /NEXA-AI/
-  # (what Pages serves), and fails the run if any of the 71 assertions fails.
+  # (what Pages serves), and fails the run if any of the 75 assertions fails.
   #
   # The Capacitor plugin inside the suite is a STUB. A green run is web-shell and command
   # router evidence. It is NOT physical-device verification.

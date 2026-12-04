@@ -60,7 +60,7 @@ leaves the device. See `docs/HANDOVER.md` section 15 for what is verified and wh
 npm install
 npm run dev
 npm run build
-npm run smoke:all    # both mount styles in headless Chrome, 71 assertions
+npm run smoke:all    # both mount styles in headless Chrome, 75 assertions
 ```
 
 ## Android packaging
