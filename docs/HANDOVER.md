@@ -3,7 +3,7 @@
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
 working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Version: **0.5.1**. Last updated: 2026-12-04.
+Version: **0.5.2 (permission prompt fix branch; not yet released)**. Last updated: 2026-12-04.
 
 Audit commits on `main`:
 
@@ -20,6 +20,18 @@ This document was rewritten from the source during the 0.4.0 audit; where the ol
 the code disagreed, the code won and the old claim is listed in section 15.
 
 ---
+
+## 0.5.2 permission prompt correction (branch: fix/native-permission-prompts-v0.5.2)
+
+- Removed the custom HTML permission overlay that produced the narrow, awkward permission card seen in the owner's screenshot.
+- On first onboarding, the web page now calls the native Capacitor bridge method `requestOnboardingPermissions`.
+- The Android plugin requests CAMERA and RECORD_AUDIO using Android's runtime permission controller. Already-granted permissions are skipped.
+- Android controls the exact permission dialog appearance. It should look like the standard system prompt (as in the owner's third screenshot), not an app-created overlay. Depending on Android/OEM behavior, the two permissions may appear as separate native prompts.
+- The onboarding page continues after the native request call; permission denial does not block access to the app. Camera and voice features still require their respective grants.
+- Package version bumped to 0.5.2.
+- **Not yet verified on a physical Infinix / Android 16 device.** CI must pass and a signed release APK must be built before calling this fixed in production.
+
+Voice pack remains the existing hosted 426,967-byte fixed-clip pack (20 clips, female and male). Free-form speech still uses Android device TTS. This change does not add an offline neural TTS/STT runtime or Assamese acoustic model.
 
 ## 0. 0.5.0 — onboarding, splash parity, permission modals and the voice fix
 

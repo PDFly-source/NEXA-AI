@@ -8,6 +8,14 @@ name: Build NEXA Release
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "native/**"
+      - "scripts/**"
+      - "package.json"
+      - "capacitor.config.ts"
+      - ".github/workflows/android-release.yml"
     tags:
       - "v*"
 

@@ -1,6 +1,6 @@
 # NEXA AI - Production roadmap
 
-Rebuilt from the actual source on 2026-12-04 for version 0.5.1 (base commit `f6a8d8f`, plus
+Updated on 2026-12-04 for version 0.5.2 permission-prompt correction branch (based on 0.5.1) (base commit `f6a8d8f`, plus
 the 0.4.0 audit commit). Every status below was checked against the code, the workflows or the
 built artifacts. Nothing here is inherited from the previous roadmap, which mixed "the source
 exists" with "it works on the phone".
@@ -21,6 +21,22 @@ Pair this with `docs/HANDOVER.md` (architecture, gotchas, test recipes).
 artifact inspection, or the owner's report from the phone. A green CI run is never device
 evidence.
 
+
+## 0.5.2 — native Android permission prompts (branch validation pending)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Remove custom HTML permission overlay | **IMPLEMENTED** | `public/nexa-onboarding.html` no longer renders the app-created permission card |
+| Request camera + microphone through Android | **IMPLEMENTED (source)** | `NexaNativePlugin.requestOnboardingPermissions` requests CAMERA and RECORD_AUDIO through Android's permission controller |
+| Already-granted permissions | **IMPLEMENTED (source)** | Native method skips permission request when both are already granted |
+| Standard Android permission appearance | **DEVICE TEST PENDING** | Android owns the dialog appearance; OEM may display camera and microphone separately |
+| Continue onboarding after request | **IMPLEMENTED (source)** | onboarding proceeds without a custom overlay; individual features remain permission-gated |
+| Package version | **0.5.2** | package.json bumped |
+| CI / Android build | **PENDING** | PR CI must complete |
+| Signed production APK | **NOT BUILT** | requires passing CI and production release workflow |
+| Infinix Android 16 test | **PENDING** | must confirm the native prompt visually and confirm both permissions work |
+
+Voice pack remains the existing hosted 20-clip fixed-response pack. Arbitrary responses still use Android's installed TTS. Full offline neural TTS/STT and Assamese acoustic models are not included in this permission fix.
 
 ## 0. 0.5.0 status
 
