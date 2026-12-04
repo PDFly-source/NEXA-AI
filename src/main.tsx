@@ -7,22 +7,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode><App /></React.StrictMode>
 );
 
-// Keep the first-paint placeholder until the app really painted something. Removing
-// it too early is how a failed render becomes a silent white screen on a phone.
-(function clearBootPlaceholder() {
-  const started = Date.now();
-  const tick = () => {
-    const root = document.getElementById("root");
-    const painted = Boolean(root && root.children.length > 0);
-    if (painted || Date.now() - started > 8000) {
-      document.getElementById("boot")?.remove();
-      return;
-    }
-    setTimeout(tick, 150);
-  };
-  setTimeout(tick, 150);
-})();
-
+// The splash is dismissed only by App after the full assistant shell has been
+// injected and its host bridge is ready. React mounting alone is not readiness.
 // The Capacitor WebView already ships the bundle; a service worker there only
 // caches stale shells and breaks the native asset scheme.
 const isNativeShell = Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
