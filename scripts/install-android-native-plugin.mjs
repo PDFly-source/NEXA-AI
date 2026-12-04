@@ -38,7 +38,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.Permission;\nimport com.getcapacitor.annotation.PermissionCallback;
 import androidx.core.content.ContextCompat;
 import android.content.pm.PackageManager;
 import java.util.Locale;
