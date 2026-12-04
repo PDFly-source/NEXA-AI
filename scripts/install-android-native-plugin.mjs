@@ -33,6 +33,11 @@ import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
+import android.media.AudioManager;
+import android.view.KeyEvent;
+import org.json.JSONArray;
+import ai.nexa.personal.NexaAccessibilityService;
+import ai.nexa.personal.NexaNotificationListener;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -187,6 +192,48 @@ public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListe
             getActivity().startActivity(intent);
             call.resolve();
         } catch (Exception error) { call.reject("Could not open overlay settings"); }
+    }
+
+    @PluginMethod public void readScreen(PluginCall call) {
+        NexaAccessibilityService service = NexaAccessibilityService.instance;
+        if (service == null) { call.reject("NEXA Accessibility is not enabled. Enable it in Android Settings first."); return; }
+        JSObject result = new JSObject();
+        result.put("text", service.visibleText());
+        call.resolve(result);
+    }
+
+    @PluginMethod public void tapText(PluginCall call) {
+        String target = call.getString("text", "");
+        if (target == null || target.trim().isEmpty()) { call.reject("A visible control label is required."); return; }
+        NexaAccessibilityService service = NexaAccessibilityService.instance;
+        if (service == null) { call.reject("NEXA Accessibility is not enabled."); return; }
+        JSObject result = new JSObject();
+        result.put("clicked", service.tapText(target));
+        call.resolve(result);
+    }
+
+    @PluginMethod public void getRecentNotifications(PluginCall call) {
+        JSONArray rows = new JSONArray();
+        for (org.json.JSONObject item : NexaNotificationListener.snapshot()) rows.put(item);
+        JSObject result = new JSObject();
+        result.put("items", rows);
+        call.resolve(result);
+    }
+
+    @PluginMethod public void controlMedia(PluginCall call) {
+        String action = call.getString("action", "").toLowerCase(Locale.ROOT);
+        int keyCode;
+        switch (action) {
+            case "play": case "pause": case "toggle": keyCode = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE; break;
+            case "next": keyCode = KeyEvent.KEYCODE_MEDIA_NEXT; break;
+            case "previous": case "prev": keyCode = KeyEvent.KEYCODE_MEDIA_PREVIOUS; break;
+            default: call.reject("Unsupported media action."); return;
+        }
+        AudioManager audio = (AudioManager)getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+        if (audio == null) { call.reject("Media controls are unavailable."); return; }
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+        call.resolve();
     }
 
     private boolean isSpecialAccessEnabled(String setting) {
