@@ -289,6 +289,9 @@ function __nexaStartLoop(){if(__nexaLoopOn)return;__nexaLoopOn=true;try{if(typeo
 try{addEventListener('error',()=>setTimeout(__nexaStartLoop,0));addEventListener('unhandledrejection',()=>setTimeout(__nexaStartLoop,0));}catch(e){}
 setTimeout(__nexaStartLoop,0);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+/* Android WebView has no Web Speech API, so the APK talks to the native recogniser instead. */
+const NV=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;return p&&p.startListening?p:null}catch(e){return null}};
+let nativeToken=0,onlineOffer=false;
 const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
 let li=0,ti=1,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
 let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0,lastNativeThemeKey='';const waves=[];
@@ -486,18 +489,42 @@ async function reply(text){const t=text.toLowerCase();
   if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
   if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
   return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
-function speak(text){return new Promise(res=>{if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
-async function handle(text){setState('thinking');$('say').textContent=text;const r=await reply(text);if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)listen()}
-function listen(){if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
+function speak(text){const nv=NV();if(nv&&nv.speakWait)return nv.speakWait({text:String(text),lang:langs[li][1]}).then(()=>{}).catch(()=>{});
+  return new Promise(res=>{if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
+async function handle(text){setState('thinking');$('say').textContent=text;const r=await reply(text);if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
+function listen(){const nv=NV();if(nv){nativeListen(nv);return}
+  if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
   rec=new SR();rec.lang=langs[li][1];rec.interimResults=true;rec.continuous=false;let done=false,last='';
   rec.onresult=e=>{let s='';for(const r of e.results)s+=r[0].transcript;last=s;$('say').textContent=s;if(e.results[e.results.length-1].isFinal&&!done){done=true;handle(s)}};
   rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){active=false;demo()}};
   rec.onend=()=>{if(active&&!done&&st==='listening'){if(last.trim()){done=true;handle(last)}else listen()}};
   setState('listening');$('say').textContent='';try{rec.start()}catch(e){}}
+/* Native path: one tap, one sentence. Errors are reported, never faked. */
+async function nativeListen(nv){
+  if(!active)return;
+  const token=++nativeToken;onlineOffer=false;
+  setState('listening');$('say').textContent='';
+  let online=false;try{online=localStorage.getItem('nexa.online-voice')==='1'}catch(e){}
+  let r=null;try{r=await nv.startListening({lang:langs[li][1],online:online})}catch(e){r={text:'',error:'error'}}
+  if(token!==nativeToken||!active)return;
+  const err=(r&&r.error)||'',text=((r&&r.text)||'').trim();
+  if(!err&&text){handle(text);return}
+  if(err==='not-allowed'){active=false;setState('idle','Allow the microphone to talk to NEXA.');return}
+  if(!online&&(err==='offline-unavailable'||err==='network'||err==='client'||err==='server'||err==='error')){
+    onlineOffer=true;setState('idle','No on-device speech for '+langs[li][0]+'. Tap the mic again for online speech.');return}
+  if(err==='busy'){setState('idle','The mic is busy. Turn Hey NEXA off and try again.');return}
+  if(err==='unavailable'){setState('idle','This phone has no speech service.');return}
+  if(err==='timeout'||err==='no-match'){setState('idle','Didn’t catch that. Tap the mic.');return}
+  if(err==='cancelled'||err==='superseded')return;
+  setState('idle','Voice error: '+err);
+}
 let demoOn=false;
 function demo(){demoOn=true;setState('listening','Listening… (demo)');$('say').textContent='';const txt='Hey NEXA, plan my day'.split(' ');let n=0;
   const iv=setInterval(()=>{if(!demoOn)return clearInterval(iv);n++;$('say').textContent=txt.slice(0,n).join(' ');if(n>=txt.length){clearInterval(iv);setTimeout(()=>{if(!demoOn)return;setState('thinking','Thinking… (demo)');setTimeout(()=>{if(!demoOn)return;setState('speaking','Speaking… (demo)');$('say').textContent='Sure! Here is a calm plan for your day.';setTimeout(()=>{if(!demoOn)return;demoOn=false;setState('idle','Mic is blocked here. Open it on your own site to use voice');$('say').textContent=''},3600)},1700)},600)}},550)}
-async function toggle(){if(demoOn){demoOn=false;setState('idle');$('say').textContent='';return}if(active){active=false;try{rec&&rec.abort()}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();setState('idle');$('say').textContent='';return}active=true;await initMic();listen()}
+async function toggle(){if(demoOn){demoOn=false;setState('idle');$('say').textContent='';return}
+  if(active&&onlineOffer){onlineOffer=false;try{localStorage.setItem('nexa.online-voice','1')}catch(e){}nativeListen(NV());return}
+  if(active){active=false;++nativeToken;const nv=NV();try{nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}try{rec&&rec.abort()}catch(e){}try{nv&&nv.stopSpeaking&&nv.stopSpeaking()}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();setState('idle');$('say').textContent='';return}
+  active=true;if(!NV())await initMic();listen()}
 $('mic').onclick=toggle;$('orb').onclick=toggle;
 
 function setMode(m){mode=m;app.classList.toggle('typing',m==='type');if(m==='type'&&active)toggle()}
@@ -704,7 +731,7 @@ $('pfile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileR
 $('psave').onclick=()=>{prof.first=$('pfn').value.trim();prof.last=$('pln').value.trim();prof.mem=$('pmem').value;saveP();persistKey();setName((prof.first+' '+prof.last).trim());applyPhoto();showOv('pfw',false);toast('Profile saved')};
 $('pclr2').onclick=()=>$('pclr').onclick();
 let dc=0;$('pdel').onclick=()=>{if(!dc){dc=1;$('pdel').textContent='Tap again to confirm';setTimeout(()=>{dc=0;$('pdel').textContent='Delete all data'},3000);return}try{Object.keys(localStorage).filter(k=>k.indexOf('nexa-')===0).forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()};
-$('pself').onclick=$('ptr').onclick=()=>{let ok=true;try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){ok=false}const rows=[['Voice recognition',!!SR],['Voice output','speechSynthesis' in window],['Microphone API',!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],['3D orb (WebGL)',!!gl],['Saved settings (storage)',ok],['Secure page (HTTPS)',isSecureContext],['Gemini key added',!!ai.key]];$('stl').innerHTML=rows.map(r=>'<div class="'+(r[1]?'ok':'no')+'">'+(r[1]?'✓ ':'✕ ')+r[0]+'</div>').join('')};
+$('pself').onclick=$('ptr').onclick=()=>{let ok=true;try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){ok=false}const rows=[['Voice recognition',!!(SR||NV())],['Voice output',('speechSynthesis' in window)||!!NV()],['Microphone API',!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],['3D orb (WebGL)',!!gl],['Saved settings (storage)',ok],['Secure page (HTTPS)',isSecureContext],['Gemini key added',!!ai.key]];$('stl').innerHTML=rows.map(r=>'<div class="'+(r[1]?'ok':'no')+'">'+(r[1]?'✓ ':'✕ ')+r[0]+'</div>').join('')};
 $('aref').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Loading models…');try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':ai.key}}),j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));const l=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).indexOf('generateContent')>-1).map(m=>m.name.replace('models/','')).filter(n=>/gemini/.test(n));if(l.length){ai.models=l;sv('nexa-models',l)}fillModels();am(l.length+' models found.','#4ade80')}catch(e){am('Failed: '+e.message,'#fb7185')}};
 $('atest').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Testing…');try{const r=await gemini({contents:[{role:'user',parts:[{text:'Reply with the single word: OK'}]}]});am('Connected ✓ Gemini replied: '+r.slice(0,40),'#4ade80')}catch(e){am('Failed: '+e.message+(/fetch/i.test(e.message)?' (this preview may block outside requests; try it on your own site)':''),'#fb7185')}};
 $('aclr').onclick=()=>{ai.key='';ai.rem=false;$('akey').value=$('pkey').value='';$('arem').checked=false;try{localStorage.removeItem('nexa-key')}catch(e){}am('Saved key cleared.')};

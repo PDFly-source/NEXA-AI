@@ -8,8 +8,14 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.util.Log;
 
 import com.getcapacitor.JSArray;
@@ -19,6 +25,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -426,6 +433,207 @@ public class NexaNativePlugin extends Plugin {
         result.put("ok", true);
         result.put("lang", lang);
         call.resolve(result);
+    }
+
+    // ------------------------------------------------------------------ speech recognition
+
+    private static final long LISTEN_TIMEOUT_MS = 15000L;
+    private SpeechRecognizer recognizer;
+    private PluginCall pendingListen;
+    private final Handler speechHandler = new Handler(Looper.getMainLooper());
+
+    private final RecognitionListener recognitionListener = new RecognitionListener() {
+        public void onReadyForSpeech(Bundle params) {}
+        public void onBeginningOfSpeech() {}
+        public void onRmsChanged(float rmsdB) {}
+        public void onBufferReceived(byte[] buffer) {}
+        public void onEndOfSpeech() {}
+        public void onEvent(int eventType, Bundle params) {}
+
+        public void onPartialResults(Bundle partialResults) {
+            // Final result only: the shell shows one sentence, not a guess that keeps changing.
+        }
+
+        public void onResults(Bundle results) {
+            String text = "";
+            try {
+                ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches != null && !matches.isEmpty() && matches.get(0) != null) text = matches.get(0);
+            } catch (Exception ignored) {}
+            finishListen(text, text.trim().isEmpty() ? "no-match" : "");
+        }
+
+        public void onError(int error) {
+            finishListen("", recognitionError(error));
+        }
+    };
+
+    private final Runnable listenTimeout = new Runnable() {
+        public void run() { finishListen("", "timeout"); }
+    };
+
+    private String recognitionError(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "not-allowed";
+            case SpeechRecognizer.ERROR_NO_MATCH:
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "no-match";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "busy";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "network";
+            case SpeechRecognizer.ERROR_AUDIO: return "audio";
+            case SpeechRecognizer.ERROR_CLIENT: return "client";
+            case SpeechRecognizer.ERROR_SERVER: return "server";
+            case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:
+            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED: return "offline-unavailable";
+            default: return "error";
+        }
+    }
+
+    private void destroyRecognizer() {
+        SpeechRecognizer current = recognizer;
+        recognizer = null;
+        if (current == null) return;
+        try { current.cancel(); } catch (Exception ignored) {}
+        try { current.destroy(); } catch (Exception ignored) {}
+    }
+
+    /** Resolves the waiting shell call exactly once, whatever ended the listening. */
+    private void finishListen(String text, String error) {
+        speechHandler.removeCallbacks(listenTimeout);
+        PluginCall call = pendingListen;
+        pendingListen = null;
+        destroyRecognizer();
+        if (call == null) return;
+        JSObject result = new JSObject();
+        result.put("text", text == null ? "" : text);
+        result.put("error", error == null ? "" : error);
+        try { call.resolve(result); } catch (Exception ignored) {}
+    }
+
+    /** One tap on the mic: one sentence in. Resolves with the transcript or a real error code. */
+    @PluginMethod
+    public void startListening(final PluginCall call) {
+        String lang = call.getString("lang", "en-IN");
+        if (lang == null || lang.trim().isEmpty()) lang = "en-IN";
+        Boolean onlineArg = call.getBoolean("online", Boolean.FALSE);
+        final boolean allowOnline = onlineArg != null && onlineArg;
+
+        if (!hasMic()) {
+            JSObject result = new JSObject();
+            result.put("text", "");
+            result.put("error", "not-allowed");
+            call.resolve(result);
+            return;
+        }
+        boolean available;
+        try {
+            available = SpeechRecognizer.isRecognitionAvailable(getContext());
+        } catch (Exception e) {
+            available = false;
+        }
+        if (!available) {
+            JSObject result = new JSObject();
+            result.put("text", "");
+            result.put("error", "unavailable");
+            call.resolve(result);
+            return;
+        }
+
+        final Context ctx = getContext();
+        final String language = lang;
+        speechHandler.post(new Runnable() {
+            public void run() {
+                if (pendingListen != null) finishListen("", "superseded");
+                else destroyRecognizer();
+                pendingListen = call;
+                try {
+                    recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+                    recognizer.setRecognitionListener(recognitionListener);
+                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+                    intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                    intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+                    // Offline by default: command audio stays on the phone unless the owner
+                    // explicitly allows the phone's online speech service.
+                    if (!allowOnline) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+                    recognizer.startListening(intent);
+                    speechHandler.postDelayed(listenTimeout, LISTEN_TIMEOUT_MS);
+                } catch (Exception e) {
+                    finishListen("", "unavailable");
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopListening(PluginCall call) {
+        try {
+            if (recognizer != null) recognizer.stopListening();
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void cancelListening(PluginCall call) {
+        finishListen("", "cancelled");
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void isRecognitionAvailable(PluginCall call) {
+        boolean available;
+        try {
+            available = SpeechRecognizer.isRecognitionAvailable(getContext());
+        } catch (Exception e) {
+            available = false;
+        }
+        JSObject result = new JSObject();
+        result.put("available", available);
+        call.resolve(result);
+    }
+
+    /** speak(), but resolves only once the device engine finished the sentence. */
+    @PluginMethod
+    public void speakWait(final PluginCall call) {
+        final String text = call.getString("text", "");
+        String lang = call.getString("lang", "");
+        if (text == null || text.trim().isEmpty()) {
+            JSObject result = new JSObject();
+            result.put("spoken", false);
+            result.put("reason", "empty");
+            call.resolve(result);
+            return;
+        }
+        if (lang != null && !lang.isEmpty()) {
+            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_LANG, lang);
+            NexaBridge.setTtsLanguage(lang);
+        }
+        final boolean[] settled = { false };
+        speechHandler.postDelayed(new Runnable() {
+            public void run() {
+                if (settled[0]) return;
+                settled[0] = true;
+                JSObject result = new JSObject();
+                result.put("spoken", false);
+                result.put("reason", "timeout");
+                call.resolve(result);
+            }
+        }, 25000L);
+        NexaBridge.speakWait(getContext(), text, lang, new NexaBridge.SpeechDone() {
+            public void onDone(boolean spoken) {
+                speechHandler.post(new Runnable() {
+                    public void run() {
+                        if (settled[0]) return;
+                        settled[0] = true;
+                        JSObject result = new JSObject();
+                        result.put("spoken", true);
+                        call.resolve(result);
+                    }
+                });
+            }
+        });
     }
 
     // ------------------------------------------------------------------ theme

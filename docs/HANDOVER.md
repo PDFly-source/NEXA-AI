@@ -186,9 +186,14 @@ curl -s -H "Authorization: Bearer $GITHUB_ACCESS_TOKEN" \
 - Call assistant scope: `NexaCallScreeningService` only **announces** an incoming call with
   native TTS. It never answers, never rejects, never records, and it has no automatic
   answer/end capability. Do not describe it as a call assistant that handles calls.
-- Release APK installation is **currently failing on the owner's Android 16 device**
-  ("Package installer has stopped"). The APK itself verifies clean (section 10); the cause
-  is not yet proven on hardware.
+- Release APK installation: **resolved.** The 0.3.0 release builds made the phone's package
+  installer crash; the compat build (no AGP resource obfuscation, PNG adaptive-icon
+  foreground, v2+v3) installed and opened on the owner's Android 16 Infinix. The two changes
+  went in together, so which one mattered is not isolated — re-test on the phone before
+  re-enabling resource obfuscation.
+- Voice on the device is **not verified**. 0.3.1 routes the mic and the spoken reply through
+  the native bridge (`startListening`, `speakWait`) because Android WebView has no Web
+  Speech API; that is compiled and syntax-checked, not heard on hardware.
 - Browser speech recognition only listens while the page is open and only in
   Chrome-family browsers.
 - Gemini needs the user's own API key; without it the assistant answers locally/limited.

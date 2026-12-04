@@ -275,3 +275,39 @@ builds exist for the owner:
   services and their permissions.
 
 Nothing is "fixed" until one of them installs on the phone.
+
+### 2026-12-04, resolved: the release APK installs
+
+Owner installed the compat build (commit `a000187`) on the Android 16 Infinix and the app
+opened, so the install failure is closed. First real device evidence in this project.
+
+What was ruled out along the way: the file was never corrupt (ZIP, dex, alignment, arsc all
+verified), v2-only signing was a real defect but not the cause (the v2+v3 build still
+crashed), and the phone's installer was healthy (other APKs install).
+
+What actually changed in the build that installs:
+1. `android.enableResourceOptimizations=false` — no more renamed `res/` paths, no rewritten
+   `resources.arsc`.
+2. The adaptive launcher icon uses a PNG `@mipmap/ic_launcher_foreground` instead of a
+   `<shape>` gradient. The installer inflates the icon for its dialog.
+
+Both were changed together, so the exact one is not isolated. If obfuscation is ever turned
+back on, re-test an install on the phone before shipping it.
+
+### 2026-12-04, 0.3.1: voice on the device
+
+First device run showed the voice stage dead: the shell only used the Web Speech API, and
+Android WebView does not implement `SpeechRecognition` (`window.SpeechRecognition` and
+`webkitSpeechRecognition` are both undefined there). Replies were spoken through
+`speechSynthesis`, which the WebView also leaves without voices.
+
+0.3.1 adds `startListening` / `stopListening` / `cancelListening` / `isRecognitionAvailable`
+to `NexaNativePlugin` (Android `SpeechRecognizer`, `EXTRA_PREFER_OFFLINE` by default,
+15 s cap, real error codes) and `speakWait`, which resolves only when the device TTS engine
+finishes the sentence so the shell does not re-open the mic over its own voice. The shell
+prefers the native path and keeps the browser path for the web/PWA build. Online speech is
+opt-in: after one offline failure the mic shows "tap again for online speech" and the
+choice is remembered.
+
+Not verified yet: nothing here has been heard on the phone. It is compiled and unit-checked,
+not device-verified.

@@ -136,6 +136,10 @@ public final class NexaBridge {
     private static String pendingText;
     private static String pendingLang;
 
+    /** Told when the current utterance finishes, so the shell can start listening again. */
+    public interface SpeechDone { void onDone(boolean spoken); }
+    private static SpeechDone pendingDone;
+
     public static void speak(final Context ctx, final String text) {
         speak(ctx, text, recall(ctx, KEY_TTS_LANG));
     }
@@ -173,6 +177,19 @@ public final class NexaBridge {
         new Handler(Looper.getMainLooper()).post(work);
     }
 
+    /** Same as speak(), but reports when the device engine has finished the sentence. */
+    public static void speakWait(final Context ctx, final String text, final String lang, final SpeechDone onDone) {
+        pendingDone = onDone;
+        speak(ctx, text, lang);
+    }
+
+    private static void finishSpeech(boolean spoken) {
+        SpeechDone done = pendingDone;
+        pendingDone = null;
+        if (done == null) return;
+        try { done.onDone(spoken); } catch (Exception ignored) {}
+    }
+
     private static void applyLanguage(String lang) {
         if (tts == null) return;
         try {
@@ -196,6 +213,12 @@ public final class NexaBridge {
     private static void speakNow(String text) {
         try {
             String utteranceId = "nexa-" + System.currentTimeMillis();
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) { finishSpeech(true); }
+                @Override public void onError(String id) { finishSpeech(false); }
+                @Override public void onStop(String id, boolean interrupted) { finishSpeech(false); }
+            });
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
         } catch (Exception ignored) {}
     }
