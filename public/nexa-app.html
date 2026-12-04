@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NEXA</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ar:34,211,238;--br:99,102,241;--cr:168,85,247;--ink:#f3f3f8;--mute:rgba(243,243,248,.55);--line:rgba(255,255,255,.1);--glass:rgba(255,255,255,.06);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#04040a;color:var(--ink);font-family:'Sora',system-ui,-apple-system,'Segoe UI',sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#04040a;z-index:30}
+.bg{position:fixed;inset:0;overflow:hidden;background:radial-gradient(70% 48% at 50% 44%,rgba(var(--ar),.30),transparent 70%),radial-gradient(80% 40% at 50% 105%,rgba(var(--cr),.30),transparent 70%),radial-gradient(50% 30% at 0% 0%,rgba(var(--br),.18),transparent 70%)}
+.bg::before,.bg::after{content:"";position:absolute;width:75vmax;height:75vmax;border-radius:50%;filter:blur(40px)}
+.bg::before{left:-30vmax;top:5%;background:radial-gradient(closest-side,rgba(var(--br),.3),transparent);animation:d1 20s ease-in-out infinite alternate}
+.bg::after{right:-35vmax;bottom:-10%;background:radial-gradient(closest-side,rgba(var(--cr),.28),transparent);animation:d2 24s ease-in-out infinite alternate}
+@keyframes d1{to{transform:translate(40vmax,20vmax) scale(1.2)}}
+@keyframes d2{to{transform:translate(-45vmax,-25vmax) scale(.85)}}
+@keyframes bi{from{letter-spacing:1.1em;opacity:0;filter:blur(8px)}}
+@keyframes tp{35%{transform:scale(.9)}70%{transform:scale(1.045)}}
+.orbwrap.tap{animation:tp .55s cubic-bezier(.3,1.4,.5,1)}
+.w{display:inline-block}
+.w.n{animation:wi .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes wi{from{opacity:0;transform:translateY(10px);filter:blur(7px)}}
+.app{position:relative;height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 14px;z-index:5}
+.rb{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(18px);transition:transform .2s,background .3s}
+.rb:active{transform:scale(.9)}.rb svg{width:21px;height:21px}
+.brand{font-weight:600;font-size:15px;letter-spacing:.42em;padding-left:.42em;animation:bi 1.9s cubic-bezier(.2,.8,.2,1) both;background:linear-gradient(90deg,rgb(var(--ar)),#fff 50%,rgb(var(--cr)));-webkit-background-clip:text;background-clip:text;color:transparent}
+#voice{flex:1;display:flex;flex-direction:column;align-items:center;min-height:0;padding-bottom:20px}
+.stage{flex:1;width:100%;position:relative;min-height:0;display:grid;place-items:center}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.orbwrap{position:relative;width:min(70vw,320px);aspect-ratio:1;cursor:pointer;border-radius:50%}
+#gl{width:100%;height:100%;display:block;border-radius:50%}
+.fb{position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8,rgb(var(--ar)) 35%,rgb(var(--br)) 70%,rgb(var(--cr)));display:none}
+.say{width:100%;padding:0 30px;text-align:center;font-size:20px;font-weight:300;line-height:1.45;min-height:88px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;letter-spacing:.005em}
+.state{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);height:30px;margin-bottom:4px}
+#eq{width:min(88%,350px);height:68px;display:block;margin:0 0 18px;filter:drop-shadow(0 0 12px rgba(var(--ar),.55))}
+.state i{width:8px;height:8px;border-radius:50%;background:rgb(var(--ar));box-shadow:0 0 12px rgb(var(--ar));animation:bl 1.6s ease-in-out infinite}
+@keyframes bl{50%{opacity:.3;transform:scale(.7)}}
+.mic{position:relative;width:84px;height:84px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(18px);transition:transform .2s,background .4s,color .4s}
+.mic:active{transform:scale(.92)}.mic svg{width:31px;height:31px;position:relative}
+.mic .on{display:none}.act .mic .on{display:block}.act .mic .off{display:none}
+.mic::before,.mic::after{content:"";position:absolute;inset:-9px;border-radius:50%;opacity:0;transition:opacity .4s}
+.mic::before{background:conic-gradient(from 0deg,transparent,rgb(var(--ar)),rgb(var(--cr)),transparent 70%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
+.mic::after{inset:-2px;border:2px solid rgb(var(--ar))}
+.act .mic{background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));color:#fff;border-color:transparent;box-shadow:0 14px 50px rgba(var(--ar),.55)}
+.act .mic::before{opacity:1;animation:sp 2.2s linear infinite}
+.listening .mic::after{opacity:1;animation:rp 1.8s ease-out infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@keyframes rp{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.6);opacity:0}}
+
+#type{display:none;flex:1;flex-direction:column;min-height:0}
+.typing #type{display:flex}.typing #voice{display:none}
+#msgs{flex:1;overflow-y:auto;padding:8px 18px;display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
+.hello{margin:auto;text-align:center;color:var(--mute);font-size:14px;line-height:1.6}
+.hello b{display:block;font-size:28px;font-weight:300;color:var(--ink);margin-bottom:8px}
+.m{max-width:84%;padding:12px 16px;border-radius:22px;font-size:15px;line-height:1.5;white-space:pre-wrap;animation:pop .3s ease}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
+.m.u{align-self:flex-end;background:linear-gradient(135deg,rgb(var(--br)),rgb(var(--cr)));border-bottom-right-radius:6px}
+.m.a{align-self:flex-start;background:var(--glass);border:1px solid var(--line);border-bottom-left-radius:6px;backdrop-filter:blur(14px)}
+.dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--mute);animation:dt 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes dt{50%{transform:translateY(-5px);background:rgb(var(--ar))}}
+.bar{margin:10px 14px 14px;display:flex;gap:10px;align-items:flex-end;background:var(--glass);border:1px solid var(--line);border-radius:28px;padding:8px 8px 8px 18px;backdrop-filter:blur(18px)}
+.bar:focus-within{border-color:rgb(var(--ar))}
+textarea{flex:1;background:none;border:0;outline:0;color:var(--ink);font:400 15px/1.5 'Sora',sans-serif;resize:none;max-height:120px;padding:8px 0}
+textarea::placeholder{color:var(--mute)}
+.send{width:44px;height:44px;border-radius:50%;border:0;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.send svg{width:20px;height:20px}
+
+.cl{display:flex;gap:8px}
+#nav{position:fixed;inset:0;z-index:50;pointer-events:none}
+#nav .nb{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(3px);opacity:0;transition:opacity .35s}
+#nav .dr{position:absolute;left:0;top:0;bottom:0;width:min(84vw,340px);background:rgba(10,10,18,.92);backdrop-filter:blur(30px) saturate(1.4);border-right:1px solid var(--line);transform:translateX(-102%);transition:transform .5s cubic-bezier(.2,.9,.2,1);display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));overflow-y:auto;scrollbar-width:none}
+#nav.open{pointer-events:auto}#nav.open .nb{opacity:1}#nav.open .dr{transform:none}
+.dr::before{content:"";position:fixed;left:0;top:0;bottom:0;width:min(84vw,340px);background:radial-gradient(90% 40% at 0% 0%,rgba(var(--br),.28),transparent 70%),radial-gradient(70% 30% at 100% 100%,rgba(var(--ar),.14),transparent 70%);pointer-events:none}
+.dr>*{position:relative}
+.dh{display:flex;align-items:center;gap:14px;padding:0 6px 16px}
+.logo{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(var(--br),.6),rgba(var(--cr),.35));border:1px solid rgba(255,255,255,.18);box-shadow:0 8px 24px rgba(var(--br),.4);color:#fff}
+.logo svg{width:24px;height:24px}
+.dh b{display:block;font-weight:600;letter-spacing:.38em;font-size:18px}
+.dh small{display:block;font-size:10px;letter-spacing:.2em;color:var(--mute);margin-top:4px}
+.dh .x{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;padding:8px}.dh .x svg{width:22px;height:22px}
+.newc{display:flex;align-items:center;gap:12px;width:100%;padding:15px 18px;border-radius:16px;border:1px solid rgba(var(--ar),.35);background:linear-gradient(135deg,rgba(var(--br),.3),rgba(var(--cr),.12));color:var(--ink);font:600 15px 'Sora',sans-serif;cursor:pointer;flex:none}
+.newc svg{width:20px;height:20px}
+.sec{font-size:11px;letter-spacing:.22em;color:var(--mute);margin:20px 8px 8px}
+.ni{display:flex;align-items:center;gap:16px;width:100%;padding:12px 14px;border:0;background:none;color:rgba(243,243,248,.72);font:400 15.5px 'Sora',sans-serif;border-radius:14px;cursor:pointer;text-align:left;flex:none}
+.ni svg{width:22px;height:22px;flex:none;color:rgb(var(--ar))}
+.ni:active,.ni.on{background:rgba(255,255,255,.07);color:var(--ink)}
+.ni em{margin-left:auto;font-style:normal;font-size:13px;color:var(--mute)}
+.ni .ac{margin-left:auto;width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 10px #4ade80}
+.srch{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);font:400 14px 'Sora',sans-serif;outline:0;flex:none}
+.srch:focus{border-color:rgb(var(--ar))}
+.cv{flex:1;overflow:auto;margin:8px 0;min-height:90px;scrollbar-width:none}
+.ci{display:block;width:100%;text-align:left;padding:10px 12px;border:0;background:none;color:rgba(243,243,248,.7);font:400 14px 'Sora',sans-serif;border-radius:10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci:active,.ci.on{background:rgba(255,255,255,.08);color:var(--ink)}
+.none{color:var(--mute);font-size:13px;padding:10px 12px}
+.priv{display:flex;align-items:center;gap:14px;padding:13px 14px;border-radius:16px;border:1px solid rgba(74,222,128,.25);background:rgba(74,222,128,.07);margin-bottom:12px;flex:none}
+.priv svg{width:22px;height:22px;color:#4ade80;flex:none}.priv svg:last-child{margin-left:auto;width:20px;height:20px}
+.priv b{display:block;font-size:14px;color:#4ade80;font-weight:600}.priv small{font-size:12px;color:var(--mute)}
+.me{display:flex;align-items:center;gap:14px;padding:6px;flex:none}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:600;background:linear-gradient(135deg,rgb(var(--br)),rgb(var(--cr)));flex:none}
+.me b{display:block;font-size:15px;font-weight:600}.me small{font-size:12px;color:var(--mute)}
+.me .st{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;padding:8px}.me .st svg{width:22px;height:22px}
+.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:rgba(30,30,40,.94);border:1px solid var(--line);backdrop-filter:blur(18px);padding:12px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .35s;z-index:70;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.pcard{display:flex;align-items:center;gap:16px;padding:4px 0}.pcard .av{width:62px;height:62px;font-size:25px}
+.pcard input{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:600 16px 'Sora',sans-serif;padding:11px 13px;width:100%;outline:0}
+.pcard input:focus{border-color:rgb(var(--ar))}
+.prof #sec-set{display:none}.set #sec-prof{display:none}
+#sec-prof{display:none!important}
+.pop{position:fixed;right:14px;top:calc(68px + env(safe-area-inset-top,0px));width:min(84vw,330px);border-radius:26px;border:1px solid var(--line);background:rgba(28,30,38,.8);backdrop-filter:blur(30px) saturate(1.5);padding:8px 8px 10px;z-index:35;opacity:0;transform:scale(.92) translateY(-8px);transform-origin:top right;pointer-events:none;transition:all .3s cubic-bezier(.3,1.3,.5,1);box-shadow:0 24px 60px rgba(0,0,0,.55);max-height:calc(100vh - 110px);overflow:auto;scrollbar-width:none}
+.pop.show{opacity:1;transform:none;pointer-events:auto}
+.pr{display:flex;align-items:center;gap:14px;padding:14px;border-radius:18px;cursor:pointer;font-size:16px}
+.pr:active{background:rgba(255,255,255,.07)}.pr svg{width:22px;height:22px;flex:none}
+.pr .dt{margin-left:auto;width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));box-shadow:0 0 10px rgba(var(--ar),.6)}
+.pr .dt+svg{width:18px;height:18px;color:var(--mute)}
+.pl{height:1px;background:var(--line);margin:2px 12px}
+.tg{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;cursor:pointer}
+.tg div{flex:1}.tg b{display:block;font-weight:400;font-size:15.5px}.tg small{display:block;font-size:12.5px;color:var(--mute);line-height:1.4;margin-top:3px}
+.tsw{width:52px;height:30px;border-radius:15px;background:rgba(255,255,255,.14);border:1px solid var(--line);position:relative;flex:none;transition:background .3s}
+.tsw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
+.tg.on .tsw{background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));border-color:transparent}.tg.on .tsw::after{transform:translateX(22px)}
+.vrow{padding:12px 14px}.vrow>span{display:block;font-size:15.5px;margin-bottom:10px}
+.vseg{display:flex;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
+.vseg button{flex:1;border:0;background:none;color:var(--mute);font:600 14px 'Sora',sans-serif;padding:11px;border-radius:10px;cursor:pointer;transition:all .3s}
+.vseg button.on{background:rgba(255,255,255,.18);color:#fff;box-shadow:0 2px 12px rgba(0,0,0,.3)}
+.ov2{position:fixed;inset:0;z-index:60;pointer-events:none}
+.ov2 .bk{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);opacity:0;transition:opacity .35s}
+.ov2.show{pointer-events:auto}.ov2.show .bk{opacity:1}
+.pfs{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;height:92%;background:rgba(14,16,22,.95);backdrop-filter:blur(30px);border:1px solid var(--line);border-bottom:0;border-radius:32px 32px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .55s cubic-bezier(.2,.9,.2,1);padding:18px 18px 0;overflow:hidden}
+.pfs::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 30% at 50% 35%,rgba(var(--ar),.2),transparent 70%);pointer-events:none}
+.ov2.show .pfs{transform:none}
+.pfh{display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--line);position:relative}
+.pfh b{display:block;font-size:19px;font-weight:600}.pfh small{color:var(--mute);font-size:13px}.pfh .rb:last-child{margin-left:auto}
+.pfc{flex:1;overflow-y:auto;padding:18px 2px calc(24px + env(safe-area-inset-bottom,0px));scrollbar-width:none;position:relative}
+.ph{width:112px;height:112px;border-radius:50%;margin:4px auto 10px;display:grid;place-items:center;background:rgba(var(--ar),.18);border:1px solid rgba(var(--ar),.5);cursor:pointer;overflow:hidden;background-size:cover;background-position:center;box-shadow:0 0 40px rgba(var(--ar),.25)}
+.ph svg{width:44px;height:44px}
+.cap{text-align:center;color:var(--mute);font-size:14px;margin-bottom:22px}
+.fl{font-size:15px;margin:16px 0 8px;display:flex;justify-content:space-between;align-items:center}.fl em{font-style:normal;font:400 12px ui-monospace,Menlo,monospace;color:var(--mute)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fi{width:100%;display:block;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:16px;color:var(--ink);font:400 15.5px 'Sora',sans-serif;padding:15px 16px;outline:0;color-scheme:dark}
+.fi:focus{border-color:rgb(var(--ar))}textarea.fi{min-height:120px;resize:vertical}
+.hint{font-size:13px;color:var(--mute);margin-top:8px}.hint a{color:rgb(var(--ar));cursor:pointer}
+.kw{position:relative}.kw button{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--mute);font:400 13.5px 'Sora',sans-serif;cursor:pointer}
+.acc{border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.04);margin-top:14px;overflow:hidden}
+.ah{display:flex;align-items:center;gap:8px;width:100%;padding:18px;border:0;background:none;color:var(--ink);font:600 15.5px 'Sora',sans-serif;cursor:pointer;text-align:left}
+.ah em{font-style:normal;font-weight:400;color:var(--mute);font-size:14px}.ah svg{width:20px;height:20px;margin-left:auto;transition:transform .3s}
+.acc.open .ah svg{transform:rotate(180deg)}
+.ab{display:none;padding:0 18px 16px;font-size:14px;color:rgba(243,243,248,.75)}.acc.open .ab{display:block}
+.it{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}.it span{flex:1;line-height:1.45}.it button{background:none;border:0;color:var(--mute);cursor:pointer;font-size:20px;line-height:1}
+.empty{color:var(--mute);font-size:13.5px}
+.sv{display:flex;align-items:center;justify-content:space-between;margin:22px 0 4px;color:var(--mute);font-size:14px}
+.pbtn{border:0;border-radius:16px;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));color:#fff;font:600 16px 'Sora',sans-serif;padding:14px 32px;cursor:pointer;box-shadow:0 8px 28px rgba(var(--ar),.4)}
+.card2{border:1px solid var(--line);border-radius:20px;background:rgba(255,255,255,.04);padding:18px;margin-top:18px}
+.card2::after{content:"";display:block;clear:both}
+.card2 .r{display:flex;justify-content:space-between;color:var(--mute);font-size:14px}.card2 p{font-size:17px;margin:12px 0 16px}
+.sb{border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);font:400 15px 'Sora',sans-serif;border-radius:16px;padding:12px 18px;cursor:pointer}
+.sb.red{background:none;border:0;color:#fb7185;float:right;margin-top:6px}
+.ft{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;color:var(--mute);font-size:15px}.ft svg{width:18px;height:18px;vertical-align:-3px}
+.ft a{color:var(--ink);text-decoration:underline;cursor:pointer}
+.stl{margin-top:12px;font-size:14px;line-height:1.9}.stl .ok{color:#4ade80}.stl .no{color:#fb7185}
+.aic{position:absolute;left:14px;right:14px;top:50%;max-width:520px;margin:0 auto;max-height:90%;overflow-y:auto;transform:translateY(-46%) scale(.95);opacity:0;transition:all .4s cubic-bezier(.2,.9,.2,1);background:rgba(18,19,30,.97);border:1px solid var(--line);border-radius:28px;padding:22px;scrollbar-width:none}
+.ov2.show .aic{opacity:1;transform:translateY(-50%)}
+.aic h2{font-size:28px;font-weight:600;margin:16px 0 12px}.aic>p{color:var(--mute);line-height:1.6;font-size:15px}
+.aic .nt{display:flex;gap:12px;padding:16px;border-radius:14px;border:1px solid rgba(74,222,128,.25);background:rgba(74,222,128,.07);color:#86efac;font-size:13px;line-height:1.55;margin-top:16px}
+.aic .nt svg{width:20px;height:20px;flex:none}
+.ck2{display:flex;align-items:center;gap:12px;margin:14px 0;font-size:14.5px}.ck2 input{width:22px;height:22px;accent-color:rgb(var(--br))}
+.msg{min-height:22px;font-size:14px;margin:12px 0;color:var(--mute)}
+.brow{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;margin-top:6px}
+.back{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .35s;z-index:40}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;max-height:78vh;overflow:auto;background:rgba(22,22,30,.82);backdrop-filter:blur(30px) saturate(1.5);border:1px solid var(--line);border-bottom:0;border-radius:30px 30px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .5s cubic-bezier(.2,.9,.2,1);z-index:41;scrollbar-width:none}
+.show .back{opacity:1;pointer-events:auto}.show .sheet{transform:none}
+.grab{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin:0 auto 16px}
+.sheet h3{font-size:13px;font-weight:400;color:var(--mute);margin:14px 0 12px;letter-spacing:.04em}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px}
+.sw{background:none;border:0;color:var(--mute);font:400 11px 'Sora',sans-serif;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;text-align:center}
+.sw i{width:58px;height:58px;border-radius:50%;position:relative;box-shadow:inset 0 -8px 14px rgba(0,0,0,.35),inset 0 5px 8px rgba(255,255,255,.35);transition:transform .25s cubic-bezier(.3,1.5,.5,1),box-shadow .3s}
+.sw i::after{content:"";position:absolute;left:18%;top:10%;width:38%;height:24%;border-radius:50%;background:radial-gradient(#fffc,transparent 75%)}
+.sw:active i{transform:scale(.88)}
+.sw.on{color:var(--ink)}.sw.on i{transform:scale(1.08);box-shadow:0 0 0 3px #04040a,0 0 0 5px #fff,0 8px 24px var(--g)}
+.chips{display:flex;gap:10px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--glass);color:var(--ink);font:400 14px 'Sora',sans-serif;padding:11px 18px;border-radius:999px;cursor:pointer}
+.chip.on{background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));border-color:transparent;color:#fff}
+button:focus-visible,textarea:focus-visible{outline:2px solid rgb(var(--ar));outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="app" id="app">
+  <header>
+    <div class="cl"><button class="rb" id="navBtn" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><button class="rb" id="modeBtn" aria-label="Switch voice or type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/></svg></button>
+    </div><div class="brand">NEXA</div>
+    <div class="cl"><button class="rb" id="menuBtn" aria-label="Colours and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button class="rb" id="profBtn" aria-label="Profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></button></div>
+  </header>
+
+  <section id="voice">
+    <div class="stage">
+      <canvas id="ov"></canvas>
+      <div class="orbwrap" id="orb"><canvas id="gl"></canvas><div class="fb" id="fb"></div></div>
+    </div>
+    <div class="say" id="say"></div>
+    <div class="state"><i></i><span id="state">Tap the mic to start</span></div>
+    <canvas id="eq"></canvas>
+    <button class="mic" id="mic" aria-label="Start or stop listening">
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 11.5 5.3M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18"/></svg>
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+  </section>
+
+  <section id="type">
+    <div id="msgs"><div class="hello" id="hello"><b>Hi, I’m NEXA</b>Ask me anything or tell me what to do.</div></div>
+    <div class="bar"><textarea id="inp" rows="1" placeholder="Message NEXA"></textarea>
+      <button class="send" id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+  </section>
+</div>
+
+<div id="nav"></div>
+<div id="panel"><div class="back" id="back"></div>
+  <div class="sheet"><div class="grab"></div>
+    <div id="sec-prof"><h3>Profile</h3><div class="pcard"><div class="av" id="av2">N</div><div style="flex:1"><input id="pname" maxlength="24" value="Personal workspace" aria-label="Workspace name"><small style="color:var(--mute);font-size:12px;display:block;margin-top:7px">Local mode · stored on this device</small></div></div><h3>Data</h3><div class="chips"><button class="chip" id="pclr">Clear all chats</button></div></div>
+    <div id="sec-set"><h3>Colour theme</h3><div class="grid" id="grid"></div>
+    <h3>Language</h3><div class="chips" id="chips"></div></div>
+  </div>
+</div>
+
+<script>
+// ===== Put your AI backend URL here (POST {message,lang} -> {reply}) =====
+const NEXA_ENDPOINT = "";
+
+const THEMES=[
+['Cyber Neon','#22d3ee','#2563eb','#7c3aed'],['Ultra Violet','#a855f7','#6d28d9','#ec4899'],['Crimson Fire','#ef4444','#f97316','#be123c'],
+['Emerald Pulse','#10b981','#14b8a6','#65a30d'],['Sunset Gold','#f59e0b','#fb923c','#facc15'],['Stealth Ice','#bfdbfe','#94a3b8','#67e8f9'],
+['Rose Quartz','#fb7185','#f9a8d4','#e879f9'],['Aurora','#34d399','#22d3ee','#a78bfa'],['Ocean Deep','#0ea5e9','#1d4ed8','#06b6d4'],
+['Lava Flow','#f97316','#dc2626','#fbbf24'],['Magenta Pop','#ec4899','#c026d3','#fb7185'],['Mint Fresh','#6ee7b7','#2dd4bf','#a7f3d0'],
+['Royal Blue','#3b82f6','#4338ca','#818cf8'],['Peach Glow','#fdba74','#fb7185','#fde68a'],['Toxic Lime','#a3e635','#22c55e','#facc15'],
+['Midnight','#6366f1','#312e81','#8b5cf6'],['Copper Rush','#d97706','#9a3412','#fcd34d'],['Orchid Dream','#d946ef','#8b5cf6','#f0abfc'],
+['Arctic Teal','#2dd4bf','#0891b2','#e0f2fe'],['Cosmic Dusk','#f472b6','#7c3aed','#38bdf8']];
+const AUTO=-1;
+const $=id=>document.getElementById(id),app=$('app'),root=document.documentElement;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
+let li=0,ti=0,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
+let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0;const waves=[];
+const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
+let cur=THEMES[0].slice(1).map(hex),tgt=cur.map(c=>c.slice());
+
+function applyTheme(i){ti=i;tgt=THEMES[i].slice(1).map(hex);try{localStorage.setItem('nexa-theme',i)}catch(e){}buildSheet()}
+function setAuto(on){auto=on;clearInterval(autoT);if(on)autoT=setInterval(()=>{ti=(ti+1)%THEMES.length;tgt=THEMES[ti].slice(1).map(hex)},4500);try{localStorage.setItem('nexa-auto',on?1:0)}catch(e){}buildSheet()}
+
+/* colour sheet */
+function buildSheet(){
+  const g=$('grid');g.innerHTML='';
+  const sw=(name,bg,glow,on,f)=>{const b=document.createElement('button');b.className='sw'+(on?' on':'');b.innerHTML='<i style="background:'+bg+';--g:'+glow+'"></i>'+name;b.onclick=f;g.appendChild(b)};
+  sw('Auto shift','conic-gradient(#22d3ee,#a855f7,#f59e0b,#10b981,#22d3ee)','#a855f7',auto,()=>setAuto(!auto));
+  THEMES.forEach((t,i)=>sw(t[0],'linear-gradient(135deg,'+t[1]+','+t[2]+' 55%,'+t[3]+')',t[1]+'aa',!auto&&i===ti,()=>{if(auto){clearInterval(autoT);auto=false}applyTheme(i)}));
+  const c=$('chips');c.innerHTML='';langs.forEach((l,i)=>{const b=document.createElement('button');b.className='chip'+(i===li?' on':'');b.textContent=l[0];b.onclick=()=>{li=i;if(active){try{rec.abort()}catch(e){}}buildSheet()};c.appendChild(b)})}
+$('menuBtn').onclick=()=>{buildSheet();$('panel').classList.add('show')};
+$('back').onclick=()=>$('panel').classList.remove('show');
+
+/* WebGL liquid orb */
+const gc=$('gl');let gl=null,U={};
+const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 R,LD;uniform float T,L,S,K,E;uniform vec3 A,B,C;
+float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p=p*2.03+1.7;a*=.5;}return v;}
+void main(){
+ vec2 uv=(gl_FragCoord.xy*2.-R)/R.y;float r=length(uv);
+ float rad=(.74+.035*L)*E;
+ float zz=sqrt(max(1.-(r/rad)*(r/rad),0.));
+ vec3 N=normalize(vec3(uv/rad,zz+.0001));
+ float t=T*.18*S;
+ vec3 p=N*1.5+vec3(0.,t*.6,t*.3);
+ vec3 q=vec3(fbm(p+t),fbm(p+vec3(5.2,1.3,2.8)-t*.7),fbm(p+vec3(9.1,3.7,6.2)+t*.5));
+ float f=fbm(p+2.2*q+L*.9);
+ vec3 col=mix(B*.55,A,smoothstep(.25,.75,f));
+ col=mix(col,C,smoothstep(.35,.85,q.x)*.85);
+ col+=A*pow(q.y,3.)*.5*(.6+L);
+ vec3 ld=normalize(vec3(LD,.7));
+ float diff=max(dot(N,ld),0.);
+ col*=.5+.75*diff+.25*L;
+ float fr=pow(1.-zz,2.4);
+ col+=mix(A,vec3(1.),.55)*fr*(.8+.6*L);
+ col+=fr*.12*vec3(sin(fr*8.+T*.6),sin(fr*8.+2.1+T*.6),sin(fr*8.+4.2+T*.6));
+ col+=pow(fbm(p*2.6-t*1.6+q),5.)*1.4*mix(A,vec3(1.),.4)*zz;
+ col+=mix(A,vec3(1.),.5)*exp(-pow(r/rad-K*1.15,2.)*70.)*(1.-K)*.7;
+ col=mix(col,col*.35,smoothstep(.2,1.,-N.y*.6-N.x*.4+.2)*.7);
+ float sp=pow(max(dot(reflect(-ld,N),vec3(0.,0.,1.)),0.),70.);
+ float sp2=pow(max(dot(N,ld),0.),9.);
+ col+=vec3(1.)*(sp*1.1+sp2*.18);
+ col+=C*pow(max(-N.y,0.),3.)*.25*zz;
+ float a=1.-smoothstep(rad-.008,rad+.008,r);
+ float g=exp(-max(r-rad,0.)*3.2)*(.5+.35*L)*E;
+ gl_FragColor=vec4(col*a+A*g*(1.-a),a+g*(1.-a));
+}`;
+try{gl=gc.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:true});
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+  const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const lc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(lc);gl.vertexAttribPointer(lc,2,gl.FLOAT,false,0,0);
+  ['R','T','L','S','A','B','C','LD','K','E'].forEach(k=>U[k]=gl.getUniformLocation(pr,k));
+}catch(e){gl=null;gc.style.display='none';$('fb').style.display='block'}
+
+/* overlay: radial visualizer + dust */
+const ov=$('ov'),ox=ov.getContext('2d'),NB=72,bv=new Float32Array(NB);
+const dust=Array.from({length:46},()=>({x:Math.random(),y:Math.random(),s:Math.random()*1.6+.4,v:Math.random()*.04+.01,p:Math.random()*6}));
+const rgb=(c,a)=>'rgba('+(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)+','+a+')';
+const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+function drawOv(t){
+  const W=ov.clientWidth,H=ov.clientHeight,d=Math.min(devicePixelRatio||1,2);
+  if(ov.width!==Math.round(W*d)){ov.width=Math.round(W*d);ov.height=Math.round(H*d)}
+  ox.setTransform(d,0,0,d,0,0);ox.clearRect(0,0,W,H);
+  const x=W/2,y=H/2,S=$('orb').clientWidth,R0=S*.5*.99;
+  dust.forEach(p=>{p.y-=p.v*.016*(1+level*4);if(p.y<-.05)p.y=1.05;const al=(.15+.25*Math.sin(t*1.3+p.p))*(1+level);
+    ox.fillStyle=rgb(mix(cur[0],cur[2],(p.x)),Math.max(0,al));ox.beginPath();ox.arc(p.x*W+Math.sin(t*.5+p.p)*10,p.y*H,p.s,0,6.283);ox.fill()});
+  const live=st==='listening'||st==='speaking';
+  const gR=R0*(1.5+level*.5),gg=ox.createRadialGradient(x,y,R0*.9,x,y,gR);gg.addColorStop(0,rgb(cur[0],.16+level*.3));gg.addColorStop(1,rgb(cur[0],0));ox.fillStyle=gg;ox.beginPath();ox.arc(x,y,gR,0,6.283);ox.fill();
+  for(let j=waves.length-1;j>=0;j--){const a=t-waves[j];if(a>2.4){waves.splice(j,1);continue}const k2=1-a/2.4;ox.strokeStyle=rgb(mix(cur[0],cur[2],a/2.4),k2*k2*.55);ox.lineWidth=1+3*k2;ox.beginPath();ox.arc(x,y,R0+S*.04+a*S*.6,0,6.283);ox.stroke()}
+  ox.globalCompositeOperation='lighter';
+  for(let i=0;i<NB;i++){
+    const k=Math.abs(i/NB*2-1);let v;
+    if(st==='listening'&&analyser)v=buf[1+Math.floor(k*38)]/255*1.25;
+    else if(live)v=(.5+.5*Math.sin(t*6+i*.9))*(.5+.5*Math.sin(t*2.4+i*.35))*(.25+level*1.3);
+    else v=.05+.03*Math.sin(t*1.6+i*.5);
+    bv[i]+=(Math.min(v,1)-bv[i])*.3;
+    const vv=(bv[i]*2+bv[(i+1)%NB]+bv[(i+NB-1)%NB])/4,ang=i/NB*6.2832-1.5708,len=5+vv*S*.22,r1=R0+S*.045;
+    ox.strokeStyle=rgb(mix(cur[0],cur[2],k),live?.95:.45);ox.lineWidth=S*.0105;ox.lineCap='round';
+    ox.beginPath();ox.moveTo(x+Math.cos(ang)*r1,y+Math.sin(ang)*r1);ox.lineTo(x+Math.cos(ang)*(r1+len),y+Math.sin(ang)*(r1+len));ox.stroke()}
+  ox.globalCompositeOperation='source-over';if(st==='thinking'){const a0=t*5,r=R0+S*.07;const g=ox.createConicGradient?ox.createConicGradient(a0,x,y):null;
+    ox.lineWidth=4;ox.lineCap='round';ox.shadowBlur=22;ox.shadowColor=rgb(cur[0],1);
+    if(g){g.addColorStop(0,rgb(cur[0],0));g.addColorStop(.7,rgb(cur[0],.9));g.addColorStop(1,'#fff');ox.strokeStyle=g}else ox.strokeStyle=rgb(cur[0],.9);
+    ox.beginPath();ox.arc(x,y,r,0,6.283);ox.stroke();ox.shadowBlur=0}
+}
+
+/* equalizer bars above the mic */
+const eq=$('eq'),ex=eq.getContext('2d'),NE=35,ev=new Float32Array(NE),pk=new Float32Array(NE);
+function drawEq(t){const w=eq.clientWidth,h=eq.clientHeight;if(!w)return;const d=Math.min(devicePixelRatio||1,2);
+  if(eq.width!==Math.round(w*d)){eq.width=Math.round(w*d);eq.height=Math.round(h*d)}
+  ex.setTransform(d,0,0,d,0,0);ex.clearRect(0,0,w,h);
+  const step=w/NE,bw=step*.52,mid=(NE-1)/2,on=st!=='idle';
+  ex.globalCompositeOperation='lighter';ex.lineCap='round';ex.lineWidth=bw;
+  for(let i=0;i<NE;i++){
+    const k=Math.abs(i-mid)/mid,env=.45+.55*Math.cos(k*1.5708);let v;
+    if(st==='listening')v=(analyser?buf[1+Math.floor(k*34)]/255*1.3:(.5+.5*Math.sin(t*7+i*.7))*(.5+.5*Math.sin(t*3+i*.3))*.8)*env+.06;
+    else if(st==='speaking')v=(.25+.75*(.5+.5*Math.sin(t*8+i*.8))*(.5+.5*Math.sin(t*3.1+i*.37)))*(.35+level*1.2)*env;
+    else if(st==='thinking')v=.1+.55*Math.pow(Math.max(0,Math.sin(t*5-k*7)),2)*env;
+    else v=.1+.06*Math.sin(t*1.7-k*5)*env;
+    ev[i]+=(Math.min(v,1)-ev[i])*.28;pk[i]=Math.max(pk[i]-.01,ev[i]);
+    const x=i*step+step/2,hh=Math.max(bw/2,ev[i]*h*.5),al=(.4+.6*(1-k*k))*(on?1:.55),c=mix(cur[0],cur[2],k),lt=mix(c,[1,1,1],.5);
+    const g=ex.createLinearGradient(0,h/2-hh,0,h/2+hh);g.addColorStop(0,rgb(lt,al));g.addColorStop(.5,rgb(c,al));g.addColorStop(1,rgb(lt,al));
+    ex.strokeStyle=g;ex.beginPath();ex.moveTo(x,h/2-hh);ex.lineTo(x,h/2+hh);ex.stroke();
+    if(on){const o=Math.min(h/2-2,pk[i]*h*.5+bw*.6);ex.fillStyle=rgb(lt,al*.85);ex.beginPath();ex.arc(x,h/2-o-3,bw*.2,0,6.283);ex.arc(x,h/2+o+3,bw*.2,0,6.283);ex.fill()}
+  }
+  ex.globalCompositeOperation='source-over'}
+
+/* main loop */
+function loop(ms){const t=ms/1000;
+  if(!t0)t0=t;const ip=Math.min(1,(t-t0)/1.9),ease=1+2.7*Math.pow(ip-1,3)+1.7*Math.pow(ip-1,2);
+  burst=Math.min(1,burst+.011);lx+=(px+.12*Math.sin(t*.5)-lx)*.06;ly+=(py+.1*Math.cos(t*.4)-ly)*.06;
+  if(st==='speaking'&&level>.5&&t-lastBeat>.4){lastBeat=t;waves.push(t)}
+  for(let i=0;i<3;i++)for(let k=0;k<3;k++)cur[i][k]+=(tgt[i][k]-cur[i][k])*.045;
+  const v=['ar','br','cr'];cur.forEach((c,i)=>root.style.setProperty('--'+v[i],(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)));
+  let raw=0;
+  if(st==='listening'){if(analyser){analyser.getByteFrequencyData(buf);raw=buf.reduce((a,b)=>a+b,0)/buf.length/95}else raw=.3+.25*Math.sin(t*4)}
+  else if(st==='speaking')raw=.3+.3*Math.abs(Math.sin(t*5.5))*Math.abs(Math.sin(t*2+1));
+  else if(st==='thinking')raw=.15;else raw=.1+.08*Math.sin(t*1.4);
+  level+=(Math.min(1,raw)-level)*.18;
+  spin+=(({idle:.5,listening:1.3,thinking:4,speaking:2})[st]-spin)*.05;
+  if(gl){const s=Math.min(devicePixelRatio||1,2),w=Math.round(gc.clientWidth*s);if(gc.width!==w){gc.width=w;gc.height=w}
+    gl.viewport(0,0,w,w);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(U.R,w,w);gl.uniform1f(U.T,t);gl.uniform2f(U.LD,lx,ly);gl.uniform1f(U.K,burst);gl.uniform1f(U.E,Math.max(.02,ease));gl.uniform1f(U.L,level);gl.uniform1f(U.S,spin);
+    gl.uniform3fv(U.A,cur[0]);gl.uniform3fv(U.B,cur[1]);gl.uniform3fv(U.C,cur[2]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+  else $('fb').style.transform='scale('+(1+level*.12)+')';
+  drawOv(t);drawEq(t);requestAnimationFrame(loop)}
+
+/* voice */
+function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000);if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}}st=s;const ob=$('orb');ob.classList.remove('tap');void ob.offsetWidth;ob.classList.add('tap');app.classList.remove('listening','thinking','speaking','act');if(s!=='idle')app.classList.add(s,'act');
+  $('state').textContent=label||({idle:'Tap the mic to start',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…'})[s]}
+async function initMic(){if(analyser)return;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});const c=new (window.AudioContext||window.webkitAudioContext)();const src=c.createMediaStreamSource(s);analyser=c.createAnalyser();analyser.fftSize=128;src.connect(analyser);buf=new Uint8Array(analyser.frequencyBinCount)}catch(e){analyser=null}}
+async function reply(text){const t=text.toLowerCase();
+  if(NEXA_ENDPOINT){try{const r=await fetch(NEXA_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,lang:langs[li][1]})});return (await r.json()).reply}catch(e){return"I couldn’t reach my AI service. Check the connection and try again."}}
+  await new Promise(r=>setTimeout(r,900));
+  if(/colou?r|theme/.test(t)){const m=THEMES.findIndex(x=>t.includes(x[0].toLowerCase().split(' ')[0]));if(auto){clearInterval(autoT);auto=false}applyTheme(m>=0?m:(ti+1)%THEMES.length);return"Switched to "+THEMES[ti][0]+"."}
+  if(/\b(time|somoi|samay)\b/.test(t))return"It’s "+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+".";
+  if(/\b(date|today|tarikh)\b/.test(t))return"Today is "+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+".";
+  if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
+  if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
+  return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
+function speak(text){return new Promise(res=>{if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
+async function handle(text){setState('thinking');$('say').textContent=text;const r=await reply(text);if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)listen()}
+function listen(){if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
+  rec=new SR();rec.lang=langs[li][1];rec.interimResults=true;rec.continuous=false;let done=false,last='';
+  rec.onresult=e=>{let s='';for(const r of e.results)s+=r[0].transcript;last=s;$('say').textContent=s;if(e.results[e.results.length-1].isFinal&&!done){done=true;handle(s)}};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){active=false;demo()}};
+  rec.onend=()=>{if(active&&!done&&st==='listening'){if(last.trim()){done=true;handle(last)}else listen()}};
+  setState('listening');$('say').textContent='';try{rec.start()}catch(e){}}
+let demoOn=false;
+function demo(){demoOn=true;setState('listening','Listening… (demo)');$('say').textContent='';const txt='Hey NEXA, plan my day'.split(' ');let n=0;
+  const iv=setInterval(()=>{if(!demoOn)return clearInterval(iv);n++;$('say').textContent=txt.slice(0,n).join(' ');if(n>=txt.length){clearInterval(iv);setTimeout(()=>{if(!demoOn)return;setState('thinking','Thinking… (demo)');setTimeout(()=>{if(!demoOn)return;setState('speaking','Speaking… (demo)');$('say').textContent='Sure! Here is a calm plan for your day.';setTimeout(()=>{if(!demoOn)return;demoOn=false;setState('idle','Mic is blocked here. Open it on your own site to use voice');$('say').textContent=''},3600)},1700)},600)}},550)}
+async function toggle(){if(demoOn){demoOn=false;setState('idle');$('say').textContent='';return}if(active){active=false;try{rec&&rec.abort()}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();setState('idle');$('say').textContent='';return}active=true;await initMic();listen()}
+$('mic').onclick=toggle;$('orb').onclick=toggle;
+
+function setMode(m){mode=m;app.classList.toggle('typing',m==='type');if(m==='type'&&active)toggle()}
+$('modeBtn').onclick=()=>setMode(mode==='voice'?'type':'voice');
+const msgs=$('msgs'),inp=$('inp');
+function add(c,h){const d=document.createElement('div');d.className='m '+c;if(h)d.innerHTML=h;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d}
+async function send(){const v=inp.value.trim();if(!v)return;inp.value='';inp.style.height='auto';const h=$('hello');if(h)h.remove();add('u','').textContent=v;const t=add('a','<span class="dots"><span></span><span></span><span></span></span>');t.textContent=await reply(v);msgs.scrollTop=msgs.scrollHeight}
+$('send').onclick=send;inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+inp.addEventListener('input',()=>{inp.style.height='auto';inp.style.height=inp.scrollHeight+'px'});
+
+try{const s=localStorage.getItem('nexa-theme');if(s!==null){ti=+s%THEMES.length;tgt=THEMES[ti].slice(1).map(hex);cur=tgt.map(c=>c.slice())}if(localStorage.getItem('nexa-auto')==='1')setAuto(true)}catch(e){}
+/* ===== sidebar, profile, conversations ===== */
+const pa=d=>'<path d="'+d+'"/>',ico=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+i+'</svg>';
+const I={chat:pa('M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z'),note:pa('M6 3h8l5 5v13H6zM14 3v5h5'),task:pa('M4 6l2 2 3-3M12 7h8M4 14l2 2 3-3M12 15h8'),agent:'<circle cx="12" cy="12" r="3"/>'+pa('M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1'),cap:pa('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z'),vault:'<rect x="5" y="11" width="14" height="10" rx="2"/>'+pa('M8 11V8a4 4 0 0 1 8 0v3'),chip:'<rect x="7" y="7" width="10" height="10" rx="2"/>'+pa('M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'),shield:pa('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5'),sliders:pa('M4 7h10M18 7h2M4 17h2M10 17h10')+'<circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
+const NAVI=[['Assistant','chat'],['Notes','note','0'],['Tasks','task','0'],['Agent missions','agent'],['Capabilities','cap'],['Knowledge vault','vault'],['AI connections','chip'],['Privacy center','shield']];
+$('nav').innerHTML='<div class="nb" id="nb"></div><aside class="dr"><div class="dh"><div class="logo">'+ico(I.cap)+'</div><div><b>NEXA</b><small>PERSONAL INTELLIGENCE</small></div><button class="x" id="nx" aria-label="Close menu">'+ico(pa('M6 6l12 12M18 6L6 18'))+'</button></div>'
+ +'<button class="newc" id="newc">'+ico(pa('M12 5v14M5 12h14'))+'New conversation</button><div class="sec">WORKSPACE</div>'
+ +NAVI.map((n,i)=>'<button class="ni'+(i?'':' on')+'" data-n="'+n[0]+'">'+ico(I[n[1]])+n[0]+(i?(n[2]?'<em>'+n[2]+'</em>':''):'<span class="ac"></span>')+'</button>').join('')
+ +'<div class="sec">RECENT CONVERSATIONS</div><input class="srch" id="srch" placeholder="Search conversations"><div class="cv" id="cv"></div>'
+ +'<div class="priv">'+ico(I.vault)+'<div><b>Private by design</b><small>Stored on this device</small></div>'+ico(pa('M5 12l5 5 9-10'))+'</div>'
+ +'<div class="me"><div class="av" id="av">N</div><div><b id="wsn">Personal workspace</b><small>Local mode</small></div><button class="st" id="nst" aria-label="Settings">'+ico(I.sliders)+'</button></div></aside>';
+document.body.insertAdjacentHTML('beforeend','<div class="toast" id="toast"></div>');
+let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1900)}
+const nav=$('nav'),closeNav=()=>nav.classList.remove('open'),HELLO='<div class="hello" id="hello"><b>Hi, I’m NEXA</b>Ask me anything or tell me what to do.</div>';
+function openSheet(k){buildSheet();const p=$('panel');p.classList.remove('prof','set');p.classList.add(k,'show')}
+$('navBtn').onclick=()=>{renderConvs();nav.classList.add('open')};$('nb').onclick=closeNav;$('nx').onclick=closeNav;
+$('menuBtn').onclick=()=>openSheet('set');$('profBtn').onclick=()=>openSheet('prof');$('nst').onclick=()=>{closeNav();openSheet('set')};
+document.querySelectorAll('.ni').forEach(b=>b.onclick=()=>{const n=b.dataset.n;if(n==='Assistant'){closeNav();return}closeNav();try{parent.postMessage({type:n==='AI connections'?'NEXA_OPEN_AI_SETTINGS':n==='Privacy center'?'NEXA_OPEN_PRIVACY':'NEXA_NAVIGATE',view:n},location.origin)}catch(e){toast(n+' is unavailable')}});
+let convs=[],cid=null;try{convs=JSON.parse(localStorage.getItem('nexa-convs')||'[]')}catch(e){}
+const saveC=()=>{try{localStorage.setItem('nexa-convs',JSON.stringify(convs.slice(0,40)))}catch(e){}try{parent.postMessage({type:'NEXA_CONVERSATIONS_UPDATE',conversations:convs.slice(0,40)},location.origin)}catch(e){}};
+function curC(){let c=convs.find(x=>x.id===cid);if(!c){c={id:Date.now(),title:'New conversation',m:[]};convs.unshift(c);cid=c.id}return c}
+const _base=reply;
+reply=async function(t){const l=t.toLowerCase();
+  if(/^(please )?remember (that )?(.+)/.test(l)){prof.saved.unshift(t.replace(/^(please )?remember (that )?/i,''));saveP();renderLists();return'Got it. I’ll remember that.'}
+  if(/remind me (to )?(.+)/.test(l)){prof.rem.unshift(t.replace(/.*remind me (to )?/i,''));saveP();renderLists();return'Reminder saved: '+prof.rem[0]+'.'}
+  if(/good morning/.test(l))return'Good morning'+(prof.first?', '+prof.first:'')+'! It’s '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' on '+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+'.';
+  if(ai.key&&!/colou?r|theme/.test(l)){try{
+    const hist=curC().m.slice(-10).map(x=>({role:x[0]==='u'?'user':'model',parts:[{text:x[1]}]}));
+    const sys='You are NEXA, a warm, concise personal voice assistant. Keep answers short and natural for speech unless asked for detail.'+(prof.first?' The user’s name is '+prof.first+'.':'')+(prof.mem?' Always remember: '+prof.mem:'')+(prof.saved.length?' Saved facts: '+prof.saved.slice(0,20).join('; '):'')+' Reply in '+langs[li][0]+' unless the user writes in another language.';
+    return await gemini({systemInstruction:{parts:[{text:sys}]},contents:hist.concat({role:'user',parts:[{text:t}]})})}catch(e){return'Gemini error: '+e.message}}
+  return _base(t)};
+const _reply=reply;reply=async function(t){const r=await _reply(t);const c=curC();if(!c.m.length)c.title=t.slice(0,30);c.m.push(['u',t],['a',r]);saveC();renderConvs();return r};
+function renderConvs(){const q=$('srch').value.toLowerCase(),l=convs.filter(c=>c.m.length&&c.title.toLowerCase().includes(q)),cv=$('cv');cv.innerHTML=l.length?'':'<div class="none">No conversations yet</div>';
+  l.forEach(c=>{const b=document.createElement('button');b.className='ci'+(c.id===cid?' on':'');b.textContent=c.title;b.onclick=()=>loadConv(c.id);cv.appendChild(b)})}
+function loadConv(id){const c=convs.find(x=>x.id===id);if(!c)return;cid=id;msgs.innerHTML='';c.m.forEach(m=>{add(m[0],'').textContent=m[1]});setMode('type');closeNav()}
+$('srch').oninput=renderConvs;
+$('newc').onclick=()=>{cid=null;msgs.innerHTML=HELLO;sayEl.textContent='';closeNav();toast('New conversation started')};
+$('pclr').onclick=()=>{convs=[];cid=null;saveC();renderConvs();msgs.innerHTML=HELLO;$('panel').classList.remove('show');toast('All chats cleared')};
+const ini=n=>(n.trim()[0]||'N').toUpperCase();
+function setName(n){$('wsn').textContent=n||'Personal workspace';$('av').textContent=$('av2').textContent=ini(n||'N');try{localStorage.setItem('nexa-name',n)}catch(e){}}
+$('pname').oninput=e=>setName(e.target.value);
+try{const n=localStorage.getItem('nexa-name');if(n){$('pname').value=n;setName(n)}}catch(e){}
+renderConvs();
+/* ===== profile & memory, AI connection, 3-dot menu ===== */
+const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let prof=Object.assign({first:'',last:'',photo:'',mem:'',saved:[],rem:[],rout:[{n:'Good morning',d:'Say “good morning” for the time and date'}]},ld('nexa-profile',{}));
+let prefs=Object.assign({voice:'male',sr:false,sc:false,hey:false,bub:false,call:false,notif:false},ld('nexa-prefs',{}));
+const ai={key:'',rem:false,model:ld('nexa-model','gemini-2.5-flash'),models:ld('nexa-models',['gemini-3.5-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.5-pro'])};
+try{const k=localStorage.getItem('nexa-key');if(k){ai.key=k;ai.rem=true}}catch(e){}
+const saveP=()=>sv('nexa-profile',prof),persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}};
+const PER='<circle cx="12" cy="8" r="3.6"/>'+pa('M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5'),PAL=pa('M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.4-.8-.4-1.2 0-1 .8-1.9 1.9-1.9H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z')+'<circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',CHV=pa('M6 9l6 6 6-6'),XX=pa('M6 6l12 12M18 6L6 18');
+const hostGeminiPending=new Map();let hostGeminiSeq=0;async function gemini(body){if(!ai.key)throw new Error('Connect Gemini in NEXA AI connections first.');return await new Promise((resolve,reject)=>{const id='g'+(++hostGeminiSeq);const timer=setTimeout(()=>{hostGeminiPending.delete(id);reject(new Error('NEXA AI request timed out.'))},65000);hostGeminiPending.set(id,{resolve,reject,timer});parent.postMessage({type:'NEXA_GEMINI_REQUEST',id,body},location.origin)})}
+function pickVoice(){if(!('speechSynthesis' in window))return null;const vs=speechSynthesis.getVoices();if(!vs.length)return null;const base=langs[li][1].toLowerCase().slice(0,2),pool=vs.filter(v=>v.lang.toLowerCase().startsWith(base)),L=pool.length?pool:vs.filter(v=>/^en/i.test(v.lang));
+  const fem=/female|woman|zira|samantha|aria|heera|priya|neerja|swara|kalpana|veena|hazel|susan|karen/i,mal=/(^|[^a-z])male|david|mark|ravi|hemant|prabhat|madhur|daniel|james|rishi/i;return L.find(v=>(prefs.voice==='female'?fem:mal).test(v.name))||null}
+
+/* popover menu */
+const TG=[['sr','Screen reading','NEXA can see what is on your screen'],['sc','Screen control','NEXA can tap, type and scroll for you'],['hey','Hey NEXA','Say “Hey NEXA” to wake NEXA while this page is open (beta)'],['bub','Bubble on Hey NEXA','NEXA listens in a small bubble and does not open the app'],['call','Call assistant','NEXA tells you who is calling and can answer or end calls by voice'],['notif','Notification access','NEXA can read your notifications and control music, only when you ask']];
+document.body.insertAdjacentHTML('beforeend','<div class="pop" id="pop"><div class="pr" id="prc">'+ico(PAL)+'<span>Colour</span><i class="dt"></i>'+ico(pa('M9 6l6 6-6 6'))+'</div><div class="pl"></div><div class="vrow"><span>Voice: <b class="vl"></b></span><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div></div><div class="pl"></div>'+TG.map(t=>'<div class="tg" data-k="'+t[0]+'"><div><b>'+t[1]+'</b><small>'+t[2]+'</small></div><i class="tsw"></i></div>').join('')+'</div>');
+$('menuBtn').innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
+const pop=$('pop');
+$('menuBtn').onclick=e=>{e.stopPropagation();pop.classList.toggle('show')};
+document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
+$('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
+function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===prefs.voice));document.querySelectorAll('.vl').forEach(e=>e.textContent=prefs.voice==='female'?'Female':'Male')}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{prefs.voice=b.dataset.v;sv('nexa-prefs',prefs);syncUI();toast('Voice: '+(prefs.voice==='female'?'Female':'Male'))});
+document.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;prefs[k]=!prefs[k];sv('nexa-prefs',prefs);syncUI();gest=true;
+  if(k==='hey'){if(prefs.hey){toast('Hey NEXA is on. Say “Hey NEXA”');wakeStart()}else stopWake()}else toast('Saved. This needs the NEXA Android app and has no effect in the browser')});
+
+/* wake word (works while this page is open) */
+let wakeRec=null,gest=false;addEventListener('pointerdown',()=>gest=true,{once:true});
+function stopWake(){const w=wakeRec;wakeRec=null;try{w&&w.abort()}catch(e){}}
+function wakeStart(){if(!SR||!prefs.hey||!gest||active||demoOn||mode!=='voice'||wakeRec)return;const w=new SR();wakeRec=w;w.continuous=true;w.interimResults=true;w.lang='en-IN';
+  w.onresult=e=>{const s=Array.from(e.results).map(r=>r[0].transcript).join(' ').toLowerCase();if(/hey ?(nexa|next|nexus)|ok nexa/.test(s)){stopWake();if(!active&&mode==='voice')toggle()}};
+  w.onerror=e=>{if(e.error==='not-allowed'){prefs.hey=false;sv('nexa-prefs',prefs);syncUI();wakeRec=null;toast('Hey NEXA needs microphone access')}};
+  w.onend=()=>{if(wakeRec===w){wakeRec=null;setTimeout(wakeStart,300)}};try{w.start()}catch(e){wakeRec=null}}
+const _ss=setState;setState=function(s,l){_ss(s,l);if(s==='idle')setTimeout(wakeStart,500);else stopWake()};
+
+/* profile & memory panel */
+const EMPTY={saved:'Nothing saved yet. Say “remember that I like tea”.',rem:'No reminders. Say “remind me to call mom”.',rout:''};
+document.body.insertAdjacentHTML('beforeend','<div class="ov2" id="pfw"><div class="bk" id="pbk"></div><div class="pfs"><div class="pfh"><div class="rb" style="pointer-events:none">'+ico(PER)+'</div><div><b>Profile &amp; Memory</b><small>Stored securely on your device</small></div><button class="rb" id="pfx" aria-label="Close">'+ico(XX)+'</button></div><div class="pfc">'
++'<label class="ph" id="ph" for="pfile">'+ico(PER)+'</label><input type="file" id="pfile" accept="image/*" hidden><div class="cap">Tap to choose profile photo</div>'
++'<div class="two"><div><label class="fl" for="pfn">First Name</label><input class="fi" id="pfn" maxlength="24"></div><div><label class="fl" for="pln">Last Name</label><input class="fi" id="pln" placeholder="e.g. Carter" maxlength="24"></div></div>'
++'<div class="fl"><span>Voice: <b class="vl"></b></span><em>Male / Female</em></div><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div>'
++'<div class="fl"><span>API Key</span><em>Gemini</em></div><div class="kw"><input class="fi" id="pkey" type="password" placeholder="Paste your API key" autocomplete="off"><button id="pshow" type="button">Show</button></div><div class="hint">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> · <a id="pai">More options</a></div>'
++'<div class="fl"><span>Memory</span><em>Always remembered</em></div><textarea class="fi" id="pmem" placeholder="Write anything you want NEXA to always remember about you"></textarea>'
++[['saved','Saved by NEXA'],['rem','Reminders'],['rout','Routines']].map(a=>'<div class="acc"><button class="ah" data-a="'+a[0]+'">'+a[1]+' <em id="c-'+a[0]+'"></em>'+ico(CHV)+'</button><div class="ab" id="ab-'+a[0]+'"></div></div>').join('')
++'<div class="sv"><span>No server account needed</span><button class="pbtn" id="psave">Save</button></div>'
++'<div class="card2"><div class="r"><b style="color:var(--ink);font-weight:600">Account</b><span>Local</span></div><p id="pacc">Personal workspace</p><button class="sb" id="pclr2">Clear chats</button><button class="sb red" id="pdel">Delete all data</button></div>'
++'<div class="card2"><div class="ft"><span>'+ico(I.cap)+' NEXA · Personal Intelligence</span></div><div class="ft" style="margin-top:12px"><a id="ptr">Having trouble?</a><button class="sb" id="pself">Self Test</button></div><div class="stl" id="stl"></div></div>'
++'</div></div></div>'
++'<div class="ov2" id="aiw"><div class="bk" id="abk"></div><div class="aic"><div style="display:flex;justify-content:space-between;align-items:center"><div class="rb" style="pointer-events:none;color:rgb(var(--ar))">'+ico(I.chip)+'</div><button class="rb" id="aix" aria-label="Close">'+ico(XX)+'</button></div><h2>AI connections</h2><p>Connect Google Gemini using a key from Google AI Studio. Sending a prompt transmits that conversation to Google.</p>'
++'<div class="fl">Provider</div><div class="fi">Google Gemini API</div><label class="fl" for="amod">Gemini model</label><select class="fi" id="amod"></select><label class="fl" for="akey">Google AI Studio API key</label><input class="fi" id="akey" type="password" autocomplete="off" placeholder="Paste your API key"><label class="ck2"><input type="checkbox" id="arem"> Remember my API key on this device</label>'
++'<div class="nt">'+ico(I.vault)+'<span>If remembered, your key is stored only in this browser profile on this device. It is never sent to NEXA servers; prompts go straight from this page to Google.</span></div><div class="msg" id="amsg"></div>'
++'<div class="brow"><button class="sb" id="aref">Refresh available Gemini models</button><button class="sb" id="atest">Test Gemini connection</button></div><div class="brow" style="margin-top:12px;align-items:center"><button class="sb" id="aclr">Clear saved key</button><button class="pbtn" id="asave" style="padding:13px 22px">Save settings</button></div></div></div>');
+const showOv=(id,on)=>$(id).classList.toggle('show',on),am=(t,c)=>{const e=$('amsg');e.textContent=t;e.style.color=c||''};
+function applyPhoto(){const p=prof.photo;['ph','av','av2'].forEach(id=>{const e=$(id);if(!e)return;e.style.backgroundImage=p?'url('+p+')':'';e.style.backgroundSize='cover';e.style.backgroundPosition='center';if(id!=='ph'&&p)e.textContent=''});const s=$('ph').querySelector('svg');if(s)s.style.display=p?'none':''}
+function renderLists(){[['saved',prof.saved],['rem',prof.rem],['rout',prof.rout]].forEach(a=>{const k=a[0],arr=a[1],el=$('ab-'+k);el.innerHTML=arr.length?'':'<div class="empty">'+EMPTY[k]+'</div>';arr.forEach((x,i)=>{const d=document.createElement('div');d.className='it';const s=document.createElement('span');s.textContent=typeof x==='string'?x:x.n+' · '+x.d;d.appendChild(s);if(k!=='rout'){const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Delete');b.onclick=()=>{arr.splice(i,1);saveP();renderLists()};d.appendChild(b)}el.appendChild(d)});$('c-'+k).textContent='('+arr.length+')'})}
+function fillModels(){$('amod').innerHTML=Array.from(new Set([ai.model].concat(ai.models))).map(m=>'<option'+(m===ai.model?' selected':'')+'>'+m+'</option>').join('')}
+function openProfile(){$('pfn').value=prof.first;$('pln').value=prof.last;$('pmem').value=prof.mem;$('pkey').value=ai.key;$('pacc').textContent=(prof.first+' '+prof.last).trim()||'Personal workspace';renderLists();applyPhoto();syncUI();showOv('pfw',true)}
+function openAI(){fillModels();$('akey').value=ai.key;$('arem').checked=!!ai.rem;am('');showOv('aiw',true)}
+$('profBtn').onclick=openProfile;$('pai').onclick=()=>openAI();$('pfx').onclick=$('pbk').onclick=()=>showOv('pfw',false);$('aix').onclick=$('abk').onclick=()=>showOv('aiw',false);
+document.querySelector('.ni[data-n="AI connections"]').onclick=()=>{closeNav();openAI()};
+document.querySelectorAll('.ah').forEach(b=>b.onclick=()=>b.parentElement.classList.toggle('open'));
+$('pshow').onclick=()=>{const t=$('pkey').type==='password';$('pkey').type=t?'text':'password';$('pshow').textContent=t?'Hide':'Show'};
+$('pkey').oninput=e=>{ai.key=e.target.value.trim();$('akey').value=ai.key;persistKey()};
+$('akey').oninput=e=>{ai.key=e.target.value.trim();$('pkey').value=ai.key;persistKey()};
+$('arem').onchange=e=>{ai.rem=e.target.checked;if(ai.rem)persistKey();else try{localStorage.removeItem('nexa-key')}catch(x){}};
+$('amod').onchange=e=>{ai.model=e.target.value;sv('nexa-model',ai.model)};
+$('pfile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=192;const g=c.getContext('2d'),s=Math.min(im.width,im.height);g.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,192,192);prof.photo=c.toDataURL('image/jpeg',.82);saveP();applyPhoto()};im.src=r.result};r.readAsDataURL(f)};
+$('psave').onclick=()=>{prof.first=$('pfn').value.trim();prof.last=$('pln').value.trim();prof.mem=$('pmem').value;saveP();persistKey();setName((prof.first+' '+prof.last).trim());applyPhoto();showOv('pfw',false);toast('Profile saved')};
+$('pclr2').onclick=()=>$('pclr').onclick();
+let dc=0;$('pdel').onclick=()=>{if(!dc){dc=1;$('pdel').textContent='Tap again to confirm';setTimeout(()=>{dc=0;$('pdel').textContent='Delete all data'},3000);return}try{Object.keys(localStorage).filter(k=>k.indexOf('nexa-')===0).forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()};
+$('pself').onclick=$('ptr').onclick=()=>{let ok=true;try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){ok=false}const rows=[['Voice recognition',!!SR],['Voice output','speechSynthesis' in window],['Microphone API',!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],['3D orb (WebGL)',!!gl],['Saved settings (storage)',ok],['Secure page (HTTPS)',isSecureContext],['Gemini key added',!!ai.key]];$('stl').innerHTML=rows.map(r=>'<div class="'+(r[1]?'ok':'no')+'">'+(r[1]?'✓ ':'✕ ')+r[0]+'</div>').join('')};
+$('aref').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Loading models…');try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':ai.key}}),j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));const l=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).indexOf('generateContent')>-1).map(m=>m.name.replace('models/','')).filter(n=>/gemini/.test(n));if(l.length){ai.models=l;sv('nexa-models',l)}fillModels();am(l.length+' models found.','#4ade80')}catch(e){am('Failed: '+e.message,'#fb7185')}};
+$('atest').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Testing…');try{const r=await gemini({contents:[{role:'user',parts:[{text:'Reply with the single word: OK'}]}]});am('Connected ✓ Gemini replied: '+r.slice(0,40),'#4ade80')}catch(e){am('Failed: '+e.message+(/fetch/i.test(e.message)?' (this preview may block outside requests; try it on your own site)':''),'#fb7185')}};
+$('aclr').onclick=()=>{ai.key='';ai.rem=false;$('akey').value=$('pkey').value='';$('arem').checked=false;try{localStorage.removeItem('nexa-key')}catch(e){}am('Saved key cleared.')};
+$('asave').onclick=()=>{persistKey();sv('nexa-model',ai.model);showOv('aiw',false);toast(ai.key?'AI connection saved':'No key added yet')};
+syncUI();renderLists();applyPhoto();if(prof.first||prof.last)setName((prof.first+' '+prof.last).trim());
+let prevSay='';const sayEl=$('say');
+function setSay(s){sayEl.replaceChildren();if(!s){prevSay='';return}let old=prevSay?prevSay.split(' '):[];if(old.length&&!s.startsWith(old[0]))old=[];s.split(' ').forEach((w,i)=>{const sp=document.createElement('span');sp.className='w'+(i>=old.length?' n':'');sp.textContent=w;sayEl.appendChild(sp);sayEl.appendChild(document.createTextNode(' '))});prevSay=s}
+Object.defineProperty(sayEl,'textContent',{set:setSay,get:()=>prevSay});
+addEventListener('pointermove',e=>{px=(e.clientX/innerWidth*2-1)*.9;py=-(e.clientY/innerHeight*2-1)*.9+.2});
+setTimeout(()=>waves.push(performance.now()/1000),700);
+
+const legacyKey=ai.key;try{if(legacyKey)parent.postMessage({type:'NEXA_LEGACY_KEY_IMPORT',key:legacyKey},location.origin);localStorage.removeItem('nexa-key')}catch(e){}
+ai.key='';ai.rem=false;persistKey=()=>{};
+$('pkey').readOnly=true;$('akey').readOnly=true;$('pkey').placeholder='Managed in NEXA AI connections';$('akey').placeholder='Managed in NEXA AI connections';
+$('pai').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('aref').onclick=$('aclr').onclick=$('asave').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('amod').addEventListener('change',()=>parent.postMessage({type:'NEXA_MODEL_CHANGED',model:ai.model},location.origin));
+$('aref').onclick=()=>parent.postMessage({type:'NEXA_GEMINI_MODELS_REQUEST'},location.origin);
+$('aclr').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('pdel').onclick=()=>parent.postMessage({type:'NEXA_OPEN_PRIVACY'},location.origin);
+$('pclr2').onclick=$('pclr').onclick=()=>{convs=[];cid=null;renderConvs();parent.postMessage({type:'NEXA_CLEAR_CHATS'},location.origin);toast('All chats cleared')};
+
+$('aref').onclick=()=>parent.postMessage({type:'NEXA_GEMINI_MODELS_REQUEST'},location.origin);
+$('aclr').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('pdel').onclick=()=>parent.postMessage({type:'NEXA_OPEN_PRIVACY'},location.origin);
+
+$('pkey').onclick=$('akey').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+window.addEventListener('message',e=>{if(e.source!==parent)return;const d=e.data||{};
+ if(d.type==='NEXA_HOST_CONFIG'){ai.key=d.keyAvailable?'__NEXA_HOST_MANAGED__':'';if(d.model)ai.model=d.model;
+  if(Array.isArray(d.threads)&&d.threads.length){const byId=new Map(convs.map(c=>[String(c.id),c]));d.threads.forEach(t=>{const id=String(t.id);byId.set(id,{id:t.id,title:t.title||'Conversation',m:(t.messages||[]).map(m=>[m.role==='user'?'u':'a',m.text||''])})});convs=Array.from(byId.values()).slice(0,40);if(!cid&&convs.length)cid=convs[0].id;renderConvs();}
+  fillModels();$('amod').value=ai.model;
+ }
+ if(d.type==='NEXA_GEMINI_RESPONSE'){const p=hostGeminiPending.get(d.id);if(!p)return;clearTimeout(p.timer);hostGeminiPending.delete(d.id);if(d.error)p.reject(new Error(d.error));else p.resolve(d.text||'');}
+ if(d.type==='NEXA_GEMINI_MODELS_RESPONSE'){if(d.error){am('Failed: '+d.error,'#fb7185')}else{ai.models=d.models||[];if(ai.models.length)sv('nexa-models',ai.models);fillModels();am(ai.models.length+' models found.','#4ade80')}}
+ if(d.type==='NEXA_CLEAR_CHATS'){convs=[];cid=null;renderConvs();}
+});
+setState('idle');requestAnimationFrame(loop);
+</script>
+</body>
+</html>

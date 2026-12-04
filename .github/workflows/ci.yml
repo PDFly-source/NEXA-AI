@@ -17,3 +17,5 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm run build
+      - name: Validate original NEXA interface and host bridge
+        run: npm run validate:nexa-shell
