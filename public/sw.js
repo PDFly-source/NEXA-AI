@@ -1,5 +1,5 @@
 const CACHE = "nexa-ai-shell-v2";
-const SHELL = ["/NEXA-AI/", "/NEXA-AI/manifest.webmanifest", "/NEXA-AI/icon.svg", "/NEXA-AI/NEXA-reference.html"];
+const SHELL = ["/NEXA-AI/", "/NEXA-AI/manifest.webmanifest", "/NEXA-AI/icon.svg", "/NEXA-AI/nexa-app.html"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
