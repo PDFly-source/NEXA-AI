@@ -72,6 +72,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
 (function () {
   var errors = [];
   var panelShown = false;
+  var bootReady = false;
   var started = Date.now();
 
   function report(message) {
@@ -106,7 +107,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
   }
 
   function paint(reason) {
-    if (panelShown || !rootEmpty()) return;
+    if (panelShown || bootReady) return;
     panelShown = true;
     try {
       var wrap = document.createElement("div");
@@ -169,8 +170,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
       wrap.appendChild(list);
       wrap.appendChild(row);
 
-      var host = document.getElementById("root") || document.body;
-      host.appendChild(wrap);
+      document.body.appendChild(wrap);
     } catch (e) {}
   }
 
@@ -179,7 +179,7 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
     function (event) {
       var message = (event && event.message) || (event && event.target && (event.target.src || event.target.href)) || "Unknown script error";
       report(message);
-      setTimeout(function () { if (rootEmpty()) paint("A script could not start on this device."); }, 1500);
+      setTimeout(function () { paint("A script or asset could not start on this device."); }, 1500);
     },
     true
   );
@@ -187,19 +187,26 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
   window.addEventListener("unhandledrejection", function (event) {
     var reason = event && event.reason;
     report((reason && reason.message) || reason);
-    setTimeout(function () { if (rootEmpty()) paint("Startup stopped before the interface was drawn."); }, 1500);
+    setTimeout(function () { paint("Startup stopped before the interface was ready."); }, 1500);
   });
 
+  // Do not infer readiness from React mounting: App first renders an empty host and
+  // asynchronously injects the actual assistant shell. Only its explicit ready signal
+  // may remove the splash. This prevents the black screen reported on v0.5.2.
   var timer = setInterval(function () {
-    if (!rootEmpty()) { clearInterval(timer); return; }
-    if (Date.now() - started > 9000) {
+    if (bootReady) { clearInterval(timer); return; }
+    if (Date.now() - started > 15000) {
       clearInterval(timer);
-      paint("The interface did not finish loading. The device may be running an old Android System WebView.");
+      paint("NEXA did not finish initializing. Copy the diagnostic details and send them to support.");
     }
   }, 400);
 
   window.NEXA_BOOT_OK = function () {
+    if (bootReady) return;
+    bootReady = true;
     clearInterval(timer);
+    var errorPanel = document.getElementById("nexa-boot-error");
+    if (errorPanel && errorPanel.parentNode) errorPanel.parentNode.removeChild(errorPanel);
     if (window.NEXA_SPLASH) window.NEXA_SPLASH.done();
   };
 })();

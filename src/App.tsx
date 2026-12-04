@@ -166,6 +166,7 @@ export default function App() {
      retry.onclick=()=>location.reload();
      box.appendChild(retry);
      root.replaceChildren(box);
+     (window as unknown as { NEXA_BOOT_OK?: () => void }).NEXA_BOOT_OK?.();
     }
    }
   })();
