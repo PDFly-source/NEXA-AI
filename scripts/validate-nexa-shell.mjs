@@ -9,6 +9,21 @@ assert.equal(scripts.length, 1, "The original NEXA shell must have exactly one i
 assert.ok(html.length > 60000, "The original full NEXA interface must be present, not a placeholder.");
 new Script(scripts[0][1], { filename: "public/nexa-app.html" });
 
+// A page whose <style> block is never closed swallows its own <body>, and the phone shows a
+// blank screen with no error anywhere. That is exactly what shipped in 0.5.3 onboarding, so
+// every standalone page must keep its tags balanced and its body non-empty.
+for (const page of ["public/nexa-onboarding.html", "public/nexa-splash.html", "public/nexa-app.html"]) {
+  const html = readFileSync(new URL("../" + page, import.meta.url), "utf8");
+  for (const tag of ["style", "script", "body"]) {
+    const open = (html.match(new RegExp("<" + tag + "\\b", "gi")) || []).length;
+    const close = (html.match(new RegExp("</" + tag + ">", "gi")) || []).length;
+    assert.equal(open, close, page + ": unbalanced <" + tag + "> tags (" + open + " open, " + close + " closed)");
+  }
+  const body = html.slice(html.indexOf("<body"));
+  assert.ok(body.replace(/<[^>]+>/g, "").trim().length > 40, page + ": the body has no visible content, so the screen would be blank");
+  assert.ok(!/<style\b[^>]*>(?:(?!<\/style>)[\s\S])*<\/head>/i.test(html), page + ": a <style> block is left open across </head>");
+}
+
 for (const id of ["app", "voice", "orb", "gl", "mic", "type", "msgs", "nav", "pfw", "aiw", "akey", "arem", "pdel"]) {
   assert.ok(html.includes('id="' + id + '"') || html.includes("id='" + id + "'"), "Missing required NEXA UI element: " + id);
 }

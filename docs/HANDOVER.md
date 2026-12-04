@@ -102,6 +102,51 @@ How it works in the app:
 | Playback | `playVoiceClip` plays the local MP3 through `MediaPlayer`; `speak()` uses a clip only when the text is one of the fixed lines, otherwise the device voice answers |
 | Privacy | the download is the only network call in the pack path; nothing is uploaded and the clips stay in app storage |
 
+### Blank/blue screen on first launch — root cause found and fixed (0.5.4)
+
+The 0.5.3 blank screen was not a WebView, WebGL or splash problem. `public/nexa-onboarding.html`
+opened a second `<style>` block and never closed it:
+
+```
+<style>
+/* Android's native permission controller owns all runtime permission UI. */
+</head><body>
+```
+
+With the style block still open, the HTML parser treats everything after it as CSS text, so the
+whole `<body>` was swallowed and `document.body.innerHTML.length` was **0**. On a fresh install
+`index.html` redirects to that page (`localStorage.nexa-onboarded` is not set yet), which is why
+the app looked blank/blue for exactly the first run, and why the splash had already gone.
+
+Reproduced in headless Chrome before the fix and after it:
+
+| Probe | Before | After |
+| --- | --- | --- |
+| onboarding body HTML length | 0 | 303,266 |
+| onboarding visible text | 0 chars | 1,280 chars |
+| onboarding `.app` opacity | absent | 1 |
+
+Three changes make this class of failure impossible to ship silently again:
+
+1. **The tag is closed.** One missing `</style>` was the entire bug.
+2. **`scripts/validate-nexa-shell.mjs` now checks every standalone page** for balanced
+   `<style>`, `<script>` and `<body>` tags, a `<style>` left open across `</head>`, and a body
+   with real visible text. Re-introducing the 0.5.3 bug fails the gate with
+   `unbalanced <style> tags (2 open, 1 closed)`; verified by re-breaking the file on purpose.
+3. **Boot recovery in the host.** The shell now sets `window.__nexaShellReady` at the end of its
+   own script, and `src/App.tsx` only treats the interface as up when that flag, `#app` and a real
+   painted height are all true. If the shell throws, the host shows
+   "NEXA could not draw its interface" with a **Reload** button, and always dismisses the splash
+   first so the panel is never hidden behind it. A fatal error after boot can also paint now,
+   because `paint()` only suppresses itself while the interface is still on screen.
+4. **`scripts/smoke/boot-recovery.mjs` (new CI job)** serves a healthy build and a build whose
+   shell throws on purpose: the healthy one must paint the assistant, the broken one must show
+   Reload. Verified locally: `boot recovery passed`.
+
+Verified in headless Chrome with WebGL **disabled** (`--disable-3d-apis`), the worst case for the
+orb: splash → onboarding (all five steps walked through) → assistant shell, 1,786 characters of
+visible text, `#boot` removed, zero console errors. That is web-shell evidence, not device proof.
+
 ### Signed release 0.5.0 (run #14) and 0.5.1 (run #16) — both signed, both verified
 
 The owner authorized the production release with the exact words `DEPLOY-PRODUCTION`.

@@ -54,6 +54,17 @@ jobs:
         env:
           CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
         run: npm run smoke:all
+      # The 0.5.3 onboarding page shipped with an unclosed <style> block, which swallowed its
+      # own body and left a blank screen on a fresh install. This job proves both halves of the
+      # fix: the healthy build paints, and a deliberately broken shell shows Reload instead.
+      - name: Boot recovery — a broken shell must never leave a blank screen
+        env:
+          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: |
+          "$CHROME_BIN" --headless=new --no-sandbox --disable-3d-apis --remote-debugging-port=9227 about:blank > /tmp/chrome-boot.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:9227/json/version > /dev/null && break; sleep 1; done
+          npm run check:boot
+
       - name: Upload smoke report, logs and screenshots
         if: failure()
         uses: actions/upload-artifact@v4

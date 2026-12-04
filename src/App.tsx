@@ -138,20 +138,56 @@ export default function App() {
     root.replaceChildren();
     const appScript=doc.querySelector("script")?.textContent||"";
     doc.body.querySelectorAll("script").forEach(node=>node.remove());
-    [...doc.body.childNodes].forEach(node=>root.appendChild(document.importNode(node,true)));
     doc.head.querySelectorAll("style").forEach((node,index)=>{
      const style=document.createElement("style");style.dataset.nexaOriginalStyle=String(index);style.textContent=node.textContent||"";document.head.appendChild(style);
     });
     doc.head.querySelectorAll('link[rel="stylesheet"]').forEach(node=>{
      const link=document.createElement("link");link.rel="stylesheet";link.href=(node as HTMLLinkElement).href;link.dataset.nexaOriginalStyle="font";document.head.appendChild(link);
     });
-    if(appScript){
-     const beforeScriptNodes=new Set(Array.from(document.body.childNodes));
-     const script=document.createElement("script");script.textContent=appScript;document.body.appendChild(script);
-     Array.from(document.body.childNodes).forEach(node=>{if(!beforeScriptNodes.has(node)&&node!==script)root.appendChild(node)});
-     script.remove();
-    }
+    // The shell is mounted twice at most. A WebView that rejected the first paint (a slow
+    // first frame, a blocked font, a script error mid-boot) gets one clean retry before the
+    // recovery panel appears, so a transient failure never leaves a black screen.
+    const mountShell=()=>{
+     if(cancelled)return false;
+     const host=referenceRoot.current;if(!host)return false;
+     host.replaceChildren();
+     [...doc.body.childNodes].forEach(node=>host.appendChild(document.importNode(node,true)));
+     if(appScript){
+      const beforeScriptNodes=new Set(Array.from(document.body.childNodes));
+      const script=document.createElement("script");
+      // The shell keeps its global scope: the host, the smoke suite and the shell's own
+      // postMessage handlers all read its top-level bindings. It runs exactly once.
+      script.textContent=appScript;
+      document.body.appendChild(script);
+      Array.from(document.body.childNodes).forEach(node=>{if(!beforeScriptNodes.has(node)&&node!==script)host.appendChild(node)});
+      script.remove();
+     }
+     // Ready means the shell painted AND its own script reached the end. Markup alone is not
+     // enough: a shell that threw halfway would look alive while every control stayed dead.
+     const app=document.getElementById("app");
+     const flag=(window as unknown as { __nexaShellReady?: boolean }).__nexaShellReady;
+     return !!app&&app.offsetHeight>0&&flag===true;
+    };
+    let mounted=false;
+    (window as unknown as { __nexaShellReady?: boolean }).__nexaShellReady=false;
+    try{mounted=mountShell();}catch(error){console.error("NEXA shell mount failed",error);}
     const config=hostConfigRef.current;window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!config.apiKey.trim(),model:config.model,threads:config.threads},"*");
+    // A failed paint must still dismiss the splash, otherwise the recovery panel stays hidden
+    // behind it and the owner sees only the splash - the blank/blue screen reported on 0.5.3.
+    if(!mounted){
+     const host=referenceRoot.current;
+     if(host&&!cancelled){
+      const box=document.createElement("div");
+      box.style.cssText="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#04040a;color:#f3f3f8;font:400 14px/1.6 system-ui,sans-serif;z-index:2147483646";
+      box.innerHTML='<div><b style="font-size:16px">NEXA could not draw its interface.</b><p style="color:#8b8b9b;margin:8px 0 16px">The app started but the screen stayed empty. Reloading usually clears it.</p></div>';
+      const retry=document.createElement("button");
+      retry.textContent="Reload";
+      retry.style.cssText="padding:12px 22px;border-radius:999px;border:0;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#08080f;font:600 14px system-ui,sans-serif";
+      retry.onclick=()=>location.reload();
+      box.appendChild(retry);
+      host.replaceChildren(box);
+     }
+    }
     (window as unknown as { NEXA_BOOT_OK?: () => void }).NEXA_BOOT_OK?.();
    }catch(error){
     console.error("NEXA original UI failed to initialize",error);

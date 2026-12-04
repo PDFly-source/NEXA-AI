@@ -107,7 +107,10 @@ html,body{margin:0;padding:0;background:#04040a;color:#f3f3f8}
   }
 
   function paint(reason) {
-    if (panelShown || bootReady) return;
+    // bootReady only suppresses the panel while the interface is still on screen. If the
+    // shell painted and then vanished, the owner must still get a way back.
+    if (panelShown) return;
+    if (bootReady && !rootEmpty()) return;
     panelShown = true;
     try {
       var wrap = document.createElement("div");

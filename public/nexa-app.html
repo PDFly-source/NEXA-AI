@@ -1445,6 +1445,9 @@ window.addEventListener('message',e=>{if(e.source!==parent)return;const d=e.data
  if(d.type==='NEXA_CLEAR_CHATS'){convs=[];cid=null;renderConvs();}
 });
 __nexaStartLoop();
+
+/* The host only treats the shell as ready when its script reached this line. */
+try{window.__nexaShellReady=true}catch(e){}
 </script>
 </body>
 </html>
