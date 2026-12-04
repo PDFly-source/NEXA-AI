@@ -467,6 +467,17 @@ const saveC=()=>{try{localStorage.setItem('nexa-convs',JSON.stringify(convs.slic
 function curC(){let c=convs.find(x=>x.id===cid);if(!c){c={id:Date.now(),title:'New conversation',m:[]};convs.unshift(c);cid=c.id}return c}
 const _base=reply;
 reply=async function(t){const l=t.toLowerCase();
+  if(window.NexaNative){
+    if(/what(?:'s| is) on my screen|read (?:my )?screen/.test(l)){
+      try{return (await window.NexaNative.readScreen())||"No readable text was found on the current screen."}catch(e){return e.message||"Screen reading is unavailable. Enable NEXA in Android Accessibility settings."}
+    }
+    const tap=l.match(/^(?:please )?(?:tap|click|open) (.+)$/);
+    if(tap){try{return await window.NexaNative.tapText(tap[1])?"Tapped "+tap[1]+".":"I could not find a matching clickable control."}catch(e){return e.message||"Screen control is unavailable."}}
+    if(/read (?:my )?notifications|any notifications/.test(l)){try{return (await window.NexaNative.getNotifications())||"No recent notifications."}catch(e){return e.message||"Notification access is not enabled."}}
+    if(/\\b(pause|play|resume) (?:music|song|media)\\b/.test(l)){try{await window.NexaNative.controlMedia("toggle");return "Sent the media control command."}catch(e){return e.message||"Media control is unavailable."}}
+    if(/\\bnext (?:song|track)\\b/.test(l)){try{await window.NexaNative.controlMedia("next");return "Sent the next-track command."}catch(e){return e.message||"Media control is unavailable."}}
+    if(/\\bprevious (?:song|track)\\b/.test(l)){try{await window.NexaNative.controlMedia("previous");return "Sent the previous-track command."}catch(e){return e.message||"Media control is unavailable."}}
+  }
   if(/^(please )?remember (that )?(.+)/.test(l)){prof.saved.unshift(t.replace(/^(please )?remember (that )?/i,''));saveP();renderLists();return'Got it. I’ll remember that.'}
   if(/remind me (to )?(.+)/.test(l)){prof.rem.unshift(t.replace(/.*remind me (to )?/i,''));saveP();renderLists();return'Reminder saved: '+prof.rem[0]+'.'}
   if(/good morning/.test(l))return'Good morning'+(prof.first?', '+prof.first:'')+'! It’s '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' on '+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+'.';
@@ -512,7 +523,7 @@ document.querySelectorAll('.tg').forEach(t=>t.onclick=async()=>{const k=t.datase
   if(window.NexaNative&&window.NexaNative.setFeatureToggle){
     if(!next){prefs[k]=false;sv('nexa-prefs',prefs);syncUI();if(k==='hey')stopWake();toast('Disabled.');return}
     prefs[k]=false;sv('nexa-prefs',prefs);syncUI();
-    try{const result=await window.NexaNative.setFeatureToggle(k,true);toast(result.message||'Native permission flow opened.');}catch(e){toast(e instanceof Error?e.message:'Native permission request failed.')}
+    try{const result=await window.NexaNative.setFeatureToggle(k,true);prefs[k]=!!result.enabled;sv('nexa-prefs',prefs);syncUI();toast(result.message||'Native permission flow opened.');}catch(e){prefs[k]=false;sv('nexa-prefs',prefs);syncUI();toast(e instanceof Error?e.message:'Native permission request failed.')}
     return;
   }
   prefs[k]=next;sv('nexa-prefs',prefs);syncUI();gest=true;
