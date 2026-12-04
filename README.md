@@ -1,3 +1,19 @@
+## Current release status — 2026-12-04
+
+**Current main:** `13ba2baa6503f6f32af5297c515641c30f76b82a` (`13ba2ba`), release **0.7.0** / Android versionCode **700**.
+
+- Signed Android APK and AAB built successfully in [release workflow #20](https://github.com/PDFly-source/NEXA-AI/actions/runs/47410867123).
+- APK identity: `ai.nexa.personal`, minSdk 24, targetSdk 35.
+- APK Signature Scheme v2 and v3 verified; zipalign verification passed.
+- Signing certificate SHA-256: `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` (same certificate as the previous signed release).
+- APK SHA-256: `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5`.
+- Voice Pack v3: [download ZIP](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip); 111 speech lines / 444 clips, English and Hindi, female and male voices. Assamese neural voice and arbitrary-response neural TTS are not included.
+- Offline wake phrase uses Vosk Android 0.3.47 with the pinned English small model; physical-phone recognition remains unverified.
+
+**Important:** CI, browser smoke tests and APK signature checks do not prove installation or native runtime behaviour on the owner's Infinix Android 16 phone. Fresh install, upgrade install, startup, microphone, wake phrase, background service and voice playback still require on-device confirmation. See [HANDOVER](docs/HANDOVER.md) and [PRODUCTION-ROADMAP](docs/PRODUCTION-ROADMAP.md).
+
+---
+
 # NEXA AI
 
 Privacy-first personal AI assistant for Web, PWA and Android.
