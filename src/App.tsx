@@ -81,7 +81,7 @@ export default function App() {
  const [noteTitle,setNoteTitle]=useState(""), [noteBody,setNoteBody]=useState("");
  const [taskTitle,setTaskTitle]=useState(""), [taskDue,setTaskDue]=useState("");
  const bottom=useRef<HTMLDivElement>(null);
- const referenceFrame = useRef<HTMLIFrameElement>(null);
+ const referenceRoot = useRef<HTMLDivElement>(null);
  const active=threads.find(t=>t.id===activeId)||threads[0];
  useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(threads));},[threads]);
  useEffect(()=>{localStorage.setItem(NOTES_KEY,JSON.stringify(notes));},[notes]);
@@ -90,8 +90,34 @@ export default function App() {
  useEffect(()=>{let active=true;(async()=>{try{const saved=await loadDeviceApiKey();if(active&&saved){setApiKey(saved);setRememberApiKey(true);setKeyStorageMessage("Your encrypted device key was restored.");}}catch(e){if(active)setKeyStorageMessage(e instanceof Error?e.message:"Could not restore the saved key.");}})();return()=>{active=false;};},[]);
  useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[active?.messages.length]);
  useEffect(()=>{
+  let cancelled=false;
+  (async()=>{
+   try{
+    const response=await fetch(`${import.meta.env.BASE_URL}nexa-app.html`);
+    if(!response.ok)throw new Error("Could not load the NEXA app shell.");
+    const source=await response.text();
+    const doc=new DOMParser().parseFromString(source,"text/html");
+    const root=referenceRoot.current;if(!root||cancelled)return;
+    root.replaceChildren();
+    doc.body.querySelectorAll("script").forEach(node=>node.remove());
+    [...doc.body.childNodes].forEach(node=>root.appendChild(document.importNode(node,true)));
+    doc.head.querySelectorAll("style").forEach((node,index)=>{
+     const style=document.createElement("style");style.dataset.nexaOriginalStyle=String(index);style.textContent=node.textContent||"";document.head.appendChild(style);
+    });
+    doc.head.querySelectorAll('link[rel="stylesheet"]').forEach(node=>{
+     const link=document.createElement("link");link.rel="stylesheet";link.href=node.href;link.dataset.nexaOriginalStyle="font";document.head.appendChild(link);
+    });
+    const originalScript=doc.querySelector("script");
+    if(originalScript){const script=document.createElement("script");script.textContent=originalScript.textContent||"";document.body.appendChild(script);}
+    window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
+   }catch(error){console.error("NEXA original UI failed to initialize",error);}
+  })();
+  return()=>{cancelled=true;};
+ },[]);
+
+ useEffect(()=>{
   const onHostMessage=async(event:MessageEvent)=>{
-   if(event.origin!==window.location.origin||event.source!==referenceFrame.current?.contentWindow)return;
+   if(event.origin!==window.location.origin||event.source!==window)return;
    const d=event.data||{};
    if(d.type==="NEXA_OPEN_AI_SETTINGS"){setSettingsOpen(true);return;}
    if(d.type==="NEXA_OPEN_PRIVACY"){setPrivacy(true);return;}
@@ -128,8 +154,8 @@ export default function App() {
   window.addEventListener("message",onHostMessage);return()=>window.removeEventListener("message",onHostMessage);
  },[apiKey,aiSettings.model]);
  useEffect(()=>{
-  const frame=referenceFrame.current?.contentWindow;if(!frame)return;
-  frame.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
+  if(!referenceRoot.current)return;
+  window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
  },[apiKey,aiSettings.model,threads]);
 
  function fresh(){const t={id:crypto.randomUUID(),title:"New conversation",updatedAt:Date.now(),messages:[]};setThreads(p=>[t,...p]);setActiveId(t.id);setView("assistant");setMenu(false);}
@@ -138,7 +164,7 @@ export default function App() {
  function addNote(){if(!noteTitle.trim()&&!noteBody.trim())return;setNotes(p=>[{id:crypto.randomUUID(),title:noteTitle.trim()||"Untitled note",body:noteBody.trim(),updatedAt:Date.now()},...p]);setNoteTitle("");setNoteBody("");}
  function addTask(){if(!taskTitle.trim())return;setTasks(p=>[{id:crypto.randomUUID(),title:taskTitle.trim(),due:taskDue,done:false,createdAt:Date.now()},...p]);setTaskTitle("");setTaskDue("");}
  const shown=threads.filter(t=>t.title.toLowerCase().includes(query.toLowerCase())||t.messages.some(m=>m.text.toLowerCase().includes(query.toLowerCase())));
- return <><div className="shell">
+ return <><div className="shell" style={{display:view==="assistant"?"none":"block"}}>
  {menu&&<button className="scrim" onClick={()=>setMenu(false)} aria-label="Close menu"/>}
  <aside className={menu?"sidebar open":"sidebar"}>
   <div className="brand"><div className="brand-icon"><Sparkles/></div><div><b>NEXA</b><small>PERSONAL INTELLIGENCE</small></div><button className="icon mobile-close" onClick={()=>setMenu(false)}><X/></button></div>
@@ -170,5 +196,5 @@ export default function App() {
  </main>
  {settingsOpen&&<div className="modal-backdrop" onClick={()=>setSettingsOpen(false)}><section className="modal" onClick={e=>e.stopPropagation()}><div className="modal-top"><Cpu/><button className="icon" onClick={()=>setSettingsOpen(false)}><X/></button></div><h2>AI connections</h2><p>Connect Google Gemini using a key from Google AI Studio. The key stays in tab memory only and is never saved by NEXA. Sending a prompt transmits that conversation to Google.</p><div className="settings-form"><label>Provider<input value="Google Gemini API" readOnly/></label><label>Gemini model<select value={aiSettings.model} onChange={e=>{setAiSettings(p=>({...p,model:e.target.value}));setKeyTest("");}}>{(availableGeminiModels.length?availableGeminiModels:["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite"]).map(model=><option key={model} value={model}>{model}</option>)}</select></label><label>Google AI Studio API key <small>{rememberApiKey?"(encrypted on this device)":"(session only)"}</small><input type="password" autoComplete="off" value={apiKey} onChange={e=>{setApiKey(e.target.value);setKeyTest("");setKeyStorageMessage("");}} placeholder="Paste your Google AI Studio key"/></label><label className="remember-key-option"><input type="checkbox" checked={rememberApiKey} onChange={e=>setRememberApiKey(e.target.checked)}/> Remember my API key on this device (encrypted)</label></div><div className="provider-note"><LockKeyhole/> {rememberApiKey?"Your key is encrypted with a non-exportable AES-256 device key and stored only in this browser profile. It is never synced to NEXA servers.":"Your key stays in memory only and is cleared when the page reloads. Turn on the option above to remember it encrypted on this device."} Free-tier model access and quotas depend on your Google AI Studio project.</div>{keyStorageMessage&&<p className="key-test-result">{keyStorageMessage}</p>}<button className="secondary test-key" onClick={refreshGeminiModels} disabled={loadingGeminiModels||testingKey||!apiKey.trim()}>{loadingGeminiModels?"Loading available models…":"Refresh available Gemini models"}</button><button className="secondary test-key" onClick={testGemini} disabled={testingKey}>{testingKey?"Testing Gemini…":"Test Gemini connection"}</button>{keyTest&&<p className="key-test-result">{keyTest}</p>}{aiError&&<p className="error-note">{aiError}</p>}<div className="modal-actions"><button className="secondary" disabled={keyStorageBusy} onClick={async()=>{setKeyStorageBusy(true);try{setApiKey("");setRememberApiKey(false);await secretDelete(GEMINI_SECRET_ID);setKeyStorageMessage("Saved device key removed.");setAiError("");setKeyTest("");}catch(e){setKeyStorageMessage(e instanceof Error?e.message:"Could not remove saved key.");}finally{setKeyStorageBusy(false);}}}>Clear saved key</button><button className="primary" disabled={keyStorageBusy} onClick={async()=>{setKeyStorageBusy(true);try{if(rememberApiKey&&apiKey.trim()){await saveDeviceApiKey(apiKey.trim());setKeyStorageMessage("API key saved encrypted on this device.");}else if(!rememberApiKey){await secretDelete(GEMINI_SECRET_ID);setKeyStorageMessage("Session-only mode selected. Saved key removed.");}setSettingsOpen(false);}catch(e){setKeyStorageMessage(e instanceof Error?e.message:"Could not save key securely.");}finally{setKeyStorageBusy(false);}}}><Save size={14}/> {keyStorageBusy?"Saving…":"Save settings"}</button></div><small className="modal-caption">NEXA AI · Optional provider connection</small></section></div>}
  {privacy&&<div className="modal-backdrop" onClick={()=>setPrivacy(false)}><section className="modal" onClick={e=>e.stopPropagation()}><div className="modal-top"><ShieldCheck/><button className="icon" onClick={()=>setPrivacy(false)}><X/></button></div><h2>Your privacy, your control.</h2><p>NEXA stores conversations, notes and tasks in this browser on this device. If you connect an AI provider, the conversation you send is transmitted directly to that provider. Your API key is kept in tab memory unless you explicitly enable encrypted on-device saving; NEXA has no app backend.</p><div className="privacy-items"><div><LockKeyhole/><span><b>Local storage</b><small>Workspace data stays in this browser profile.</small></span><Check/></div><div><Activity/><span><b>Optional AI provider</b><small>{apiKey.trim()?"A provider key is active for this tab.":"No provider key is active right now."}</small></span><Check/></div><div><ShieldCheck/><span><b>No analytics added</b><small>No tracking scripts are included.</small></span><Check/></div></div><button className="delete" onClick={clear}>Delete all local NEXA data</button><small className="modal-caption">NEXA AI · Privacy-first foundation</small></section></div>}
- </div>{view==="assistant"&&<iframe ref={referenceFrame} title="NEXA original assistant interface" src={`${import.meta.env.BASE_URL}NEXA-reference.html`} onLoad={()=>referenceFrame.current?.contentWindow?.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*")} style={{position:"fixed",inset:0,width:"100%",height:"100%",border:0,zIndex:9999,background:"#04040a",display:settingsOpen||privacy?"none":"block"}}/>}</>;
+ </div><div ref={referenceRoot} id="nexa-original-app" style={{position:"fixed",inset:0,zIndex:10000,display:view==="assistant"?"block":"none",background:"#04040a"}} />;
 }
