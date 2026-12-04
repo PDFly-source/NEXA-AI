@@ -110,6 +110,7 @@ export default function App() {
     });
     if(appScript){const script=document.createElement("script");script.textContent=appScript;document.body.appendChild(script);}
     window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
+    window.postMessage({type:"NEXA_HOST_CONFIG",keyAvailable:!!apiKey.trim(),model:aiSettings.model,threads},"*");
    }catch(error){console.error("NEXA original UI failed to initialize",error);}
   })();
   return()=>{cancelled=true;};
