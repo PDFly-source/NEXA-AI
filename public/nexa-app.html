@@ -544,6 +544,7 @@ Object.defineProperty(sayEl,'textContent',{set:setSay,get:()=>prevSay});
 addEventListener('pointermove',e=>{px=(e.clientX/innerWidth*2-1)*.9;py=-(e.clientY/innerHeight*2-1)*.9+.2});
 setTimeout(()=>waves.push(performance.now()/1000),700);
 
+const legacyKey=ai.key;try{if(legacyKey)parent.postMessage({type:'NEXA_LEGACY_KEY_IMPORT',key:legacyKey},location.origin);localStorage.removeItem('nexa-key')}catch(e){}
 ai.key='';ai.rem=false;persistKey=()=>{};
 $('pkey').readOnly=true;$('akey').readOnly=true;$('pkey').placeholder='Managed in NEXA AI connections';$('akey').placeholder='Managed in NEXA AI connections';
 $('pai').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
