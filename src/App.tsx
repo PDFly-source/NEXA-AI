@@ -139,8 +139,16 @@ export default function App() {
      return {enabled:false,message:"Feature disabled."};
     }
     try{
-     if(key==="sr"||key==="sc"){await NexaNativePluginInstance.openAccessibilitySettings();return {enabled:false,message:"Enable NEXA manually in Accessibility settings. Screen reading and tap commands are available after enabling."};}
-     if(key==="notif"){await NexaNativePluginInstance.openNotificationAccessSettings();return {enabled:false,message:"Grant NEXA notification access in Android settings, then ask to read notifications."};}
+     if(key==="sr"||key==="sc"){
+      const caps=await NexaNativePluginInstance.getCapabilities();
+      if(caps.accessibilityEnabled===true)return {enabled:true,message:"NEXA Accessibility is enabled. Screen reading and text-based tap commands are ready."};
+      await NexaNativePluginInstance.openAccessibilitySettings();return {enabled:false,message:"Enable NEXA manually in Accessibility settings, return here, then turn this option on again."};
+     }
+     if(key==="notif"){
+      const caps=await NexaNativePluginInstance.getCapabilities();
+      if(caps.notificationAccessEnabled===true)return {enabled:true,message:"Notification access is enabled. Ask NEXA to read recent notifications."};
+      await NexaNativePluginInstance.openNotificationAccessSettings();return {enabled:false,message:"Grant NEXA notification access, return here, then turn this option on again."};
+     }
      if(key==="bub"){
       const caps=await NexaNativePluginInstance.getCapabilities();
       if(caps.overlayPermission===true){await NexaNativePluginInstance.showFloatingBubble();return {enabled:true,message:"NEXA floating bubble is visible. Tap it to reopen NEXA."};}
