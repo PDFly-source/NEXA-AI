@@ -31,19 +31,17 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 .rb{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(18px);transition:transform .2s,background .3s}
 .rb:active{transform:scale(.9)}.rb svg{width:21px;height:21px}
 .brand{font-weight:600;font-size:15px;letter-spacing:.42em;padding-left:.42em;animation:bi 1.9s cubic-bezier(.2,.8,.2,1) both;background:linear-gradient(90deg,rgb(var(--ar)),#fff 50%,rgb(var(--cr)));-webkit-background-clip:text;background-clip:text;color:transparent}
-#voice{flex:1;display:flex;flex-direction:column;align-items:center;min-height:0;padding-bottom:20px}
-.stage{flex:1;width:100%;position:relative;min-height:0;display:grid;place-items:center}.stage::before{content:"";position:absolute;width:min(96vw,470px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(28,220,255,.17) 0,rgba(34,132,255,.09) 38%,rgba(87,48,190,.055) 58%,transparent 73%);filter:blur(16px);pointer-events:none;z-index:0}
+#voice{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;min-height:0;width:100%;padding-bottom:20px;overflow:visible}
+.stage{flex:1 1 auto;width:100%;position:relative;min-height:clamp(230px,36vh,340px);display:grid;place-items:center;isolation:isolate}.stage::before{content:"";position:absolute;width:min(96vw,470px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(28,220,255,.17) 0,rgba(34,132,255,.09) 38%,rgba(87,48,190,.055) 58%,transparent 73%);filter:blur(16px);pointer-events:none;z-index:0}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-.orbwrap{position:relative;z-index:2;width:min(74vw,340px);aspect-ratio:1;cursor:pointer;border-radius:50%;filter:drop-shadow(0 0 24px rgba(28,210,255,.16))}
+.orbwrap{position:relative;z-index:2;width:min(70vw,320px);min-width:min(220px,70vw);min-height:min(220px,70vw);aspect-ratio:1;cursor:pointer;border-radius:50%;filter:drop-shadow(0 0 34px rgba(168,85,247,.34))}
 .orbwrap::before{content:"";position:absolute;inset:-13%;z-index:4;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(from -90deg,rgba(105,238,255,.9) 0deg 1deg,transparent 1deg 5deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));filter:drop-shadow(0 0 5px rgba(50,222,255,.55));opacity:.88}
 .orbwrap::after{content:"";position:absolute;inset:0;z-index:3;border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at 30% 21%,rgba(255,255,255,.82) 0,rgba(194,250,255,.34) 5%,rgba(100,220,255,.12) 14%,transparent 29%),radial-gradient(circle at 50% 50%,transparent 58%,rgba(47,218,255,.12) 74%,transparent 82%);mix-blend-mode:screen}
-#gl{position:relative;z-index:1}
-.fb{z-index:1}
-#gl{width:100%;height:100%;display:block;border-radius:50%}
-.fb{position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8,rgb(var(--ar)) 35%,rgb(var(--br)) 70%,rgb(var(--cr)));display:none}
+#gl{position:relative;z-index:2;width:100%;height:100%;display:block;border-radius:50%;background:transparent}
+.fb{position:absolute;inset:8%;z-index:1;display:block;border-radius:50%;opacity:.88;background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.95),rgb(var(--ar)) 20%,rgb(var(--br)) 58%,rgb(var(--cr)) 88%);box-shadow:inset -18px -20px 42px rgba(22,8,48,.45),0 0 38px rgb(var(--ar)/.42)}
 .say{width:100%;padding:0 30px;text-align:center;font-size:20px;font-weight:300;line-height:1.45;min-height:88px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;letter-spacing:.005em}
 .state{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);height:30px;margin-bottom:4px}
-#eq{width:min(88%,350px);height:54px;display:block;margin:0 0 18px;filter:drop-shadow(0 0 13px rgba(34,211,238,.5))}
+#eq{flex:0 0 68px;width:min(88%,350px);min-height:68px;height:68px;display:block;margin:0 0 18px;filter:drop-shadow(0 0 16px rgba(168,85,247,.48));background:repeating-linear-gradient(90deg,rgba(168,85,247,.42) 0 3px,transparent 3px 10px);border-radius:18px}
 .state i{width:8px;height:8px;border-radius:50%;background:rgb(var(--ar));box-shadow:0 0 12px rgb(var(--ar));animation:bl 1.6s ease-in-out infinite}
 @keyframes bl{50%{opacity:.3;transform:scale(.7)}}
 .mic{position:relative;width:84px;height:84px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(18px);transition:transform .2s,background .4s,color .4s}
@@ -250,10 +248,10 @@ const AUTO=-1;
 const $=id=>document.getElementById(id),app=$('app'),root=document.documentElement;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
-let li=0,ti=0,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
-let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0;const waves=[];
+let li=0,ti=1,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
+let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0,lastNativeThemeKey='';const waves=[];
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
-let cur=THEMES[0].slice(1).map(hex),tgt=cur.map(c=>c.slice());
+let cur=THEMES[1].slice(1).map(hex),tgt=cur.map(c=>c.slice());
 
 function applyTheme(i){ti=i;tgt=THEMES[i].slice(1).map(hex);try{localStorage.setItem('nexa-theme',i)}catch(e){}buildSheet()}
 function setAuto(on){auto=on;clearInterval(autoT);if(on)autoT=setInterval(()=>{ti=(ti+1)%THEMES.length;tgt=THEMES[ti].slice(1).map(hex)},4500);try{localStorage.setItem('nexa-auto',on?1:0)}catch(e){}buildSheet()}
@@ -326,7 +324,9 @@ const dust=Array.from({length:46},()=>({x:Math.random(),y:Math.random(),s:Math.r
 const rgb=(c,a)=>'rgba('+(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)+','+a+')';
 const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 function drawOv(t){
+  if(!ox||!ov)return;
   const W=ov.clientWidth,H=ov.clientHeight,d=Math.min(devicePixelRatio||1,2);
+  if(W<2||H<2)return;
   if(ov.width!==Math.round(W*d)){ov.width=Math.round(W*d);ov.height=Math.round(H*d)}
   ox.setTransform(d,0,0,d,0,0);ox.clearRect(0,0,W,H);
   const x=W/2,y=H/2,S=$('orb').clientWidth,R0=S*.5*.99;
@@ -353,7 +353,7 @@ function drawOv(t){
 
 /* equalizer bars above the mic */
 const eq=$('eq'),ex=eq.getContext('2d'),NE=35,ev=new Float32Array(NE),pk=new Float32Array(NE);
-function drawEq(t){const w=eq.clientWidth,h=eq.clientHeight;if(!w)return;const d=Math.min(devicePixelRatio||1,2);
+function drawEq(t){if(!ex||!eq)return;const w=eq.clientWidth,h=eq.clientHeight;if(w<2||h<2)return;const d=Math.min(devicePixelRatio||1,2);
   if(eq.width!==Math.round(w*d)){eq.width=Math.round(w*d);eq.height=Math.round(h*d)}
   ex.setTransform(d,0,0,d,0,0);ex.clearRect(0,0,w,h);
   const step=w/NE,bw=step*.52,mid=(NE-1)/2,on=st!=='idle';
@@ -379,6 +379,9 @@ function loop(ms){const t=ms/1000;
   if(st==='speaking'&&level>.5&&t-lastBeat>.4){lastBeat=t;waves.push(t)}
   for(let i=0;i<3;i++)for(let k=0;k<3;k++)cur[i][k]+=(tgt[i][k]-cur[i][k])*.045;
   const v=['ar','br','cr'];cur.forEach((c,i)=>root.style.setProperty('--'+v[i],(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)));
+  const toHex=c=>'#'+c.map(x=>Math.max(0,Math.min(255,Math.round(x*255))).toString(16).padStart(2,'0')).join('');
+  const nativeThemeKey=toHex(cur[0])+'|'+toHex(cur[1])+'|'+toHex(cur[2])+'|'+(auto?'1':'0');
+  if(nativeThemeKey!==lastNativeThemeKey){lastNativeThemeKey=nativeThemeKey;try{const native=window.Capacitor?.Plugins?.NexaNative;if(native?.setTheme)native.setTheme({primary:toHex(cur[0]),secondary:toHex(cur[1]),accent:toHex(cur[2]),autoShift:auto}).catch(()=>{});}catch(e){}}
   let raw=0;
   if(st==='listening'){if(analyser){analyser.getByteFrequencyData(buf);raw=buf.reduce((a,b)=>a+b,0)/buf.length/95}else raw=.3+.25*Math.sin(t*4)}
   else if(st==='speaking')raw=.3+.3*Math.abs(Math.sin(t*5.5))*Math.abs(Math.sin(t*2+1));
@@ -390,7 +393,9 @@ function loop(ms){const t=ms/1000;
     gl.uniform2f(U.R,w,w);gl.uniform1f(U.T,t);gl.uniform2f(U.LD,lx,ly);gl.uniform1f(U.K,burst);gl.uniform1f(U.E,Math.max(.02,ease));gl.uniform1f(U.L,level);gl.uniform1f(U.S,spin);
     gl.uniform3fv(U.A,cur[0]);gl.uniform3fv(U.B,cur[1]);gl.uniform3fv(U.C,cur[2]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
   else $('fb').style.transform='scale('+(1+level*.12)+')';
-  drawOv(t);drawEq(t);requestAnimationFrame(loop)}
+  try{drawOv(t)}catch(e){console.warn("NEXA ring visualizer paused",e)}
+  try{drawEq(t)}catch(e){console.warn("NEXA equalizer paused",e)}
+  requestAnimationFrame(loop)}
 
 /* voice */
 function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000);if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}}st=s;const ob=$('orb');ob.classList.remove('tap');void ob.offsetWidth;ob.classList.add('tap');app.classList.remove('listening','thinking','speaking','act');if(s!=='idle')app.classList.add(s,'act');
