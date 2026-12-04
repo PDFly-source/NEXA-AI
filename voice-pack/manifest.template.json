@@ -1,0 +1,114 @@
+{
+  "id": "nexa-premium-voice-pack",
+  "version": "1.0.0",
+  "displayName": "NEXA Premium Voice Studio",
+  "minAppVersion": "0.5.0",
+  "delivery": "modular-on-demand",
+  "integrity": {
+    "algorithm": "SHA-256",
+    "archiveChecksum": null,
+    "note": "The release pipeline must replace null values with measured hashes. Never mark an unverified asset ready."
+  },
+  "personas": [
+    {
+      "id": "aura",
+      "name": "NEXA Aura",
+      "presentation": "male",
+      "style": "warm-confident",
+      "languageFallback": ["device", "online-with-consent"]
+    },
+    {
+      "id": "nova",
+      "name": "NEXA Nova",
+      "presentation": "female",
+      "style": "smooth-expressive",
+      "languageFallback": ["device", "online-with-consent"]
+    }
+  ],
+  "languages": ["en-IN", "hi-IN", "as-IN", "hinglish"],
+  "modules": [
+    {
+      "id": "stt-en-in",
+      "kind": "stt",
+      "language": "en-IN",
+      "engine": "vosk",
+      "model": "vosk-model-small-en-in-0.4",
+      "license": "Apache-2.0",
+      "required": false,
+      "downloadOnDemand": true,
+      "sha256": null,
+      "sizeBytes": null,
+      "status": "asset-not-yet-published"
+    },
+    {
+      "id": "stt-hi-as",
+      "kind": "stt",
+      "language": ["hi-IN", "as-IN"],
+      "engine": "sherpa-onnx",
+      "modelFamily": "AI4Bharat-IndicConformer",
+      "license": "MIT-source-model",
+      "required": false,
+      "downloadOnDemand": true,
+      "sha256": null,
+      "sizeBytes": null,
+      "status": "requires-runtime-and-device-validation"
+    },
+    {
+      "id": "stt-hinglish",
+      "kind": "stt",
+      "language": "hinglish",
+      "engine": "sherpa-onnx",
+      "modelFamily": "Oriserve-Whisper-Hindi2Hinglish-swift",
+      "license": "Apache-2.0",
+      "required": false,
+      "downloadOnDemand": true,
+      "sha256": null,
+      "sizeBytes": null,
+      "status": "optional-large-model"
+    },
+    {
+      "id": "tts-hi",
+      "kind": "tts",
+      "language": "hi-IN",
+      "engine": "piper",
+      "models": {
+        "aura": "Rohan-Hindi-IN",
+        "nova": "Priyamvada-Hindi-IN"
+      },
+      "license": "verify-model-and-dataset-license-before-release",
+      "required": false,
+      "downloadOnDemand": true,
+      "sha256": null,
+      "sizeBytes": null,
+      "status": "candidate-assets-not-yet-packaged"
+    },
+    {
+      "id": "tts-en",
+      "kind": "tts",
+      "language": "en",
+      "engine": "piper",
+      "models": {
+        "aura": "approved-English-male-model",
+        "nova": "approved-English-female-model"
+      },
+      "license": "verify-model-and-dataset-license-before-release",
+      "required": false,
+      "downloadOnDemand": true,
+      "sha256": null,
+      "sizeBytes": null,
+      "status": "candidate-assets-not-yet-packaged"
+    }
+  ],
+  "assameseTts": {
+    "strategy": "device-tts-first",
+    "offlineAvailability": "depends-on-installed-android-voice-data",
+    "onlineFallback": "only-after-user-consent",
+    "doNotClaim": "bundled-offline-assamese-neural-tts"
+  },
+  "wakeWord": {
+    "phrases": ["hey nexa", "okay nexa", "hello nexa"],
+    "strategy": "offline-stt-grammar-when-model-is-installed",
+    "fallback": "current-android-offline-recognizer",
+    "ownerVoiceVerification": "disabled-by-default"
+  }
+}
