@@ -56,10 +56,37 @@ cannot move. Finishing it needs two things that are not in this repository:
 
 Until then Hey NEXA runs on the system recogniser, which is what the shipped builds already do.
 
-### Version
+### Version and the 0.5.0 build
 
 `package.json` is `0.5.0`, so `apply-android-native.mjs` writes `versionCode 500` and
 `versionName "0.5.0"`.
+
+Commit `9eb72ce` on `main`, and the runs it triggered:
+
+| Check | Result |
+| --- | --- |
+| `NEXA CI` #145 on `9eb72ce` | SUCCESS (validate + smoke, both mounts) |
+| `Deploy NEXA AI to GitHub Pages` #74 on `9eb72ce` | SUCCESS |
+| `Build NEXA Android APK` #82 on `9eb72ce` | SUCCESS, artifact `NEXA-AI-debug-apk` id `15862619622` |
+| Local `npm run smoke:all` before the push | 75/75 at the web root, 75/75 under `/NEXA-AI/` |
+| Local `validate:nexa-shell`, `check:native-contract` | pass, 27 bridge calls all present |
+
+Debug APK 0.5.0, measured by downloading the artifact (not copied from a log):
+
+| Fact | Value |
+| --- | --- |
+| Size | 6,501,315 bytes (6.20 MiB) |
+| SHA-256 | `2a5f9953c90cb013e1ec3419b35b859db012eb51a81ea08702da0c5f5c4bb5a6` |
+| Package | `ai.nexa.personal` present in `AndroidManifest.xml` |
+| New permissions in the shipped manifest | `CAMERA`, `READ_CALL_LOG`, `ANSWER_PHONE_CALLS`, `RECORD_AUDIO` |
+| Services in the APK | `NexaAccessibilityService`, `NexaVoiceService` present |
+| Packaged web assets | `assets/public/nexa-onboarding.html`, `assets/public/nexa-splash.html`, `assets/public/nexa-app.html` |
+| Signing | APK Signing Block present (v2/v3 container). This is a **debug** build signed with the CI runner's debug key |
+| Installed on a phone | **not tested** — no device in this environment |
+
+The debug key is generated per CI runner, so a debug APK does not upgrade-install over a
+previous debug APK (Android refuses a different certificate). Use the signed release build for
+upgrade installs; the release workflow still requires the owner's `DEPLOY-PRODUCTION` words.
 
 ---
 
