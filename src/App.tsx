@@ -113,6 +113,17 @@ export default function App() {
      source?.postMessage({type:"NEXA_GEMINI_RESPONSE",id:d.id,text:result.text},"*");
     }catch(error){source?.postMessage({type:"NEXA_GEMINI_RESPONSE",id:d.id,error:error instanceof Error?error.message:"Gemini request failed."},"*");}
    }
+   if(d.type==="NEXA_GEMINI_MODELS_REQUEST"){
+    const source=event.source as Window|null;
+    try{
+     if(!apiKey.trim())throw new Error("No Gemini key is connected. Open AI connections and add your key.");
+     const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",{headers:{"x-goog-api-key":apiKey.trim()}});
+     const data=await response.json();
+     if(!response.ok)throw new Error(data.error?.message||"Could not load Gemini models.");
+     const models=(data.models||[]).filter((m:any)=>Array.isArray(m.supportedGenerationMethods)&&m.supportedGenerationMethods.includes("generateContent")).map((m:any)=>String(m.name||"").replace(/^models\//,"")).filter(Boolean);
+     source?.postMessage({type:"NEXA_GEMINI_MODELS_RESPONSE",models},"*");
+    }catch(error){source?.postMessage({type:"NEXA_GEMINI_MODELS_RESPONSE",error:error instanceof Error?error.message:"Model discovery failed."},"*");}
+   }
   };
   window.addEventListener("message",onHostMessage);return()=>window.removeEventListener("message",onHostMessage);
  },[apiKey,aiSettings.model]);
