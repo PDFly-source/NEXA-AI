@@ -38,8 +38,8 @@ These require Android Kotlin/Java services, permission education screens, runtim
 
 - Gemini requests send the prompt and any selected image/screen frame to Google using the user's API key.
 - The app does not operate a chat backend. Workspace and mission data are stored in browser storage on this device.
-- The Gemini key is held in React component memory for the current page session; it is not written to localStorage by the app.
-- Browser localStorage is not encrypted by this app. Do not store passwords, payment secrets, or highly sensitive documents.
+- The Gemini key is session-only by default. If the user explicitly enables Remember on this device, it is encrypted with AES-256-GCM and stored in IndexedDB; the user can clear it from settings.
+- Ordinary workspace preferences and some profile fields use browser storage and are not encrypted. The Knowledge Vault and opt-in remembered Gemini key use separate encryption flows. Do not treat browser storage as a hardware-backed secure enclave.
 - The app does not include ad or analytics scripts.
 
 ## Development
@@ -67,10 +67,10 @@ GitHub Actions publishes `dist/` to GitHub Pages from `main`. Configure Pages to
 
 ## Roadmap still requiring implementation and verification
 
-- Semantic knowledge retrieval, PDF/DOCX parsing, and encrypted backup/restore.
+- True semantic/vector knowledge retrieval (current local retrieval is relevance-ranked keyword search), OCR for scanned PDFs, and independent security review of encrypted backup/restore.
 - Verifiable web research with citations and source provenance.
 - Persistent mission queue, retries, budgets, cancellation UI and robust provider timeouts.
-- Android native voice assistant, wake-word, bubble, accessibility, call and notification services.
+- Complete and device-verify Android native voice assistant, wake-word foreground service, floating bubble, accessibility automation, call controls and notification actions. The current permission bridge/self-test is not proof that these services are complete.
 - Native torch, brightness, volume, app launching and share intents.
 - Local model runtime, biometric lock and signed production APK.
 - Security, accessibility, performance and end-to-end device QA.
@@ -80,4 +80,4 @@ A successful web build is not proof that Android native features work. Each nati
 
 ## Encrypted Knowledge Vault
 
-The main branch includes a passphrase-protected local vault using PBKDF2-SHA-256 (310,000 iterations) and AES-256-GCM. Vault metadata and records are stored in IndexedDB; notes and TXT, Markdown, CSV and JSON imports are encrypted before persistence. The verifier and each record use independent random 96-bit nonces. Unlocking decrypts content in the browser; locking clears the in-memory key held by the React view. The passphrase is not recoverable. This is not biometric or hardware-backed storage, and clearing site data may permanently destroy the vault. PDF/DOCX parsing, semantic retrieval, encrypted export/backup and independent security review remain future work.
+The main branch includes a passphrase-protected local vault using PBKDF2-SHA-256 (310,000 iterations) and AES-256-GCM. Vault metadata and records are stored in IndexedDB; notes and TXT, Markdown, CSV and JSON imports are encrypted before persistence. The verifier and each record use independent random 96-bit nonces. Unlocking decrypts content in the browser; locking clears the in-memory key held by the React view. The passphrase is not recoverable. This is not biometric or hardware-backed storage, and clearing site data may permanently destroy the vault. PDF/DOCX text extraction and encrypted backup/restore are implemented; semantic/vector retrieval, OCR for scanned PDFs and independent security review remain future work.
