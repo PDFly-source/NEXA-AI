@@ -1,3 +1,25 @@
+## Current authoritative status — v0.7.0 (2026-12-04)
+
+This section supersedes older release snapshots and historical audit notes later in this file. Treat older version-specific sections as records of those releases, not as the current state.
+
+- **Main commit:** `13ba2baa6503f6f32af5297c515641c30f76b82a` (`13ba2ba`).
+- **Android package:** `ai.nexa.personal`; versionName `0.7.0`; versionCode `700`; minSdk 24; targetSdk 35.
+- **Release workflow:** [Build NEXA Release #20](https://github.com/PDFly-source/NEXA-AI/actions/runs/47410867123), completed successfully from `main` at the commit above.
+- **Artifacts:** GitHub Actions uploaded `NEXA-AI-release-apk` (artifact ID `15881869111`), `NEXA-AI-release-aab` (artifact ID `15882252026`), and `NEXA-AI-apk-verification` (artifact ID `15881817217`). Download them from the workflow run's Artifacts section. They expire **2027-03-04**.
+- **APK size:** 43,139,030 bytes. **APK SHA-256:** `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5`.
+- **APK signature:** v2 = true; v3 = true; one signer; RSA 2048. **zipalign:** verification successful.
+- **Signing continuity:** certificate SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`, matching the earlier signed release certificate.
+- **CI and Pages:** CI run #169 and Pages run #89 passed for the same source commit; debug APK run #91 also passed. The signed release #20 is a separate successful workflow.
+- **Voice Pack v3:** [nexa-voicepack-v3.zip](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip), 111 lines / 444 audio clips, English + Hindi, female + male. Fixed-line coverage measured at 65%; free-form responses still use device TTS. No Assamese neural voice model is shipped.
+- **Offline wake word:** Vosk Android 0.3.47 and `vosk-model-small-en-us-0.15`; model size 41,205,931 bytes; SHA-256 `30f26242c4eb449f948e42cb302dd7a686aa9a3423a8367f99ff41780942498`. “Hey NEXA” detection is implemented, but actual detection on the owner's phone is not yet confirmed.
+- **Still unverified on hardware:** install/upgrade, splash and startup, microphone permissions, speech recognition/TTS playback, wake phrase with app backgrounded, floating bubble, accessibility actions, notification/media controls, call announcement, and OEM battery behaviour. A green build or stubbed smoke test is not device evidence.
+- **Known boundaries:** no automatic call answer/end, no SMS reading, no arbitrary control of other apps' internals, no claim of unrestricted always-on listening. Background microphone operation can be affected by OEM battery management. User-provided Gemini key remains optional; no mandatory paid billing.
+
+### Immediate owner test
+Install the v0.7.0 signed APK from workflow #20, first as a fresh install or upgrade as appropriate, then open it and test startup before granting optional native permissions. Report the exact screen/error if it fails. Do not uninstall an existing working version until upgrade behaviour and local-data retention are understood.
+
+---
+
 # NEXA AI - Handover
 
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
