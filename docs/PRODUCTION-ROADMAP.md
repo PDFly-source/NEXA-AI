@@ -245,3 +245,33 @@ Three different levels of evidence, never mixed:
 4. Privacy re-audit of the current source (key storage, IndexedDB encryption, notification
    retention, accessibility data, no silent uploads).
 5. AAB validity and upgrade path on Play (the AAB is signed by the same key as the APK).
+
+### 2026-12-04, second pass: the phone installs other APKs fine
+
+Owner feedback: every other APK installs on the same phone, only NEXA AI makes the package
+installer crash. So the installer is healthy and the trigger is inside our APK. Adding the
+v3 signature block (commit `481fd5b`) did not change the crash.
+
+What the installer actually does with an APK it is about to install: parse the archive,
+then load the app label and the app icon for the dialog. Both resolve in our APK
+(`application-label:'NEXA AI'`, `application: icon='res/BW.xml'`), so the remaining
+suspects are the release-only build steps:
+
+1. `optimizeReleaseResources` (AGP 8.7 default) renames every resource file
+   (`res/BW.xml`, `res/EJ.xml`, `res/-B.png`) and rewrites `resources.arsc`. The debug APK
+   has none of this, and debug is the only build that has not been tried on the phone.
+2. The adaptive launcher icon used a `<shape>` gradient as its `<foreground>`. Legal, but
+   it is the drawable the installer inflates for the dialog, and a bitmap foreground is the
+   boring path.
+
+Commit `a000187` does both: `android.enableResourceOptimizations=false` for release builds
+and `@mipmap/ic_launcher_foreground` (PNG) as the adaptive foreground. Two diagnostic
+builds exist for the owner:
+
+- `NEXA-AI-0.3.0-compat` — release signed, v2+v3, unobfuscated resources, PNG icon.
+- `NEXA-AI-0.3.0-debug` — control: same native layer, debug cert, no resource
+  optimization. If compat still crashes and debug installs, the cause is a release-only
+  step; if both crash, it is the manifest/native layer and the next bisect drops the four
+  services and their permissions.
+
+Nothing is "fixed" until one of them installs on the phone.
