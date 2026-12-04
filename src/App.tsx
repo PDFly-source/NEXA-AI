@@ -133,6 +133,11 @@ export default function App() {
     const next=map[d.view];if(next)setView(next);return;
    }
    if(d.type==="NEXA_MODEL_CHANGED"&&typeof d.model==="string"){setAiSettings(p=>({...p,model:d.model}));return;}
+   if(d.type==="NEXA_LEGACY_KEY_IMPORT"&&typeof d.key==="string"&&d.key.trim()&&!apiKey.trim()){
+    setApiKey(d.key.trim());setRememberApiKey(false);
+    setKeyStorageMessage("Your previous key was imported for this session only. Enable Remember to encrypt it on this device.");
+    return;
+   }
    if(d.type==="NEXA_CONVERSATIONS_UPDATE"&&Array.isArray(d.conversations)){
     const next:Thread[]=d.conversations.map((c:any)=>({id:String(c.id),title:String(c.title||"Conversation"),updatedAt:Date.now(),messages:(Array.isArray(c.m)?c.m:[]).map((m:any,i:number)=>({id:String(c.id)+"-"+i,role:m[0]==="u"?"user":"assistant",text:String(m[1]||""),time:Date.now()}))}));
     setThreads(prev=>{const byId=new Map(prev.map(t=>[t.id,t]));for(const t of next)byId.set(t.id,t);return [...byId.values()].sort((x,y)=>y.updatedAt-x.updatedAt);});return;
