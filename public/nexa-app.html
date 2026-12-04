@@ -552,6 +552,7 @@ $('amod').addEventListener('change',()=>parent.postMessage({type:'NEXA_MODEL_CHA
 $('aref').onclick=()=>parent.postMessage({type:'NEXA_GEMINI_MODELS_REQUEST'},location.origin);
 $('aclr').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
 $('pdel').onclick=()=>parent.postMessage({type:'NEXA_OPEN_PRIVACY'},location.origin);
+$('pclr2').onclick=$('pclr').onclick=()=>{convs=[];cid=null;renderConvs();parent.postMessage({type:'NEXA_CLEAR_CHATS'},location.origin);toast('All chats cleared')};
 
 $('aref').onclick=()=>parent.postMessage({type:'NEXA_GEMINI_MODELS_REQUEST'},location.origin);
 $('aclr').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
@@ -565,7 +566,7 @@ window.addEventListener('message',e=>{if(e.source!==parent)return;const d=e.data
  }
  if(d.type==='NEXA_GEMINI_RESPONSE'){const p=hostGeminiPending.get(d.id);if(!p)return;clearTimeout(p.timer);hostGeminiPending.delete(d.id);if(d.error)p.reject(new Error(d.error));else p.resolve(d.text||'');}
  if(d.type==='NEXA_GEMINI_MODELS_RESPONSE'){if(d.error){am('Failed: '+d.error,'#fb7185')}else{ai.models=d.models||[];if(ai.models.length)sv('nexa-models',ai.models);fillModels();am(ai.models.length+' models found.','#4ade80')}}
- if(d.type==='NEXA_GEMINI_MODELS_RESPONSE'){if(d.error){am('Failed: '+d.error,'#fb7185')}else{ai.models=d.models||[];if(ai.models.length)sv('nexa-models',ai.models);fillModels();am(ai.models.length+' models found.','#4ade80')}}
+ if(d.type==='NEXA_CLEAR_CHATS'){convs=[];cid=null;renderConvs();}
 });
 setState('idle');requestAnimationFrame(loop);
 </script>
