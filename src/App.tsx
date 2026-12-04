@@ -4,6 +4,7 @@ import MissionStudio from "./components/MissionStudio";
 import CapabilitiesStudio from "./components/CapabilitiesStudio";
 import KnowledgeVault from "./components/KnowledgeVault";
 import NativePanel from "./components/NativePanel";
+import { runVoiceCommand, takePendingCommand } from "./lib/voice-commands";
 import { Activity, ArrowUp, BrainCircuit, Check, FileText, LockKeyhole, Menu, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, ListTodo, Trash2, CalendarDays, MessageSquare, StickyNote, Cpu, Save, Smartphone } from "lucide-react";
 
 const isNativeShell = () => Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
@@ -107,6 +108,26 @@ export default function App() {
  useEffect(()=>{localStorage.setItem(AI_KEY,JSON.stringify(aiSettings));},[aiSettings]);
  useEffect(()=>{let active=true;(async()=>{try{const saved=await loadDeviceApiKey();if(active&&saved){setApiKey(saved);setRememberApiKey(true);setKeyStorageMessage("Your encrypted device key was restored.");}}catch(e){if(active)setKeyStorageMessage(e instanceof Error?e.message:"Could not restore the saved key.");}})();return()=>{active=false;};},[]);
  useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[active?.messages.length]);
+ const [voiceNotice,setVoiceNotice]=useState("");
+ // A command captured by the "Hey NEXA" service while the app was closed is picked up
+ // here, run through the same router the Device powers screen uses, and spoken back.
+ useEffect(()=>{
+  let cancelled=false, timer=0;
+  const check=async()=>{
+   const pending=await takePendingCommand();
+   if(!pending||cancelled)return;
+   setVoiceNotice(`“${pending.text}”`);
+   const outcome=await runVoiceCommand(pending.text);
+   if(cancelled)return;
+   setVoiceNotice(`“${pending.text}” → ${outcome.reply}`);
+   window.setTimeout(()=>{if(!cancelled)setVoiceNotice("");},10000);
+  };
+  void check();
+  timer=window.setInterval(()=>{if(document.visibilityState==="visible")void check();},4000);
+  const onVisible=()=>{if(document.visibilityState==="visible")void check();};
+  document.addEventListener("visibilitychange",onVisible);
+  return()=>{cancelled=true;window.clearInterval(timer);document.removeEventListener("visibilitychange",onVisible);};
+ },[]);
  useEffect(()=>{
   let cancelled=false;
   (async()=>{
@@ -217,7 +238,7 @@ export default function App() {
  function addNote(){if(!noteTitle.trim()&&!noteBody.trim())return;setNotes(p=>[{id:crypto.randomUUID(),title:noteTitle.trim()||"Untitled note",body:noteBody.trim(),updatedAt:Date.now()},...p]);setNoteTitle("");setNoteBody("");}
  function addTask(){if(!taskTitle.trim())return;setTasks(p=>[{id:crypto.randomUUID(),title:taskTitle.trim(),due:taskDue,done:false,createdAt:Date.now()},...p]);setTaskTitle("");setTaskDue("");}
  const shown=threads.filter(t=>t.title.toLowerCase().includes(query.toLowerCase())||t.messages.some(m=>m.text.toLowerCase().includes(query.toLowerCase())));
- return <><div className="shell" style={{display:view==="assistant"&&!settingsOpen&&!privacy?"none":"block"}}>
+ return <>{voiceNotice&&<div role="status" style={{position:"fixed",left:"50%",bottom:26,transform:"translateX(-50%)",zIndex:4000,maxWidth:"min(92vw,560px)",padding:"11px 18px",borderRadius:999,background:"rgba(11,13,23,0.96)",border:"1px solid rgba(103,232,249,0.4)",color:"#e9eaf5",font:"500 13px/1.5 system-ui,sans-serif",boxShadow:"0 18px 40px rgba(0,0,0,0.45)"}}>{voiceNotice}</div>}<div className="shell" style={{display:view==="assistant"&&!settingsOpen&&!privacy?"none":"block"}}>
  {menu&&<button className="scrim" onClick={()=>setMenu(false)} aria-label="Close menu"/>}
  <aside className={menu?"sidebar open":"sidebar"}>
   <div className="brand"><div className="brand-icon"><Sparkles/></div><div><b>NEXA</b><small>PERSONAL INTELLIGENCE</small></div><button className="icon mobile-close" onClick={()=>setMenu(false)}><X/></button></div>

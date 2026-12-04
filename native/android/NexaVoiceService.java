@@ -53,6 +53,8 @@ public class NexaVoiceService extends Service implements RecognitionListener {
     private boolean listening = false;
     private boolean stopped = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean awaitingCommand = false;
+    private long commandDeadline = 0L;
     private WindowManager windowManager;
     private View bubble;
     private boolean bubbleShown = false;
@@ -224,9 +226,34 @@ public class NexaVoiceService extends Service implements RecognitionListener {
 
     private void onWakeWord() {
         NexaBridge.remember(this, NexaBridge.KEY_WAKE_AT, String.valueOf(System.currentTimeMillis()));
-        NexaBridge.speak(this, "Yes, I am here.");
+        NexaBridge.speak(this, "Yes?");
         if (NexaBridge.overlayAllowed(this)) showBubble(true);
+        awaitingCommand = true;
+        commandDeadline = System.currentTimeMillis() + 9000L;
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (!awaitingCommand) return;
+                if (System.currentTimeMillis() < commandDeadline) return;
+                awaitingCommand = false;
+                Log.i(TAG, "no command heard after the wake word");
+            }
+        }, 9500L);
         Log.i(TAG, "wake word detected");
+    }
+
+    /** Stores the captured command, shows it and lets the app run it. */
+    private void deliverCommand(String spoken) {
+        awaitingCommand = false;
+        String command = spoken == null ? "" : spoken.trim();
+        if (command.isEmpty()) return;
+        NexaBridge.remember(
+            this,
+            NexaBridge.KEY_PENDING_COMMAND,
+            command + "\n" + System.currentTimeMillis()
+        );
+        NexaBridge.notifyCommand(this, command);
+        hideBubble();
+        Log.i(TAG, "command captured: " + command);
     }
 
     // RecognitionListener
@@ -244,12 +271,23 @@ public class NexaVoiceService extends Service implements RecognitionListener {
 
     @Override
     public void onResults(Bundle results) {
-        checkPhrase(best(results));
+        String spoken = best(results);
+        if (awaitingCommand && System.currentTimeMillis() <= commandDeadline + 4000L) {
+            if (spoken != null && !spoken.trim().isEmpty()) {
+                deliverCommand(spoken);
+            } else {
+                awaitingCommand = false;
+            }
+        } else {
+            checkPhrase(spoken);
+        }
         restartListening();
     }
 
     @Override
     public void onPartialResults(Bundle partialResults) {
+        // While waiting for a command, partials are the command in progress, not a wake phrase.
+        if (awaitingCommand) return;
         checkPhrase(best(partialResults));
     }
 

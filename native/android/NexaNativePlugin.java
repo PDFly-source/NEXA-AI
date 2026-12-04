@@ -388,6 +388,46 @@ public class NexaNativePlugin extends Plugin {
         call.resolve(result);
     }
 
+    // ------------------------------------------------------------------ voice commands
+
+    /**
+     * Returns the command the wake-word service captured and clears it, so a command is
+     * never run twice.
+     */
+    @PluginMethod
+    public void getPendingCommand(PluginCall call) {
+        JSObject result = new JSObject();
+        String raw = NexaBridge.recall(getContext(), NexaBridge.KEY_PENDING_COMMAND);
+        if (raw == null || raw.trim().isEmpty()) {
+            result.put("text", "");
+            result.put("at", 0);
+            call.resolve(result);
+            return;
+        }
+        NexaBridge.remember(getContext(), NexaBridge.KEY_PENDING_COMMAND, "");
+        String[] parts = raw.split("\n");
+        result.put("text", parts.length > 0 ? parts[0] : "");
+        long at = 0L;
+        try {
+            if (parts.length > 1) at = Long.parseLong(parts[1].trim());
+        } catch (Exception ignored) {}
+        result.put("at", at);
+        call.resolve(result);
+    }
+
+    /** One language choice drives both the recogniser and the spoken reply. */
+    @PluginMethod
+    public void setVoiceLanguage(PluginCall call) {
+        String lang = call.getString("lang", "en-IN");
+        if (lang == null || lang.trim().isEmpty()) lang = "en-IN";
+        NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_LANG, lang);
+        NexaBridge.setTtsLanguage(lang);
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        result.put("lang", lang);
+        call.resolve(result);
+    }
+
     // ------------------------------------------------------------------ theme
 
     /** Keeps the native window chrome in step with the orb colour theme. */

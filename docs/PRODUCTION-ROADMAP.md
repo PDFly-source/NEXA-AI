@@ -181,8 +181,10 @@ prints the raw answer, so a phone test is a tap, not a guess.
   green CI build of the debug and release APKs, the APK contents inspected directly
   (services, permissions, dark theme, embedded shell), and 24/24 headless browser
   assertions on both the web-root and `/NEXA-AI/` mounts.
-- Voice **commands** are not routed to the native actions yet: the wake phrase opens the
-  bubble, but "tap Search" spoken out loud is not wired to `screenAction`. The Device
-  powers screen is the current entry point.
+- ~~Voice commands are not routed~~ — done in 0.3.0: the wake service captures the phrase
+  after "Hey NEXA", stores it, shows it in a notification and the app runs it through
+  `src/lib/voice-commands.ts` (read screen, tap, type, scroll, back, notifications, media,
+  time) and speaks the reply. Covered by 8 browser assertions with a stubbed bridge; still
+  needs a real phone run.
 - Play policy: accessibility and notification-listener use need an in-app disclosure
   before a Play release. The sheets already carry the privacy copy.

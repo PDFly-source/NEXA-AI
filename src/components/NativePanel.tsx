@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { runVoiceCommand, readVoiceLanguage, writeVoiceLanguage, VOICE_LANGUAGES, takePendingCommand } from "../lib/voice-commands";
 
 /**
  * Native capabilities panel.
@@ -59,6 +60,9 @@ export default function NativePanel() {
   const [tapQuery, setTapQuery] = useState("");
   const [typeValue, setTypeValue] = useState("");
   const [speech, setSpeech] = useState("Hello from NEXA.");
+  const [voiceLang, setVoiceLang] = useState(readVoiceLanguage());
+  const [command, setCommand] = useState("read my screen");
+  const [outcome, setOutcome] = useState("");
   const native = Boolean(bridge());
 
   const call = useCallback(async (method: string, args: Record<string, unknown> = {}) => {
@@ -204,6 +208,52 @@ export default function NativePanel() {
           <button style={button} onClick={() => call("requestCallScreeningRole")}>Enable call announcement</button>
           <button style={button} onClick={() => call("openNotificationSettings")}>Open notification access</button>
         </div>
+      </div>
+
+      <div style={card}>
+        <h3 style={h3}>Voice commands</h3>
+        <p style={small}>
+          The same routing the phone uses after “Hey NEXA”. One language choice drives the recogniser and the
+          spoken reply.
+        </p>
+        <div style={rowStyle}>
+          <select
+            style={{ ...input, flex: "0 1 170px" }}
+            value={voiceLang}
+            onChange={(event) => {
+              setVoiceLang(event.target.value);
+              writeVoiceLanguage(event.target.value);
+            }}
+          >
+            {VOICE_LANGUAGES.map((language) => (
+              <option key={language.id} value={language.id}>{language.label}</option>
+            ))}
+          </select>
+          <input style={input} value={command} onChange={(event) => setCommand(event.target.value)} placeholder="Say a command, e.g. read my screen" />
+          <button
+            style={button}
+            onClick={async () => {
+              const result = await runVoiceCommand(command, voiceLang);
+              setOutcome(`${result.intent} · ${result.ok ? "done" : "not done"}\n${result.reply}`);
+            }}
+          >
+            Run
+          </button>
+        </div>
+        <div style={rowStyle}>
+          <button
+            style={button}
+            onClick={async () => {
+              const pending = await takePendingCommand();
+              setOutcome(pending ? `captured: ${pending.text}` : "No captured command waiting.");
+            }}
+          >
+            Check captured command
+          </button>
+        </div>
+        {outcome && (
+          <p style={{ ...small, marginTop: 10, color: "#67e8f9", whiteSpace: "pre-wrap" }}>{outcome}</p>
+        )}
       </div>
 
       <div style={card}>

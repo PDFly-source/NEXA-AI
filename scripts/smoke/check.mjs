@@ -98,7 +98,14 @@ await js(`(() => {
     openBatterySettings: rec("openBatterySettings"),
     requestNotifications: rec("requestNotifications"),
     setTheme: rec("setTheme"),
-    getPermissionStates: () => { window.__calls.push("getPermissionStates"); return Promise.resolve(window.__states); }
+    getPermissionStates: () => { window.__calls.push("getPermissionStates"); return Promise.resolve(window.__states); },
+    readScreen: () => { window.__calls.push("readScreen"); return Promise.resolve({ ok: true, package: "com.example.app", text: "Inbox. Three new messages from Asha." }); },
+    screenAction: (args) => { window.__calls.push("screenAction:" + JSON.stringify(args)); return Promise.resolve({ ok: true, message: "done" }); },
+    readNotifications: () => { window.__calls.push("readNotifications"); return Promise.resolve({ ok: true, connected: true, items: [{ app: "Messages", title: "Asha", text: "See you at 6" }] }); },
+    mediaControl: (args) => { window.__calls.push("mediaControl:" + (args && args.action)); return Promise.resolve({ ok: true, message: "sent" }); },
+    speak: (args) => { window.__speech = window.__speech || []; window.__speech.push({ text: args && args.text, lang: args && args.lang }); return Promise.resolve({ ok: true }); },
+    setVoiceLanguage: (args) => { window.__calls.push("setVoiceLanguage:" + (args && args.lang)); return Promise.resolve({ ok: true }); },
+    getPendingCommand: () => { window.__calls.push("getPendingCommand"); const pending = window.__pending || ""; window.__pending = ""; return Promise.resolve({ text: pending, at: pending ? Date.now() : 0 }); }
   } } };
 })();`);
 const native = await js(`(async () => {
@@ -142,6 +149,65 @@ const device = await js(`(async () => {
 })()`);
 check("device powers panel opens with the native actions", device.opened && device.heading && device.actions >= 3, device);
 check("no boot-failure panel on a healthy start", device.bootError === false, device.bootError);
+
+const voice = await js(`(async () => {
+  window.__calls.length = 0;
+  window.__speech = [];
+  const card = [...document.querySelectorAll("h3")].find((h) => /Voice commands/.test(h.textContent || ""));
+  const section = card && card.parentElement;
+  const input = section && section.querySelector('input[placeholder^="Say a command"]');
+  const runButton = section && [...section.querySelectorAll("button")].find((b) => /^Run$/.test((b.textContent || "").trim()));
+  const type = async (value) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    runButton.click();
+    await new Promise((r) => setTimeout(r, 250));
+  };
+  const out = {};
+  if (!input || !runButton) return { ready: false };
+  await type("read my screen");
+  out.screen = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("play some music");
+  out.media = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("tap Search");
+  out.tap = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("read my notifications");
+  out.notifications = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("what time is it");
+  out.time = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  return { ready: true, out };
+})()`);
+const v = voice.out || {};
+check("voice routing exists on the device panel", voice.ready === true, voice);
+check("'read my screen' reads the screen and speaks the text",
+  (v.screen?.calls || []).includes("readScreen") && /Asha/.test(v.screen?.speech?.[0]?.text || ""), v.screen);
+check("'play some music' reaches media control",
+  (v.media?.calls || []).some((c) => c === "mediaControl:play"), v.media);
+check("'tap Search' sends a click with the target text",
+  (v.tap?.calls || []).some((c) => c.startsWith("screenAction:") && c.includes("Search")), v.tap);
+check("'read my notifications' summarises the top item",
+  (v.notifications?.calls || []).includes("readNotifications") && /Asha/.test(v.notifications?.speech?.[0]?.text || ""), v.notifications);
+check("'what time is it' answers without touching native services",
+  (v.time?.calls || []).length === 0 && /It is /.test(v.time?.speech?.[0]?.text || ""), v.time);
+
+const captured = await js(`(async () => {
+  window.__calls.length = 0;
+  window.__speech = [];
+  window.__pending = "read my screen";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await new Promise((r) => setTimeout(r, 700));
+  const toast = [...document.querySelectorAll('[role="status"]')].map((n) => n.textContent || "").join(" | ");
+  return { calls: window.__calls.slice(), speech: window.__speech.slice(), toast };
+})()`);
+check("a command captured by the wake service is run and spoken",
+  captured.calls.includes("getPendingCommand") && captured.calls.includes("readScreen") && (captured.speech || []).length > 0, captured);
+check("the captured command is shown to the user", /read my screen/.test(captured.toast || ""), captured.toast);
 
 const shot = await send("Page.captureScreenshot", { format: "png" });
 fs.writeFileSync(`${shots}/smoke.png`, Buffer.from(shot.result.data, "base64"));

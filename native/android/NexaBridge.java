@@ -1,6 +1,11 @@
 package ai.nexa.personal;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
@@ -25,6 +30,8 @@ public final class NexaBridge {
     public static final String KEY_LAST_CALL = "lastCall";
     public static final String KEY_WAKE_AT = "lastWakeAt";
     public static final String KEY_TTS_LANG = "ttsLang";
+    public static final String KEY_PENDING_COMMAND = "pendingCommand";
+    public static final String CHANNEL_COMMANDS = "nexa-commands";
 
     /**
      * Packages NEXA refuses to read or touch: money, credentials, keyboards and the
@@ -212,6 +219,43 @@ public final class NexaBridge {
         try {
             if (tts != null) tts.setOnUtteranceProgressListener(listener);
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * Shows the captured command and opens NEXA when tapped. The app then reads the
+     * command through getPendingCommand(), runs it and clears it.
+     */
+    public static void notifyCommand(Context ctx, String command) {
+        try {
+            NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_COMMANDS, "NEXA voice commands", NotificationManager.IMPORTANCE_DEFAULT
+                );
+                channel.setDescription("Shows what NEXA heard and opens the app.");
+                manager.createNotificationChannel(channel);
+            }
+            Intent open = new Intent(ctx, MainActivity.class);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pending = PendingIntent.getActivity(ctx, 43, open, flags);
+
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(ctx, CHANNEL_COMMANDS)
+                : new Notification.Builder(ctx);
+            builder.setContentTitle("NEXA heard you")
+                .setContentText(command)
+                .setStyle(new Notification.BigTextStyle().bigText(command))
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .setPriority(Notification.PRIORITY_HIGH);
+            manager.notify(4212, builder.build());
+        } catch (Exception e) {
+            Log.w(TAG, "notifyCommand failed", e);
+        }
     }
 
     public static boolean isAtLeast(int sdk) {
