@@ -1,0 +1,40 @@
+{
+  "version": "1.0.0",
+  "max_edit_distance": 1,
+  "never_rewrite_known_command_words": true,
+  "rules": {
+    "en": {
+      "u tube": "youtube",
+      "you tube": "youtube",
+      "watsap": "whatsapp",
+      "torc": "torch",
+      "britness": "brightness",
+      "alram": "alarm",
+      "wyfi": "wifi"
+    },
+    "hi": {
+      "nexa": "nexa",
+      "यूटुब": "यूट्यूब",
+      "अलारम": "अलार्म"
+    },
+    "as": {
+      "নেক্সা": "নেক্সা",
+      "ইউটিউব": "ইউটিউব",
+      "এলাৰ্ম": "এলাৰ্ম",
+      "খুলা": "খোলা",
+      "কৰিদিয়া": "কৰি দিয়া"
+    },
+    "as_roman": {
+      "nexa": "nexa",
+      "khula": "khola",
+      "koridia": "kori diya",
+      "bajai dia": "bajai diya"
+    }
+  },
+  "safety": {
+    "never_change_contact_names": true,
+    "never_change_numbers_or_times": true,
+    "never_auto_execute_high_impact_actions": true,
+    "require_confirmation_for_destructive_actions": true
+  }
+}
