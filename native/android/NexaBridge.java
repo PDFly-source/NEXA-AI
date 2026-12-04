@@ -35,10 +35,34 @@ public final class NexaBridge {
     public static final String KEY_TTS_GENDER = "ttsGender";
 
     // Device engines name their voices inconsistently, so the gender is read from the name.
+    // Google's own voices look like "en-in-x-ene-local" and often carry "#female_1"/"#male_1".
     private static final Pattern FEMALE_VOICE = Pattern.compile(
-        "female|woman|f0|sfg|#f|_f_|hazel|samantha|zira|aria|priya|neerja|swara|kalpana|veena|heera");
+        "female|woman|girl|#f|_f_|sfg|zira|samantha|aria|priya|neerja|swara|kalpana|veena|heera|hazel|susan|karen|tessa|fiona|moira");
     private static final Pattern MALE_VOICE = Pattern.compile(
-        "(^|[^a-z])male|man|m0|#m|_m_|david|mark|daniel|james|ravi|hemant|prabhat|madhur|rishi|alex");
+        "(^|[^a-z])male|(^|[^a-z])man|#m|_m_|sfm|david|mark|daniel|james|ravi|hemant|prabhat|madhur|rishi|alex|fred|oliver");
+    private static boolean looksFemale(String name) {
+        return name != null && FEMALE_VOICE.matcher(name.toLowerCase(Locale.US)).find();
+    }
+
+    /** "male" only when the name really says male: "female" must never match. */
+    private static boolean looksMale(String name) {
+        return name != null && !looksFemale(name) && MALE_VOICE.matcher(name.toLowerCase(Locale.US)).find();
+    }
+
+    /**
+     * Normalises the owner's choice. Empty, "system" and anything unknown mean
+     * "use the device voice" - they must never silently become a male voice.
+     */
+    public static String normaliseGender(String gender) {
+        if (gender == null) return "";
+        String value = gender.trim().toLowerCase(Locale.US);
+        if (value.isEmpty() || value.equals("system") || value.equals("default")
+            || value.equals("auto") || value.equals("device") || value.equals("none")) return "";
+        if (value.startsWith("fem") || value.contains("female") || value.contains("woman") || value.contains("girl")) return "female";
+        if (value.startsWith("male") || value.contains("male") || value.contains("man") || value.contains("boy")) return "male";
+        return "";
+    }
+
     public static final String KEY_PENDING_COMMAND = "pendingCommand";
     public static final String CHANNEL_COMMANDS = "nexa-commands";
 
@@ -210,52 +234,59 @@ public final class NexaBridge {
         try { done.onDone(spoken); } catch (Exception ignored) {}
     }
 
+    /** The gender last applied, so a language change never drops the owner's voice choice. */
+    private static String currentGender = "";
+
     private static void applyLanguage(String lang, String gender) {
         if (tts == null) return;
         try {
             Locale locale = localeOf(lang);
             int result = tts.setLanguage(locale);
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.setLanguage(Locale.getDefault());
+                locale = Locale.getDefault();
+                tts.setLanguage(locale);
             }
             tts.setSpeechRate(0.98f);
-            Voice chosen = pickVoice(gender, locale);
+            String want = normaliseGender(gender);
+            currentGender = want;
+            Voice chosen = pickVoice(want, locale);
             if (chosen != null) {
+                // This voice really is the requested gender, so keep its natural pitch.
                 tts.setVoice(chosen);
                 tts.setPitch(1f);
             } else {
-                // No named male/female voice for this language: nudge the pitch instead of
-                // silently ignoring the owner's choice.
-                tts.setPitch(pitchFor(gender));
+                // The engine has no male/female voice for this language. The owner's choice
+                // still has to be audible, so move the pitch instead of pretending.
+                tts.setPitch(pitchFor(want));
             }
         } catch (Exception ignored) {}
     }
 
     private static float pitchFor(String gender) {
-        if ("female".equalsIgnoreCase(gender)) return 1.16f;
-        if ("male".equalsIgnoreCase(gender)) return 0.84f;
+        if ("female".equals(gender)) return 1.18f;
+        if ("male".equals(gender)) return 0.82f;
         return 1f;
     }
 
-    /** Picks an installed (offline) voice whose name matches the requested gender. */
+    /**
+     * Picks an installed (offline) voice that really is the requested gender, or null.
+     * Returning "some voice of the right language" is what made Male and Female sound
+     * identical: the first voice in the list won for both.
+     */
     private static Voice pickVoice(String gender, Locale locale) {
-        if (gender == null || gender.trim().isEmpty() || tts == null) return null;
-        boolean female = "female".equalsIgnoreCase(gender);
+        String want = normaliseGender(gender);
+        if (want.isEmpty() || tts == null) return null;
+        boolean female = "female".equals(want);
         String language = locale == null ? "" : locale.getLanguage();
         try {
-            Voice fallback = null;
             for (Voice voice : tts.getVoices()) {
                 if (voice == null || voice.getLocale() == null) continue;
                 if (!voice.getLocale().getLanguage().equalsIgnoreCase(language)) continue;
                 if (voice.isNetworkConnectionRequired()) continue;
-                String name = voice.getName() == null ? "" : voice.getName().toLowerCase(Locale.US);
-                boolean looksFemale = FEMALE_VOICE.matcher(name).find();
-                boolean looksMale = MALE_VOICE.matcher(name).find() && !looksFemale;
-                if (female && looksFemale) return voice;
-                if (!female && looksMale) return voice;
-                if (fallback == null) fallback = voice;
+                String name = voice.getName() == null ? "" : voice.getName();
+                if (female ? looksFemale(name) : looksMale(name)) return voice;
             }
-            return fallback;
+            return null;
         } catch (Exception e) {
             return null;
         }
@@ -294,7 +325,7 @@ public final class NexaBridge {
 
     public static void setTtsLanguage(String lang) {
         if (lang == null) return;
-        applyLanguage(lang, null);
+        applyLanguage(lang, currentGender);
     }
 
     static void attachProgressListener(UtteranceProgressListener listener) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Check, CircleAlert, Eye, EyeOff, Mic, Monitor, Palette, Phone, ShieldCheck, Smartphone, Volume2, Waves } from "lucide-react";
+import { nativeBridge, normaliseGender, speakWithDeviceVoice } from "../lib/voice-commands";
 
 type Preferences = {
   theme: "dark" | "light" | "system";
@@ -80,13 +81,13 @@ export default function CapabilitiesStudio({ apiKey, model }: { apiKey: string; 
     finally { stream?.getTracks().forEach(track => track.stop()); setScreenBusy(false); }
   }
   function speakTest() {
-    if (!("speechSynthesis" in window)) { setError("Speech output is not supported in this browser."); return; }
-    const utterance = new SpeechSynthesisUtterance(prefs.language === "as-IN" ? "নমস্কাৰ, মই নেক্সা। আপোনাক কেনেকৈ সহায় কৰিব পাৰোঁ?" : prefs.language === "hi-IN" ? "नमस्ते, मैं नेक्सा हूँ। मैं आपकी कैसे मदद कर सकती हूँ?" : "Hello, I am NEXA. How can I help you?");
-    utterance.lang = prefs.language === "en-IN-hinglish" ? "en-IN" : prefs.language;
-    const voices = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith(utterance.lang.slice(0,2).toLowerCase()));
-    const preferred = voices.find(v => prefs.voice === "female" ? /female|woman|zira|samantha|google.*female/i.test(v.name) : /male|man|david|alex|google.*male/i.test(v.name));
-    if (preferred) utterance.voice = preferred;
-    speechSynthesis.cancel(); speechSynthesis.speak(utterance);
+    const gender = normaliseGender(prefs.voice);
+    if (!nativeBridge() && !("speechSynthesis" in window)) { setError("Speech output is not supported in this browser."); return; }
+    setError("");
+    void speakWithDeviceVoice(
+      prefs.language === "as-IN" ? "নমস্কাৰ, মই নেক্সা। আপোনাক কেনেকৈ সহায় কৰিব পাৰোঁ?" : prefs.language === "hi-IN" ? "नमस्ते, मैं नेक्सा हूँ। मैं आपकी कैसे मदद कर सकती हूँ?" : "Hello, I am NEXA. How can I help you?",
+      { lang: prefs.language === "en-IN-hinglish" ? "en-IN" : prefs.language, gender }
+    );
   }
   const nativeItems = [
     { key: "screenControl" as const, title: "Screen control", desc: "Tap, type and scroll in other apps through Android Accessibility Service.", icon: Monitor },

@@ -6,6 +6,8 @@ on:
     paths:
       - "src/**"
       - "public/**"
+      - "native/**"
+      - "scripts/**"
       - "package.json"
       - "capacitor.config.ts"
       - ".github/workflows/android-apk.yml"

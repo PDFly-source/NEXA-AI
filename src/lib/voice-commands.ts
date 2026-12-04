@@ -52,6 +52,85 @@ export function writeVoiceLanguage(lang: string): void {
   }
 }
 
+/* ===== one voice preference, shared with the embedded NEXA shell =====
+   The shell and the workspace page both read nexa-ai.capabilities.v1, so the voice the
+   owner picks in either place is the voice the phone actually uses. */
+const CAP_KEY = "nexa-ai.capabilities.v1";
+export type VoiceGender = "" | "male" | "female";
+
+/** "" means "use the device voice" - it must never quietly become a male voice. */
+export function normaliseGender(value: unknown): VoiceGender {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (!text || ["system", "default", "auto", "device", "none"].includes(text)) return "";
+  if (text.startsWith("fem") || text.includes("female") || text.includes("woman") || text.includes("girl")) return "female";
+  if (text.startsWith("male") || text.includes("male") || text.includes("man") || text.includes("boy")) return "male";
+  return "";
+}
+
+export function readVoicePreferences(): { gender: VoiceGender; lang: string } {
+  let gender: VoiceGender = "";
+  let lang = "";
+  try {
+    const raw = localStorage.getItem(CAP_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    gender = normaliseGender(parsed?.voice);
+    if (typeof parsed?.language === "string") lang = parsed.language;
+  } catch {
+    /* storage can be unavailable; fall back to the shell language */
+  }
+  if (lang === "en-IN-hinglish") lang = "en-IN";
+  return { gender, lang: lang || readVoiceLanguage() };
+}
+
+const FEMALE_VOICE = /female|woman|girl|#f|_f_|sfg|zira|samantha|aria|priya|neerja|swara|kalpana|veena|heera|hazel|susan|karen|tessa|fiona|moira/i;
+const MALE_VOICE = /(^|[^a-z])male|(^|[^a-z])man|#m|_m_|sfm|david|mark|daniel|james|ravi|hemant|prabhat|madhur|rishi|alex|fred|oliver/i;
+const looksFemale = (name: string) => FEMALE_VOICE.test(name || "");
+const looksMale = (name: string) => !looksFemale(name) && MALE_VOICE.test(name || "");
+
+/** A browser voice that really is the requested gender, or null (the caller then uses pitch). */
+export function pickDeviceVoice(gender: VoiceGender, lang: string): SpeechSynthesisVoice | null {
+  if (!gender || typeof speechSynthesis === "undefined") return null;
+  const voices = speechSynthesis.getVoices();
+  if (!voices.length) return null;
+  const base = (lang || "en").toLowerCase().slice(0, 2);
+  const pool = voices.filter((voice) => voice.lang.toLowerCase().startsWith(base));
+  const list = pool.length ? pool : voices.filter((voice) => /^en/i.test(voice.lang));
+  return list.find((voice) => (gender === "female" ? looksFemale(voice.name) : looksMale(voice.name))) ?? null;
+}
+
+/** Speaks with the phone's own voice when the native bridge exists, else the browser voice. */
+export async function speakWithDeviceVoice(text: string, options?: { lang?: string; gender?: VoiceGender }): Promise<void> {
+  const prefs = readVoicePreferences();
+  const lang = options?.lang ?? prefs.lang;
+  const gender = options?.gender ?? prefs.gender;
+  const bridge = nativeBridge();
+  const native = bridge?.speakWait || bridge?.speak;
+  if (native) {
+    try {
+      await native({ text, lang, gender });
+      return;
+    } catch {
+      /* fall through to the browser voice */
+    }
+  }
+  if (typeof speechSynthesis === "undefined") return;
+  await new Promise<void>((resolve) => {
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = lang;
+    const voice = pickDeviceVoice(gender, lang);
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+      utterance.pitch = 1;
+    } else {
+      utterance.pitch = gender === "female" ? 1.18 : gender === "male" ? 0.82 : 1;
+    }
+    utterance.onend = utterance.onerror = () => resolve();
+    speechSynthesis.speak(utterance);
+  });
+}
+
 const normalise = (value: string) =>
   value
     .toLowerCase()
@@ -71,6 +150,74 @@ function trimForSpeech(text: string, limit = 320): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= limit) return flat;
   return flat.slice(0, limit).replace(/\s+\S*$/, "") + "…";
+}
+
+/* ===== launching apps by name =====
+   Command words must never become part of the app name: "Instagram open kardo" used to
+   search for an app literally called "instagram open". */
+const APP_ALIAS: Record<string, string> = {
+  yt: "youtube", ytb: "youtube", wa: "whatsapp", wapp: "whatsapp", insta: "instagram", ig: "instagram",
+  fb: "facebook", mail: "gmail", gmaps: "google maps", playstore: "play store", ps: "play store",
+  ytmusic: "youtube music", twitter: "x",
+};
+const APP_WEB: Record<string, string> = {
+  youtube: "https://youtube.com", instagram: "https://instagram.com", facebook: "https://facebook.com",
+  whatsapp: "https://web.whatsapp.com", x: "https://x.com", telegram: "https://web.telegram.org",
+  spotify: "https://open.spotify.com", netflix: "https://netflix.com", gmail: "https://mail.google.com",
+  maps: "https://maps.google.com", "google maps": "https://maps.google.com",
+  "play store": "https://play.google.com", "youtube music": "https://music.youtube.com",
+  snapchat: "https://web.snapchat.com", linkedin: "https://linkedin.com",
+};
+const OPEN_VERB = "open|launch|start|run|khol|kholo|kholu|khulo|kholi|kardo|kar\\s*do|karo|koro|kore\\s*dao|খোল|খোলো|ওপেন|ओपन|खोलो|चालू";
+const OPEN_WORD = new RegExp("(^|\\s)(?:" + OPEN_VERB + ")(\\s|$)", "i");
+const LEAD_VERB = new RegExp("^(?:please\\s+|pls\\s+|kindly\\s+|hey\\s+nexa[,\\s]+|nexa[,\\s]+)?(?:" + OPEN_VERB + ")\\s+(?:the\\s+|my\\s+|an?\\s+)?", "i");
+const TAIL_VERB = new RegExp("\\s+(?:" + OPEN_VERB + ")(?:\\s+(?:please|now|for\\s+me|na|de|dao))?$", "i");
+const APP_FILLER = /^(?:the|a|an|my|app|application|please|now|for me)\s+/i;
+
+export function isOpenCommand(text: string): boolean {
+  return OPEN_WORD.test(String(text || ""));
+}
+
+/** "Instagram open kardo" -> "instagram". */
+export function cleanAppTarget(value: string): string {
+  let target = String(value || "").toLowerCase().replace(/[.,!?;:"'`]+/g, " ").replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 8; i++) {
+    const before = target;
+    target = target.replace(LEAD_VERB, "").replace(TAIL_VERB, "").replace(APP_FILLER, "").trim();
+    target = target.replace(/\b(app|application)\b/g, "").replace(/\s+/g, " ").trim();
+    if (target === before) break;
+  }
+  return target;
+}
+
+async function launchApp(bridge: NativeBridge | null, raw: string): Promise<{ reply: string; ok: boolean; app: string; data?: unknown } | null> {
+  const cleaned = cleanAppTarget(raw);
+  if (!cleaned) return null;
+  if (cleaned.split(" ").length > 3) return null; // a sentence, not an app name
+  const app = APP_ALIAS[cleaned] || cleaned;
+  const result = await bridge?.openApp?.({ name: app });
+  if (result && result.ok === true) {
+    return { reply: `Opening ${String(result.app || app)}.`, ok: true, app, data: result };
+  }
+  const error = String(result?.error ?? "");
+  if (error === "no-native") {
+    return { reply: "Opening apps works in the NEXA Android app, not in the browser version.", ok: false, app, data: result };
+  }
+  const web = APP_WEB[app];
+  if (web && bridge?.openUrl) {
+    try {
+      const opened = await bridge.openUrl({ url: web });
+      if (opened?.ok === true) {
+        return { reply: `The ${app} app is not installed, so I opened ${web.replace(/^https?:\/\//, "")} instead.`, ok: true, app, data: result };
+      }
+    } catch {
+      /* fall through to the honest message */
+    }
+  }
+  if (error === "not-installed") {
+    return { reply: `I could not find an app called ${app} on this phone.`, ok: false, app, data: result };
+  }
+  return { reply: `I could not open ${app} on this phone.`, ok: false, app, data: result };
 }
 
 export async function runVoiceCommand(
@@ -139,6 +286,13 @@ export async function runVoiceCommand(
     const result = await bridge?.screenAction?.({ action: "back" });
     const ok = result?.ok === true;
     return done("back", ok ? "Went back." : String(result?.message ?? "Could not go back."), ok, result);
+  }
+
+  // "open instagram" launches the app; "tap instagram" taps the screen. Launching wins,
+  // otherwise every "open <app>" was treated as a screen tap.
+  if (isOpenCommand(original)) {
+    const launched = await launchApp(bridge, original);
+    if (launched) return done("app", launched.reply, launched.ok, launched.data);
   }
 
   // Targets are read from the original words so the on-screen label keeps its casing.

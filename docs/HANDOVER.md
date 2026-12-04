@@ -222,10 +222,33 @@ curl -s -H "Authorization: Bearer $GITHUB_ACCESS_TOKEN" \
 4. **Android native code goes in `native/android/`**, not in a committed `android/`
    folder. The workflow regenerates the project every build; anything else is lost.
 5. `package-lock.json` and `tsconfig.tsbuildinfo` stay out of the repo (see `.gitignore`).
-6. The APK workflow is path-filtered. Touching only docs or `.github` files will not
-   rebuild the APK; use `workflow_dispatch` if you need one.
+6. The APK workflow is path-filtered on `src/`, `public/`, `native/`, `scripts/`,
+   `package.json`, `capacitor.config.ts` and the workflow itself. Touching only docs or
+   other `.github` files will not rebuild the APK; use `workflow_dispatch` if you need one.
+   `native/**` and `scripts/**` are in the list because the Java layer and the manifest
+   installer live there: a native fix that does not rebuild the APK is not shipped.
 7. Keep `public/NEXA-reference.html` in sync — the injection script updates both copies,
    so run it rather than editing one by hand.
+8. **The shell is mounted inside the React workspace, so class names are shared.**
+   `src/styles.css` also ships `.brand` (`padding:0 7px 30px`), `.send` and
+   `.listening` (`!important` pink). Those rules landed on the shell: the NEXA wordmark
+   was pushed 15 dp above the header row and the whole app turned pink while listening.
+   Shell-only classes now carry the `nx-` prefix (`nx-brand`, `nx-send`, `nx-listening`)
+   and `scripts/validate-nexa-shell.mjs` fails if the bare names come back. Any new shell
+   class must be checked against `src/styles.css` first.
+9. **One voice preference, one store.** The workspace page writes
+   `nexa-ai.capabilities.v1` (`voice`: male/female/system, `language`), and the shell reads
+   the same key at speak time (`voiceGender()` / `voiceLang()`). `nexa-prefs` is only a
+   mirror for older builds. Two stores is what made the settings screen say Female while
+   the phone spoke male. `normaliseGender()` keeps "system" neutral: it must never fall
+   through to a male voice.
+10. **Android 15 draws edge to edge.** `MainActivity` insets the web view by the system
+    bars and the keyboard, otherwise the header sits under the clock and the battery icons.
+11. **"Open <app>" is not "tap <app>".** App launching runs before the screen-tap branch in
+    `src/lib/voice-commands.ts`, and the app name is stripped of command words
+    (`cleanAppTarget`, `normaliseAppQuery`). Without that, "Instagram open kardo" searched
+    for an app literally called "instagram open". `openApp` also resolves known packages
+    first and falls back to the app's website when it is not installed.
 
 ---
 
@@ -256,3 +279,7 @@ native bridge calls fire. They need a Chrome started with `--remote-debugging-po
 | Stale UI after a deploy | service worker cache version in `public/sw.js`; hard reload with `?v=…` |
 | Toggle flips but nothing happens | expected: the sheet is the gate, the Android service is not built |
 | Permission sheet does not open settings | plugin not registered in `MainActivity`, or the APK predates `scripts/apply-android-native.mjs` |
+| Wordmark above the header row, or pink screen while listening | a `src/styles.css` class colliding with the shell; see gotcha 8 |
+| Header under the clock/battery on Android 15 | `keepHeaderBelowSystemBars()` in `MainActivity` |
+| "Open Instagram" says it cannot find the app | `cleanAppTarget` / `normaliseAppQuery` / `KNOWN_APPS`, and the `<queries>` block in `apply-android-native.mjs` |
+| Male and Female sound the same | `pickVoice` in `NexaBridge` and `voiceGender()` in the shell (gotcha 9) |

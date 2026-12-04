@@ -103,7 +103,10 @@ await js(`(() => {
     screenAction: (args) => { window.__calls.push("screenAction:" + JSON.stringify(args)); return Promise.resolve({ ok: true, message: "done" }); },
     readNotifications: () => { window.__calls.push("readNotifications"); return Promise.resolve({ ok: true, connected: true, items: [{ app: "Messages", title: "Asha", text: "See you at 6" }] }); },
     mediaControl: (args) => { window.__calls.push("mediaControl:" + (args && args.action)); return Promise.resolve({ ok: true, message: "sent" }); },
-    speak: (args) => { window.__speech = window.__speech || []; window.__speech.push({ text: args && args.text, lang: args && args.lang }); return Promise.resolve({ ok: true }); },
+    speak: (args) => { window.__speech = window.__speech || []; window.__speech.push({ text: args && args.text, lang: args && args.lang, gender: args && args.gender }); return Promise.resolve({ ok: true }); },
+    speakWait: (args) => { window.__speech = window.__speech || []; window.__speech.push({ text: args && args.text, lang: args && args.lang, gender: args && args.gender, waited: true }); return Promise.resolve({ spoken: true }); },
+    openApp: (args) => { window.__apps = window.__apps || []; window.__apps.push(args && args.name); return Promise.resolve({ ok: true, app: "Instagram", package: "com.instagram.android" }); },
+    openUrl: (args) => { window.__urls = window.__urls || []; window.__urls.push(args && args.url); return Promise.resolve({ ok: true }); },
     setVoiceLanguage: (args) => { window.__calls.push("setVoiceLanguage:" + (args && args.lang)); return Promise.resolve({ ok: true }); },
     getPendingCommand: () => { window.__calls.push("getPendingCommand"); const pending = window.__pending || ""; window.__pending = ""; return Promise.resolve({ text: pending, at: pending ? Date.now() : 0 }); }
   } } };
@@ -178,6 +181,9 @@ const voice = await js(`(async () => {
   window.__calls.length = 0; window.__speech = [];
   await type("read my notifications");
   out.notifications = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = []; window.__apps = [];
+  await type("open instagram");
+  out.app = { calls: window.__calls.slice(), speech: window.__speech.slice(), apps: window.__apps.slice() };
   window.__calls.length = 0; window.__speech = [];
   await type("what time is it");
   out.time = { calls: window.__calls.slice(), speech: window.__speech.slice() };
@@ -193,6 +199,8 @@ check("'tap Search' sends a click with the target text",
   (v.tap?.calls || []).some((c) => c.startsWith("screenAction:") && c.includes("Search")), v.tap);
 check("'read my notifications' summarises the top item",
   (v.notifications?.calls || []).includes("readNotifications") && /Asha/.test(v.notifications?.speech?.[0]?.text || ""), v.notifications);
+check("'open instagram' launches the app instead of tapping the screen",
+  (v.app?.apps || []).includes("instagram") && !(v.app?.calls || []).some((c) => c.startsWith("screenAction:")) && /Opening /.test(v.app?.speech?.[0]?.text || ""), v.app);
 check("'what time is it' answers without touching native services",
   (v.time?.calls || []).length === 0 && /It is /.test(v.time?.speech?.[0]?.text || ""), v.time);
 
@@ -208,6 +216,51 @@ const captured = await js(`(async () => {
 check("a command captured by the wake service is run and spoken",
   captured.calls.includes("getPendingCommand") && captured.calls.includes("readScreen") && (captured.speech || []).length > 0, captured);
 check("the captured command is shown to the user", /read my screen/.test(captured.toast || ""), captured.toast);
+
+// --- the wordmark sits on the same line as the header buttons -------------------
+const header = await js(`(async () => {
+  const back = [...document.querySelectorAll(".nav")].find((b) => /Assistant/i.test(b.textContent || ""));
+  if (back) back.click();
+  await new Promise((r) => setTimeout(r, 500));
+  const bar = document.querySelector("#app > header");
+  const brand = bar && bar.querySelector(".nx-brand");
+  const nav = document.getElementById("navBtn");
+  if (!brand || !nav) return null;
+  const b = brand.getBoundingClientRect(), n = nav.getBoundingClientRect();
+  return { cls: brand.className, brandCenter: +(b.top + b.height / 2).toFixed(1), buttonCenter: +(n.top + n.height / 2).toFixed(1) };
+})()`);
+check("NEXA wordmark is vertically centred with the header buttons",
+  header && Math.abs(header.brandCenter - header.buttonCenter) <= 2 && /nx-brand/.test(header.cls || ""), header);
+
+// --- the voice the owner picked is the voice the engine is told to use ---------
+const gender = await js(`(async () => {
+  const setVoice = (v) => { const cap = JSON.parse(localStorage.getItem("nexa-ai.capabilities.v1") || "{}"); cap.voice = v; localStorage.setItem("nexa-ai.capabilities.v1", JSON.stringify(cap)); };
+  const spokenGender = async () => { window.__speech = []; await speak("Hello from NEXA"); return (window.__speech[0] || {}).gender; };
+  setVoice("female"); const female = await spokenGender();
+  setVoice("male"); const male = await spokenGender();
+  setVoice("system"); const system = await spokenGender();
+  setVoice("female");
+  return { female, male, system };
+})()`);
+check("female choice reaches the speech engine", gender.female === "female", gender);
+check("male choice reaches the speech engine", gender.male === "male", gender);
+check("system default is not turned into a male voice", gender.system === "", gender);
+
+// --- "Instagram open kardo" must launch Instagram -------------------------------
+const launch = await js(`(async () => {
+  const out = [];
+  for (const phrase of ["Instagram open kardo", "open instagram", "instagram kholo", "YouTube open kardo"]) {
+    window.__apps = [];
+    const reply = await localAction(phrase);
+    out.push({ phrase, app: window.__apps[0] || null, reply: String(reply || "") });
+  }
+  return out;
+})()`);
+const launchOf = (phrase) => launch.find((item) => item.phrase === phrase) || {};
+check("'Instagram open kardo' launches the instagram app", launchOf("Instagram open kardo").app === "instagram", launchOf("Instagram open kardo"));
+check("'open instagram' launches the instagram app", launchOf("open instagram").app === "instagram", launchOf("open instagram"));
+check("'instagram kholo' launches the instagram app", launchOf("instagram kholo").app === "instagram", launchOf("instagram kholo"));
+check("'YouTube open kardo' launches the youtube app", launchOf("YouTube open kardo").app === "youtube", launchOf("YouTube open kardo"));
 
 const shot = await send("Page.captureScreenshot", { format: "png" });
 fs.writeFileSync(`${shots}/smoke.png`, Buffer.from(shot.result.data, "base64"));

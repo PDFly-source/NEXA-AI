@@ -346,8 +346,8 @@ public class NexaNativePlugin extends Plugin {
             NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_LANG, lang);
             NexaBridge.setTtsLanguage(lang);
         }
-        if (gender != null && !gender.isEmpty()) {
-            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_GENDER, gender);
+        if (gender != null) {
+            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_GENDER, NexaBridge.normaliseGender(gender));
         }
         NexaBridge.speak(getContext(), text, lang, gender);
         JSObject result = new JSObject();
@@ -617,8 +617,8 @@ public class NexaNativePlugin extends Plugin {
             NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_LANG, lang);
             NexaBridge.setTtsLanguage(lang);
         }
-        if (gender != null && !gender.isEmpty()) {
-            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_GENDER, gender);
+        if (gender != null) {
+            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_GENDER, NexaBridge.normaliseGender(gender));
         }
         final boolean[] settled = { false };
         speechHandler.postDelayed(new Runnable() {
@@ -648,47 +648,144 @@ public class NexaNativePlugin extends Plugin {
 
     // ------------------------------------------------------------------ launching apps
 
+    /**
+     * Packages the owner asks for by name. Checked before the label scan, so a phone whose
+     * label is localised ("ইনস্টাগ্রাম") or a different build still opens the right app.
+     */
+    private static final String[][] KNOWN_APPS = new String[][] {
+        { "youtube", "com.google.android.youtube" },
+        { "youtube music", "com.google.android.apps.youtube.music" },
+        { "instagram", "com.instagram.android" },
+        { "whatsapp", "com.whatsapp" },
+        { "facebook", "com.facebook.katana" },
+        { "messenger", "com.facebook.orca" },
+        { "telegram", "org.telegram.messenger" },
+        { "snapchat", "com.snapchat.android" },
+        { "x", "com.twitter.android" },
+        { "twitter", "com.twitter.android" },
+        { "gmail", "com.google.android.gm" },
+        { "maps", "com.google.android.apps.maps" },
+        { "google maps", "com.google.android.apps.maps" },
+        { "play store", "com.android.vending" },
+        { "spotify", "com.spotify.music" },
+        { "netflix", "com.netflix.mediaclient" },
+        { "linkedin", "com.linkedin.android" },
+        { "chrome", "com.android.chrome" },
+        { "phonepe", "com.phonepe.app" },
+        { "google pay", "com.google.android.apps.nbu.paisa.user" }
+    };
+
+    /** Words that describe the command, not the app. */
+    private static final java.util.Set<String> APP_FILLER = new java.util.HashSet<>(java.util.Arrays.asList(
+        "app", "apps", "application", "the", "a", "an", "my", "please", "pls", "now", "for", "me",
+        "open", "launch", "start", "run", "khol", "kholo", "kholu", "khulo", "kholi", "karo", "koro",
+        "kardo", "kore", "dao", "de", "na", "hey", "nexa"
+    ));
+
+    /** "Instagram open kardo" -> "instagram": strips command words and punctuation. */
+    private static String normaliseAppQuery(String query) {
+        if (query == null) return "";
+        String value = query.toLowerCase(java.util.Locale.US).replaceAll("[^\\p{L}\\p{N}\\s.]", " ").replaceAll("\\s+", " ").trim();
+        StringBuilder kept = new StringBuilder();
+        for (String word : value.split(" ")) {
+            if (word.isEmpty() || APP_FILLER.contains(word)) continue;
+            if (kept.length() > 0) kept.append(' ');
+            kept.append(word);
+        }
+        String cleaned = kept.toString().trim();
+        return cleaned.isEmpty() ? value : cleaned;
+    }
+
+    private static String knownPackage(String needle) {
+        if (needle.isEmpty()) return null;
+        for (String[] entry : KNOWN_APPS) {
+            if (entry[0].equals(needle)) return entry[1];
+        }
+        for (String[] entry : KNOWN_APPS) {
+            if (entry[0].contains(" ")) continue;
+            for (String word : needle.split(" ")) {
+                if (word.equals(entry[0])) return entry[1];
+            }
+        }
+        return null;
+    }
+
+    private static boolean installed(PackageManager pm, String pkg) {
+        try {
+            return pm.getLaunchIntentForPackage(pkg) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static int scoreApp(String needle, String label, String pkg) {
+        String name = label == null ? "" : label.toLowerCase(java.util.Locale.US).trim();
+        String id = pkg == null ? "" : pkg.toLowerCase(java.util.Locale.US);
+        if (name.equals(needle) || id.equals(needle)) return 100;
+        if (name.replace(" ", "").equals(needle.replace(" ", ""))) return 95;
+        if (id.endsWith("." + needle)) return 90;
+        if (name.startsWith(needle)) return 80;
+        if (name.contains(needle)) return 70;
+        int best = 0;
+        for (String word : needle.split(" ")) {
+            if (word.length() < 3) continue;
+            if (name.equals(word) || name.startsWith(word + " ")) best = Math.max(best, 75);
+            else if (name.contains(word)) best = Math.max(best, 65);
+            else if (id.contains(word)) best = Math.max(best, 55);
+        }
+        return best;
+    }
+
     /** Opens an installed app by (partial) name. Reports honestly when it is not there. */
     @PluginMethod
     public void openApp(PluginCall call) {
         String query = call.getString("name", "");
         JSObject result = new JSObject();
-        if (query == null || query.trim().isEmpty()) {
+        String needle = normaliseAppQuery(query);
+        if (needle.isEmpty()) {
             result.put("ok", false);
             result.put("error", "no-name");
             call.resolve(result);
             return;
         }
-        String needle = query.trim().toLowerCase(java.util.Locale.US)
-            .replaceAll("(?i)\\b(app|application|the)\\b", "").trim();
-        if (needle.isEmpty()) needle = query.trim().toLowerCase(java.util.Locale.US);
         try {
             PackageManager pm = getContext().getPackageManager();
-            Intent launcher = new Intent(Intent.ACTION_MAIN);
-            launcher.addCategory(Intent.CATEGORY_LAUNCHER);
-            List<ResolveInfo> activities = pm.queryIntentActivities(launcher, 0);
             String bestPackage = null;
             String bestLabel = null;
-            for (ResolveInfo info : activities) {
-                ActivityInfo activityInfo = info.activityInfo;
-                if (activityInfo == null) continue;
-                String label = String.valueOf(info.loadLabel(pm));
-                String lowerLabel = label.toLowerCase(java.util.Locale.US);
-                String pkg = activityInfo.packageName.toLowerCase(java.util.Locale.US);
-                if (lowerLabel.equals(needle) || pkg.equals(needle) || pkg.endsWith("." + needle)) {
-                    bestPackage = activityInfo.packageName;
-                    bestLabel = label;
-                    break;
-                }
-                if (bestPackage == null && (lowerLabel.contains(needle) || pkg.contains(needle))) {
-                    bestPackage = activityInfo.packageName;
-                    bestLabel = label;
+
+            // 1. A name we know: use its package when it is actually installed.
+            String known = knownPackage(needle);
+            if (known != null && installed(pm, known)) {
+                bestPackage = known;
+                try {
+                    bestLabel = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(known, 0)));
+                } catch (Exception ignored) {}
+            }
+
+            // 2. Otherwise scan the launcher list, best match wins.
+            if (bestPackage == null) {
+                Intent launcher = new Intent(Intent.ACTION_MAIN);
+                launcher.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> activities = pm.queryIntentActivities(launcher, 0);
+                int bestScore = 0;
+                for (ResolveInfo info : activities) {
+                    ActivityInfo activityInfo = info.activityInfo;
+                    if (activityInfo == null) continue;
+                    String label = String.valueOf(info.loadLabel(pm));
+                    int score = scoreApp(needle, label, activityInfo.packageName);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestPackage = activityInfo.packageName;
+                        bestLabel = label;
+                    }
                 }
             }
+
             if (bestPackage == null) {
                 result.put("ok", false);
                 result.put("error", "not-installed");
                 result.put("query", query);
+                result.put("cleaned", needle);
                 call.resolve(result);
                 return;
             }
@@ -703,7 +800,7 @@ public class NexaNativePlugin extends Plugin {
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(open);
             result.put("ok", true);
-            result.put("app", bestLabel == null ? bestPackage : bestLabel);
+            result.put("app", bestLabel == null || bestLabel.equals("null") ? bestPackage : bestLabel);
             result.put("package", bestPackage);
             call.resolve(result);
         } catch (Exception e) {
