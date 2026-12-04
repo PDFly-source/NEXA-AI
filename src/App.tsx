@@ -1,9 +1,44 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import MissionStudio from "./components/MissionStudio";
 import CapabilitiesStudio from "./components/CapabilitiesStudio";
 import KnowledgeVault from "./components/KnowledgeVault";
 import { Activity, ArrowUp, BrainCircuit, Check, FileText, LockKeyhole, Menu, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, ListTodo, Trash2, CalendarDays, MessageSquare, StickyNote, Cpu, Save } from "lucide-react";
 
+
+type NexaNativePlugin = {
+ getCapabilities(): Promise<Record<string, unknown>>;
+ requestMicrophonePermission(): Promise<{granted:boolean}>;
+ speak(options:{text:string;locale?:string;voiceId?:string;pitch?:number;rate?:number}):Promise<{accepted:boolean}>;
+ stopSpeaking():Promise<void>;
+ openAccessibilitySettings():Promise<void>;
+ openNotificationAccessSettings():Promise<void>;
+ openOverlaySettings():Promise<void>;
+ showFloatingBubble():Promise<void>;
+ hideFloatingBubble():Promise<void>;
+ readScreen():Promise<{text:string}>;
+ tapText(options:{text:string}):Promise<{clicked:boolean}>;
+ getRecentNotifications():Promise<{items:Array<{packageName:string;title:string;text:string;time:number}>}>;
+ controlMedia(options:{action:string}):Promise<void>;
+};
+const NexaNativePluginInstance = registerPlugin<NexaNativePlugin>("NexaNative");
+declare global {
+ interface Window {
+  NexaNative?: {
+   getCapabilities:()=>Promise<Record<string,unknown>>;
+   requestMicrophonePermission:()=>Promise<{granted:boolean}>;
+   speakNative:(text:string,gender:string,locale?:string)=>Promise<{accepted:boolean}>;
+   stopSpeaking:()=>Promise<void>;
+   showFloatingBubble:()=>Promise<void>;
+   hideFloatingBubble:()=>Promise<void>;
+   setFeatureToggle:(key:string,enabled:boolean)=>Promise<{enabled:boolean;message:string}>;
+   readScreen:()=>Promise<string>;
+   tapText:(text:string)=>Promise<boolean>;
+   getNotifications:()=>Promise<string>;
+   controlMedia:(action:string)=>Promise<void>;
+  };
+ }
+}
 type Message = { id: string; role: "user" | "assistant"; text: string; time: number };
 type Thread = { id: string; title: string; updatedAt: number; messages: Message[] };
 type Note = { id: string; title: string; body: string; updatedAt: number };
@@ -82,6 +117,51 @@ export default function App() {
  const [taskTitle,setTaskTitle]=useState(""), [taskDue,setTaskDue]=useState("");
  const bottom=useRef<HTMLDivElement>(null);
  const referenceRoot = useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(!Capacitor.isNativePlatform())return;
+  window.NexaNative={
+   getCapabilities:()=>NexaNativePluginInstance.getCapabilities(),
+   requestMicrophonePermission:()=>NexaNativePluginInstance.requestMicrophonePermission(),
+   speakNative:(text,gender,locale="en-IN")=>NexaNativePluginInstance.speak({text,locale,pitch:gender==="male"?0.86:1.08,rate:1.0}),
+   stopSpeaking:()=>NexaNativePluginInstance.stopSpeaking(),
+   showFloatingBubble:()=>NexaNativePluginInstance.showFloatingBubble(),
+   hideFloatingBubble:()=>NexaNativePluginInstance.hideFloatingBubble(),
+   readScreen:async()=> (await NexaNativePluginInstance.readScreen()).text,
+   tapText:async(text)=> (await NexaNativePluginInstance.tapText({text})).clicked,
+   getNotifications:async()=>{
+    const result=await NexaNativePluginInstance.getRecentNotifications();
+    return result.items.slice(0,5).map(item=>[item.title,item.text].filter(Boolean).join(": ")).join("\\n") || "No recent notifications.";
+   },
+   controlMedia:(action)=>NexaNativePluginInstance.controlMedia({action}),
+   setFeatureToggle:async(key,enabled)=>{
+    if(!enabled){
+     if(key==="bub"){await NexaNativePluginInstance.hideFloatingBubble();return {enabled:false,message:"NEXA floating bubble hidden."};}
+     return {enabled:false,message:"Feature disabled."};
+    }
+    try{
+     if(key==="sr"||key==="sc"){
+      const caps=await NexaNativePluginInstance.getCapabilities();
+      if(caps.accessibilityEnabled===true)return {enabled:true,message:"NEXA Accessibility is enabled. Screen reading and text-based tap commands are ready."};
+      await NexaNativePluginInstance.openAccessibilitySettings();return {enabled:false,message:"Enable NEXA manually in Accessibility settings, return here, then turn this option on again."};
+     }
+     if(key==="notif"){
+      const caps=await NexaNativePluginInstance.getCapabilities();
+      if(caps.notificationAccessEnabled===true)return {enabled:true,message:"Notification access is enabled. Ask NEXA to read recent notifications."};
+      await NexaNativePluginInstance.openNotificationAccessSettings();return {enabled:false,message:"Grant NEXA notification access, return here, then turn this option on again."};
+     }
+     if(key==="bub"){
+      const caps=await NexaNativePluginInstance.getCapabilities();
+      if(caps.overlayPermission===true){await NexaNativePluginInstance.showFloatingBubble();return {enabled:true,message:"NEXA floating bubble is visible. Tap it to reopen NEXA."};}
+      await NexaNativePluginInstance.openOverlaySettings();return {enabled:false,message:"Allow display over other apps, then tap Bubble on Hey NEXA again."};
+     }
+     if(key==="hey"){await NexaNativePluginInstance.requestMicrophonePermission();return {enabled:false,message:"Microphone permission checked. Background wake-word service is not implemented yet."};}
+     return {enabled:false,message:"This native feature is not implemented yet."};
+    }catch(error){return {enabled:false,message:error instanceof Error?error.message:"Native permission request failed."};}
+   }
+  };
+  return()=>{delete window.NexaNative;};
+ },[]);
+
  const hostConfigRef = useRef({apiKey,model:aiSettings.model,threads});
  useEffect(()=>{hostConfigRef.current={apiKey,model:aiSettings.model,threads};},[apiKey,aiSettings.model,threads]);
  const active=threads.find(t=>t.id===activeId)||threads[0];

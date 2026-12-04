@@ -397,6 +397,23 @@ function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000)
   $('state').textContent=label||({idle:'Tap the mic to start',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…'})[s]}
 async function initMic(){if(analyser)return;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});const c=new (window.AudioContext||window.webkitAudioContext)();const src=c.createMediaStreamSource(s);analyser=c.createAnalyser();analyser.fftSize=128;src.connect(analyser);buf=new Uint8Array(analyser.frequencyBinCount)}catch(e){analyser=null}}
 async function reply(text){const t=text.toLowerCase();
+  if(window.NexaNative){
+    try{
+      if(/what(?:'s| is) on my screen|read (?:my )?screen|screen content/.test(t)){
+        const visible=await window.NexaNative.readScreen();
+        return visible.trim()?("Visible screen text:\\n"+visible.slice(0,5000)):"There is no readable text on the current screen, or screen access is not enabled.";
+      }
+      const tap=t.match(/^(?:please )?(?:tap|click|open) (.+)$/);
+      if(tap){const target=tap[1].trim();const clicked=await window.NexaNative.tapText(target);return clicked?("Tapped "+target+"."):("I couldn't find a clickable item labelled "+target+".");}
+      if(/read (?:my )?notifications|any notifications|recent notifications/.test(t)){
+        const notifications=await window.NexaNative.getNotifications();
+        return notifications||"There are no recent notifications available.";
+      }
+      if(/\\b(pause|play|resume) (?:the )?(?:music|song|media)\\b/.test(t)){await window.NexaNative.controlMedia("toggle");return "Sent the media play/pause command.";}
+      if(/\\bnext (?:song|track)\\b/.test(t)){await window.NexaNative.controlMedia("next");return "Sent the next-track command.";}
+      if(/\\bprevious (?:song|track)\\b/.test(t)){await window.NexaNative.controlMedia("previous");return "Sent the previous-track command.";}
+    }catch(error){return error instanceof Error?error.message:"That native Android feature is unavailable or permission has not been granted.";}
+  }
   if(NEXA_ENDPOINT){try{const r=await fetch(NEXA_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,lang:langs[li][1]})});return (await r.json()).reply}catch(e){return"I couldn’t reach my AI service. Check the connection and try again."}}
   await new Promise(r=>setTimeout(r,900));
   if(/colou?r|theme/.test(t)){const m=THEMES.findIndex(x=>t.includes(x[0].toLowerCase().split(' ')[0]));if(auto){clearInterval(autoT);auto=false}applyTheme(m>=0?m:(ti+1)%THEMES.length);return"Switched to "+THEMES[ti][0]+"."}
@@ -405,7 +422,7 @@ async function reply(text){const t=text.toLowerCase();
   if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
   if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
   return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
-function speak(text){return new Promise(res=>{if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
+function speak(text){return new Promise(async res=>{const clean=String(text||'').replace(/[*#_\x60~>]/g,'').trim();if(!clean)return res();if(window.NexaNative&&window.NexaNative.speakNative){try{await window.NexaNative.speakNative(clean,prefs.voice,langs[li][1]);return res()}catch(e){console.warn('Native TTS unavailable; using browser voice',e)}}if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(clean);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
 async function handle(text){setState('thinking');$('say').textContent=text;const r=await reply(text);if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)listen()}
 function listen(){if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
   rec=new SR();rec.lang=langs[li][1];rec.interimResults=true;rec.continuous=false;let done=false,last='';
@@ -450,6 +467,17 @@ const saveC=()=>{try{localStorage.setItem('nexa-convs',JSON.stringify(convs.slic
 function curC(){let c=convs.find(x=>x.id===cid);if(!c){c={id:Date.now(),title:'New conversation',m:[]};convs.unshift(c);cid=c.id}return c}
 const _base=reply;
 reply=async function(t){const l=t.toLowerCase();
+  if(window.NexaNative){
+    if(/what(?:'s| is) on my screen|read (?:my )?screen/.test(l)){
+      try{return (await window.NexaNative.readScreen())||"No readable text was found on the current screen."}catch(e){return e.message||"Screen reading is unavailable. Enable NEXA in Android Accessibility settings."}
+    }
+    const tap=l.match(/^(?:please )?(?:tap|click|open) (.+)$/);
+    if(tap){try{return await window.NexaNative.tapText(tap[1])?"Tapped "+tap[1]+".":"I could not find a matching clickable control."}catch(e){return e.message||"Screen control is unavailable."}}
+    if(/read (?:my )?notifications|any notifications/.test(l)){try{return (await window.NexaNative.getNotifications())||"No recent notifications."}catch(e){return e.message||"Notification access is not enabled."}}
+    if(/\\b(pause|play|resume) (?:music|song|media)\\b/.test(l)){try{await window.NexaNative.controlMedia("toggle");return "Sent the media control command."}catch(e){return e.message||"Media control is unavailable."}}
+    if(/\\bnext (?:song|track)\\b/.test(l)){try{await window.NexaNative.controlMedia("next");return "Sent the next-track command."}catch(e){return e.message||"Media control is unavailable."}}
+    if(/\\bprevious (?:song|track)\\b/.test(l)){try{await window.NexaNative.controlMedia("previous");return "Sent the previous-track command."}catch(e){return e.message||"Media control is unavailable."}}
+  }
   if(/^(please )?remember (that )?(.+)/.test(l)){prof.saved.unshift(t.replace(/^(please )?remember (that )?/i,''));saveP();renderLists();return'Got it. I’ll remember that.'}
   if(/remind me (to )?(.+)/.test(l)){prof.rem.unshift(t.replace(/.*remind me (to )?/i,''));saveP();renderLists();return'Reminder saved: '+prof.rem[0]+'.'}
   if(/good morning/.test(l))return'Good morning'+(prof.first?', '+prof.first:'')+'! It’s '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' on '+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+'.';
@@ -491,9 +519,17 @@ $('menuBtn').onclick=e=>{e.stopPropagation();pop.classList.toggle('show')};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
 $('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
 function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===prefs.voice));document.querySelectorAll('.vl').forEach(e=>e.textContent=prefs.voice==='female'?'Female':'Male')}
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{prefs.voice=b.dataset.v;sv('nexa-prefs',prefs);syncUI();toast('Voice: '+(prefs.voice==='female'?'Female':'Male'))});
-document.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;prefs[k]=!prefs[k];sv('nexa-prefs',prefs);syncUI();gest=true;
-  if(k==='hey'){if(prefs.hey){toast('Hey NEXA is on. Say “Hey NEXA”');wakeStart()}else stopWake()}else toast('Saved. This needs the NEXA Android app and has no effect in the browser')});
+document.querySelectorAll('.tg').forEach(t=>t.onclick=async()=>{const k=t.dataset.k;const next=!prefs[k];
+  if(window.NexaNative&&window.NexaNative.setFeatureToggle){
+    if(!next){prefs[k]=false;sv('nexa-prefs',prefs);syncUI();if(k==='hey')stopWake();toast('Disabled.');return}
+    prefs[k]=false;sv('nexa-prefs',prefs);syncUI();
+    try{const result=await window.NexaNative.setFeatureToggle(k,true);prefs[k]=!!result.enabled;sv('nexa-prefs',prefs);syncUI();toast(result.message||'Native permission flow opened.');}catch(e){prefs[k]=false;sv('nexa-prefs',prefs);syncUI();toast(e instanceof Error?e.message:'Native permission request failed.')}
+    return;
+  }
+  prefs[k]=next;sv('nexa-prefs',prefs);syncUI();gest=true;
+  if(k==='hey'){if(prefs.hey){toast('Hey NEXA works only while this page is open in browser mode.');wakeStart()}else stopWake()}
+  else toast('This control requires the NEXA Android app. In browser mode it is not active.');
+});
 
 /* wake word (works while this page is open) */
 let wakeRec=null,gest=false;addEventListener('pointerdown',()=>gest=true,{once:true});
