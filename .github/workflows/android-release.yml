@@ -75,10 +75,12 @@ jobs:
                       storePassword System.getenv("KEYSTORE_PASSWORD")
                       keyAlias System.getenv("KEY_ALIAS")
                       keyPassword System.getenv("KEY_PASSWORD")
-                      // Sign with every scheme Android understands. A v2-only APK is
-                      // rejected by some OEM package installers ("package installer has
-                      // stopped" / "invalid package"), so v1 (JAR) and v3 are explicit.
-                      enableV1Signing true
+                      // Sign with every scheme Android 7+ verifies. The 0.3.0 release
+                      // shipped v2 only; v3 is now explicit so a future key rotation is
+                      // possible and OEM installers get a scheme they understand.
+                      // v1 (JAR) is only needed below API 24 and AGP drops it at
+                      // minSdk 24 anyway, so it is off rather than half-applied.
+                      enableV1Signing false
                       enableV2Signing true
                       enableV3Signing true
                       enableV4Signing false
@@ -136,7 +138,7 @@ jobs:
           grep -q "Verifies" artifacts/apksigner.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" artifacts/apksigner.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" artifacts/apksigner.txt
-          grep -q "Verification succesful" artifacts/zipalign.txt
+          grep -qiE "verification succes+sful" artifacts/zipalign.txt
           echo "v1 (JAR, API<24 only): $(grep 'v1 scheme' artifacts/apksigner.txt)" | tee -a artifacts/verification.txt
 
       - name: Upload signed APK
