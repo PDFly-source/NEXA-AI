@@ -128,6 +128,12 @@ export default function App() {
    const d=event.data||{};
    if(d.type==="NEXA_OPEN_AI_SETTINGS"){setSettingsOpen(true);return;}
    if(d.type==="NEXA_OPEN_PRIVACY"){setPrivacy(true);return;}
+   if(d.type==="NEXA_NAVIGATE"){
+    const destinations:Record<string,View>={"Notes":"notes","Tasks":"tasks","Agent missions":"missions","Capabilities":"capabilities","Knowledge vault":"vault"};
+    const destination=destinations[String(d.view||"")];
+    if(destination){setView(destination);setSettingsOpen(false);setPrivacy(false);}
+    return;
+   }
    if(d.type==="NEXA_CLEAR_CHATS"){
     setThreads([welcome]);setActiveId("welcome");setAiError("");
     try{localStorage.removeItem("nexa-threads");localStorage.removeItem("nexa-convs");}catch{}
