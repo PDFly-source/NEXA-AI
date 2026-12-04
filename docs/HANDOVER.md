@@ -250,6 +250,12 @@ reachable from the shell. "Reports" describes what the returned JSON proves.
 | `setAlarm`, `setTimer`, `createCalendarEvent` | `AlarmClock.ACTION_SET_ALARM`, `ACTION_SET_TIMER`, `ACTION_INSERT` | `{ok, hour, minute}` / `{ok, seconds}` |
 | `torch`, `volume`, `ringerMode`, `battery` | `CameraManager.setTorchMode`, `AudioManager` streams and ringer, `BatteryManager` | measured value |
 | `openSettingsPanel` | `Settings.Panel` / `ACTION_*_SETTINGS` for wifi, bluetooth, data, hotspot, location, display, sound, dnd, apps | `{ok, panel}` |
+
+Contract: `npm run check:native-contract` compares the two sides from source, because the
+smoke suite stubs Capacitor and cannot notice a shell call to a method the plugin lacks. It
+currently reports 25 methods called, all present, plus two exposed but never called
+(`isRecognitionAvailable`, `stopListening`; the shell uses `cancelListening`). It runs in the
+`validate` job of `ci.yml`.
 | `clipboard`, `camera`, `dial`, `map`, `webSearch` | clipboard read/write, camera intent, `ACTION_DIAL`, `google.navigation:`/`geo:`, search intent | `{ok}` plus the resolved target |
 | `logWebError`, `getDiagnostics` | boot watchdog report, Android/WebView versions, service states | diagnostics JSON |
 | `setTheme` | status/navigation bar colour from the active orb theme | `{ok}` |
@@ -456,6 +462,7 @@ npm install
 npm run typecheck             # tsc -b
 npm run build                 # tsc -b && vite build  → dist/
 npm run validate:nexa-shell   # guards the shell (see gotchas)
+npm run check:native-contract # every bridge call exists as a @PluginMethod
 npm run smoke:all             # both mounts, headless Chrome, 71 assertions
 ```
 
@@ -466,7 +473,7 @@ npm run smoke:all             # both mounts, headless Chrome, 71 assertions
 
 | Workflow | What it does |
 | --- | --- |
-| `ci.yml` (`NEXA CI`) | job `validate`: install, typecheck, build, shell validation. job `smoke`: install, build, install Chrome for Testing, `npm run smoke:all` against both mounts, upload `smoke-report/` on failure. Green on #138 |
+| `ci.yml` (`NEXA CI`) | job `validate`: install, typecheck, build, shell validation, native contract check. job `smoke`: install, build, install Chrome for Testing, `npm run smoke:all` against both mounts, upload `smoke-report/` on failure. Green on #138 |
 | `validate.yml` (`NEXA pull request validation`) | PR build gate |
 | `deploy.yml` | builds `dist/` and publishes to GitHub Pages |
 | `android-apk.yml` | debug APK, path-filtered on `src/**`, `public/**`, `native/**`, `scripts/**`, `package.json`, `capacitor.config.ts`, the workflow itself |

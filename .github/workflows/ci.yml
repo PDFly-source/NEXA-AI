@@ -21,11 +21,15 @@ jobs:
       - run: npm run build
       - name: Validate original NEXA interface and host bridge
         run: npm run validate:nexa-shell
+      # The smoke suite stubs Capacitor, so it cannot catch a shell call to a bridge method
+      # the Android plugin does not expose. This compares both sides from source.
+      - name: Check the web shell against the Android plugin contract
+        run: npm run check:native-contract
 
   # The smoke suite used to be a local-only tool, so CI proved typecheck + build + shell
   # validation while the app itself was never mounted. This job mounts the real dist/ in
   # headless Chrome, at the web root (what the APK WebView loads) and under /NEXA-AI/
-  # (what Pages serves), and fails the run if any of the 52 assertions fails.
+  # (what Pages serves), and fails the run if any of the 71 assertions fails.
   #
   # The Capacitor plugin inside the suite is a STUB. A green run is web-shell and command
   # router evidence. It is NOT physical-device verification.

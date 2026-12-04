@@ -33,6 +33,7 @@ evidence.
 | Relative-base bundle that runs at `/` and under `/NEXA-AI/` | **DONE** | smoke suite mounts both and passes 71/71 each |
 | Shell validation guard (`validate:nexa-shell`) | **DONE** | in `ci.yml` |
 | Smoke suite in CI (both mounts, fails the run, uploads logs and screenshot) | **DONE** | `smoke` job in `.github/workflows/ci.yml`, `npm run smoke:all` |
+| Native contract check (shell calls versus `@PluginMethod`) | **DONE** | `npm run check:native-contract`, `validate` job in `ci.yml`: 25 calls, all present |
 | GitHub Pages deploy | **DONE** | Pages run #65 SUCCESS on `f6a8d8f` |
 | PWA manifest, icons, service worker | **DONE** | `public/manifest.webmanifest`, `public/sw.js`, generated icons |
 | Static HTML/CSS splash with real progress milestones | **DONE** | `index.html`, verified in the headless run (dark first paint, no white screen) |
@@ -212,6 +213,7 @@ line; a line is only "verified" when the owner reports what the phone actually d
 | One-command smoke runner for both mounts, artifact report, honest mock label | `scripts/smoke/run-all.mjs`, `package.json` |
 | Smoke suite grown from 52 to 71 assertions, and it fails when it produces nothing | `scripts/smoke/check.mjs` |
 | Smoke job added to CI with Chrome setup and failure artifacts | `.github/workflows/ci.yml` |
+| Native contract check, because the smoke stub cannot see a missing bridge method | `scripts/check-native-contract.mjs`, `.github/workflows/ci.yml`, `package.json` |
 | This roadmap and the handover rewritten from the source | `docs/PRODUCTION-ROADMAP.md`, `docs/HANDOVER.md` |
 | Smoke documentation updated | `scripts/smoke/README.md` |
 | Stale Android status claims corrected | `README.md` |
