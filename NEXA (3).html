@@ -245,7 +245,7 @@ const $=id=>document.getElementById(id),app=$('app'),root=document.documentEleme
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
 let li=0,ti=0,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
-let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0;const waves=[];
+let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0,lastNativeThemeKey='',lastNativeThemeAt=-1;const waves=[];
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
 let cur=THEMES[0].slice(1).map(hex),tgt=cur.map(c=>c.slice());
 
@@ -373,6 +373,12 @@ function loop(ms){const t=ms/1000;
   if(st==='speaking'&&level>.5&&t-lastBeat>.4){lastBeat=t;waves.push(t)}
   for(let i=0;i<3;i++)for(let k=0;k<3;k++)cur[i][k]+=(tgt[i][k]-cur[i][k])*.045;
   const v=['ar','br','cr'];cur.forEach((c,i)=>root.style.setProperty('--'+v[i],(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)));
+  const toHex=c=>'#'+c.map(x=>Math.max(0,Math.min(255,Math.round(x*255))).toString(16).padStart(2,'0')).join('');
+  const nativeThemeKey=toHex(cur[0])+'|'+toHex(cur[1])+'|'+toHex(cur[2])+'|'+(auto?'1':'0');
+  if(nativeThemeKey!==lastNativeThemeKey&&(lastNativeThemeAt<0||t-lastNativeThemeAt>=.12)){
+    lastNativeThemeKey=nativeThemeKey;lastNativeThemeAt=t;
+    try{const native=window.Capacitor?.Plugins?.NexaNative;if(native?.setTheme){const result=native.setTheme({primary:toHex(cur[0]),secondary:toHex(cur[1]),accent:toHex(cur[2]),autoShift:auto});if(result&&typeof result.catch==='function')result.catch(()=>{});}}catch(e){}
+  }
   let raw=0;
   if(st==='listening'){if(analyser){analyser.getByteFrequencyData(buf);raw=buf.reduce((a,b)=>a+b,0)/buf.length/95}else raw=.3+.25*Math.sin(t*4)}
   else if(st==='speaking')raw=.3+.3*Math.abs(Math.sin(t*5.5))*Math.abs(Math.sin(t*2+1));
