@@ -311,3 +311,28 @@ choice is remembered.
 
 Not verified yet: nothing here has been heard on the phone. It is compiled and unit-checked,
 not device-verified.
+
+### 2026-12-04, 0.3.2: voice gender, real app launching, and the lag
+
+Device feedback on 0.3.1: the mic now works and NEXA speaks, but three things were wrong.
+
+1. **Voice gender was ignored.** The Male/Female switch only changed the pitch of the web
+   `speechSynthesis` path. `NexaBridge` now picks an installed, non-network voice whose name
+   matches the gender for the chosen language and falls back to pitch (0.84 male / 1.16
+   female) when the engine has no named voice. The choice is stored under `ttsGender` so the
+   wake service speaks with the same voice.
+2. **"Open YouTube" was answered as chat.** The reply was a Hindi sentence saying it could
+   not open apps, because the sentence went straight to Gemini and no device action existed.
+   `NexaNativePlugin` now has `openApp` (matches an installed launcher app by name and starts
+   it) and `openUrl` (ACTION_VIEW). The shell runs `localAction()` before any chat answer, so
+   open/launch/khol commands execute; a missing app is reported, and YouTube falls back to
+   youtube.com. The manifest patch adds a `<queries>` launcher intent — without it Android 11+
+   hides every other app from `queryIntentActivities`.
+3. **Lag.** Three real causes were removed: two 75vmax layers were re-blurring every animated
+   frame (`filter:blur(40px)`) over gradients that already fade to transparent; CSS colour
+   variables were written every frame, forcing a full style recalc; and the orb shader
+   rendered at 2x device pixels. Now: no blur on those layers, variables written only when
+   the rounded colour changes, 1.5x pixels, ring and equalizer at half rate, and no work at
+   all while the app is in the background.
+
+All of it is compiled and syntax-checked. None of it is heard or measured on the phone yet.

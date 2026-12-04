@@ -105,6 +105,22 @@ for (const permission of permissions) {
   }
 }
 
+// Android 11+ hides other installed apps unless the manifest declares the intents we look
+// up. "Open YouTube" needs this launcher query to find an app by name before launching it.
+if (!manifest.includes("<queries>")) {
+  manifest = manifest.replace(
+    /<application/,
+    `<queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application`
+  );
+}
+
 const services = `
         <!-- NEXA native services behind the six feature toggles -->
         <service

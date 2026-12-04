@@ -5,7 +5,9 @@ import android.app.NotificationManager;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -339,11 +341,15 @@ public class NexaNativePlugin extends Plugin {
     public void speak(PluginCall call) {
         String text = call.getString("text", "");
         String lang = call.getString("lang", "");
+        String gender = call.getString("gender", "");
         if (lang != null && !lang.isEmpty()) {
             NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_LANG, lang);
             NexaBridge.setTtsLanguage(lang);
         }
-        NexaBridge.speak(getContext(), text, lang);
+        if (gender != null && !gender.isEmpty()) {
+            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_GENDER, gender);
+        }
+        NexaBridge.speak(getContext(), text, lang, gender);
         JSObject result = new JSObject();
         result.put("ok", text != null && !text.isEmpty());
         call.resolve(result);
@@ -606,9 +612,13 @@ public class NexaNativePlugin extends Plugin {
             call.resolve(result);
             return;
         }
+        String gender = call.getString("gender", "");
         if (lang != null && !lang.isEmpty()) {
             NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_LANG, lang);
             NexaBridge.setTtsLanguage(lang);
+        }
+        if (gender != null && !gender.isEmpty()) {
+            NexaBridge.remember(getContext(), NexaBridge.KEY_TTS_GENDER, gender);
         }
         final boolean[] settled = { false };
         speechHandler.postDelayed(new Runnable() {
@@ -621,7 +631,7 @@ public class NexaNativePlugin extends Plugin {
                 call.resolve(result);
             }
         }, 25000L);
-        NexaBridge.speakWait(getContext(), text, lang, new NexaBridge.SpeechDone() {
+        NexaBridge.speakWait(getContext(), text, lang, gender, new NexaBridge.SpeechDone() {
             public void onDone(boolean spoken) {
                 speechHandler.post(new Runnable() {
                     public void run() {
@@ -634,6 +644,97 @@ public class NexaNativePlugin extends Plugin {
                 });
             }
         });
+    }
+
+    // ------------------------------------------------------------------ launching apps
+
+    /** Opens an installed app by (partial) name. Reports honestly when it is not there. */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String query = call.getString("name", "");
+        JSObject result = new JSObject();
+        if (query == null || query.trim().isEmpty()) {
+            result.put("ok", false);
+            result.put("error", "no-name");
+            call.resolve(result);
+            return;
+        }
+        String needle = query.trim().toLowerCase(java.util.Locale.US)
+            .replaceAll("(?i)\\b(app|application|the)\\b", "").trim();
+        if (needle.isEmpty()) needle = query.trim().toLowerCase(java.util.Locale.US);
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            Intent launcher = new Intent(Intent.ACTION_MAIN);
+            launcher.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> activities = pm.queryIntentActivities(launcher, 0);
+            String bestPackage = null;
+            String bestLabel = null;
+            for (ResolveInfo info : activities) {
+                ActivityInfo activityInfo = info.activityInfo;
+                if (activityInfo == null) continue;
+                String label = String.valueOf(info.loadLabel(pm));
+                String lowerLabel = label.toLowerCase(java.util.Locale.US);
+                String pkg = activityInfo.packageName.toLowerCase(java.util.Locale.US);
+                if (lowerLabel.equals(needle) || pkg.equals(needle) || pkg.endsWith("." + needle)) {
+                    bestPackage = activityInfo.packageName;
+                    bestLabel = label;
+                    break;
+                }
+                if (bestPackage == null && (lowerLabel.contains(needle) || pkg.contains(needle))) {
+                    bestPackage = activityInfo.packageName;
+                    bestLabel = label;
+                }
+            }
+            if (bestPackage == null) {
+                result.put("ok", false);
+                result.put("error", "not-installed");
+                result.put("query", query);
+                call.resolve(result);
+                return;
+            }
+            Intent open = pm.getLaunchIntentForPackage(bestPackage);
+            if (open == null) {
+                result.put("ok", false);
+                result.put("error", "not-launchable");
+                result.put("query", query);
+                call.resolve(result);
+                return;
+            }
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(open);
+            result.put("ok", true);
+            result.put("app", bestLabel == null ? bestPackage : bestLabel);
+            result.put("package", bestPackage);
+            call.resolve(result);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "failed");
+            result.put("message", String.valueOf(e.getMessage()));
+            call.resolve(result);
+        }
+    }
+
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String url = call.getString("url", "");
+        JSObject result = new JSObject();
+        try {
+            if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+                result.put("ok", false);
+                result.put("error", "bad-url");
+                call.resolve(result);
+                return;
+            }
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(view);
+            result.put("ok", true);
+            result.put("url", url);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "no-handler");
+        }
+        call.resolve(result);
     }
 
     // ------------------------------------------------------------------ theme

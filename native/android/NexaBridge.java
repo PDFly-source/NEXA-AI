@@ -13,10 +13,12 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.util.Log;
 import android.webkit.WebSettings;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Small shared helper used by the NEXA native services and the Capacitor plugin.
@@ -30,6 +32,13 @@ public final class NexaBridge {
     public static final String KEY_LAST_CALL = "lastCall";
     public static final String KEY_WAKE_AT = "lastWakeAt";
     public static final String KEY_TTS_LANG = "ttsLang";
+    public static final String KEY_TTS_GENDER = "ttsGender";
+
+    // Device engines name their voices inconsistently, so the gender is read from the name.
+    private static final Pattern FEMALE_VOICE = Pattern.compile(
+        "female|woman|f0|sfg|#f|_f_|hazel|samantha|zira|aria|priya|neerja|swara|kalpana|veena|heera");
+    private static final Pattern MALE_VOICE = Pattern.compile(
+        "(^|[^a-z])male|man|m0|#m|_m_|david|mark|daniel|james|ravi|hemant|prabhat|madhur|rishi|alex");
     public static final String KEY_PENDING_COMMAND = "pendingCommand";
     public static final String CHANNEL_COMMANDS = "nexa-commands";
 
@@ -135,17 +144,23 @@ public final class NexaBridge {
     private static boolean ttsReady;
     private static String pendingText;
     private static String pendingLang;
+    private static String pendingGender;
 
     /** Told when the current utterance finishes, so the shell can start listening again. */
     public interface SpeechDone { void onDone(boolean spoken); }
     private static SpeechDone pendingDone;
 
     public static void speak(final Context ctx, final String text) {
-        speak(ctx, text, recall(ctx, KEY_TTS_LANG));
+        speak(ctx, text, recall(ctx, KEY_TTS_LANG), recall(ctx, KEY_TTS_GENDER));
     }
 
     /** Speaks on the device engine. Falls back to the default locale when the voice is missing. */
     public static void speak(final Context ctx, final String text, final String lang) {
+        speak(ctx, text, lang, recall(ctx, KEY_TTS_GENDER));
+    }
+
+    /** Speaks with the male or female voice the owner picked, on-device voices only. */
+    public static void speak(final Context ctx, final String text, final String lang, final String gender) {
         if (text == null || text.trim().isEmpty()) return;
         final Context app = ctx.getApplicationContext();
         Runnable work = new Runnable() {
@@ -154,10 +169,11 @@ public final class NexaBridge {
                     if (tts == null) {
                         pendingText = text;
                         pendingLang = lang;
+                        pendingGender = gender;
                         tts = new TextToSpeech(app, new TextToSpeech.OnInitListener() {
                             public void onInit(int status) {
                                 ttsReady = status == TextToSpeech.SUCCESS;
-                                if (ttsReady) applyLanguage(pendingLang);
+                                if (ttsReady) applyLanguage(pendingLang, pendingGender);
                                 String queued = pendingText;
                                 pendingText = null;
                                 if (ttsReady && queued != null) speakNow(queued);
@@ -167,7 +183,7 @@ public final class NexaBridge {
                         return;
                     }
                     if (!ttsReady) return;
-                    applyLanguage(lang);
+                    applyLanguage(lang, gender);
                     speakNow(text);
                 } catch (Exception e) {
                     Log.w(TAG, "speak failed", e);
@@ -190,7 +206,7 @@ public final class NexaBridge {
         try { done.onDone(spoken); } catch (Exception ignored) {}
     }
 
-    private static void applyLanguage(String lang) {
+    private static void applyLanguage(String lang, String gender) {
         if (tts == null) return;
         try {
             Locale locale = localeOf(lang);
@@ -199,7 +215,46 @@ public final class NexaBridge {
                 tts.setLanguage(Locale.getDefault());
             }
             tts.setSpeechRate(0.98f);
+            Voice chosen = pickVoice(gender, locale);
+            if (chosen != null) {
+                tts.setVoice(chosen);
+                tts.setPitch(1f);
+            } else {
+                // No named male/female voice for this language: nudge the pitch instead of
+                // silently ignoring the owner's choice.
+                tts.setPitch(pitchFor(gender));
+            }
         } catch (Exception ignored) {}
+    }
+
+    private static float pitchFor(String gender) {
+        if ("female".equalsIgnoreCase(gender)) return 1.16f;
+        if ("male".equalsIgnoreCase(gender)) return 0.84f;
+        return 1f;
+    }
+
+    /** Picks an installed (offline) voice whose name matches the requested gender. */
+    private static Voice pickVoice(String gender, Locale locale) {
+        if (gender == null || gender.trim().isEmpty() || tts == null) return null;
+        boolean female = "female".equalsIgnoreCase(gender);
+        String language = locale == null ? "" : locale.getLanguage();
+        try {
+            Voice fallback = null;
+            for (Voice voice : tts.getVoices()) {
+                if (voice == null || voice.getLocale() == null) continue;
+                if (!voice.getLocale().getLanguage().equalsIgnoreCase(language)) continue;
+                if (voice.isNetworkConnectionRequired()) continue;
+                String name = voice.getName() == null ? "" : voice.getName().toLowerCase(Locale.US);
+                boolean looksFemale = FEMALE_VOICE.matcher(name).find();
+                boolean looksMale = MALE_VOICE.matcher(name).find() && !looksFemale;
+                if (female && looksFemale) return voice;
+                if (!female && looksMale) return voice;
+                if (fallback == null) fallback = voice;
+            }
+            return fallback;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static Locale localeOf(String lang) {
@@ -235,7 +290,7 @@ public final class NexaBridge {
 
     public static void setTtsLanguage(String lang) {
         if (lang == null) return;
-        applyLanguage(lang);
+        applyLanguage(lang, null);
     }
 
     static void attachProgressListener(UtteranceProgressListener listener) {

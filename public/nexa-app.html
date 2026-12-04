@@ -15,7 +15,7 @@ body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opac
 .bg{z-index:0}
 
 .bg{position:fixed;inset:0;overflow:hidden;background:radial-gradient(70% 48% at 50% 44%,rgba(var(--ar),.30),transparent 70%),radial-gradient(80% 40% at 50% 105%,rgba(var(--cr),.30),transparent 70%),radial-gradient(50% 30% at 0% 0%,rgba(var(--br),.18),transparent 70%)}
-.bg::before,.bg::after{content:"";position:absolute;width:75vmax;height:75vmax;border-radius:50%;filter:blur(40px)}
+.bg::before,.bg::after{content:"";position:absolute;width:75vmax;height:75vmax;border-radius:50%}
 .bg::before{left:-30vmax;top:5%;background:radial-gradient(closest-side,rgba(var(--br),.3),transparent);animation:d1 20s ease-in-out infinite alternate}
 .bg::after{right:-35vmax;bottom:-10%;background:radial-gradient(closest-side,rgba(var(--cr),.28),transparent);animation:d2 24s ease-in-out infinite alternate}
 @keyframes d1{to{transform:translate(40vmax,20vmax) scale(1.2)}}
@@ -32,7 +32,7 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 .rb:active{transform:scale(.9)}.rb svg{width:21px;height:21px}
 .brand{font-weight:600;font-size:15px;letter-spacing:.42em;padding-left:.42em;animation:bi 1.9s cubic-bezier(.2,.8,.2,1) both;background:linear-gradient(90deg,rgb(var(--ar)),#fff 50%,rgb(var(--cr)));-webkit-background-clip:text;background-clip:text;color:transparent}
 #voice{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;min-height:0;width:100%;padding-bottom:20px;overflow:visible}
-.stage{flex:1 1 auto;width:100%;position:relative;min-height:clamp(230px,36vh,340px);display:grid;place-items:center;isolation:isolate}.stage::before{content:"";position:absolute;width:min(96vw,470px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(28,220,255,.17) 0,rgba(34,132,255,.09) 38%,rgba(87,48,190,.055) 58%,transparent 73%);filter:blur(16px);pointer-events:none;z-index:0}
+.stage{flex:1 1 auto;width:100%;position:relative;min-height:clamp(230px,36vh,340px);display:grid;place-items:center;isolation:isolate}.stage::before{content:"";position:absolute;width:min(96vw,470px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(28,220,255,.17) 0,rgba(34,132,255,.09) 38%,rgba(87,48,190,.055) 58%,transparent 73%);pointer-events:none;z-index:0}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 .orbwrap{position:relative;z-index:2;width:min(70vw,320px);min-width:min(220px,70vw);min-height:min(220px,70vw);aspect-ratio:1;cursor:pointer;border-radius:50%;filter:drop-shadow(0 0 34px rgba(168,85,247,.34))}
 .orbwrap::before{content:"";position:absolute;inset:-13%;z-index:4;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(from -90deg,rgba(105,238,255,.9) 0deg 1deg,transparent 1deg 5deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));filter:drop-shadow(0 0 5px rgba(50,222,255,.55));opacity:.88}
@@ -294,7 +294,7 @@ const NV=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Cap
 let nativeToken=0,onlineOffer=false;
 const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
 let li=0,ti=1,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
-let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0,lastNativeThemeKey='';const waves=[];
+let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0,lastNativeThemeKey='',lastVarKey='',frameNo=0;const waves=[];
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
 let cur=THEMES[1].slice(1).map(hex),tgt=cur.map(c=>c.slice());
 
@@ -453,11 +453,13 @@ function drawEq(t){
 
 /* main loop */
 function loop(ms){const t=ms/1000;
+  if(document.hidden){requestAnimationFrame(loop);return}
   if(!t0)t0=t;const ip=Math.min(1,(t-t0)/1.9),ease=1+2.7*Math.pow(ip-1,3)+1.7*Math.pow(ip-1,2);
   burst=Math.min(1,burst+.011);lx+=(px+.12*Math.sin(t*.5)-lx)*.06;ly+=(py+.1*Math.cos(t*.4)-ly)*.06;
   if(st==='speaking'&&level>.5&&t-lastBeat>.4){lastBeat=t;waves.push(t)}
   for(let i=0;i<3;i++)for(let k=0;k<3;k++)cur[i][k]+=(tgt[i][k]-cur[i][k])*.045;
-  const v=['ar','br','cr'];cur.forEach((c,i)=>root.style.setProperty('--'+v[i],(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)));
+  const v=['ar','br','cr'],varVals=cur.map(c=>(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)),varKey=varVals.join('|');
+  if(varKey!==lastVarKey){lastVarKey=varKey;varVals.forEach((p,i)=>root.style.setProperty('--'+v[i],p))}
   const toHex=c=>'#'+c.map(x=>Math.max(0,Math.min(255,Math.round(x*255))).toString(16).padStart(2,'0')).join('');
   const nativeThemeKey=toHex(cur[0])+'|'+toHex(cur[1])+'|'+toHex(cur[2])+'|'+(auto?'1':'0');
   if(nativeThemeKey!==lastNativeThemeKey){lastNativeThemeKey=nativeThemeKey;try{const native=window.Capacitor?.Plugins?.NexaNative;if(native?.setTheme)native.setTheme({primary:toHex(cur[0]),secondary:toHex(cur[1]),accent:toHex(cur[2]),autoShift:auto}).catch(()=>{});}catch(e){}}
@@ -467,13 +469,14 @@ function loop(ms){const t=ms/1000;
   else if(st==='thinking')raw=.15;else raw=.1+.08*Math.sin(t*1.4);
   level+=(Math.min(1,raw)-level)*.18;
   spin+=(({idle:.5,listening:1.3,thinking:4,speaking:2})[st]-spin)*.05;
-  if(gl){const s=Math.min(devicePixelRatio||1,2),w=Math.round(gc.clientWidth*s);if(gc.width!==w){gc.width=w;gc.height=w}
+  if(gl){const s=Math.min(devicePixelRatio||1,1.5),w=Math.round(gc.clientWidth*s);if(gc.width!==w){gc.width=w;gc.height=w}
     gl.viewport(0,0,w,w);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(U.R,w,w);gl.uniform1f(U.T,t);gl.uniform2f(U.LD,lx,ly);gl.uniform1f(U.K,burst);gl.uniform1f(U.E,Math.max(.02,ease));gl.uniform1f(U.L,level);gl.uniform1f(U.S,spin);
     gl.uniform3fv(U.A,cur[0]);gl.uniform3fv(U.B,cur[1]);gl.uniform3fv(U.C,cur[2]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
   else $('fb').style.transform='scale('+(1+level*.12)+')';
-  try{drawOv(t)}catch(e){console.warn("NEXA ring visualizer paused",e)}
-  try{drawEq(t)}catch(e){console.warn("NEXA equalizer paused",e)}
+  frameNo++;
+  if(frameNo%2===0){try{drawOv(t)}catch(e){console.warn("NEXA ring visualizer paused",e)}
+    try{drawEq(t)}catch(e){console.warn("NEXA equalizer paused",e)}}
   requestAnimationFrame(loop)}
 
 /* voice */
@@ -489,9 +492,44 @@ async function reply(text){const t=text.toLowerCase();
   if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
   if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
   return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
-function speak(text){const nv=NV();if(nv&&nv.speakWait)return nv.speakWait({text:String(text),lang:langs[li][1]}).then(()=>{}).catch(()=>{});
+function speak(text){const nv=NV();if(nv&&nv.speakWait)return nv.speakWait({text:String(text),lang:langs[li][1],gender:prefs.voice}).then(()=>{}).catch(()=>{});
   return new Promise(res=>{if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
-async function handle(text){setState('thinking');$('say').textContent=text;const r=await reply(text);if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
+const APP_ALIAS={yt:'youtube',wa:'whatsapp',insta:'instagram',fb:'facebook',gmail:'gmail',maps:'maps',gmaps:'google maps',play:'play store',settings:'settings'};
+/* Real device actions run before any chat answer, so "open YouTube" opens YouTube. */
+function localAction(text){
+  const raw=String(text||'').trim();
+  if(!raw)return null;
+  const l=raw.toLowerCase().replace(/[.!?]+$/,'').trim();
+  let m=l.match(/^(?:please\s+|hey nexa[,\s]+)?(?:open|launch|start|khol|kholo|kholu|kholo|খোল|ওপেন|ओपन|खोलो)\s+(?:the\s+)?(.+)$/)
+    ||l.match(/^(?:please\s+|hey nexa[,\s]+)?(.+?)\s+(?:open|khol|kholo|kholu|kardo|kar\s*do|karo|खोलो|ओपन)$/);
+  if(!m)return null;
+  let target=m[1].replace(/\b(app|application)\b/g,'').replace(/\s+/g,' ').trim();
+  if(!target)return null;
+  target=APP_ALIAS[target]||target;
+  const nv=NV();
+  if(/^(https?:\/\/|www\.)/.test(target)||/^[a-z0-9-]+\.(com|in|org|net|io|co|app|ai|me|dev)$/.test(target)){
+    const url=/^https?:/.test(target)?target:'https://'+target.replace(/^www\./,'');
+    return (async()=>{const r=nv&&nv.openUrl?await nv.openUrl({url}).catch(()=>({ok:false})):{ok:false};
+      return r&&r.ok?'Opening '+url.replace(/^https?:\/\//,'')+'.':'I could not open '+url+' on this phone.'})();
+  }
+  return (async()=>{
+    const r=nv&&nv.openApp?await nv.openApp({name:target}).catch(()=>({ok:false,error:'failed'})):{ok:false,error:'no-native'};
+    if(r&&r.ok)return 'Opening '+(r.app||target)+'.';
+    if(r&&r.error==='no-native')return 'Opening apps works in the NEXA Android app, not in the browser version.';
+    if(r&&r.error==='not-installed'){
+      if(target==='youtube'&&nv&&nv.openUrl){
+        const u=await nv.openUrl({url:'https://youtube.com'}).catch(()=>({ok:false}));
+        if(u&&u.ok)return 'The YouTube app is not installed, so I opened youtube.com instead.';
+      }
+      return 'I could not find an app called '+target+' on this phone.';
+    }
+    return 'I could not open '+target+' on this phone.';
+  })();
+}
+async function handle(text){setState('thinking');$('say').textContent=text;
+  let r=null;const act=localAction(text);if(act){try{r=await act}catch(e){r='I could not run that on this phone.'}}
+  if(!r)r=await reply(text);
+  if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
 function listen(){const nv=NV();if(nv){nativeListen(nv);return}
   if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
   rec=new SR();rec.lang=langs[li][1];rec.interimResults=true;rec.continuous=false;let done=false,last='';
