@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, BrainCircuit, CheckCircle2, CircleAlert, Clock3, Play, ShieldCheck, Sparkles, XCircle } from "lucide-react";
 import { runMission, type AgentAdapter, type MissionResult } from "../lib/agent-orchestrator";
 
@@ -15,10 +15,13 @@ export default function MissionStudio({ apiKey, model }: { apiKey: string; model
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [current, setCurrent] = useState<MissionResult | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(missions.slice(0, 20))); } catch { setError("Mission history could not be saved. Browser storage may be full."); } }, [missions]);
   async function startMission() {
     if (!task.trim() || running) return;
     if (!apiKey.trim()) { setError("Connect Gemini in AI connections before starting an agent mission."); return; }
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setRunning(true); setError(""); setCurrent(null);
     const adapter: AgentAdapter = {
       async generate({ system, prompt, signal }) {
@@ -40,11 +43,11 @@ export default function MissionStudio({ apiKey, model }: { apiKey: string; model
       }
     };
     try {
-      const result = await runMission(task.trim(), adapter, { approvedContext: context.trim() ? [context.trim()] : [] });
+      const result = await runMission(task.trim(), adapter, { approvedContext: context.trim() ? [context.trim()] : [], signal: controller.signal });
       setCurrent(result); setMissions(previous => [result, ...previous].slice(0, 20));
       if (result.status !== "completed") setError("Mission finished with " + result.status + " status. Review agent results below.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Mission failed."); }
-    finally { setRunning(false); }
+    finally { controllerRef.current = null; setRunning(false); }
   }
   return <section className="workspace-page mission-page">
     <div className="page-heading"><div><div className="eyebrow left">MULTI-AGENT INTELLIGENCE</div><h1>Mission <em>Control.</em></h1><p>Delegate a task to a bounded team of specialist agents.</p></div><span className="count-pill">{missions.length} saved</span></div>
@@ -52,7 +55,7 @@ export default function MissionStudio({ apiKey, model }: { apiKey: string; model
     <div className="create-panel mission-create">
       <label>MISSION OBJECTIVE<textarea rows={3} value={task} onChange={e => setTask(e.target.value)} placeholder="Example: Create a launch plan for my new productivity app..." /></label>
       <label>OPTIONAL APPROVED CONTEXT<textarea rows={3} value={context} onChange={e => setContext(e.target.value)} placeholder="Paste notes or facts you want the agents to use. Do not paste passwords or secrets." /></label>
-      <div className="panel-actions"><small>5 agent stages · Gemini · key remains in this tab</small><button className="primary" disabled={running || !task.trim() || !apiKey.trim()} onClick={startMission}>{running ? <><span className="spinner"/> Running agents…</> : <><Play size={14}/> Start mission</>}</button></div>
+      <div className="panel-actions"><small>5 agent stages · Gemini · key remains in this tab</small>{running ? <button className="secondary" onClick={() => controllerRef.current?.abort()}><XCircle size={14}/> Cancel mission</button> : <button className="primary" disabled={!task.trim() || !apiKey.trim()} onClick={startMission}><Play size={14}/> Start mission</button>}</div>
       {!apiKey.trim() && <small className="mission-hint">Gemini key required — open AI connections to add your key.</small>}
       {error && <p className="error-note">{error}</p>}
     </div>
