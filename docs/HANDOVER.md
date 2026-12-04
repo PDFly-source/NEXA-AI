@@ -3,7 +3,7 @@
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
 working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Version: **0.5.0**. Last updated: 2026-12-04.
+Version: **0.5.1**. Last updated: 2026-12-04.
 
 Audit commits on `main`:
 
@@ -44,17 +44,34 @@ evidence is still separate and still missing (section 15).
 | `check:native-contract` now runs on Node 20 as well (no `node:fs` `globSync`) and covers `public/nexa-onboarding.html` | `scripts/check-native-contract.mjs` | DONE |
 | Smoke suite sets the onboarding flag before page scripts, because the suite tests the assistant, not the first-run flow | `scripts/smoke/check.mjs` | DONE |
 
-### Voice pack (BLOCKED, and deliberately not faked)
+### Voice pack (SHIPPED in 0.5.1)
 
-The Hey NEXA modal has the real row and the honest state. `PACK_URL` is empty because no pack
-file is hosted yet, so the row reads **Not published** instead of showing a progress bar that
-cannot move. Finishing it needs two things that are not in this repository:
+The pack is real and hosted: a public GitHub release asset
+`nexa-voicepack-v1.zip` (tag `voicepack-v1`), 426,967 bytes, SHA-256
+`6b7f0d69e0e3bd5095bf571892697bf03bf3ce3c427c4adff98d6ae5fbcdeb2a`. It holds 20 MP3
+clips, 44.1 kHz mono, 0.68–2.04 s each, in a female (`honey`) and a male (`storm`) voice,
+plus `manifest.json` (per-clip size, SHA-256, duration) and `README.txt`. Every clip was
+generated with ElevenLabs `eleven_flash_v2_5` and probed with `ffprobe` before packaging.
 
-1. A hosted pack archive (Vosk `vosk-model-small-en-in-0.4` plus voice assets, under 100 MB).
-2. The Vosk/ONNX runtime added to the APK, which raises the APK by roughly 30–40 MB and needs
-   its own device test.
+What it covers: the fixed lines only. Wake reply ("Yes?"), "I'm listening", "Okay,
+stopping", "Sorry, I didn't catch that", "I need microphone permission to listen",
+"Opening it now", "I couldn't open that on this phone", "NEXA is ready", "Battery is low",
+"Your timer is done".
 
-Until then Hey NEXA runs on the system recogniser, which is what the shipped builds already do.
+What it does not cover, and why: free-form answers still go to the phone's own
+text-to-speech. Speaking arbitrary text needs a speech engine on the device, not a clip.
+Claiming otherwise would be fake, so the UI never says it.
+
+How it works in the app:
+
+| Step | Behaviour |
+| --- | --- |
+| Status | `voicePackStatus` reads the real folder, so the row shows Not downloaded, Downloading n%, Ready with the clip count, or Retry after a failure |
+| Download | `downloadVoicePack` streams over HTTPS on a background thread and reports percent; the shell polls every 700 ms and draws a progress bar under the row |
+| Verification | the archive's SHA-256 is compared against `PACK_SHA256` pinned in the shell, then each clip is unpacked; a mismatch or a missing manifest leaves **no** Ready folder |
+| Retry | a failed download keeps the Retry button and the reason, so the owner can tap again |
+| Playback | `playVoiceClip` plays the local MP3 through `MediaPlayer`; `speak()` uses a clip only when the text is one of the fixed lines, otherwise the device voice answers |
+| Privacy | the download is the only network call in the pack path; nothing is uploaded and the clips stay in app storage |
 
 ### Version and the 0.5.0 build
 

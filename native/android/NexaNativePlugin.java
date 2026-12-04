@@ -131,6 +131,41 @@ public class NexaNativePlugin extends Plugin {
      * The onboarding sheet asks for the camera by name ("take pictures and record video"),
      * so the runtime permission is requested from here instead of being implied by an intent.
      */
+    // ---- voice pack ----
+    // Download runs on a background thread; the shell polls voicePackStatus while it moves,
+    // so a dropped connection shows a retry instead of a stuck progress bar.
+
+    @PluginMethod
+    public void voicePackStatus(PluginCall call) {
+        JSObject out = new JSObject();
+        try {
+            out.put("status", new JSObject(NexaBridge.packStatus(getContext())));
+        } catch (Exception e) {
+            out.put("status", new JSObject());
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void downloadVoicePack(PluginCall call) {
+        String url = call.getString("url", "");
+        String sha = call.getString("sha256", "");
+        if (url == null || url.isEmpty()) {
+            call.reject("voice pack url is missing");
+            return;
+        }
+        NexaBridge.downloadPack(getContext(), url, sha);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void playVoiceClip(PluginCall call) {
+        String id = call.getString("id", "");
+        JSObject out = new JSObject();
+        out.put("played", NexaBridge.playClip(getContext(), id));
+        call.resolve(out);
+    }
+
     @PluginMethod
     public void requestCamera(PluginCall call) {
         JSObject result = new JSObject();

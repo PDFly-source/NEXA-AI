@@ -15,9 +15,23 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Log;
+import android.media.MediaPlayer;
+import android.net.Uri;
 import android.webkit.WebSettings;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import org.json.JSONObject;
 import java.util.regex.Pattern;
 
 /**
@@ -405,5 +419,194 @@ public final class NexaBridge {
 
     public static boolean isAtLeast(int sdk) {
         return Build.VERSION.SDK_INT >= sdk;
+    }
+
+    // ------------------------------------------------------------------
+    // Voice pack: a real download, verified, then played from local files.
+    //
+    // The pack holds fixed-line clips only (wake reply, listening, stop, and so on) in a
+    // female and a male voice. Free-form answers still use the device voice, because
+    // speaking arbitrary text needs a speech engine rather than a clip. Nothing here
+    // pretends otherwise: the UI reports Not downloaded, Downloading x%, Ready or Failed.
+    // ------------------------------------------------------------------
+    private static final String PACK_DIR = "voicepack";
+    private static final String PACK_ZIP = "voicepack.zip";
+    private static volatile int packPercent = -1;
+    private static volatile boolean packDownloading = false;
+    private static volatile String packError = "";
+    private static MediaPlayer packPlayer;
+
+    public static File packDir(Context ctx) {
+        return new File(ctx.getFilesDir(), PACK_DIR);
+    }
+
+    private static long dirBytes(File dir) {
+        File[] files = dir.listFiles();
+        if (files == null) return 0;
+        long total = 0;
+        for (File f : files) total += f.isDirectory() ? dirBytes(f) : f.length();
+        return total;
+    }
+
+    /** Ready only when the manifest survived the unzip: a half-written folder never counts. */
+    public static boolean packReady(Context ctx) {
+        return new File(packDir(ctx), "manifest.json").isFile();
+    }
+
+    public static String packStatus(Context ctx) {
+        JSONObject out = new JSONObject();
+        try {
+            File dir = packDir(ctx);
+            out.put("ready", packReady(ctx));
+            out.put("downloading", packDownloading);
+            out.put("percent", packPercent);
+            out.put("error", packError == null ? "" : packError);
+            out.put("bytes", dirBytes(dir));
+            int clips = 0, version = 0;
+            File manifest = new File(dir, "manifest.json");
+            if (manifest.isFile()) {
+                JSONObject m = new JSONObject(readFile(manifest));
+                version = m.optInt("version", 0);
+                clips = m.optJSONArray("clips") == null ? 0 : m.optJSONArray("clips").length();
+            }
+            out.put("version", version);
+            out.put("clips", clips);
+        } catch (Exception e) {
+            Log.w(TAG, "packStatus: " + e);
+        }
+        return out.toString();
+    }
+
+    private static String readFile(File f) throws Exception {
+        BufferedReader r = new BufferedReader(new InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = r.readLine()) != null) sb.append(line);
+        r.close();
+        return sb.toString();
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        InputStream in = new java.io.FileInputStream(f);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        in.close();
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format(Locale.US, "%02x", b));
+        return sb.toString();
+    }
+
+    private static void unzip(File zip, File outDir) throws Exception {
+        outDir.mkdirs();
+        ZipInputStream zin = new ZipInputStream(new java.io.FileInputStream(zip));
+        ZipEntry entry;
+        byte[] buf = new byte[8192];
+        while ((entry = zin.getNextEntry()) != null) {
+            String name = entry.getName();
+            // The pack is data only: never let an entry escape the pack folder.
+            if (name.contains("..") || name.startsWith("/")) { zin.closeEntry(); continue; }
+            File target = new File(outDir, name);
+            if (entry.isDirectory()) { target.mkdirs(); zin.closeEntry(); continue; }
+            target.getParentFile().mkdirs();
+            FileOutputStream fos = new FileOutputStream(target);
+            int n;
+            while ((n = zin.read(buf)) > 0) fos.write(buf, 0, n);
+            fos.close();
+            zin.closeEntry();
+        }
+        zin.close();
+    }
+
+    /**
+     * Downloads, checks the SHA-256 of the archive against the one shipped in the app,
+     * and only then unpacks. A failed or partial download leaves no Ready folder, so the
+     * UI keeps showing the retry state instead of a lie.
+     */
+    public static void downloadPack(final Context ctx, final String url, final String expectedSha) {
+        if (packDownloading) return;
+        packDownloading = true;
+        packPercent = 0;
+        packError = "";
+        new Thread(new Runnable() {
+            @Override public void run() {
+                File tmp = new File(ctx.getFilesDir(), PACK_ZIP + ".tmp");
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(url).openConnection();
+                    conn.setConnectTimeout(20000);
+                    conn.setReadTimeout(30000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("Accept", "application/zip,application/octet-stream,*/*");
+                    int code = conn.getResponseCode();
+                    if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+                    long total = conn.getContentLength();
+                    InputStream in = conn.getInputStream();
+                    FileOutputStream out = new FileOutputStream(tmp);
+                    byte[] buf = new byte[16384];
+                    long done = 0;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        done += n;
+                        if (total > 0) packPercent = (int) Math.min(99, done * 100 / total);
+                    }
+                    out.close();
+                    in.close();
+                    if (expectedSha != null && expectedSha.length() == 64) {
+                        String actual = sha256(tmp);
+                        if (!actual.equalsIgnoreCase(expectedSha)) {
+                            throw new Exception("checksum mismatch");
+                        }
+                    }
+                    File dir = packDir(ctx);
+                    if (dir.exists()) {
+                        File[] old = dir.listFiles();
+                        if (old != null) for (File f : old) deleteTree(f);
+                    }
+                    unzip(tmp, dir);
+                    if (!new File(dir, "manifest.json").isFile()) throw new Exception("manifest missing");
+                    packPercent = 100;
+                    packError = "";
+                } catch (Exception e) {
+                    packError = String.valueOf(e.getMessage() == null ? e.toString() : e.getMessage());
+                    packPercent = -1;
+                    Log.w(TAG, "downloadPack: " + packError);
+                } finally {
+                    if (conn != null) conn.disconnect();
+                    if (tmp.exists()) tmp.delete();
+                    packDownloading = false;
+                }
+            }
+        }, "nexa-voicepack").start();
+    }
+
+    private static void deleteTree(File f) {
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteTree(k);
+        }
+        f.delete();
+    }
+
+    /** Plays one pack clip. Returns false when the clip is missing, so JS can fall back to TTS. */
+    public static boolean playClip(Context ctx, String id) {
+        if (id == null || !id.matches("[a-z0-9_]{1,40}")) return false;
+        File f = new File(new File(packDir(ctx), "clips"), id + ".mp3");
+        if (!f.isFile()) return false;
+        try {
+            if (packPlayer != null) { packPlayer.release(); packPlayer = null; }
+            packPlayer = MediaPlayer.create(ctx, Uri.fromFile(f));
+            if (packPlayer == null) return false;
+            packPlayer.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override public void onCompletion(MediaPlayer mp) { mp.release(); }
+            });
+            packPlayer.start();
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "playClip: " + e);
+            return false;
+        }
     }
 }

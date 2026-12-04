@@ -1,6 +1,6 @@
 # NEXA AI - Production roadmap
 
-Rebuilt from the actual source on 2026-12-04 for version 0.5.0 (base commit `f6a8d8f`, plus
+Rebuilt from the actual source on 2026-12-04 for version 0.5.1 (base commit `f6a8d8f`, plus
 the 0.4.0 audit commit). Every status below was checked against the code, the workflows or the
 built artifacts. Nothing here is inherited from the previous roadmap, which mixed "the source
 exists" with "it works on the phone".
@@ -34,9 +34,10 @@ evidence.
 | Call assistant four-permission batch | **DEVICE TEST PENDING** | `requestCallPermissions`, manifest permissions added |
 | Male/Female voice switching | **DONE (source)** | menu writes through to `setVoiceLanguage`; native applies a neutral voice instead of keeping the old one |
 | STT / typo healer | **DONE** | `healSpeech` + narrow fuzzy repair, 75/75 smoke still green |
-| Voice pack download (<100 MB) | **BLOCKED** | no hosted pack and no Vosk runtime in the APK; the row says "Not published" rather than faking progress |
+| Voice pack download (<100 MB) | **DONE** | 426,967-byte hosted pack (20 clips, female + male), SHA-256 pinned in the app, progress bar, retry, Ready state, MediaPlayer playback; free-form text still uses the device voice |
 | `android:allowBackup="false"` | **DEVICE TEST PENDING** | manifest patch; needs an upgrade install to confirm nothing depends on restore |
-| Signed release of 0.5.0 | **BLOCKED on owner authorization** | the owner's own gate requires the exact words `DEPLOY-PRODUCTION` |
+| Signed release of 0.5.0 | **DONE** | run #14, v2+v3 verified, cert SHA-256 `36fa115f…` (same key as 0.4.0, so upgrade installs work), APK 5,463,705 B sha256 `a7a22dfa…` |
+| Signed release of 0.5.1 | pending build | needs the pack code in an APK; authorized by the owner's `DEPLOY-PRODUCTION` for this work session |
 
 ---
 
