@@ -1,31 +1,45 @@
-# NEXA AI — Handover
+# NEXA AI - Handover
 
-Everything the next agent needs: what the product is, how the pieces fit, what is
-verified working, what is only scaffolded, and the rules that keep it from breaking.
+Everything the next agent needs: what the product is, how the pieces fit, what is verified
+working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Last updated: 2026-12-04 (commit `481fd5b`). Release signing fix + APK installation
-investigation added; see section 10.
+Version: **0.4.0**. Last updated: 2026-12-04, on top of commit `f6a8d8f` (the 0.4.0 feature
+commit). This document was rewritten from the source during the 0.4.0 audit; where the old
+handover and the code disagreed, the code won and the old claim is listed in section 15.
 
 ---
 
 ## 1. Product and links
 
-NEXA AI is a privacy-first personal assistant that runs as a web app, a PWA and an
-Android APK. Workspace data is local to the device. There is no app-owned chat backend:
-the user connects their own Gemini key.
+NEXA AI is a privacy-first personal assistant that runs as a web app, a PWA and an Android
+APK. Workspace data stays on the device. There is no app-owned chat backend: the user
+connects their own Gemini key, or uses the local router and local utilities with no key.
 
 | Thing | Where |
 | --- | --- |
 | Repo | `PDFly-source/NEXA-AI` (public, branch `main`, admin access) |
 | Live web | https://pdfly-source.github.io/NEXA-AI/ |
-| Latest debug APK | GitHub → Actions → "Build NEXA Android APK" → run → Artifacts → `NEXA-AI-debug-apk` |
-| Latest signed release APK | Actions → "Build NEXA Release" → run → Artifacts → `NEXA-AI-release-apk` |
-| Latest signed release AAB | same run → Artifacts → `NEXA-AI-release-aab` |
-| APK verification report | same run → Artifacts → `NEXA-AI-apk-verification` (`apksigner.txt`, `zipalign.txt`, `badging.txt`) |
+| Last verified commit before this audit | `f6a8d8f17062f65c56e731a58144c5285ff37e24` |
+| Debug APK | Actions run [47355518063](https://github.com/PDFly-source/NEXA-AI/actions/runs/47355518063) (#76, SUCCESS), artifact `NEXA-AI-debug-apk`, id `15852291610`, 5.75 MB |
+| Signed release APK | Actions run [47356320267](https://github.com/PDFly-source/NEXA-AI/actions/runs/47356320267) (#13, SUCCESS), artifact `NEXA-AI-release-apk`, id `15852747098`, 4.78 MB |
+| Signed release AAB | same run, artifact `NEXA-AI-release-aab`, id `15851437684`, 4.85 MB |
+| APK verification report | same run, artifact `NEXA-AI-apk-verification`, id `15851577679` (`apksigner.txt`, `zipalign.txt`, `badging.txt`, `verification.txt`) |
 | Pages deploy | `.github/workflows/deploy.yml` (builds `dist/`, publishes to Pages) |
+| Live run history | https://github.com/PDFly-source/NEXA-AI/actions |
 
-The user works in Assamese/English and tests on a real Android phone. They install the
-APK manually from the Actions artifact and report what they see.
+Artifact integrity of the 0.4.0 release build (measured by downloading the artifacts, not
+copied from a log):
+
+| File | Size | SHA-256 |
+| --- | --- | --- |
+| `app-release.apk` | 5,360,745 bytes | `ce6d26635d785ff87c9d5a5fa6efcd7e6817598f32e53b16432c51826daf78e9` |
+| `app-release.aab` | 5,177,528 bytes | `ef090b76ff7e1a7fe832baa7b9ea141e133c00a6952da7a826de9c2683611ce3` |
+
+That build is **not installed on a phone** (see section 15). It also predates this audit
+commit, so it does not contain the command router fixes described in section 5.
+
+The owner works in Assamese/English and tests on a real Infinix device running Android 16.
+They install the APK manually from the Actions artifact and report what they see.
 
 ---
 
@@ -38,272 +52,487 @@ index.html  →  src/main.tsx  →  src/App.tsx (React shell: sidebar, workspace
                                      │
                                      │ fetch(`${import.meta.env.BASE_URL}nexa-app.html?build=...`)
                                      ▼
-                          public/nexa-app.html  (the real voice UI)
+                          public/nexa-app.html  (the real voice UI, 121 KB)
                           · WebGL orb (#gl), dashed ring (#ov), equalizer (#eq)
                           · 3-dot menu with six feature toggles
                           · #permModal permission/setup sheets
+                          · the unified command router (commandAction)
                           · injected into the page as #nexa-original-app
 ```
 
-`App.tsx` parses the fetched HTML, moves its `<style>` blocks into `<head>`, appends its
-body nodes into the reference root, then executes the single inline `<script>` so the
-voice UI runs in the same document. Host ↔ shell talk through `postMessage` events:
-`NEXA_HOST_CONFIG`, `NEXA_GEMINI_REQUEST/RESPONSE`, `NEXA_GEMINI_MODELS_REQUEST/RESPONSE`,
-`NEXA_LEGACY_KEY_IMPORT`, `NEXA_OPEN_AI_SETTINGS`, `NEXA_OPEN_PRIVACY`,
-`NEXA_NAVIGATE`, `NEXA_CLEAR_CHATS`.
+`App.tsx` parses the fetched HTML, moves its `<style>` blocks into `<head>`, appends its body
+nodes into the reference root, then executes the single inline `<script>` so the voice UI runs
+in the same document. Host and shell talk through `postMessage` events: `NEXA_HOST_CONFIG`,
+`NEXA_GEMINI_REQUEST/RESPONSE`, `NEXA_GEMINI_MODELS_REQUEST/RESPONSE`,
+`NEXA_LEGACY_KEY_IMPORT`, `NEXA_OPEN_AI_SETTINGS`, `NEXA_OPEN_PRIVACY`, `NEXA_NAVIGATE`,
+`NEXA_CLEAR_CHATS`.
 
-`public/NEXA-reference.html` is a standalone copy of the same voice UI. It is kept in
-sync by the injection script and is useful for testing the shell without React.
+`public/NEXA-reference.html` is an **older standalone snapshot** of the same voice UI (89 KB
+against 121 KB). Only the injected permission-modal block is kept in sync by
+`scripts/inject-perm-modal.mjs`; the router and the styling in that file are stale. It is not
+loaded by the app or by the APK runtime path, but it is packaged into the APK
+(`assets/public/NEXA-reference.html`). Treat `public/nexa-app.html` as the only source of
+truth. See section 15.
 
 ### Android
 
-Capacitor 7. **The `android/` project is not committed** — the APK workflow generates it
-fresh with `npx cap add android`, then installs our native layer:
+Capacitor 7. **The `android/` project is not committed**: the workflows generate it with
+`npx cap add android`, then install the native layer.
 
 ```
 native/android/*.java                  → Capacitor plugin + the Android services
-native/android/res/**                  → accessibility config, strings, orb icon, splash mark
-scripts/apply-android-native.mjs       → copies all of it into the generated project,
-                                         patches the manifest, the dark launch theme,
-                                         minSdk (24) and versionCode/versionName
+native/android/res/**                  → accessibility config, strings, launcher icons, splash mark
+scripts/apply-android-native.mjs       → copies all of it into the generated project, patches the
+                                         manifest (permissions, <queries>, 4 services), the dark
+                                         launch theme, minSdk 24, versionCode/versionName
 ```
 
-Plugin methods (all called from the shell through `window.Capacitor.Plugins.NexaNative`):
-
-| Method | What it does |
-| --- | --- |
-| `openAccessibilitySettings`, `openOverlaySettings`, `openNotificationSettings`, `openAppInfo`, `openBatterySettings` | open the real Android settings screens |
-| `requestNotifications`, `requestMicrophone`, `requestCallScreeningRole` | runtime permission / role requests |
-| `getPermissionStates` | settings flags **and** connected service state (`accessibilityService`, `listenerService`, `wakeService`, `microphone`, `callScreening`) |
-| `readScreen` | active window text, password fields skipped, OTP-like values stripped, banking/payment/keyboard/settings packages refused |
-| `screenAction` | `click` by text, `type` into the focused field, `scroll` up/down, `back` |
-| `readNotifications`, `mediaControl` | last 40 notifications (OTP filtered), media play/pause/next/previous |
-| `speak`, `stopSpeaking` | native `TextToSpeech` with language fallback |
-| `startWakeService`, `stopWakeService` | the microphone foreground service with the on-device wake phrase and bubble |
-| `logWebError`, `getDiagnostics` | the boot watchdog's report, Android/WebView versions, service states |
-| `setTheme` | status/navigation bar colour from the active orb theme |
+Everything the bridge exposes is called from the shell through
+`window.Capacitor.Plugins.NexaNative`. The full method list is in section 6.
 
 Service classes: `NexaAccessibilityService`, `NexaNotificationListener`, `NexaVoiceService`,
 `NexaCallScreeningService`, with `NexaBridge` holding the blocked-package list, the OTP
-filter, TTS and the settings helpers.
+filter, TTS voice selection and the settings helpers.
 
-The **Device powers** screen (`src/components/NativePanel.tsx`, sidebar → Device powers)
-calls every one of them and prints the raw JSON answer, so a phone test needs no adb.
+Confirmed present in the shipped 0.4.0 release APK by extracting `classes.dex` and reading
+the strings: all five classes (`NexaNativePlugin`, `NexaAccessibilityService`,
+`NexaNotificationListener`, `NexaVoiceService`, `NexaCallScreeningService`). The APK also
+carries `res/drawable-nodpi-v4/nexa_splash_logo.png`, `res/xml/nexa_accessibility_service.xml`
+and `assets/public/nexa-app.html`.
 
-## 3. The 3-dot toggle flow (recent, important)
-
-The six toggles in the 3-dot menu are `sr` (Screen reading), `sc` (Screen control),
-`hey` (Hey NEXA), `bub` (Bubble), `call` (Call assistant), `notif` (Notification access).
-
-Tapping one when it is off does **not** switch it on. It opens `#permModal`:
-
-- privacy summary ("NEXA will not read passwords or OTPs…"),
-- requirement rows with `✓ Allowed` or an `Allow` button that fires the native intent,
-- numbered OEM-aware setup steps (Realme/Oppo/Xiaomi restricted settings, auto-start,
-  battery),
-- shortcut buttons (`Open app info`, `Open battery & auto-start settings`),
-- sticky footer with `Cancel` and the primary action.
-
-The switch only stays on when the requirement is really granted: the primary action opens
-the setting, marks the toggle optimistically, and on return to the app
-(`visibilitychange`) re-reads `getPermissionStates` and switches the toggle back off with
-a toast if the permission is still missing. In a browser the sheet is fully rendered with
-`Android only` pills and a capability note, so every flow can be demoed on web.
-
-Source of truth: `scripts/perm-modal/perm-modal.css` and `scripts/perm-modal/perm-modal.js`.
-They are inlined into both HTML copies by:
-
-```sh
-node scripts/inject-perm-modal.mjs   # idempotent: strips the old block, inserts the new one
-```
-
-**Never hand-edit the injected block** — the next injection overwrites it.
+The **Device powers** screen (`src/components/NativePanel.tsx`, sidebar → Device powers) calls
+the bridge and prints the raw JSON answer, so a phone test needs no adb.
 
 ---
 
-## 4. Build, validate, deploy
+## 3. Logo and icon generation
+
+Icons are generated, never hand-edited:
+
+```sh
+python3 scripts/brand/generate-icons.py
+```
+
+Inputs: `assets/brand/nexa-emblem.png` (emblem only) and `assets/brand/nexa-logo-1024.png`
+(full lockup). Outputs:
+
+| Target | Files |
+| --- | --- |
+| Web | `public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `apple-touch-icon-180.png`, `favicon-16.png`, `favicon-32.png`, `nexa-share-1200x630.png`, `public/icon.svg` |
+| Android | `mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.png`, `ic_launcher_round.png`, `ic_launcher_foreground.png` (PNG, not a `<shape>`), plus `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` |
+| Splash mark | `native/android/res/drawable-nodpi/nexa_splash_logo.png` |
+
+The adaptive foreground keeps the mark inside the 66dp safe zone (measured 60%). The
+background colour resource is `#03031A` (`ic_launcher_background.xml`).
+
+The foreground being a **PNG** is load-bearing, not cosmetic: the release APK that used a
+`<shape>` gradient as the adaptive foreground made the owner's package installer crash. Do
+not switch it back without a device install test (section 13).
+
+---
+
+## 4. Splash: static HTML/CSS plus the Android launch theme
+
+Two splashes, one brand, no white frame:
+
+- **Web/PWA:** `index.html` ships static markup and CSS, so the brand is painted before the
+  bundle parses. The progress bar only moves on real milestones (script ran, module loaded,
+  interface mounted). Classes are `nxsp-` prefixed so they cannot collide with
+  `src/styles.css`. An ES5 boot watchdog replaces a blank screen with the real error, the
+  WebView version, the screen size and a `Copy details` button, and reports the same text to
+  `NexaNative.logWebError` so it reaches logcat.
+- **Android:** `scripts/apply-android-native.mjs` rewrites `AppTheme.NoActionBarLaunch` to
+  `Theme.SplashScreen` with `windowSplashScreenBackground` `#03031A`,
+  `windowSplashScreenAnimatedIcon` `@drawable/nexa_splash_logo`, `postSplashScreenTheme`
+  `AppTheme.NoActionBar`, and sets a dark `windowBackground`, status bar and navigation bar
+  (`#04040A`). `capacitor.config.ts` sets the same dark `backgroundColor` for the WebView.
+  Result: the WebView shows the same HTML splash, so there is no white frame and no second,
+  different logo.
+
+---
+
+## 5. The unified command router
+
+One router, three entry points (mic, wake word, Device powers box):
+
+- `commandAction(text)` in `public/nexa-app.html`, published as `window.NexaShell.run`.
+- `src/lib/voice-commands.ts` delegates to the shell when it is mounted, so the mic, the wake
+  word and the Device-powers box cannot drift apart.
+- `localAction(text)` runs app launching and URL opening before any chat answer.
+
+Rules the router follows:
+
+1. A real device action runs before the AI. If the phone can do it, the router does it and
+   reports what the bridge returned.
+2. A bridge that is missing, or an Android API that refuses, produces an honest sentence
+   ("works in the NEXA Android app, not in the browser", "turn on the NEXA accessibility
+   service first"). No simulated success.
+3. In a browser, an alarm or timer is saved locally and NEXA says exactly that, because a web
+   page has no alarm API.
+
+Coverage, verified by the smoke suite (section 15 has the numbers):
+
+| Area | Phrases exercised |
+| --- | --- |
+| Alarm | "set alarm for 6 am", "7.30 pm alarm lagao", "ratipua 5 baje alarm dia", "এলাৰ্ম ৭ বজা", "alarm ৭ am" |
+| Timer | "set a 10 minute timer for tea", "2 ghonta pisot", "৫ মিনিট পিছত" |
+| Reminder | "remind me at 7:30 pm", "Reminder ata add kora 7.30 pm", "daily 8 pm medicine reminder" |
+| Calendar | "schedule a meeting tomorrow at 3 pm", "10 December-ot dentist appointment" |
+| Torch | "torch on kora", "flashlight off karo", "মশাল on kora" |
+| Volume and ringer | "volume barhao", "volume 40", "silent mode on kora", "vibrate mode lagao" |
+| Battery | "battery kiman percent ase", "চাৰ্জ কিমান" |
+| Settings panels | "open wifi settings", "bluetooth settings kholo", "hotspot settings" |
+| Clipboard | "read clipboard", "copy hello world" |
+| Camera | "open camera", "কেমেৰা খোল" |
+| Dial and WhatsApp | "call 9876543210", "whatsapp 9876543210" |
+| Maps and search | "navigate to Guwahati", "search cricket news on youtube" |
+| App launching | "open instagram", "Instagram open kardo", "instagram kholo", "YouTube open kardo" |
+| Screen | "read my screen", "scroll down", "tap Search", "type hello", "home", "recent apps", "screenshot", "go back" |
+| Notes and memory | "remember that I kept keys on the table", "shopping list-ot milk add kora", "good morning" |
+| Maths | "calculate 245 * 18" (local, no network) |
+| Language, theme, voice | "assamese language koro", "switch to cyber neon", "female voice" |
+| Media | "play some music", "pause", "next" |
+
+**Fixed in this audit (0.4.0):**
+
+1. **Script-language keywords never matched.** A keyword list written as
+   `\b(alarm|এলাৰ্ম)\b` can never match the Assamese word, because `\b` is ASCII-only and
+   Assamese/Devanagari characters are not ASCII word characters. Every command said in
+   Assamese or Hindi script fell through to the AI. A `hit(text, words)` helper now keeps
+   word boundaries for Latin keywords and matches other scripts literally, and the affected
+   branches (stop, battery, torch, volume, alarm, timer, reminder, calendar, remember, daily,
+   voice, language, camera, settings panels) use it. Four smoke assertions cover it.
+2. **"Ratipua" meant night.** `ratipua` (morning in Assamese) sat in the *night* branch, so
+   "ratipua 5 baje" set a 17:00 alarm. Morning and night are now separate lists, and Latin
+   words carry boundaries so `rati` cannot match inside `ratipua`.
+3. **Assamese/Hindi time words did not parse.** `৭ বজা` and `५ बजे` returned no time. The
+   trailing `\b` after the time-word alternation is gone, and `বজাত` / `बजे` were added.
+4. **Two native powers were unreachable.** `openSettingsPanel` and `camera` existed in
+   `NexaNativePlugin` but no route or UI called them. Both now have router branches, so
+   "open wifi settings" and "open camera" work from voice.
+
+Assamese, Devanagari and ASCII digits are normalised (`asciiDigits`) before any parsing, so
+`৭.৩০ pm`, `৫ मिनट पछि` and `৭ বজা` all resolve.
+
+---
+
+## 6. Native bridge methods
+
+Every method below is a `@PluginMethod` in `native/android/NexaNativePlugin.java` and is
+reachable from the shell. "Reports" describes what the returned JSON proves.
+
+| Method | What it does | Reports |
+| --- | --- | --- |
+| `openAccessibilitySettings`, `openOverlaySettings`, `openNotificationSettings`, `openAppInfo`, `openBatterySettings` | open the real Android settings screens | intent started |
+| `requestNotifications`, `requestMicrophone`, `requestCallScreeningRole` | runtime permission / role requests | granted flag |
+| `getPermissionStates` | settings flags plus connected service state (`accessibilityService`, `listenerService`, `wakeService`, `microphone`, `callScreening`) | live service state |
+| `readScreen` | active window text, password fields skipped, OTP-like values stripped, banking/payment/keyboard/settings packages refused | `{ok, package, text}` |
+| `screenAction` | `click` by text, `type` into the focused field, `scroll` up/down, `back`, `home`, `recents`, `screenshot` | `{ok, message}` |
+| `readNotifications`, `mediaControl` | last 40 notifications (OTP filtered), media play/pause/next/previous | `{ok, connected, items}` |
+| `speak`, `speakWait`, `stopSpeaking` | native `TextToSpeech`; `speakWait` resolves when the sentence finishes | `{ok, spoken}` |
+| `startListening`, `stopListening`, `cancelListening`, `isRecognitionAvailable` | native `SpeechRecognizer` | `{ok, text}` / error code |
+| `setVoiceLanguage` | language plus gender for the TTS engine | `{ok}` |
+| `startWakeService`, `stopWakeService`, `getPendingCommand` | microphone foreground service, wake phrase, bubble, captured command hand-off | service state / `{text, at}` |
+| `openApp`, `openUrl` | launch an installed app by name (known packages first), or `ACTION_VIEW` | `{ok, app, package}` / `not-installed` |
+| `setAlarm`, `setTimer`, `createCalendarEvent` | `AlarmClock.ACTION_SET_ALARM`, `ACTION_SET_TIMER`, `ACTION_INSERT` | `{ok, hour, minute}` / `{ok, seconds}` |
+| `torch`, `volume`, `ringerMode`, `battery` | `CameraManager.setTorchMode`, `AudioManager` streams and ringer, `BatteryManager` | measured value |
+| `openSettingsPanel` | `Settings.Panel` / `ACTION_*_SETTINGS` for wifi, bluetooth, data, hotspot, location, display, sound, dnd, apps | `{ok, panel}` |
+| `clipboard`, `camera`, `dial`, `map`, `webSearch` | clipboard read/write, camera intent, `ACTION_DIAL`, `google.navigation:`/`geo:`, search intent | `{ok}` plus the resolved target |
+| `logWebError`, `getDiagnostics` | boot watchdog report, Android/WebView versions, service states | diagnostics JSON |
+| `setTheme` | status/navigation bar colour from the active orb theme | `{ok}` |
+
+---
+
+## 7. Voice recognition and native TTS
+
+Android WebView does not implement the Web Speech API (`window.SpeechRecognition` and
+`webkitSpeechRecognition` are both undefined there), and `speechSynthesis` has no voices. So
+the Android build never uses the browser path:
+
+- **Recognition:** `startListening` (Android `SpeechRecognizer`, `EXTRA_PREFER_OFFLINE` by
+  default, 15 s cap, real error codes). Online recognition is opt-in: after one offline
+  failure the mic shows "tap again for online speech" and the choice is remembered.
+- **Speaking:** `speakWait` resolves only when the device TTS engine finishes the sentence, so
+  the shell does not re-open the mic over its own voice.
+- **Browser/PWA:** the Web Speech API path stays, and only listens while the page is open.
+
+The wake service speaks with the same voice settings because the gender is stored under
+`ttsGender` in `NexaBridge` and read by `NexaVoiceService`.
+
+---
+
+## 8. Male, female and system voice selection
+
+One preference, one store: `nexa-ai.capabilities.v1` (`voice`: `male` / `female` / `system`,
+`language`). The workspace page writes it, the shell reads it at speak time
+(`voiceGender()` / `voiceLang()`), and `nexa-prefs` is only a mirror for older builds.
+
+- `normaliseGender()` maps `system`, `default`, `auto`, `device`, `none` and empty to `""`,
+  which means "use the device voice". It must never fall through to a male voice.
+- `NexaBridge.pickVoice` prefers an installed, non-network voice whose name matches the gender
+  for the chosen language, and falls back to pitch (0.84 male, 1.16 female) when the engine has
+  no named voice.
+- The web path does the same with `pickDeviceVoice()` over `speechSynthesis.getVoices()`.
+- Smoke asserts that female and male choices reach the speech engine and that `system` is
+  passed through as `""`.
+
+---
+
+## 9. Screen reading and screen control
+
+`NexaAccessibilityService` (config in `native/android/res/xml/nexa_accessibility_service.xml`,
+`typeWindowContentChanged`, `flagRetrieveInteractiveWindows`, `canRetrieveWindowContent`):
+
+- Read: walks the active window (400 node / depth 28 caps), skips fields where `isPassword()`
+  is true, strips OTP-like values, and refuses packages matching the blocked list
+  (`bank`, `paisa`, `paytm`, `phonepe`, `one97`, `upi`, `wallet`, `cred`, and the keyboard,
+  password-manager and settings packages).
+- Act: `ACTION_CLICK` on a node matched by text or label, `ACTION_SET_TEXT` into the focused
+  editable, `ACTION_SCROLL_FORWARD/BACK`, plus the global actions `back`, `home`, `recents`,
+  `screenshot`.
+- The toggle is the gate: with the service off, the router says so instead of failing
+  silently, and the permission sheet reverts the toggle when the service is not connected.
+
+---
+
+## 10. Notifications and media
+
+`NexaNotificationListener` keeps the last 40 notifications **in memory only** (app, title,
+text, time), filters OTP patterns, and exposes media play/pause/next/previous through the
+active `MediaSession`. Nothing is written to disk. Turning the toggle off disconnects the
+listener, so the buffer dies with the process.
+
+---
+
+## 11. Hey NEXA and the floating bubble
+
+`NexaVoiceService` is a microphone foreground service (`FOREGROUND_SERVICE_MICROPHONE`,
+persistent notification with a stop action) that runs continuous on-device phrase detection
+through the system recogniser with `EXTRA_PREFER_OFFLINE`. Audio is not streamed off the
+device. A captured phrase is stored, shown in the notification, and picked up by the app
+through `getPendingCommand`; the app then runs it through the router and shows it in a toast.
+`SYSTEM_ALERT_WINDOW` drives the floating bubble.
+
+The service is killed by aggressive OEM battery managers; the permission sheet lists the
+auto-start and battery steps for Realme, Oppo and Xiaomi.
+
+---
+
+## 12. Alarm, timer and calendar
+
+| Action | Native path | Honest limit |
+| --- | --- | --- |
+| Alarm | `AlarmClock.ACTION_SET_ALARM` with `SET_ALARM` | Needs the phone's clock app; the user still sees the alarm screen |
+| Timer | `AlarmClock.ACTION_SET_TIMER` | same |
+| Reminder | saved in the profile list **and** a real alarm at that minute | A daily reminder's alarm covers the next occurrence only |
+| Calendar | `ACTION_INSERT` with title, start, end and a 10 minute reminder | Opens the calendar filled in; the user saves it |
+| Browser | local reminder list, timer only while the tab is open | NEXA says exactly this instead of pretending |
+
+Time parsing covers `7.30 pm`, `19:30`, `7 baje`, `kal 4 baje`, `tomorrow at 10 am`,
+`in 15 minutes`, `2 ghonta pisot`, `10 minute baad`, `ৰাতিপুৱা ৫ বজা`, `सন্ধিয়া ৭ বজা`,
+`५ बजे`, and Assamese/Devanagari digits. A time that already passed today means the next
+occurrence.
+
+---
+
+## 13. Android installation history
+
+| Build | Result |
+| --- | --- |
+| 0.3.0 release (v2 only, resource obfuscation on, `<shape>` icon foreground) | package installer crashed on the owner's Android 16 Infinix |
+| `481fd5b` added the v3 signature block | crash unchanged, so the signature scheme was not the cause |
+| `a000187` compat build (release signed, v2+v3, `android.enableResourceOptimizations=false`, PNG adaptive foreground) | **installed and opened on the device.** First real device evidence in this project |
+| 0.3.1 | voice on the device: native recognition and TTS added after the WebView turned out to have no Web Speech API |
+| 0.3.2 | voice gender, real app launching, rendering lag fixes |
+| 0.3.3 | header row, app launching, chosen voice |
+| 0.4.0 (`f6a8d8f`) | new logo everywhere, one splash, full command router; debug APK #76 green, release #13 green, **release artifact not installed on the phone** |
+
+Two changes went in together in `a000187`, so the exact trigger of the installer crash is not
+isolated. If resource obfuscation is ever turned back on, re-test an install before shipping.
+
+---
+
+## 14. Security and privacy implementation
+
+What is actually implemented, and what each control does and does not protect against.
+
+| Control | Implementation | Honest scope |
+| --- | --- | --- |
+| API key, session only | React state; cleared on reload | default mode |
+| API key, remember mode | AES-256-GCM with a **non-extractable** device key generated by `crypto.subtle.generateKey`, stored in IndexedDB (`nexa-ai-secrets`) with the IV and ciphertext | protects against plaintext at rest and casual inspection. It does not protect against code running in the same origin, because the key lives in the same profile |
+| Clear saved key | "Clear saved key" in AI connections deletes the secret record | immediate |
+| Private vault | PBKDF2-SHA-256, 310,000 iterations, 16-byte salt, AES-256-GCM per item, passphrase verifier record, 10-character minimum, `deleteVault()` for erase | passphrase strength is the only gate; there is no key escrow, so a forgotten passphrase means unrecoverable data |
+| OTP and password protection | `isPassword()` skipped, OTP regex strip, banking/UPI/wallet/keyboard packages refused in `NexaBridge` | applies to `readScreen` and the notification buffer, not to a screenshot the user takes |
+| Notification retention | last 40, memory only, OTP filtered, dies with the process | a connected listener still sees new notifications while it is on |
+| Screen data | processed on device, capped node walk, only sent anywhere if the user asks the AI about it | the shell sends the text to Gemini only on a user request that reaches the AI path |
+| No silent uploads | no analytics, no ad scripts, no app backend; Gemini calls are the user's own key and only on a prompt | Google receives the prompt and any attached frame |
+| Permissions | INTERNET, POST_NOTIFICATIONS, RECORD_AUDIO, SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MICROPHONE, MODIFY_AUDIO_SETTINGS, SET_ALARM, ACCESS_NOTIFICATION_POLICY, VIBRATE | verified in the shipped APK's `badging.txt`. No SMS, contacts, storage or camera permission; the camera opens through an intent |
+
+Open security findings are listed in section 15 and in `docs/PRODUCTION-ROADMAP.md`.
+
+---
+
+## 15. Verification status (automated versus physical device)
+
+### Automated, run in this audit
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` | pass |
+| `npm run build` | pass (1921 modules, `dist/` built) |
+| `npm run validate:nexa-shell` | pass |
+| `npm run smoke:all` at the web root (`http://127.0.0.1:8125/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
+| `npm run smoke:all` under `/NEXA-AI/` (`http://127.0.0.1:8123/NEXA-AI/`) | **71/71 assertions**, 0 JS exceptions, 0 failed requests |
+| Negative control (bundle deliberately broken) | runner exits 1, so the gate is real |
+
+`npm run smoke:all` is new: it serves `dist/` at both mount styles, starts a headless Chrome,
+runs `scripts/smoke/check.mjs` against each, and writes `smoke-report/`. CI now runs it in the
+`smoke` job of `.github/workflows/ci.yml` and fails the run on any failed assertion, uploading
+`smoke-report/` on failure.
+
+**The Capacitor plugin inside the smoke suite is a stub created by the script.** A green run
+proves the web shell mounts, the six permission sheets behave, and the command router calls the
+right bridge method with the right arguments. It is not evidence about the Android device, and
+it must never be described as device verification.
+
+### Physical device, owner's Android 16 Infinix
+
+| Item | Status |
+| --- | --- |
+| Fresh install, upgrade, launcher icon, splash, no white screen | verified on the `a000187` build only (0.3.0 compat) |
+| Native microphone, speech recognition, TTS, voice gender | **not verified** on 0.3.2 / 0.3.3 / 0.4.0 |
+| App launching, alarm, timer, camera, torch | **not verified** |
+| Accessibility service, notification filtering, media controls | **not verified** |
+| Hey NEXA, floating bubble, incoming call announcement | **not verified** |
+| Offline behaviour, local persistence, key encryption and recovery | **not verified** |
+| 0.4.0 release APK installation | **not verified** (artifact only inspected: v2+v3, aligned, correct package metadata) |
+
+Nothing in this repository may be described as device-verified unless it is in the first row
+above or the owner has reported it.
+
+### Old claims corrected by this audit
+
+- "CI does not run `npm run smoke`" was true and is now false: the `smoke` job runs it.
+- "The smoke suite has 24 assertions" was stale: it had 52, and with this audit it has 71.
+- "The native Android capability status is a product target, not a working feature" (README)
+  was stale: the services exist, are compiled into both APKs, and are reachable from the
+  Device powers screen. What is missing is device evidence, not source code.
+- "`public/NEXA-reference.html` is kept in sync by the injection script" was inaccurate: only
+  the injected modal block is synced; the rest has drifted.
+- "Assamese and Hindi commands are supported" was true for romanised Hinglish and for digits,
+  but not for Assamese or Devanagari script keywords. Fixed in this audit.
+- "The release APK does not build" was stale: `Build NEXA Release` #13 is green and produces
+  signed APK + AAB + verification report. It is unverified on the device, which is different.
+
+---
+
+## 16. Build and troubleshooting
+
+### Build
 
 ```sh
 npm install
+npm run typecheck             # tsc -b
 npm run build                 # tsc -b && vite build  → dist/
 npm run validate:nexa-shell   # guards the shell (see gotchas)
-npm run typecheck
+npm run smoke:all             # both mounts, headless Chrome, 71 assertions
 ```
 
-CI on every push to `main`:
+`smoke:all` needs a Chrome/Chromium. It uses `CHROME_BIN` if set, otherwise `google-chrome`,
+`google-chrome-stable`, `chromium` or `chromium-browser` on `PATH`.
+
+### CI
 
 | Workflow | What it does |
 | --- | --- |
-| `ci.yml` | install, typecheck, build |
-| `validate.yml` | `validate:nexa-shell` |
-| `deploy.yml` | builds and publishes `dist/` to GitHub Pages |
-| `android-apk.yml` | builds the debug APK (path-filtered: `src/**`, `public/**`, `package.json`, `capacitor.config.ts`, the workflow itself) |
-| `android-release.yml` | signed release APK + AAB, `workflow_dispatch` or a `v*` tag; now fails the run unless `apksigner` verifies v1+v2+v3 and `zipalign -c 4` passes |
+| `ci.yml` (`NEXA CI`) | job `validate`: install, typecheck, build, shell validation. job `smoke`: install, build, install Chrome for Testing, `npm run smoke:all` against both mounts, upload `smoke-report/` on failure |
+| `validate.yml` (`NEXA pull request validation`) | PR build gate |
+| `deploy.yml` | builds `dist/` and publishes to GitHub Pages |
+| `android-apk.yml` | debug APK, path-filtered on `src/**`, `public/**`, `native/**`, `scripts/**`, `package.json`, `capacitor.config.ts`, the workflow itself |
+| `android-release.yml` | signed release APK + AAB on `workflow_dispatch` or a `v*` tag; fails unless `apksigner` verifies v2+v3 and `zipalign -c 4` passes, and uploads the verification report |
 
-**CI does not run `npm run smoke`.** The headless smoke suite (`scripts/smoke/check.mjs`,
-24 assertions) is a local/manual tool; it needs a Chrome started with
-`--remote-debugging-port` and is not wired into `ci.yml`, `validate.yml` or either APK
-workflow. Treat a green CI run as "typechecks, builds, shell validated" only.
+### Troubleshooting
 
-Check runs with the GitHub connector, or:
+| Symptom | First place |
+| --- | --- |
+| White or blank screen | `vite base`, failed `fetch` of `nexa-app.html`, JS exception in the shell, the boot watchdog text in `index.html` |
+| Orb/ring/equalizer missing | the `requestAnimationFrame(loop)` chain in `nexa-app.html`, and the `persistKey` declaration (must be `let`, it is reassigned) |
+| Stale UI after a deploy | service worker cache version in `public/sw.js`; hard reload with `?v=...` |
+| Toggle flips but nothing happens | expected: the sheet is the gate; the Android service must be connected |
+| Permission sheet does not open settings | plugin not registered in `MainActivity`, or the APK predates `scripts/apply-android-native.mjs` |
+| Wordmark above the header row, or pink screen while listening | a `src/styles.css` class colliding with the shell; see gotcha 8 |
+| Header under the clock/battery | `keepHeaderBelowSystemBars()` in `MainActivity` |
+| "Open Instagram" says it cannot find the app | `cleanAppTarget` / `normaliseAppQuery` / `KNOWN_APPS`, and the `<queries>` block in `apply-android-native.mjs` |
+| Male and Female sound the same | `pickVoice` in `NexaBridge` and `voiceGender()` in the shell (gotcha 9) |
+| A command in Assamese script goes to the AI | a keyword branch that does not use `hit()`, or a missing script alternative in that branch |
+| Smoke fails in CI but passes locally | Chrome version, or the `smoke-report/` artifact: it carries the per-check JSON, the screenshot and the Chrome log |
+
+---
+
+## 17. Gotchas that break the app if ignored
+
+0. **The launch theme must never be white again.** `splash.png` in the Capacitor template is
+   pure white and was used as `android:background`, so a slow or failed start showed a white
+   screen. `scripts/apply-android-native.mjs` replaces the theme with `#03031A` plus the orb
+   mark, sets a dark `windowBackground`, and `capacitor.config.ts` sets a dark WebView
+   background.
+1. **`base: "./"` in `vite.config.ts` is load-bearing.** Absolute `/NEXA-AI/...` URLs made the
+   APK a blank white screen because Capacitor serves the bundle from `https://localhost/`.
+   Never reintroduce absolute paths in `index.html`, `manifest.webmanifest`, `sw.js` or source
+   code. The smoke suite tests both mounts precisely because of this.
+2. **`public/nexa-app.html` must keep exactly one inline `<script>`** and stay above 60 KB.
+   `scripts/validate-nexa-shell.mjs` asserts that plus required element ids, host bridge event
+   names, WebGL/SpeechRecognition/AudioContext usage, and that the API-key field is read-only
+   in the embedded shell.
+3. **No service worker inside the native shell.** `src/main.tsx` skips registration when
+   `Capacitor.isNativePlatform()` is true.
+4. **Android native code goes in `native/android/`**, never in a committed `android/` folder.
+   The workflow regenerates the project every build.
+5. `package-lock.json` and `tsconfig.tsbuildinfo` stay out of the repo (see `.gitignore`).
+6. The APK workflow is path-filtered. Touching only docs or other `.github` files will not
+   rebuild the APK; use `workflow_dispatch`.
+7. **`public/NEXA-reference.html` is a stale snapshot.** The injection script only syncs the
+   permission-modal block. Do not treat it as a second source of truth, and do not test
+   against it.
+8. **The shell is mounted inside the React workspace, so class names are shared.**
+   `src/styles.css` also ships `.brand`, `.send` and `.listening`. Shell-only classes carry the
+   `nx-` prefix (`nx-brand`, `nx-send`, `nx-listening`) and the validator fails if the bare
+   names come back.
+9. **One voice preference, one store** (`nexa-ai.capabilities.v1`). Two stores is what made the
+   settings screen say Female while the phone spoke male.
+10. **Android 15 draws edge to edge.** `MainActivity` insets the web view by the system bars
+    and the keyboard.
+11. **"Open <app>" is not "tap <app>".** App launching runs before the screen-tap branch, and
+    the app name is stripped of command words (`cleanAppTarget`, `normaliseAppQuery`).
+12. **`\b` is ASCII-only.** A keyword regex written as `\b(alarm|এলাৰ্ম)\b` silently never
+    matches the Assamese word. Use `hit(text, [...])` for any keyword list that contains a
+    non-Latin script.
+13. **Never hand-edit the injected permission-modal block** in either HTML copy; the next
+    `node scripts/inject-perm-modal.mjs` overwrites it. Edit `scripts/perm-modal/*` and
+    re-inject.
+
+---
+
+## 18. Local test recipes
+
+```sh
+# one command, both mounts, headless Chrome (what CI runs)
+npm run smoke:all
+
+# manual, one mount at a time
+ln -sfn "$PWD/dist" /tmp/serve/NEXA-AI
+python3 -m http.server 8123 --directory /tmp/serve      # → http://127.0.0.1:8123/NEXA-AI/
+cp -r dist/. /tmp/nativeroot/
+python3 -m http.server 8125 --directory /tmp/nativeroot # → http://127.0.0.1:8125/
+google-chrome --headless=new --remote-debugging-port=9222 --user-data-dir=/tmp/cdp --no-sandbox about:blank &
+CHROME_PORT=9222 node scripts/smoke/check.mjs http://127.0.0.1:8125/
+```
+
+Run it against the live site too: `node scripts/smoke/check.mjs https://pdfly-source.github.io/NEXA-AI/`.
+
+Check CI runs with the GitHub connector, or:
 
 ```sh
 curl -s -H "Authorization: Bearer $GITHUB_ACCESS_TOKEN" \
   "https://api.github.com/repos/PDFly-source/NEXA-AI/actions/runs?per_page=5"
 ```
-
----
-
-## 5. Verified working (checked, not assumed)
-
-- Live Pages site renders the full voice stage: orb canvas `#gl`, ring `#ov`,
-  equalizer `#eq`, six toggles, `#permModal` present. Checked in a headless Chrome at
-  412×892 with zero JS exceptions and zero failed requests.
-- The same `dist/` renders identically when served from the web root (how the APK loads
-  it) and from `/NEXA-AI/` (how Pages serves it).
-- Permission sheets: every toggle opens its own sheet; `Cancel` leaves the toggle off;
-  the primary action turns it on; the native path was exercised with a stubbed
-  `Capacitor.Plugins.NexaNative` — `openAccessibilitySettings` fires on row click and on
-  confirm, `getPermissionStates` is re-read on return, and the toggle reverts to off when
-  the permission is still missing.
-- APK debug build is green with the plugin registered (commit `9d99151`, run
-  `47325077661`, artifact ~4.4 MB), which proves the Java compiles and `MainActivity`
-  registers `NexaNative` before `super.onCreate`.
-- Orb/ring/equalizer rendering fix, premium glass equalizer, build-stamped shell loading.
-
-## 6. Not verified / not built (do not claim these)
-
-- **Nothing has been run on a physical phone in this environment.** The APK white-screen
-  fix is verified by reproducing the failure mode (serving `dist/` at the web root) and
-  by a green build, not by installing the artifact.
-- The native Android services **do exist** in `native/android/` and are compiled into both
-  APKs: `NexaAccessibilityService` (screen read + click/type/scroll), `NexaNotificationListener`
-  (last 40 notifications, OTP filtered, media controls), `NexaVoiceService` (microphone
-  foreground service, wake phrase, bubble), `NexaCallScreeningService` and `NexaBridge`
-  (TTS, settings intents, blocked-package list). What is missing is not source code, it is
-  **on-device evidence**: none of them has been exercised on the owner's phone yet.
-  Anything in this file that says "the services do not exist" is stale.
-- Call assistant scope: `NexaCallScreeningService` only **announces** an incoming call with
-  native TTS. It never answers, never rejects, never records, and it has no automatic
-  answer/end capability. Do not describe it as a call assistant that handles calls.
-- Release APK installation: **resolved.** The 0.3.0 release builds made the phone's package
-  installer crash; the compat build (no AGP resource obfuscation, PNG adaptive-icon
-  foreground, v2+v3) installed and opened on the owner's Android 16 Infinix. The two changes
-  went in together, so which one mattered is not isolated — re-test on the phone before
-  re-enabling resource obfuscation.
-- Voice on the device is **not verified**. 0.3.1 routes the mic and the spoken reply through
-  the native bridge (`startListening`, `speakWait`) because Android WebView has no Web
-  Speech API; that is compiled and syntax-checked, not heard on hardware.
-- Browser speech recognition only listens while the page is open and only in
-  Chrome-family browsers.
-- Gemini needs the user's own API key; without it the assistant answers locally/limited.
-
----
-
-## 7. Gotchas — these break the app if ignored
-
-0. **The launch theme must never be white again.** `splash.png` in the Capacitor template
-   is pure white and the launch theme used it as `android:background`, so a slow or failed
-   start showed an unexplained white screen. `scripts/apply-android-native.mjs` replaces
-   that theme with `#04040A` plus the orb mark, sets a dark `windowBackground`, and
-   `capacitor.config.ts` sets a dark WebView `backgroundColor`. The ES5 watchdog in
-   `index.html` paints the real error if the app still cannot start.
-
-1. **`base: "./"` in `vite.config.ts` is load-bearing.** Absolute `/NEXA-AI/...` URLs made
-   the APK a blank white screen because Capacitor serves the bundle from
-   `https://localhost/`. Never reintroduce absolute paths in `index.html`,
-   `manifest.webmanifest`, `sw.js` or source code. Test with `dist/` served at the root.
-2. **`public/nexa-app.html` must keep exactly one inline `<script>`** and stay above
-   60 KB — `scripts/validate-nexa-shell.mjs` asserts both, plus required element ids,
-   host bridge event names, WebGL/SpeechRecognition/AudioContext usage, and that the
-   API-key field is read-only in the embedded shell.
-3. **No service worker inside the native shell.** `src/main.tsx` skips registration when
-   `Capacitor.isNativePlatform()` is true; a worker there only caches a stale shell.
-4. **Android native code goes in `native/android/`**, not in a committed `android/`
-   folder. The workflow regenerates the project every build; anything else is lost.
-5. `package-lock.json` and `tsconfig.tsbuildinfo` stay out of the repo (see `.gitignore`).
-6. The APK workflow is path-filtered on `src/`, `public/`, `native/`, `scripts/`,
-   `package.json`, `capacitor.config.ts` and the workflow itself. Touching only docs or
-   other `.github` files will not rebuild the APK; use `workflow_dispatch` if you need one.
-   `native/**` and `scripts/**` are in the list because the Java layer and the manifest
-   installer live there: a native fix that does not rebuild the APK is not shipped.
-7. Keep `public/NEXA-reference.html` in sync — the injection script updates both copies,
-   so run it rather than editing one by hand.
-8. **The shell is mounted inside the React workspace, so class names are shared.**
-   `src/styles.css` also ships `.brand` (`padding:0 7px 30px`), `.send` and
-   `.listening` (`!important` pink). Those rules landed on the shell: the NEXA wordmark
-   was pushed 15 dp above the header row and the whole app turned pink while listening.
-   Shell-only classes now carry the `nx-` prefix (`nx-brand`, `nx-send`, `nx-listening`)
-   and `scripts/validate-nexa-shell.mjs` fails if the bare names come back. Any new shell
-   class must be checked against `src/styles.css` first.
-9. **One voice preference, one store.** The workspace page writes
-   `nexa-ai.capabilities.v1` (`voice`: male/female/system, `language`), and the shell reads
-   the same key at speak time (`voiceGender()` / `voiceLang()`). `nexa-prefs` is only a
-   mirror for older builds. Two stores is what made the settings screen say Female while
-   the phone spoke male. `normaliseGender()` keeps "system" neutral: it must never fall
-   through to a male voice.
-10. **Android 15 draws edge to edge.** `MainActivity` insets the web view by the system
-    bars and the keyboard, otherwise the header sits under the clock and the battery icons.
-11. **"Open <app>" is not "tap <app>".** App launching runs before the screen-tap branch in
-    `src/lib/voice-commands.ts`, and the app name is stripped of command words
-    (`cleanAppTarget`, `normaliseAppQuery`). Without that, "Instagram open kardo" searched
-    for an app literally called "instagram open". `openApp` also resolves known packages
-    first and falls back to the app's website when it is not installed.
-
----
-
-## 7b. Brand assets, splash and the command router
-
-- **Icons** are generated, never hand-edited: `python3 scripts/brand/generate-icons.py`
-  reads `assets/brand/nexa-emblem.png` and writes every web icon (`public/icons/*`),
-  `public/icon.svg`, all five Android densities (`ic_launcher`, `ic_launcher_round`,
-  `ic_launcher_foreground`) and `drawable-nodpi/nexa_splash_logo.png`. The adaptive
-  foreground keeps the mark inside the 66dp safe zone (measured: 60%).
-- **Splash, web:** `index.html` ships static markup plus CSS, so the brand is painted
-  before the bundle parses; the canvas particle wordmark is optional and the progress bar
-  only moves on real milestones (script ran → module loaded → interface mounted). Classes
-  are `nxsp-` prefixed for the same reason the shell uses `nx-` (gotcha 8).
-- **Splash, app:** the Android launch theme points at `@drawable/nexa_splash_logo` on
-  `#03031A`; the WebView then shows the same HTML splash, so there is no white frame and
-  no second, different logo.
-- **Commands** all live in one router: `commandAction()` in `public/nexa-app.html`,
-  published as `window.NexaShell.run`. `src/lib/voice-commands.ts` delegates to it when the
-  shell is mounted, so the mic, the wake word and the Device-powers box cannot drift apart.
-  Native side: `setAlarm`, `setTimer`, `createCalendarEvent`, `torch`, `volume`,
-  `ringerMode`, `battery`, `openSettingsPanel`, `clipboard`, `camera`, `dial`, `map`,
-  `webSearch`, plus `screenAction` home/recents/screenshot/notifications. See
-  `docs/COMMANDS.md` for the full list and the honest browser limits.
-
----
-
-## 8. Local test recipes
-
-```sh
-# Pages-style mount
-ln -sfn "$PWD/dist" /tmp/serve/NEXA-AI
-python3 -m http.server 8123 --directory /tmp/serve      # → http://127.0.0.1:8123/NEXA-AI/
-
-# APK-style mount (web root, this is what the WebView sees)
-cp -r dist/. /tmp/nativeroot/
-python3 -m http.server 8125 --directory /tmp/nativeroot # → http://127.0.0.1:8125/
-```
-
-Headless checks used during this work live in `scripts/smoke/` (see its README): they
-assert the shell mounts, the orb/ring/equalizer exist, every toggle opens a sheet, and the
-native bridge calls fire. They need a Chrome started with `--remote-debugging-port`.
-
----
-
-## 9. Where to look first for a bug report
-
-| Symptom | First place |
-| --- | --- |
-| White/blank screen | `vite base`, failed `fetch` of `nexa-app.html`, JS exception in the shell |
-| Orb/ring/equalizer missing | the `requestAnimationFrame(loop)` chain in `nexa-app.html`, and the `persistKey` declaration (must be `let`, it is reassigned) |
-| Stale UI after a deploy | service worker cache version in `public/sw.js`; hard reload with `?v=…` |
-| Toggle flips but nothing happens | expected: the sheet is the gate, the Android service is not built |
-| Permission sheet does not open settings | plugin not registered in `MainActivity`, or the APK predates `scripts/apply-android-native.mjs` |
-| Wordmark above the header row, or pink screen while listening | a `src/styles.css` class colliding with the shell; see gotcha 8 |
-| Header under the clock/battery on Android 15 | `keepHeaderBelowSystemBars()` in `MainActivity` |
-| "Open Instagram" says it cannot find the app | `cleanAppTarget` / `normaliseAppQuery` / `KNOWN_APPS`, and the `<queries>` block in `apply-android-native.mjs` |
-| Male and Female sound the same | `pickVoice` in `NexaBridge` and `voiceGender()` in the shell (gotcha 9) |

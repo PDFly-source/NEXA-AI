@@ -23,16 +23,22 @@ Privacy-first personal AI assistant for Web, PWA and Android.
 
 ## Android native capability status
 
-The following are product targets, not currently working Android features in this web build:
+These are implemented as Android services and compiled into every APK. They are reachable
+from the six toggles, from voice, and from the Device powers screen. They are **not yet
+verified on a physical phone**: the last confirmed device result is the 0.3.0 compat install.
 
-- Background Hey NEXA wake-word service and custom wake phrase detection.
-- Floating bubble overlay.
-- Accessibility-based cross-app screen reading and tap/type/scroll.
-- Call screening/answer/end controls.
-- Notification listener and media controls.
-- Native torch, volume and brightness control.
+| Capability | Class | Device evidence |
+| --- | --- | --- |
+| Background Hey NEXA wake phrase and floating bubble | `NexaVoiceService` | pending |
+| Accessibility screen reading and tap/type/scroll | `NexaAccessibilityService` | pending |
+| Notification listener and media controls | `NexaNotificationListener` | pending |
+| Call announcement (no automatic answer or end) | `NexaCallScreeningService` | pending |
+| Native torch, volume, ringer and battery | `NexaBridge` / `NexaNativePlugin` | pending |
+| Native speech recognition and TTS | `NexaNativePlugin`, `NexaBridge` | pending |
 
-These require Android Kotlin/Java services, permission education screens, runtime permission handling, and device-level testing. UI toggles must remain unavailable until implemented. No always-on microphone or hidden screen capture is used.
+Every toggle is gated by its real permission: the switch only stays on when the service is
+actually connected. No always-on microphone or hidden screen capture is used, and audio never
+leaves the device. See `docs/HANDOVER.md` section 15 for what is verified and what is not.
 
 ## Privacy notes
 
@@ -44,9 +50,9 @@ These require Android Kotlin/Java services, permission education screens, runtim
 
 ## Docs for the next maintainer
 
-- [`docs/HANDOVER.md`](docs/HANDOVER.md) — architecture, what is verified, gotchas, test recipes.
-- [`docs/PRODUCTION-ROADMAP.md`](docs/PRODUCTION-ROADMAP.md) — what is left before production.
-- [`scripts/smoke/README.md`](scripts/smoke/README.md) — one-command headless verification.
+- [`docs/HANDOVER.md`](docs/HANDOVER.md): architecture, what is verified, gotchas, test recipes.
+- [`docs/PRODUCTION-ROADMAP.md`](docs/PRODUCTION-ROADMAP.md): what is left before production.
+- [`scripts/smoke/README.md`](scripts/smoke/README.md): one-command headless verification.
 
 ## Development
 
@@ -54,6 +60,7 @@ These require Android Kotlin/Java services, permission education screens, runtim
 npm install
 npm run dev
 npm run build
+npm run smoke:all    # both mount styles in headless Chrome, 71 assertions
 ```
 
 ## Android packaging

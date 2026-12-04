@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -b",
     "validate:nexa-shell": "node scripts/validate-nexa-shell.mjs",
-    "smoke": "node scripts/smoke/check.mjs"
+    "smoke": "node scripts/smoke/check.mjs",
+    "smoke:all": "node scripts/smoke/run-all.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^7.4.3",

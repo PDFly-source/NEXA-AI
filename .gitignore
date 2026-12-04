@@ -8,3 +8,5 @@ tsconfig.tsbuildinfo
 *.jks
 *.p12
 smoke.png
+smoke-report/
+dist-test/

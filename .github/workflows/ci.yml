@@ -4,11 +4,13 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,3 +21,40 @@ jobs:
       - run: npm run build
       - name: Validate original NEXA interface and host bridge
         run: npm run validate:nexa-shell
+
+  # The smoke suite used to be a local-only tool, so CI proved typecheck + build + shell
+  # validation while the app itself was never mounted. This job mounts the real dist/ in
+  # headless Chrome, at the web root (what the APK WebView loads) and under /NEXA-AI/
+  # (what Pages serves), and fails the run if any of the 52 assertions fails.
+  #
+  # The Capacitor plugin inside the suite is a STUB. A green run is web-shell and command
+  # router evidence. It is NOT physical-device verification.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: validate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Build the production bundle
+        run: npm run build
+      - name: Install Chrome for Testing
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+      - name: Mount the built app at the web root and under /NEXA-AI/ and run the smoke suite
+        env:
+          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: npm run smoke:all
+      - name: Upload smoke report, logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-smoke-report
+          path: smoke-report/
+          if-no-files-found: warn
+          retention-days: 14

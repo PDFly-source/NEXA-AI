@@ -524,6 +524,20 @@ function cleanAppTarget(value){
    device did not confirm. Returns a reply string, or null to fall through. */
 const BN_DIGITS={'০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9','०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'};
 function asciiDigits(v){return String(v==null?'':v).replace(/[০-৯०-९]/g,c=>BN_DIGITS[c]||c)}
+/* \b does not create a word boundary around Assamese or Devanagari words (they are not
+   ASCII word characters), so a keyword list written as \b(alarm|এলাৰ্ম)\b never matched the
+   Assamese word. hit() keeps word boundaries for Latin keywords and matches any other
+   script literally. */
+function hit(text,words){
+  const s=String(text==null?'':text);
+  for(let i=0;i<words.length;i++){
+    const w=words[i];
+    if(/^[a-z0-9 .'-]+$/i.test(w)){
+      if(new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z0-9])','i').test(s))return true;
+    }else if(s.indexOf(w)>-1)return true;
+  }
+  return false;
+}
 const NUM_WORDS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,forty:40,fortyfive:45,sixty:60,ninety:90,half:30,ek:1,do:2,teen:3,char:4,paanch:5,panch:5,dus:10,pancholis:15,panchash:50};
 function toNumber(v){const s=asciiDigits(String(v||'').toLowerCase()).trim();if(/^\d+$/.test(s))return parseInt(s,10);return NUM_WORDS[s]||null}
 function unitSeconds(unit){
@@ -547,8 +561,8 @@ function parseWhen(text){
     }
   }
   const dayOffset=/(day after|paruh|পৰহি|परसों)/.test(t)?2:/(tomorrow|kal|kali|কালি|কাল|कल)/.test(t)?1:0;
-  let hm=t.match(/\b(\d{1,2}):(\d{2})\s*(am|pm|a m|p m|baje|বজা|वाजे)?/);
-  if(!hm)hm=t.match(/\b(\d{1,2})\s*(am|pm|baje|বজা|वाजे|o'?clock)\b/);
+  let hm=t.match(/\b(\d{1,2}):(\d{2})\s*(am|pm|a m|p m|baje|বজা|বজাত|वाजे|बजे)?/);
+  if(!hm)hm=t.match(/\b(\d{1,2})\s*(am|pm|baje|বজা|বজাত|वाजे|बजे|o'?clock)(?![a-z])/);
   if(!hm){
     /* "10 minute timer", "2 ghonta" - a bare duration, only when a duration unit is there. */
     const bare=t.match(/\b([a-z0-9]+)\s*(second|sec|minute|min|minit|hour|hr|ghonta|মিনিট|ঘণ্টা|घंटा|मिनट)\b/);
@@ -568,8 +582,11 @@ function parseWhen(text){
   if(mer==='pm'||mer==='pm'){explicit=true;if(hour<12)hour+=12}
   else if(mer==='am'){explicit=true;if(hour===12)hour=0}
   if(!explicit){
-    if(/(ratipua|raat|night|evening|সন্ধিয়া|শালি|शाम|रात)/.test(t)&&hour<12)hour+=12;
-    else if(/(pora|morning|ৰাতিপুৱা|सुबह)/.test(t)&&hour===12)hour=0;
+    /* "ratipua"/"ৰাতিপুৱা" means MORNING in Assamese and used to sit in the night branch,
+       so "ratipua 5 baje" set 5 pm. Morning and night are now separate lists, and the
+       Latin words carry word boundaries so "rati" cannot match inside "ratipua". */
+    if(/(\braat\b|\braati\b|\brati\b|night|evening|সন্ধিয়া|ৰাতি|शाम|रात)/.test(t)&&hour<12)hour+=12;
+    else if(/(ratipua|pora|morning|ৰাতিপুৱা|सुबह)/.test(t)){if(hour===12)hour=0}
     else if(dayOffset>0&&hour>=1&&hour<=7)hour+=12;      /* "kal 4 baje" = tomorrow 4 pm */
   }
   if(hour>23||minute>59)return null;
@@ -652,7 +669,7 @@ async function commandAction(text){
   const t=asciiDigits(raw.toLowerCase()).replace(/[!?]+$/,'').replace(/\s+/g,' ').trim();
   const nv=NV();
 
-  if(/^(stop|chup|chup koro|quiet|shut up|stop speaking|bondho koro|থাম|चुप)\b/.test(t)){
+  if(hit(t,['stop','chup','chup koro','quiet','shut up','stop speaking','bondho koro','থাম','चुप'])){
     try{if(nv&&nv.stopSpeaking)await nv.stopSpeaking()}catch(e){}
     try{if('speechSynthesis'in window)speechSynthesis.cancel()}catch(e){}
     return 'Stopped.';
@@ -661,14 +678,14 @@ async function commandAction(text){
   const math=mathAnswer(raw);
   if(math)return math;
 
-  if(/\b(battery|charge|চাৰ্জ|बैटरी)\b/.test(t)){
+  if(hit(t,['battery','charge','চাৰ্জ','चार्ज','बैटरी'])){
     const b=nv&&nv.battery?await nv.battery().catch(()=>null):null;
     if(b&&b.ok&&typeof b.percent==='number')return 'Battery is at '+b.percent+' percent'+(b.charging?' and charging.':'.');
     return 'I can read the battery level in the NEXA Android app, not in the browser.';
   }
 
-  if(/\b(torch|flashlight|মশাল|টর্চ|टॉर्च)\b/.test(t)){
-    const off=/\b(off|band|bondho|nokora|বন্ধ|बंद)\b/.test(t);
+  if(hit(t,['torch','flashlight','মশাল','টর্চ','টর্চলাইট','टॉर्च'])){
+    const off=hit(t,['off','band','bondho','nokora','বন্ধ','বন্ধ কৰা','बंद']);
     if(!nv||!nv.torch)return 'The torch works in the NEXA Android app, not in the browser.';
     const r=await nv.torch({on:!off}).catch(()=>null);
     if(r&&r.ok)return off?'Torch off.':'Torch on.';
@@ -676,11 +693,11 @@ async function commandAction(text){
     return 'I could not switch the torch on this phone.';
   }
 
-  if(/\b(volume|awaj|আৱাজ|आवाज|sound level)\b/.test(t)){
+  if(hit(t,['volume','awaj','আৱাজ','आवाज','sound level'])){
     if(!nv||!nv.volume)return 'Volume control works in the NEXA Android app, not in the browser.';
     let action='status';
-    if(/\b(up|barhao|barha|increase|wadh|বঢ়োৱা|बढ़ाओ)\b/.test(t))action='up';
-    else if(/\b(down|komao|kamao|decrease|kam|কমোৱা|कम करो)\b/.test(t))action='down';
+    if(hit(t,['up','barhao','barha','increase','wadh','বঢ়োৱা','बढ़ाओ']))action='up';
+    else if(hit(t,['down','komao','kamao','decrease','kam','কমোৱা','कम करो']))action='down';
     else if(/\b(mute|silent|bondho)\b/.test(t))action='mute';
     else if(/\b(unmute|on koro)\b/.test(t))action='unmute';
     else{const pct=t.match(/(\d{1,3})\s*(%|percent)?/);if(pct){action='set'}}
@@ -709,6 +726,21 @@ async function commandAction(text){
     const r=await nv.clipboard({action:'read'}).catch(()=>null);
     if(r&&r.ok&&r.text)return 'The clipboard says: '+r.text;
     return 'The clipboard is empty.';
+  }
+
+  /* Settings panels and the camera exist in NexaNativePlugin; without these two branches
+     they were unreachable from voice and from the Device powers box. */
+  if(/\b(settings panel|wifi settings|wi-fi settings|internet settings|bluetooth settings|hotspot settings|data settings|location settings|display settings|sound settings|app settings|apps settings)\b/.test(t)){
+    const panel=/bluetooth/.test(t)?'bluetooth':/hotspot/.test(t)?'hotspot':/data|roaming/.test(t)?'data':/location|gps/.test(t)?'location':/display|brightness/.test(t)?'display':/sound|ringtone/.test(t)?'sound':/app settings|apps settings/.test(t)?'apps':/wifi|wi-fi|internet/.test(t)?'wifi':'settings';
+    if(!nv||!nv.openSettingsPanel)return 'Opening Android settings panels works in the NEXA Android app, not in the browser.';
+    const r=await nv.openSettingsPanel({panel:panel}).catch(()=>null);
+    return r&&r.ok?('Opened the '+panel+' settings.'):'I could not open the '+panel+' settings panel.';
+  }
+  if(hit(t,['camera','কেমেৰা','कैमरा'])&&hit(t,['open','launch','khol','kholo','kholu','খোল','खोलो','चालू'])){
+    const video=/\b(video|record|recording)\b/.test(t);
+    if(!nv||!nv.camera)return 'Opening the camera works in the NEXA Android app, not in the browser.';
+    const r=await nv.camera({mode:video?'video':'photo'}).catch(()=>null);
+    return r&&r.ok?(video?'Opening the video camera.':'Opening the camera.'):'This phone has no camera app I can open.';
   }
 
   if(/^(read (the )?screen|screen porh|screen-ot ki|summar(y|ise) (this )?(screen|page))/.test(t)){
@@ -759,9 +791,9 @@ async function commandAction(text){
 
   /* ---- alarms, timers, reminders, calendar ---- */
   const when=parseWhen(t);
-  const daily=/\b(daily|every ?day|protidin|প্রতিদিন|रोज)\b/.test(t);
+  const daily=hit(t,['daily','every day','everyday','protidin','প্রতিদিন','रोज']);
 
-  if(/\b(alarm|এলার্ম|अलार्म)\b/.test(t)){
+  if(hit(t,['alarm','এলার্ম','এলাৰ্ম','अलार्म'])){
     if(!when)return 'Tell me the time for the alarm, like “set an alarm for 6 am”.';
     const date=whenDate(when);
     const label=subjectOf(t,when)||'NEXA alarm';
@@ -774,7 +806,7 @@ async function commandAction(text){
     return 'No system alarm in the browser, so I saved an alarm for '+fmtWhen(date)+' and it will ring while NEXA is open.';
   }
 
-  if(/\b(timer|টাইমাৰ|टाइमर)\b/.test(t)||(when&&when.relSeconds&&/\b(remind|reminder|timer)\b/.test(t))){
+  if(hit(t,['timer','টাইমাৰ','টাইমাৰ','टाइमर'])||(when&&when.relSeconds&&hit(t,['remind','reminder','timer']))){
     if(!when||!when.relSeconds)return 'Tell me how long, like “set a 10 minute timer”.';
     const seconds=when.relSeconds;
     const label=subjectOf(t,when)||'NEXA timer';
@@ -787,7 +819,7 @@ async function commandAction(text){
     return 'No system timer in the browser, so I set a '+fmtDuration(seconds)+' timer that runs while NEXA is open.';
   }
 
-  if(/\b(remind|reminder|mone rakhu|mone korai|মনে ৰাখ|মনে কৰাই|याद)\b/.test(t)){
+  if(hit(t,['remind','reminder','mone rakhu','mone korai','মনে ৰাখ','মনে কৰাই','याद'])){
     if(!when)return 'When should I remind you? Say the time, like “remind me at 7:30 pm”.';
     const date=whenDate(when);
     const label=subjectOf(t,when)||'Reminder';
@@ -802,7 +834,7 @@ async function commandAction(text){
     return armed?('Reminder set for '+fmtWhen(date)+'. It will alert while NEXA is open.'):('Reminder saved for '+fmtWhen(date)+'.');
   }
 
-  if(when&&/\b(calendar|event|meeting|appointment|schedule|miti|মিটিং|मीटिंग)\b/.test(t)){
+  if(when&&hit(t,['calendar','event','meeting','appointment','schedule','miti','মিটিং','मीटिंग'])){
     const date=whenDate(when);
     const label=subjectOf(t,when)||'NEXA event';
     if(nv&&nv.createCalendarEvent){
@@ -814,7 +846,7 @@ async function commandAction(text){
   }
 
   /* ---- notes, memory, lists ---- */
-  const remember=/^(please )?(remember|note|মনে ৰাখ|লিখি ৰাখ|याद रख)\b/.test(t);
+  const remember=/^(please )?/.test(t)&&hit(t,['remember','note','মনে ৰাখ','লিখি ৰাখ','याद रख']);
   const listAdd=t.match(/\b(shopping list|bazar list|list|notes?)\b.*\b(add|lagao|kora|লগাও|जोड़ो)\b/)||/\b(add|lagao)\b.*\b(to )?(shopping list|list|notes?)\b/.test(t);
   if(remember||listAdd){
     let body=raw.replace(/^(please\s+)?(remember|note)\s+(that\s+)?/i,'').replace(/\b(shopping list|bazar list|list|notes?)\s*(ot|ot|ত)?\s*/i,'').replace(/\b(add|lagao|kora|koro)\b/gi,'').trim();
@@ -884,15 +916,15 @@ async function commandAction(text){
     const idx=THEMES.findIndex(function(x){return t.indexOf(x[0].toLowerCase().split(' ')[0])>=0});
     if(idx>=0){if(auto){clearInterval(autoT);auto=false}applyTheme(idx);return 'Switched to '+THEMES[ti][0]+'.'}
   }
-  if(/\b(male|female|man|woman)\s*(voice|kantho|awaj)?\b/.test(t)&&/\bvoice|kantho|awaj|মাত\b/.test(t)){
+  if(hit(t,['male','female','man','woman'])&&hit(t,['voice','kantho','awaj','মাত','মাতৃ'])){
     const want=/female|woman/.test(t)?'female':'male';
     prefs.voice=want;sv('nexa-prefs',prefs);
     try{writeCapabilities({voice:want})}catch(e){}
     const nv2=NV();if(nv2&&nv2.setVoiceLanguage)try{await nv2.setVoiceLanguage({lang:voiceLang(),gender:want})}catch(e){}
     return want==='female'?'Female voice selected.':'Male voice selected.';
   }
-  if(/\b(assamese|অসমীয়া|as-in)\b/.test(t)&&/\b(language|switch|koro|change|bolo)\b/.test(t)){li=2;return 'Assamese selected.'}
-  if(/\b(hindi|हिन्दी|hi-in)\b/.test(t)&&/\b(language|switch|koro|change|bolo)\b/.test(t)){li=1;return 'Hindi selected.'}
+  if(hit(t,['assamese','অসমীয়া','as-in'])&&hit(t,['language','switch','koro','change','bolo','ভাষা'])){li=2;return 'Assamese selected.'}
+  if(hit(t,['hindi','हिन्दी','hi-in'])&&hit(t,['language','switch','koro','change','bolo','भाषा'])){li=1;return 'Hindi selected.'}
   if(/\b(english|en-in)\b/.test(t)&&/\b(language|switch|koro|change|bolo)\b/.test(t)){li=0;return 'English selected.'}
 
   return null;

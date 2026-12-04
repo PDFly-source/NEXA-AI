@@ -119,7 +119,9 @@ await js(`(() => {
     clipboard: (args) => { window.__calls.push("clipboard:" + (args && args.action)); return Promise.resolve(args && args.action === "write" ? { ok: true, length: (args.text || "").length } : { ok: true, text: "Remember the keys" }); },
     webSearch: (args) => { window.__calls.push("webSearch:" + (args && args.site) + ":" + (args && args.query)); return Promise.resolve({ ok: true, site: args && args.site }); },
     dial: (args) => { window.__calls.push("dial:" + (args && args.number)); return Promise.resolve({ ok: true }); },
-    map: (args) => { window.__calls.push("map:" + (args && args.mode) + ":" + (args && args.query)); return Promise.resolve({ ok: true }); }
+    map: (args) => { window.__calls.push("map:" + (args && args.mode) + ":" + (args && args.query)); return Promise.resolve({ ok: true }); },
+    openSettingsPanel: (args) => { window.__calls.push("openSettingsPanel:" + (args && args.panel)); return Promise.resolve({ ok: true, panel: args && args.panel }); },
+    camera: (args) => { window.__calls.push("camera:" + (args && args.mode)); return Promise.resolve({ ok: true, mode: args && args.mode }); }
   } } };
 })();`);
 const native = await js(`(async () => {
@@ -231,6 +233,63 @@ const voice = await js(`(async () => {
   window.__calls.length = 0; window.__speech = [];
   await type("what time is it");
   out.time = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("open wifi settings");
+  out.settingsPanel = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("open camera");
+  out.camera = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("copy hello world");
+  out.copy = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("read clipboard");
+  out.clipboard = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("call 9876543210");
+  out.dial = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("whatsapp 9876543210");
+  out.whatsapp = { calls: window.__calls.slice(), speech: window.__speech.slice(), urls: (window.__urls || []).slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("navigate to Guwahati");
+  out.maps = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("schedule a meeting tomorrow at 3 pm");
+  out.calendar = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("type hello");
+  out.typing = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("home");
+  out.home = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("good morning");
+  out.briefing = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = []; window.__alarms = [];
+  await type("daily 8 pm medicine reminder");
+  out.daily = { calls: window.__calls.slice(), speech: window.__speech.slice(), saved: JSON.parse(localStorage.getItem("nexa-profile") || "{}").rem || [] };
+  window.__calls.length = 0; window.__speech = []; window.__alarms = [];
+  await type("alarm ৭ am");
+  out.assameseDigits = { calls: window.__calls.slice(), speech: window.__speech.slice(), alarms: (window.__alarms || []).slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("switch to cyber neon");
+  out.theme = { calls: window.__calls.slice(), speech: window.__speech.slice(), stored: localStorage.getItem("nexa-theme") };
+  window.__calls.length = 0; window.__speech = [];
+  await type("assamese language koro");
+  out.language = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = []; window.__alarms = [];
+  await type("এলাৰ্ম ৭ বজা");
+  out.assameseAlarm = { calls: window.__calls.slice(), speech: window.__speech.slice(), alarms: (window.__alarms || []).slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("মশাল on kora");
+  out.assameseTorch = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("চাৰ্জ কিমান");
+  out.assameseBattery = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("কেমেৰা খোল");
+  out.assameseCamera = { calls: window.__calls.slice(), speech: window.__speech.slice() };
   return { ready: true, out };
 })()`);
 const v = voice.out || {};
@@ -264,6 +323,46 @@ check("'search cricket news on youtube' searches YouTube",
   (v.search?.calls || []).some((c) => c.startsWith("webSearch:youtube:")), v.search);
 check("'what time is it' answers without touching native services",
   (v.time?.calls || []).length === 0 && /It is /.test(v.time?.speech?.[0]?.text || ""), v.time);
+check("'open wifi settings' opens the Android settings panel",
+  (v.settingsPanel?.calls || []).includes("openSettingsPanel:wifi"), v.settingsPanel);
+check("'open camera' opens the camera app",
+  (v.camera?.calls || []).includes("camera:photo"), v.camera);
+check("'copy hello world' writes the clipboard",
+  (v.copy?.calls || []).includes("clipboard:write"), v.copy);
+check("'read clipboard' reads the clipboard",
+  (v.clipboard?.calls || []).includes("clipboard:read") && /keys/.test(v.clipboard?.speech?.[0]?.text || ""), v.clipboard);
+check("'call 9876543210' opens the dialer",
+  (v.dial?.calls || []).includes("dial:9876543210"), v.dial);
+check("'whatsapp 9876543210' opens the wa.me link",
+  (v.whatsapp?.urls || []).some((u) => /wa\.me\/9876543210/.test(u)), v.whatsapp);
+check("'navigate to Guwahati' opens maps in navigate mode",
+  (v.maps?.calls || []).includes("map:navigate:Guwahati"), v.maps);
+check("'schedule a meeting tomorrow at 3 pm' opens the calendar",
+  (v.calendar?.calls || []).some((c) => c.startsWith("createCalendarEvent:")), v.calendar);
+check("'type hello' types into the focused field",
+  (v.typing?.calls || []).some((c) => c.startsWith("screenAction:") && c.includes("type")), v.typing);
+check("'home' uses the accessibility home action",
+  (v.home?.calls || []).some((c) => c.startsWith("screenAction:") && c.includes("home")), v.home);
+check("'good morning' gives a local briefing with the time",
+  (v.briefing?.calls || []).length === 0 && /It is /.test(v.briefing?.speech?.[0]?.text || ""), v.briefing);
+check("'daily 8 pm medicine reminder' saves a daily reminder",
+  (v.daily?.saved || []).some((x) => /medicine/i.test(x.n || "")) && /Daily reminder saved/.test(v.daily?.speech?.[0]?.text || ""), v.daily);
+check("'alarm ৭ am' parses Assamese digits into a 07:00 alarm",
+  (v.assameseDigits?.alarms || []).some((a) => a.hour === 7 && a.minute === 0), v.assameseDigits);
+check("'switch to cyber neon' switches the orb theme",
+  /Switched to Cyber Neon/i.test(v.theme?.speech?.[0]?.text || ""), v.theme);
+check("'assamese language koro' selects Assamese",
+  /Assamese selected/i.test(v.language?.speech?.[0]?.text || ""), v.language);
+// Assamese/Devanagari script: \b never matched these words, so the whole command fell
+// through to the AI. These four assertions are the regression test for that fix.
+check("'এলাৰ্ম ৭ বজা' sets a 07:00 alarm from Assamese script",
+  (v.assameseAlarm?.alarms || []).some((a) => a.hour === 7 && a.minute === 0), v.assameseAlarm);
+check("'মশাল on kora' switches the torch on from Assamese script",
+  (v.assameseTorch?.calls || []).includes("torch:true"), v.assameseTorch);
+check("'চাৰ্জ কিমান' reports the battery from Assamese script",
+  (v.assameseBattery?.calls || []).includes("battery") && /72 percent/.test(v.assameseBattery?.speech?.[0]?.text || ""), v.assameseBattery);
+check("'কেমেৰা খোল' opens the camera from Assamese script",
+  (v.assameseCamera?.calls || []).includes("camera:photo"), v.assameseCamera);
 
 const captured = await js(`(async () => {
   window.__calls.length = 0;
@@ -328,7 +427,21 @@ fs.writeFileSync(`${shots}/smoke.png`, Buffer.from(shot.result.data, "base64"));
 
 const realErrors = [...new Set(errors)];
 const realFailures = [...new Set(failures)];
-console.log(JSON.stringify({ url, results, errors: realErrors, failedRequests: realFailures, screenshot: `${shots}/smoke.png` }, null, 1));
+// A suite that produced no assertions must never look like a pass (a broken build used to
+// exit 1 only because of a JS error; if the error list is empty too, that would be silent).
+if (!results.length) results.push({ name: "smoke suite produced results", ok: false, detail: "the page never reached the first assertion" });
+const summary = {
+  url,
+  mode: "headless browser",
+  // The Capacitor plugin below is a stub created in this script. Everything it "confirms"
+  // is a contract check on the web code. It is never evidence about the Android device.
+  nativeBridge: "stubbed (mock) - not device evidence",
+  results,
+  errors: realErrors,
+  failedRequests: realFailures,
+  screenshot: `${shots}/smoke.png`,
+};
+console.log(JSON.stringify(summary, null, 1));
 const bad = results.filter((r) => !r.ok).length + realErrors.length;
 ws.close();
 process.exit(bad ? 1 : 0);

@@ -9,6 +9,12 @@ not return.
 The same router serves the mic inside the app, the wake word, and the **Voice commands**
 box in Device powers.
 
+Every phrase below is covered by `npm run smoke:all`, which asserts the bridge call the router
+makes. Script languages work: English, romanised Hinglish and Assamese (`kora`, `kholo`,
+`barhao`), Assamese script (`মশাল on kora`, `এলাৰ্ম ৭ বজা`), Devanagari (`५ बजे`), and
+Assamese/Devanagari/ASCII digits. `ratipua` and `ৰাতিপুৱা` mean **morning**; `সন্ধিয়া`, `ৰাতি`
+and `raat` mean night.
+
 ## Reminders, alarms, timers, calendar
 
 | Say | What happens |
@@ -36,7 +42,8 @@ pretending a system alarm was set.
 | "Volume barhao", "Volume komao", "Volume 40" | `AudioManager` music stream |
 | "Silent mode on kora", "Vibrate mode lagao", "Ring mode kor" | `AudioManager.setRingerMode` (silent needs notification-policy access) |
 | "Battery kiman percent ase?" | `BatteryManager` level and charging state |
-| "Open Wi-Fi settings", "Bluetooth settings kholo", "Hotspot settings" | Settings panels |
+| "Open Wi-Fi settings", "Bluetooth settings kholo", "Hotspot settings", "Location settings", "Display settings", "App settings" | `Settings.Panel` / `Settings.ACTION_*_SETTINGS` |
+| "Open camera", "কেমেৰা খোল", "Open video camera" | Camera app intent (`MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA` / `VIDEO_CAMERA`) |
 | "Read clipboard", "Copy <text>" | Clipboard read/write |
 
 ## Screen, navigation and search
