@@ -1409,7 +1409,15 @@ public class NexaNativePlugin extends Plugin {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    JSObject result = JSObject.fromJSONObject(NexaVoicePackManager.install(context, packId, url, sha256));
+                    org.json.JSONObject installed = NexaVoicePackManager.install(context, packId, url, sha256);
+                    JSObject result = new JSObject();
+                    result.put("ok", installed.optBoolean("ok", false));
+                    result.put("packId", installed.optString("packId", ""));
+                    result.put("sha256", installed.optString("sha256", ""));
+                    result.put("path", installed.optString("path", ""));
+                    result.put("installed", installed.optBoolean("installed", false));
+                    result.put("runtimeLoaded", installed.optBoolean("runtimeLoaded", false));
+                    result.put("message", installed.optString("message", ""));
                     call.resolve(result);
                 } catch (Exception e) {
                     JSObject result = new JSObject();
@@ -1424,7 +1432,10 @@ public class NexaNativePlugin extends Plugin {
     @PluginMethod
     public void listVoicePacks(PluginCall call) {
         try {
-            call.resolve(JSObject.fromJSONObject(NexaVoicePackManager.list(getContext())));
+            org.json.JSONObject listed = NexaVoicePackManager.list(getContext());
+            JSObject result = new JSObject();
+            result.put("packs", listed.optJSONArray("packs"));
+            call.resolve(result);
         } catch (Exception e) {
             call.reject("Could not list installed voice packs.", e);
         }
@@ -1434,7 +1445,12 @@ public class NexaNativePlugin extends Plugin {
     public void removeVoicePack(PluginCall call) {
         String packId = call.getString("packId", "");
         try {
-            call.resolve(JSObject.fromJSONObject(NexaVoicePackManager.remove(getContext(), packId)));
+            org.json.JSONObject removed = NexaVoicePackManager.remove(getContext(), packId);
+            JSObject result = new JSObject();
+            result.put("ok", removed.optBoolean("ok", false));
+            result.put("removed", removed.optBoolean("removed", false));
+            result.put("packId", removed.optString("packId", ""));
+            call.resolve(result);
         } catch (Exception e) {
             call.reject("Could not remove voice pack.", e);
         }
