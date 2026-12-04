@@ -108,8 +108,9 @@ public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListe
         out.put("notificationAccessEnabled", isSpecialAccessEnabled("enabled_notification_listeners"));
         out.put("nativeTtsAvailable", ttsReady);
         out.put("wakeWordImplemented", false);
-        out.put("floatingBubbleImplemented", false);
-        out.put("screenControlImplemented", false);
+        out.put("floatingBubbleImplemented", true);
+        out.put("screenControlImplemented", true);
+        out.put("notificationReadImplemented", true);
         call.resolve(out);
     }
 
@@ -182,6 +183,17 @@ public class NexaNativePlugin extends Plugin implements TextToSpeech.OnInitListe
     @PluginMethod public void openNotificationAccessSettings(PluginCall call) {
         try { getActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); call.resolve(); }
         catch (Exception error) { call.reject("Could not open Notification access settings"); }
+    }
+
+    @PluginMethod public void showFloatingBubble(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(getContext())) { call.reject("Overlay permission is not granted."); return; }
+        try { getContext().startService(new Intent(getContext(), NexaFloatingBubbleService.class)); call.resolve(); }
+        catch (Exception error) { call.reject("Could not show NEXA bubble: " + error.getMessage()); }
+    }
+
+    @PluginMethod public void hideFloatingBubble(PluginCall call) {
+        try { Intent intent = new Intent(getContext(), NexaFloatingBubbleService.class); intent.setAction("hide"); getContext().startService(intent); call.resolve(); }
+        catch (Exception error) { call.reject("Could not hide NEXA bubble: " + error.getMessage()); }
     }
 
     @PluginMethod public void openOverlaySettings(PluginCall call) {
