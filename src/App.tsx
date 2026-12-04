@@ -27,7 +27,7 @@ declare global {
   };
  }
 }
-\ntype Message = { id: string; role: "user" | "assistant"; text: string; time: number };
+type Message = { id: string; role: "user" | "assistant"; text: string; time: number };
 type Thread = { id: string; title: string; updatedAt: number; messages: Message[] };
 type Note = { id: string; title: string; body: string; updatedAt: number };
 type Task = { id: string; title: string; due: string; done: boolean; createdAt: number };
