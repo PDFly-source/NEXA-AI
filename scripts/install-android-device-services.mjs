@@ -7,7 +7,7 @@ const add=perms.filter(p=>!xml.includes('android:name="'+p+'"')).map(p=>'    <us
 if(add)xml=xml.replace(tag[0],tag[0]+"\n"+add);
 const app=xml.match(/<application\b[^>]*>/);if(!app)throw Error("Application tag missing");
 const services=`
-        <service android:name=".NexaAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="false" android:label="NEXA Screen Assistant">
+        <service android:name=".NexaAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="NEXA Screen Assistant">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/nexa_accessibility_config"/>
         </service>
