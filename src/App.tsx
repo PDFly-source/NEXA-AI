@@ -14,6 +14,8 @@ type NexaNativePlugin = {
  openAccessibilitySettings():Promise<void>;
  openNotificationAccessSettings():Promise<void>;
  openOverlaySettings():Promise<void>;
+ showFloatingBubble():Promise<void>;
+ hideFloatingBubble():Promise<void>;
  readScreen():Promise<{text:string}>;
  tapText(options:{text:string}):Promise<{clicked:boolean}>;
  getRecentNotifications():Promise<{items:Array<{packageName:string;title:string;text:string;time:number}>}>;
@@ -27,6 +29,8 @@ declare global {
    requestMicrophonePermission:()=>Promise<{granted:boolean}>;
    speakNative:(text:string,gender:string,locale?:string)=>Promise<{accepted:boolean}>;
    stopSpeaking:()=>Promise<void>;
+   showFloatingBubble:()=>Promise<void>;
+   hideFloatingBubble:()=>Promise<void>;
    setFeatureToggle:(key:string,enabled:boolean)=>Promise<{enabled:boolean;message:string}>;
    readScreen:()=>Promise<string>;
    tapText:(text:string)=>Promise<boolean>;
@@ -120,6 +124,8 @@ export default function App() {
    requestMicrophonePermission:()=>NexaNativePluginInstance.requestMicrophonePermission(),
    speakNative:(text,gender,locale="en-IN")=>NexaNativePluginInstance.speak({text,locale,pitch:gender==="male"?0.86:1.08,rate:1.0}),
    stopSpeaking:()=>NexaNativePluginInstance.stopSpeaking(),
+   showFloatingBubble:()=>NexaNativePluginInstance.showFloatingBubble(),
+   hideFloatingBubble:()=>NexaNativePluginInstance.hideFloatingBubble(),
    readScreen:async()=> (await NexaNativePluginInstance.readScreen()).text,
    tapText:async(text)=> (await NexaNativePluginInstance.tapText({text})).clicked,
    getNotifications:async()=>{
@@ -128,11 +134,18 @@ export default function App() {
    },
    controlMedia:(action)=>NexaNativePluginInstance.controlMedia({action}),
    setFeatureToggle:async(key,enabled)=>{
-    if(!enabled)return {enabled:false,message:"Feature disabled."};
+    if(!enabled){
+     if(key==="bub"){await NexaNativePluginInstance.hideFloatingBubble();return {enabled:false,message:"NEXA floating bubble hidden."};}
+     return {enabled:false,message:"Feature disabled."};
+    }
     try{
      if(key==="sr"||key==="sc"){await NexaNativePluginInstance.openAccessibilitySettings();return {enabled:false,message:"Enable NEXA manually in Accessibility settings. Screen reading and tap commands are available after enabling."};}
      if(key==="notif"){await NexaNativePluginInstance.openNotificationAccessSettings();return {enabled:false,message:"Grant NEXA notification access in Android settings, then ask to read notifications."};}
-     if(key==="bub"){await NexaNativePluginInstance.openOverlaySettings();return {enabled:false,message:"Overlay permission page opened. Floating bubble is not implemented yet."};}
+     if(key==="bub"){
+      const caps=await NexaNativePluginInstance.getCapabilities();
+      if(caps.overlayPermission===true){await NexaNativePluginInstance.showFloatingBubble();return {enabled:true,message:"NEXA floating bubble is visible. Tap it to reopen NEXA."};}
+      await NexaNativePluginInstance.openOverlaySettings();return {enabled:false,message:"Allow display over other apps, then tap Bubble on Hey NEXA again."};
+     }
      if(key==="hey"){await NexaNativePluginInstance.requestMicrophonePermission();return {enabled:false,message:"Microphone permission checked. Background wake-word service is not implemented yet."};}
      return {enabled:false,message:"This native feature is not implemented yet."};
     }catch(error){return {enabled:false,message:error instanceof Error?error.message:"Native permission request failed."};}
