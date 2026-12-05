@@ -157,3 +157,26 @@ Dispatched after the owner's `DEPLOY-PRODUCTION`. Actions run 47569656824, commi
 | Wake libs in APK | `lib/arm64-v8a/libvosk.so` 10,042,800 B, `lib/arm64-v8a/libjnidispatch.so` 176,520 B |
 
 GitHub release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.3
+
+---
+
+## Release record — v1.0.4 (versionCode 10004), 2026-12-06
+
+Re-signed after Play Protect blocked v1.0.3 with "This app can request access to sensitive
+data". That block was the permission heuristic, not a signature failure: the manifest
+declared `SEND_SMS` and `READ_PHONE_STATE`, neither of which the app ever used. Both are
+gone, so the APK now requests only what it actually does.
+
+| Fact | Value |
+| --- | --- |
+| APK | `NEXA-1.0.4-release-signed.apk`, 48,322,899 B |
+| sha256 | `f76d19854ec4f18a02ed83c3ed363e459788c0fbdfbfde6f091dec5dc4d81ac1` |
+| Signature | v2 **true**, v3 **true**; JAR v1 not produced at minSdk 24 and not needed by Android 7+ |
+| Certificate | same production key as v1.0.3, so it upgrades in place |
+| Permissions removed | `SEND_SMS`, `READ_PHONE_STATE` |
+| badging | `ai.nexa.personal`, 10004, 1.0.4 |
+
+`enableV1Signing = true` is set, but AGP does not emit a JAR signature once minSdk is 24;
+the `v1: false` line in the report is expected, not a defect.
+
+Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.4
