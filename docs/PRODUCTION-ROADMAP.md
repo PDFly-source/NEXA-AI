@@ -347,3 +347,22 @@ line; a line is only "verified" when the owner reports what the phone actually d
 | This roadmap and the handover rewritten from the source | `docs/PRODUCTION-ROADMAP.md`, `docs/HANDOVER.md` |
 | Smoke documentation updated | `scripts/smoke/README.md` |
 | Stale Android status claims corrected | `README.md` |
+
+---
+
+## 0.8.0 feature programme (owner request, 2026-12-05)
+
+The owner asked for a large feature list. Work is split into phases so each one can be
+tested before the next starts. Version bump and signed APK happen only after the last phase.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Voice routines (1.2), expense ledger (1.3), backup/restore (1.7), privacy shield (3.6), persona (4.4) | **DONE (code + CI)**, device testing pending |
+| 2 | Native surface: floating bubble gestures (1.6), NEXA Halo pill (3.2), home-screen widget and lock-screen shortcut (3.7), default-assistant launch (6.4), battery-friendly wake (4.3) | NOT STARTED |
+| 3 | AI-dependent: camera vision and screen Q&A (1.1), live translator (1.5), notification digest (5.1), circle-to-ask (5.2), voice inbox reply (5.4), PDF Q&A (5.5), multi-AI providers (4.1), proactive alerts (5.6) | NOT STARTED |
+| 4 | Agent work: cross-app missions (3.1), call summary and spam alert (3.3), driving mode (3.4), voice-to-notes cleanup (3.5) | NOT STARTED |
+| 5 | On-device hybrid brain (5.3) | **BLOCKED**: needs an on-device model with a redistributable licence and no paid service |
+| 6 | Full device verification of phases 1 to 4, then version bump and signed release | NOT STARTED (owner-gated) |
+
+Rules for this programme: no new mandatory permission without a visible reason, no claim of
+completion without a test, and the production signing gate stays manual (`DEPLOY-PRODUCTION`).

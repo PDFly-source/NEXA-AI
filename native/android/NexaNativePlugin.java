@@ -441,6 +441,27 @@ public class NexaNativePlugin extends Plugin {
 
     // ------------------------------------------------------------------ screen
 
+    /**
+     * Reports the app currently in front and whether NEXA must stay out of it. The shell asks
+     * this before it starts listening or reading the screen, so the banking/OTP shield is a
+     * decision the web layer can show the owner instead of a silent refusal.
+     */
+    @PluginMethod
+    public void privacyShield(PluginCall call) {
+        JSObject result = new JSObject();
+        NexaAccessibilityService service = NexaAccessibilityService.get();
+        String pkg = service == null ? "" : service.activePackage();
+        boolean blocked = NexaBridge.isBlockedPackage(pkg);
+        result.put("ok", true);
+        result.put("connected", service != null);
+        result.put("package", pkg);
+        result.put("blocked", blocked);
+        result.put("message", blocked
+            ? "NEXA pauses screen reading and listening in banking, payment and password apps."
+            : "Clear.");
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void readScreen(PluginCall call) {
         JSObject result = new JSObject();

@@ -104,7 +104,11 @@ await js(`(() => {
     requestNotifications: rec("requestNotifications"),
     setTheme: rec("setTheme"),
     getPermissionStates: () => { window.__calls.push("getPermissionStates"); return Promise.resolve(window.__states); },
-    readScreen: () => { window.__calls.push("readScreen"); return Promise.resolve({ ok: true, package: "com.example.app", text: "Inbox. Three new messages from Asha." }); },
+    readScreen: () => {
+      window.__calls.push("readScreen");
+      if (window.__shieldBlocked === true) return Promise.resolve({ ok: false, blocked: true, package: "com.phonepe.app", reason: "blocked_package" });
+      return Promise.resolve({ ok: true, package: "com.example.app", text: "Inbox. Three new messages from Asha." });
+    },
     screenAction: (args) => { window.__calls.push("screenAction:" + JSON.stringify(args)); return Promise.resolve({ ok: true, message: "done" }); },
     readNotifications: () => { window.__calls.push("readNotifications"); return Promise.resolve({ ok: true, connected: true, items: [{ app: "Messages", title: "Asha", text: "See you at 6" }] }); },
     mediaControl: (args) => { window.__calls.push("mediaControl:" + (args && args.action)); return Promise.resolve({ ok: true, message: "sent" }); },
@@ -121,7 +125,17 @@ await js(`(() => {
     volume: (args) => { window.__calls.push("volume:" + (args && args.action)); return Promise.resolve({ ok: true, percent: 60, action: args && args.action }); },
     ringerMode: (args) => { window.__calls.push("ringerMode:" + (args && args.mode)); return Promise.resolve({ ok: true, mode: args && args.mode }); },
     battery: () => { window.__calls.push("battery"); return Promise.resolve({ ok: true, percent: 72, charging: true }); },
-    clipboard: (args) => { window.__calls.push("clipboard:" + (args && args.action)); return Promise.resolve(args && args.action === "write" ? { ok: true, length: (args.text || "").length } : { ok: true, text: "Remember the keys" }); },
+    clipboard: (args) => {
+      window.__calls.push("clipboard:" + (args && args.action));
+      if (args && args.action === "write") { window.__clip = String(args.text || ""); return Promise.resolve({ ok: true, length: window.__clip.length }); }
+      return Promise.resolve({ ok: true, text: window.__clip || "Remember the keys" });
+    },
+    /* Mirrors the Java method: a blocked foreground package makes screen reads refuse. */
+    privacyShield: () => {
+      const blocked = window.__shieldBlocked === true;
+      window.__calls.push("privacyShield:" + blocked);
+      return Promise.resolve({ ok: true, connected: true, package: blocked ? "com.phonepe.app" : "com.example.app", blocked: blocked });
+    },
     webSearch: (args) => { window.__calls.push("webSearch:" + (args && args.site) + ":" + (args && args.query)); return Promise.resolve({ ok: true, site: args && args.site }); },
     dial: (args) => { window.__calls.push("dial:" + (args && args.number)); return Promise.resolve({ ok: true }); },
     map: (args) => { window.__calls.push("map:" + (args && args.mode) + ":" + (args && args.query)); return Promise.resolve({ ok: true }); },
@@ -316,9 +330,53 @@ const voice = await js(`(async () => {
   window.__calls.length = 0; window.__speech = [];
   await type("खोज cricket news");
   out.scriptSearch = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = []; window.__clip = "";
+  await type("aji 120 toka chai-biskut khalu");
+  out.expense = {
+    calls: window.__calls.slice(),
+    speech: window.__speech.slice(),
+    spend: (JSON.parse(localStorage.getItem("nexa-profile") || "{}").spend || []).slice(0, 3)
+  };
+  window.__calls.length = 0; window.__speech = [];
+  await type("aji kiman kharcha");
+  out.expenseTotal = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("good night nexa");
+  out.night = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = []; window.__clip = "";
+  await type("backup kora");
+  out.backup = { calls: window.__calls.slice(), speech: window.__speech.slice(), clip: window.__clip || "" };
+  window.__nexaNoReload = true;
+  window.__calls.length = 0; window.__speech = [];
+  await type("restore backup");
+  out.restore = {
+    calls: window.__calls.slice(),
+    speech: window.__speech.slice(),
+    stillThere: (JSON.parse(localStorage.getItem("nexa-profile") || "{}").spend || []).length
+  };
+  window.__nexaNoReload = false;
+  window.__calls.length = 0; window.__speech = [];
+  await type("your name is Nova");
+  out.persona = {
+    calls: window.__calls.slice(),
+    speech: window.__speech.slice(),
+    saved: (JSON.parse(localStorage.getItem("nexa-profile") || "{}").persona || {}).name || "",
+    live: window.NexaShell.persona()
+  };
+  window.__calls.length = 0; window.__speech = []; window.__shieldBlocked = true;
+  await type("read my screen");
+  out.shield = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__shieldBlocked = false;
+
   return { ready: true, out };
 })()`);
 const v = voice.out || {};
+/* The raw harness buckets are written next to the report so a failing assertion can be
+   diagnosed without re-running the whole suite. */
+try {
+  fs.mkdirSync(shots, { recursive: true });
+  fs.writeFileSync(`${shots}/harness.json`, JSON.stringify(v, null, 1));
+} catch { /* diagnostics only */ }
 check("voice routing exists on the device panel", voice.ready === true, voice);
 check("'read my screen' reads the screen and speaks the text",
   (v.screen?.calls || []).includes("readScreen") && /Asha/.test(v.screen?.speech?.[0]?.text || ""), v.screen);
@@ -355,8 +413,8 @@ check("'open camera' opens the camera app",
   (v.camera?.calls || []).includes("camera:photo"), v.camera);
 check("'copy hello world' writes the clipboard",
   (v.copy?.calls || []).includes("clipboard:write"), v.copy);
-check("'read clipboard' reads the clipboard",
-  (v.clipboard?.calls || []).includes("clipboard:read") && /keys/.test(v.clipboard?.speech?.[0]?.text || ""), v.clipboard);
+check("'read clipboard' reads back what was last written",
+  (v.clipboard?.calls || []).includes("clipboard:read") && /hello world/.test(v.clipboard?.speech?.[0]?.text || ""), v.clipboard);
 check("'call 9876543210' opens the dialer",
   (v.dial?.calls || []).includes("dial:9876543210"), v.dial);
 check("'whatsapp 9876543210' opens the wa.me link",
@@ -466,6 +524,45 @@ const realFailures = [...new Set(failures)];
 // A suite that produced no assertions must never look like a pass (a broken build used to
 // exit 1 only because of a JS error; if the error list is empty too, that would be silent).
 if (!results.length) results.push({ name: "smoke suite produced results", ok: false, detail: "the page never reached the first assertion" });
+// --- 1.3 expense ledger -------------------------------------------------------
+const sp = v.expense || {};
+check("'aji 120 toka chai-biskut khalu' saves the expense",
+  (sp.spend || []).some((x) => Number(x.a) === 120), sp.spend);
+check("the expense reply states today's total",
+  /Added ₹120/.test(sp.speech?.[0]?.text || "") && /Today ₹120/.test(sp.speech?.[0]?.text || ""), sp.speech?.[0]?.text);
+check("'aji kiman kharcha' reports the saved total",
+  /Today ₹120/.test(v.expenseTotal?.speech?.[0]?.text || ""), v.expenseTotal?.speech?.[0]?.text);
+
+// --- 1.2 routines -------------------------------------------------------------
+const night = v.night || {};
+check("'good night nexa' silences the ringer",
+  (night.calls || []).includes("ringerMode:silent"), night.calls);
+check("'good night nexa' sets the media volume",
+  (night.calls || []).includes("volume:set"), night.calls);
+check("the routine reply lists only what the device confirmed",
+  /silent mode on/.test(night.speech?.[0]?.text || "") && /volume 12%/.test(night.speech?.[0]?.text || ""), night.speech?.[0]?.text);
+
+// --- 1.7 backup and restore ---------------------------------------------------
+const bk = v.backup || {};
+check("'backup kora' copies a JSON backup to the clipboard",
+  (bk.calls || []).includes("clipboard:write") && /"nexa-profile"/.test(bk.clip || ""), (bk.clip || "").slice(0, 80));
+check("the backup carries the expense ledger", /spend/.test(bk.clip || ""), (bk.clip || "").length);
+const rs = v.restore || {};
+check("'restore backup' reads the clipboard and reports the count",
+  (rs.calls || []).includes("clipboard:read") && /Restored \d+ items/.test(rs.speech?.[0]?.text || ""), rs.speech?.[0]?.text);
+check("the restored profile still holds the expense", (rs.stillThere || 0) >= 1, rs.stillThere);
+
+// --- 4.4 persona --------------------------------------------------------------
+const ps = v.persona || {};
+check("'your name is Nova' renames the assistant",
+  ps.saved === "Nova" && /I am Nova/.test(ps.speech?.[0]?.text || ""), ps);
+check("the new name is live in the shell", (ps.live || {}).name === "Nova", ps.live);
+
+// --- 3.6 privacy shield -------------------------------------------------------
+const sh = v.shield || {};
+check("a banking app in front stops the screen read",
+  /stay out of it/.test(sh.speech?.[0]?.text || ""), sh.speech?.[0]?.text);
+
 const summary = {
   url,
   mode: "headless browser",

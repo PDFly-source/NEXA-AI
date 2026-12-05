@@ -741,6 +741,136 @@ function healSpeech(text){
   });
   return fixed.join(' ').replace(/\s+/g,' ').trim();
 }
+/* ===== 0.8.0 phase 1 helpers: persona, expense ledger, routines, backup, privacy shield =====
+   Every helper below either reads local storage or calls a real bridge method. None of them
+   invents a result: a routine lists only the actions the phone actually confirmed. */
+
+function nxName(){return (prof.persona&&prof.persona.name)||'NEXA'}
+
+/* 1.3 expense ledger. Entries are {a: amount, n: note, t: epoch ms} inside nexa-profile. */
+const SPEND_NOISE=['khalu','khalo','khaisu','khaise','kharcha','khoros','kharach','kharch','spent','spend','laglo','lagise','lagi','toka','taka','takar','rupees','rupee','rupaya','rupiya','rs','aaj','aji','today','আজি','খালো','खर्च','आज','है','हो'];
+function spendParse(text){
+  const t=asciiDigits(String(text||'').toLowerCase());
+  const m=t.match(/(?:₹|rs\.?|taka|toka|টকা|रुपये|rupees?|rupaya|rupiya)\s*([0-9]+(?:[.,][0-9]{1,2})?)\s*(.*)$/)
+    ||t.match(/([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:taka|toka|টকা|रुपये|rupees?|rupaya|rupiya)\s*(.*)$/);
+  if(!m)return null;
+  const amount=parseFloat(String(m[1]).replace(',','.'));
+  if(!isFinite(amount)||amount<=0||amount>1000000)return null;
+  let note=String(m[2]||'').toLowerCase();
+  SPEND_NOISE.forEach(function(w){note=note.split(w).join(' ')});
+  note=note.replace(/[^0-9a-z\u0980-\u09ff\u0900-\u097f ]+/g,' ').replace(/\s+/g,' ').trim();
+  return {amount:Math.round(amount*100)/100,note:note.slice(0,60)};
+}
+function spendTotals(){
+  const now=new Date();
+  const dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+  const monthStart=new Date(now.getFullYear(),now.getMonth(),1).getTime();
+  let day=0,month=0;
+  (prof.spend||[]).forEach(function(x){
+    const at=Number(x&&x.t)||0,amount=Number(x&&x.a)||0;
+    if(at>=dayStart)day+=amount;
+    if(at>=monthStart)month+=amount;
+  });
+  return {day:Math.round(day*100)/100,month:Math.round(month*100)/100,count:(prof.spend||[]).length};
+}
+function spendAdd(entry){
+  prof.spend=prof.spend||[];
+  prof.spend.unshift({a:entry.amount,n:entry.note||'expense',t:Date.now()});
+  if(prof.spend.length>2000)prof.spend.length=2000;
+  saveP();
+  return spendTotals();
+}
+function money(value){return '₹'+Number(value||0).toLocaleString(undefined,{maximumFractionDigits:2})}
+
+/* 1.2 routines: one command, several real device actions, honest about what failed. */
+async function runRoutine(name,raw,t){
+  const nv=NV(),done=[],failed=[];
+  const spec={night:{ringer:'silent',volume:12},meeting:{ringer:'silent',volume:8},focus:{ringer:'silent',volume:35},morning:{ringer:'normal',volume:70}}[name]||{};
+  if(spec.ringer&&nv&&nv.ringerMode){
+    const r=await nv.ringerMode({mode:spec.ringer}).catch(function(){return null});
+    if(r&&r.ok)done.push(spec.ringer==='silent'?'silent mode on':'ringer back to normal');
+    else if(r&&r.error==='dnd-permission')failed.push('silent mode (allow Do Not Disturb access)');
+    else failed.push('ringer mode');
+  }else if(spec.ringer)failed.push('ringer mode needs the Android app');
+  if(typeof spec.volume==='number'&&nv&&nv.volume){
+    const r=await nv.volume({action:'set',percent:spec.volume}).catch(function(){return null});
+    if(r&&r.ok)done.push('volume '+spec.volume+'%');else failed.push('volume');
+  }else if(typeof spec.volume==='number')failed.push('volume needs the Android app');
+  if(name==='night'){
+    const when=parseWhen(t);
+    if(when){
+      const date=whenDate(when);
+      if(nv&&nv.setAlarm){
+        const r=await nv.setAlarm({hour:date.getHours(),minute:date.getMinutes(),label:nxName()+' alarm'}).catch(function(){return null});
+        if(r&&r.ok)done.push('alarm for '+fmtWhen(date));else failed.push('alarm');
+      }else{
+        addReminder({n:nxName()+' alarm',d:fmtWhen(date),at:date.getTime(),kind:'alarm'});
+        armWebReminder({n:nxName()+' alarm',at:date.getTime()});
+        done.push('an in-app alarm for '+fmtWhen(date)+' (no system alarm in a browser)');
+      }
+    }
+  }
+  const head=name==='night'?'Good night.':name==='morning'?'Good morning.':name==='meeting'?'Meeting mode.':'Focus mode.';
+  const tail=failed.length?' Could not do: '+failed.join(', ')+'.':'';
+  if(!done.length)return head+' Nothing on this device responded, so nothing changed.'+tail;
+  return head+' '+done.join(', ')+'.'+tail;
+}
+
+/* 1.7 backup and restore: every nexa* key, as one JSON file the owner keeps. */
+function nexaBackupData(){
+  const store={};
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^nexa/i.test(k))store[k]=localStorage.getItem(k)}}catch(e){}
+  return {app:'NEXA AI',format:1,createdAt:new Date().toISOString(),count:Object.keys(store).length,store:store};
+}
+async function nexaBackup(){
+  const data=nexaBackupData(),json=JSON.stringify(data);
+  let copied=false;
+  const nv=NV();
+  if(nv&&nv.clipboard){const r=await nv.clipboard({action:'write',text:json}).catch(function(){return null});copied=!!(r&&r.ok)}
+  else if(navigator.clipboard){try{await navigator.clipboard.writeText(json);copied=true}catch(e){}}
+  return {json:json,bytes:json.length,copied:copied,count:data.count};
+}
+async function nexaRestore(json){
+  let data=null;
+  try{data=JSON.parse(json)}catch(e){throw new Error('That is not a NEXA backup file.')}
+  if(!data||typeof data!=='object'||!data.store||typeof data.store!=='object')throw new Error('That is not a NEXA backup file.');
+  const keys=Object.keys(data.store).filter(function(k){return /^nexa/i.test(k)});
+  if(!keys.length)throw new Error('That backup has no NEXA data in it.');
+  keys.forEach(function(k){try{localStorage.setItem(k,String(data.store[k]))}catch(e){}});
+  return keys.length;
+}
+
+/* 3.6 privacy shield: the native side already refuses banking/payment/password screens. This
+   asks it before the mic opens and stops listening the moment one of those apps comes forward. */
+async function shieldState(){
+  const nv=NV();
+  if(!nv||!nv.privacyShield)return {blocked:false,connected:false,package:''};
+  const r=await nv.privacyShield().catch(function(){return null});
+  return r&&r.ok?r:{blocked:false,connected:false,package:''};
+}
+let shieldTimer=null,shieldPaused=false,shieldTicks=0;
+function shieldStop(){if(shieldTimer){clearInterval(shieldTimer);shieldTimer=null}}
+function shieldStart(){
+  shieldStop();shieldTicks=0;
+  shieldTimer=setInterval(async function(){
+    shieldTicks++;
+    const s=await shieldState();
+    if(s.blocked&&active){
+      shieldPaused=true;active=false;
+      const nv=NV();try{nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}
+      setState('idle','Paused: a banking app is open.');
+      return;
+    }
+    if(shieldPaused&&!s.blocked&&!active){
+      shieldPaused=false;shieldStop();active=true;
+      setState('idle','Resumed.');
+      nativeListen(NV());
+      return;
+    }
+    if(shieldTicks>40)shieldStop();
+  },3000);
+}
+
 async function commandAction(text){
   const raw=String(text||'').trim();
   if(!raw)return null;
@@ -825,6 +955,7 @@ async function commandAction(text){
   if(/^(read (the )?screen|screen porh|screen-ot ki|summar(y|ise) (this )?(screen|page))/.test(t)){
     if(!nv||!nv.readScreen)return 'Reading the screen works in the NEXA Android app with the accessibility service on.';
     const r=await nv.readScreen().catch(()=>null);
+    if(r&&r.blocked)return 'This looks like a banking or password screen, so I stay out of it.';
     if(!r||!r.ok)return 'I could not read the screen. Turn on the NEXA accessibility service first.';
     const words=String(r.text||'').split(/\s+/).filter(Boolean).slice(0,28).join(' ');
     return words?('On screen: '+words+(String(r.text||'').split(/\s+/).length>28?'…':'')):'The screen is empty.';
@@ -835,7 +966,7 @@ async function commandAction(text){
     const r=await nv.screenAction({action:'scroll',direction:dir}).catch(()=>null);
     return r&&r.ok?('Scrolled '+dir+'.'):'This screen does not scroll.';
   }
-  if(/^(go back|back|pisot ja)/.test(t)){
+  if(/^(go back|back\b|pisot ja)/.test(t)){
     if(!nv||!nv.screenAction)return 'Going back by voice works in the NEXA Android app.';
     const r=await nv.screenAction({action:'back'}).catch(()=>null);
     return r&&r.ok?'Went back.':'Could not go back.';
@@ -866,6 +997,26 @@ async function commandAction(text){
     if(!nv||!nv.screenAction)return 'Typing by voice works in the NEXA Android app.';
     const r=await nv.screenAction({action:'type',text:value}).catch(()=>null);
     return r&&r.ok?'Typed into the focused field.':'No editable field is focused.';
+  }
+
+  /* ---- 1.2 routines: one command, several actions ---- */
+  const routineName=/good ?night|shubho ?ratri|শুভ ৰাত্ৰি|शुभ रात्रि/.test(t)?'night'
+    :/meeting (mode|mood)|মিটিং মোড|मीटिंग मोड/.test(t)?'meeting'
+    :/focus (mode|time)|study (mode|time)|পঢ়াৰ মোড|फोकस मोड/.test(t)?'focus'
+    :/morning routine|সকালৰ ৰুটিন|सुबह रूटीन/.test(t)?'morning':null;
+  if(routineName)return await runRoutine(routineName,raw,t);
+
+  /* ---- 1.3 expenses: "aji 120 toka chai-biskut khalu" ---- */
+  const spendQuery=hit(t,['kharcha','khoros','kharach','kharch','expense','expenses','spent','spend','খৰচ','खर्च']);
+  if(spendQuery&&hit(t,['total','kiman','summary','hisab','report','how much','koto','কিমান','कितना','आज','today','aji','আজি','month','mah','মাহ'])){
+    const totals=spendTotals();
+    if(!totals.count)return 'No expenses saved yet. Say something like “aji 120 toka chai khalu”.';
+    return 'Today '+money(totals.day)+', this month '+money(totals.month)+' across '+totals.count+' entries.';
+  }
+  const spendParsed=spendParse(raw);
+  if(spendParsed&&(hit(t,['khalu','khalo','khaisu','kharcha','khoros','kharach','kharch','spent','spend','laglo','lagise','খালো','खर्च'])||spendQuery)){
+    const totals=spendAdd(spendParsed);
+    return 'Added '+money(spendParsed.amount)+(spendParsed.note?' for '+spendParsed.note:'')+'. Today '+money(totals.day)+', this month '+money(totals.month)+'.';
   }
 
   /* ---- alarms, timers, reminders, calendar ---- */
@@ -990,6 +1141,41 @@ async function commandAction(text){
     return 'WhatsApp needs the Android app.';
   }
 
+  /* ---- 1.7 backup and restore ---- */
+  if(hit(t,['backup','বেকআপ','बैकअप'])&&hit(t,['kora','koro','export','save','create','লো','কৰ','बनाओ'])){
+    const made=await nexaBackup();
+    if(!made.count)return 'There is nothing saved to back up yet.';
+    return 'Backup ready: '+made.count+' items, '+Math.round(made.bytes/1024)+' KB'+(made.copied?', copied to the clipboard.':'. Copy it from the backup screen.')+' Keep that file safe.';
+  }
+  if(hit(t,['restore','পুনৰুদ্ধাৰ','पुनर्स्थापित'])&&hit(t,['backup','বেকআপ','बैकअप','kora','koro','from'])){
+    const nvB=NV();
+    let text='';
+    if(nvB&&nvB.clipboard){const r=await nvB.clipboard({action:'read'}).catch(function(){return null});text=String((r&&r.text)||'')}
+    else if(navigator.clipboard){try{text=await navigator.clipboard.readText()}catch(e){}}
+    if(!text)return 'Copy the backup text first, then say “restore backup”.';
+    try{
+      const count=await nexaRestore(text);
+      if(!window.__nexaNoReload)setTimeout(function(){try{location.reload()}catch(e){}},600);
+      return 'Restored '+count+' items from the backup. Reloading.';
+    }catch(e){return e instanceof Error?e.message:'That backup could not be restored.'}
+  }
+
+  /* ---- 4.4 persona: the assistant's own name and tone ---- */
+  const nameMatch=raw.match(/(?:your name is|call yourself|tomar naam|tomar nam|tumar naam|তোমাৰ নাম|तुम्हारा नाम|नाम रखो)\s+([^\s].{1,24})$/i);
+  if(nameMatch){
+    const wanted=nameMatch[1].trim().replace(/[.?!]+$/,'').slice(0,24);
+    if(wanted){
+      prof.persona.name=wanted;saveP();
+      try{if(typeof renderPersona==='function')renderPersona()}catch(e){}
+      return 'Okay, I am '+wanted+' from now on.';
+    }
+  }
+  const toneMatch=t.match(/\b(formal|friendly|casual)\b/);
+  if(toneMatch&&hit(t,['tone','style','kotha kua','kotha','व्यवहार','sawal'])){
+    prof.persona.tone=toneMatch[1];saveP();
+    return 'Tone set to '+toneMatch[1]+'.';
+  }
+
   /* ---- theme, voice, language ---- */
   if(/\b(theme|colour|color|ultra violet|cyber neon|stealth ice|aurora|emerald)\b/.test(t)){
     const idx=THEMES.findIndex(function(x){return t.indexOf(x[0].toLowerCase().split(' ')[0])>=0});
@@ -1008,7 +1194,9 @@ async function commandAction(text){
 
   return null;
 }
-window.NexaShell={run:commandAction,parseWhen:parseWhen,whenDate:whenDate,mathAnswer:mathAnswer};
+window.NexaShell={run:commandAction,parseWhen:parseWhen,whenDate:whenDate,mathAnswer:mathAnswer,
+  backup:nexaBackup,restore:nexaRestore,backupData:nexaBackupData,spendParse:spendParse,spendTotals:spendTotals,spendAdd:spendAdd,
+  routine:runRoutine,shieldState:shieldState,persona:()=>({name:nxName(),tone:(prof.persona&&prof.persona.tone)||'friendly'})};
 
 /* Real device actions run before any chat answer, so "open YouTube" opens YouTube. */
 function localAction(text){
@@ -1055,6 +1243,10 @@ function listen(){const nv=NV();if(nv){nativeListen(nv);return}
 /* Native path: one tap, one sentence. Errors are reported, never faked. */
 async function nativeListen(nv){
   if(!active)return;
+  /* 3.6: never open the mic while a banking, payment or password app is in front. */
+  const shield=await shieldState();
+  if(shield.blocked){active=false;shieldStop();setState('idle','I stay quiet while a banking app is open.');return}
+  shieldStart();
   const token=++nativeToken;onlineOffer=false;
   setState('listening');$('say').textContent='';
   let online=false;try{online=localStorage.getItem('nexa.online-voice')==='1'}catch(e){}
@@ -1076,7 +1268,7 @@ function demo(){demoOn=true;setState('listening','Listening… (demo)');$('say')
   const iv=setInterval(()=>{if(!demoOn)return clearInterval(iv);n++;$('say').textContent=txt.slice(0,n).join(' ');if(n>=txt.length){clearInterval(iv);setTimeout(()=>{if(!demoOn)return;setState('thinking','Thinking… (demo)');setTimeout(()=>{if(!demoOn)return;setState('speaking','Speaking… (demo)');$('say').textContent='Sure! Here is a calm plan for your day.';setTimeout(()=>{if(!demoOn)return;demoOn=false;setState('idle','Mic is blocked here. Open it on your own site to use voice');$('say').textContent=''},3600)},1700)},600)}},550)}
 async function toggle(){if(demoOn){demoOn=false;setState('idle');$('say').textContent='';return}
   if(active&&onlineOffer){onlineOffer=false;try{localStorage.setItem('nexa.online-voice','1')}catch(e){}nativeListen(NV());return}
-  if(active){active=false;++nativeToken;const nv=NV();try{nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}try{rec&&rec.abort()}catch(e){}try{nv&&nv.stopSpeaking&&nv.stopSpeaking()}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();setState('idle');$('say').textContent='';return}
+  if(active){active=false;shieldStop();++nativeToken;const nv=NV();try{nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}try{rec&&rec.abort()}catch(e){}try{nv&&nv.stopSpeaking&&nv.stopSpeaking()}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();setState('idle');$('say').textContent='';return}
   active=true;if(!NV())await initMic();listen()}
 $('mic').onclick=toggle;$('orb').onclick=toggle;
 
@@ -1133,7 +1325,11 @@ try{const n=localStorage.getItem('nexa-name');if(n){$('pname').value=n;setName(n
 renderConvs();
 /* ===== profile & memory, AI connection, 3-dot menu ===== */
 const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let prof=Object.assign({first:'',last:'',photo:'',mem:'',saved:[],rem:[],rout:[{n:'Good morning',d:'Say “good morning” for the time and date'}]},ld('nexa-profile',{}));
+let prof=Object.assign({first:'',last:'',photo:'',mem:'',saved:[],rem:[],rout:[{n:'Good morning',d:'Say “good morning” for the time and date'}],spend:[]},ld('nexa-profile',{}));
+/* The assistant's own identity is owner-editable (4.4): name, spoken voice names and tone.
+   Nested objects are merged by hand because Object.assign above only copies the top level. */
+prof.persona=Object.assign({name:'NEXA',tone:'friendly',female:'NEXA Aura',male:'NEXA Nova'},prof.persona||{});
+prof.spend=Array.isArray(prof.spend)?prof.spend:[];
 let prefs=Object.assign({voice:'female',sr:false,sc:false,hey:false,bub:false,call:false,notif:false},ld('nexa-prefs',{}));
 /* ===== one voice preference for the whole app =====
    The workspace page stores voice and language in nexa-ai.capabilities.v1; this shell used

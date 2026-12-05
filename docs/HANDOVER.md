@@ -1,3 +1,31 @@
+## 0.8.0 phase 1 — implemented, CI-verified, device testing pending
+
+Version stays **0.7.0** until every phase below is finished; the owner asked for the version
+bump and the signed build only after the whole feature list lands. Nothing here changes the
+package identity or the signing setup.
+
+Shipped in this phase (source + tests on `main`):
+
+| Feature | Where | Evidence |
+| --- | --- | --- |
+| 1.2 voice routines (`good night nexa`, `meeting mode`, `focus mode`, `morning routine`) | `runRoutine()` in `public/nexa-app.html` | smoke: ringer + volume calls asserted, reply lists only confirmed actions |
+| 1.3 expense ledger (`aji 120 toka chai-biskut khalu`, `aji kiman kharcha`) | `spendParse/spendAdd/spendTotals`, entries in `nexa-profile.spend` | smoke: entry saved, today/month totals spoken |
+| 1.7 backup and restore (`backup kora`, `restore backup`) | `nexaBackup/nexaRestore`, every `nexa*` key as one JSON | smoke: clipboard round trip, item count, ledger survives restore |
+| 3.6 privacy shield | `privacyShield` bridge method + `shieldState()` guard on the mic | smoke: blocked package refuses the screen read with the shield message |
+| 4.4 persona (`your name is Nova`, `formal/friendly/casual` tone) | `prof.persona`, `nxName()` | smoke: name saved, live in the shell |
+
+Design rules kept: no new Android permission, no server call, nothing is reported as done
+unless the bridge confirmed it. A routine that the phone refuses (for example silent mode
+without Do Not Disturb access) says so in the reply instead of pretending.
+
+The privacy shield is two-sided on purpose. `NexaBridge.isBlockedPackage()` already refused
+banking, payment and password packages for screen reads; `privacyShield` now lets the web
+layer ask before it opens the microphone, and `shieldStart()` stops listening within three
+seconds of one of those apps coming to the front.
+
+Still pending for these five: physical-device runs (routine DND grant, shield against a real
+banking app, expense and backup round trip on the phone). CI cannot prove any of that.
+
 ## Current authoritative status — v0.7.0 (owner-confirmed Android 16 install + upgrade)
 
 This section supersedes older release snapshots and historical audit notes later in this file. Treat older version-specific sections as records of those releases, not as the current state.

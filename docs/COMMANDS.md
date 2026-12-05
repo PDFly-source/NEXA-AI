@@ -78,3 +78,21 @@ so instead of failing silently.
 These need data or permissions NEXA does not hold, so they are absent rather than faked:
 reading SMS, contacting a person by name from the address book, posting to social apps,
 and controlling other apps' internals. "Call <name>" resolves numbers only.
+
+## Routines, money, backup and persona (0.8.0 phase 1)
+
+| Say | What happens |
+| --- | --- |
+| "Good night NEXA" / "শুভ ৰাত্ৰি" | Silent mode, media volume 12%, and an alarm if you gave a time |
+| "Meeting mode" / "মিটিং মোড" | Silent mode and volume 8% |
+| "Focus mode" / "পঢ়াৰ মোড" | Silent mode and volume 35% |
+| "Morning routine" | Ringer back to normal, volume 70% |
+| "Aji 120 toka chai-biskut khalu" | Saves ₹120 to today's expenses and reads back today and month totals |
+| "Aji kiman kharcha" / "expense total" | Today's and this month's totals with the entry count |
+| "Backup kora" | Copies one JSON backup of every NEXA key to the clipboard |
+| "Restore backup" | Reads that JSON from the clipboard, restores it and reloads |
+| "Your name is Nova" | Renames the assistant; the new name is used from then on |
+| "Formal tone" / "friendly tone" / "casual tone" | Sets the reply tone |
+
+Every reply lists only the actions the phone confirmed. A routine that the device refused
+(for example silent mode without Do Not Disturb access) names what failed.

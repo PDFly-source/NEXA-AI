@@ -327,6 +327,11 @@ export async function runVoiceCommand(
 
   if (/(read|what|tell|describe|summar|see).*(screen|display)|^screen$/.test(text)) {
     const result = await bridge?.readScreen?.();
+    /* The native layer refuses banking, payment and password screens. Say that plainly
+       instead of telling the owner to switch on a service that is already running. */
+    if (result?.blocked === true) {
+      return done("screen", "This looks like a banking or password screen, so I stay out of it.", false, result);
+    }
     if (!result || result.ok !== true) {
       return done("screen", String(result?.message ?? "Turn on the NEXA screen service first."), false, result);
     }
