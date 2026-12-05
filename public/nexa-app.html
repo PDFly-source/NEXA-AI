@@ -331,6 +331,12 @@ try{addEventListener('error',()=>setTimeout(__nexaStartLoop,0));addEventListener
 setTimeout(__nexaStartLoop,0);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 /* Android WebView has no Web Speech API, so the APK talks to the native recogniser instead. */
+/* The page can be open while the phone already holds the key: ask the native side instead of
+   telling the owner to "connect a service". */
+let __nativeKey='';
+function nativeAiKey(){return __nativeKey}
+function nativeAsk(text){const nv=NV();if(!nv||!nv.askAi)return Promise.resolve('');
+  return nv.askAi({prompt:String(text||''),lang:voiceLang()}).then(r=>(r&&r.ok&&r.answer)?String(r.answer):'').catch(()=>'')}
 const NV=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;/* the native shell is detected by any real capability, not only speech */return p&&(p.startListening||p.openApp||p.speak||p.speakWait)?p:null}catch(e){return null}};
 let nativeToken=0,onlineOffer=false;
 const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
@@ -535,7 +541,8 @@ async function reply(text){const t=text.toLowerCase();
   if(/\b(date|today|tarikh)\b/.test(t))return"Today is "+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+".";
   if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
   if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
-  return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
+  const na=await nativeAsk(text);if(na)return na;
+  return(nativeAiKey()||ai.key)?"I could not reach the AI just now. Check the connection and ask again.":"Add your Gemini API key in AI connections, and I will answer this properly."}
 function speak(text){const nv=NV(),gender=voiceGender(),lang=voiceLang();
   /* A downloaded pack speaks NEXA's fixed lines itself; everything else keeps the device voice. */
   const clip=packClipFor(text);
@@ -1938,6 +1945,12 @@ try{
 }catch(e){}
 try{startAlerts()}catch(e){}
 let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1900)}
+/* Boot: take the key the phone already stored (saved from settings or another session). */
+try{const nv=NV();if(nv&&nv.getAiConfig)nv.getAiConfig().then(r=>{
+  if(!r)return;
+  if(r.key){__nativeKey=r.key;if(!ai.key)ai.key=r.key}
+  if(r.lang&&!ai.lang)ai.lang=r.lang;
+}).catch(()=>{})}catch(e){}
 const nav=$('nav'),closeNav=()=>nav.classList.remove('open'),HELLO='<div class="hello" id="hello"><b>Hi, I’m NEXA</b>Ask me anything or tell me what to do.</div>';
 function openSheet(k){buildSheet();const p=$('panel');p.classList.remove('prof','set');p.classList.add(k,'show')}
 $('navBtn').onclick=()=>{renderConvs();nav.classList.add('open')};$('nb').onclick=closeNav;$('nx').onclick=closeNav;
@@ -1951,7 +1964,7 @@ reply=async function(t){const l=t.toLowerCase();
   if(/^(please )?remember (that )?(.+)/.test(l)){prof.saved.unshift(t.replace(/^(please )?remember (that )?/i,''));saveP();renderLists();return'Got it. I’ll remember that.'}
   if(/remind me (to )?(.+)/.test(l)){prof.rem.unshift(t.replace(/.*remind me (to )?/i,''));saveP();renderLists();return'Reminder saved: '+prof.rem[0]+'.'}
   if(/good morning/.test(l))return'Good morning'+(prof.first?', '+prof.first:'')+'! It’s '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' on '+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+'.';
-  if(ai.key&&!/colou?r|theme/.test(l)){try{
+  if((ai.key||nativeAiKey())&&!/colou?r|theme/.test(l)){try{
     const hist=curC().m.slice(-10).map(x=>({role:x[0]==='u'?'user':'model',parts:[{text:x[1]}]}));
     const sys='You are NEXA, a warm, concise personal voice assistant. Keep answers short and natural for speech unless asked for detail.'+(prof.first?' The user’s name is '+prof.first+'.':'')+(prof.mem?' Always remember: '+prof.mem:'')+(prof.saved.length?' Saved facts: '+prof.saved.slice(0,20).join('; '):'')+' Reply in '+langs[li][0]+' unless the user writes in another language.';
     return await gemini({systemInstruction:{parts:[{text:sys}]},contents:hist.concat({role:'user',parts:[{text:t}]})})}catch(e){return'Gemini error: '+e.message}}

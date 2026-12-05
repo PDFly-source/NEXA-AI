@@ -1220,6 +1220,46 @@ public class NexaNativePlugin extends Plugin {
      * preference have to live on the device too. The key is only stored when the owner ticked
      * "remember", and it is cleared the moment that changes.
      */
+    /** The WebView reads the key the phone already stored, so a saved key works everywhere. */
+    @PluginMethod
+    public void getAiConfig(PluginCall call) {
+        Context ctx = getContext();
+        JSObject out = new JSObject();
+        String key = NexaBridge.recall(ctx, NexaBridge.KEY_GEMINI_KEY);
+        out.put("key", key == null ? "" : key);
+        out.put("hasKey", NexaBridge.hasGeminiKey(ctx));
+        out.put("lang", NexaBridge.recall(ctx, NexaBridge.KEY_AI_LANG));
+        out.put("gender", NexaBridge.recall(ctx, NexaBridge.KEY_TTS_GENDER));
+        out.put("model", NexaBridge.liveModel(ctx));
+        call.resolve(out);
+    }
+
+    /**
+     * One question, one spoken-sized answer, no WebView. Used by the shell when its own page
+     * has no key but the phone does, and by anything that cannot reach the Live socket.
+     */
+    @PluginMethod
+    public void askAi(final PluginCall call) {
+        final String prompt = call.getString("prompt", call.getString("text", ""));
+        String stored = NexaBridge.recall(getContext(), NexaBridge.KEY_AI_LANG);
+        final String lang = call.getString("lang", stored);
+        new Thread(new Runnable() {
+            public void run() {
+                JSObject out = new JSObject();
+                String answer = null;
+                try {
+                    answer = NexaAi.ask(getContext(), prompt, lang);
+                } catch (Throwable t) {
+                    Log.w("NexaAi", "askAi failed", t);
+                }
+                out.put("ok", answer != null && !answer.isEmpty());
+                out.put("answer", answer == null ? "" : answer);
+                out.put("hasKey", NexaBridge.hasGeminiKey(getContext()));
+                call.resolve(out);
+            }
+        }, "nexa-askai").start();
+    }
+
     @PluginMethod
     public void setAiConfig(PluginCall call) {
         Context ctx = getContext();

@@ -433,7 +433,7 @@ public class NexaWakeService extends Service
         }
         String key = NexaBridge.recall(this, NexaBridge.KEY_GEMINI_KEY);
         if (key == null || key.isEmpty()) {
-            reply("Gemini key add karo, phir main jawab de sakti hoon.", true);
+            reply("Gemini key add karo AI connections me, phir main jawab dungi.", true);
             return;
         }
         final String prompt = text;
@@ -441,11 +441,26 @@ public class NexaWakeService extends Service
             public void run() {
                 String answer;
                 boolean failed = false;
+                String lang = NexaBridge.recall(NexaWakeService.this, NexaBridge.KEY_AI_LANG);
                 try {
-                    answer = NexaLiveSocket.ask(NexaWakeService.this, NexaBridge.recall(NexaWakeService.this, NexaBridge.KEY_GEMINI_KEY),
-                        prompt, NexaBridge.recall(NexaWakeService.this, NexaBridge.KEY_AI_LANG));
-                } catch (Exception e) {
-                    answer = "Internet se jawab nahi mila.";
+                    answer = NexaLiveSocket.ask(NexaWakeService.this,
+                        NexaBridge.recall(NexaWakeService.this, NexaBridge.KEY_GEMINI_KEY), prompt, lang);
+                } catch (Throwable t) {
+                    Log.w(TAG, "live answer failed, trying REST", t);
+                }
+                if (answer == null || answer.trim().isEmpty()) {
+                    // The socket can be closed or the model can be busy; the REST call uses the
+                    // same saved key and still answers with no page open.
+                    try {
+                        answer = NexaAi.ask(NexaWakeService.this, prompt, lang);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "REST answer failed", t);
+                    }
+                }
+                if (answer == null || answer.trim().isEmpty()) {
+                    answer = NexaBridge.hasGeminiKey(NexaWakeService.this)
+                        ? "Abhi jawab nahi mila. Internet check karo."
+                        : "Gemini key add karo AI connections me, phir main jawab dungi.";
                     failed = true;
                 }
                 final String say = answer;
