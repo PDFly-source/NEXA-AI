@@ -15,6 +15,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Log;
+import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.webkit.WebSettings;
@@ -27,7 +28,9 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -419,6 +422,41 @@ public final class NexaBridge {
         }
     }
 
+    /**
+     * Where the native wake engine reports to. The Capacitor plugin installs a sink that
+     * forwards into the WebView; when the app is closed the sink is simply absent and the
+     * service keeps working from its notification.
+     */
+    public interface WakeSink {
+        void onWake(String phrase);
+        void onState(boolean running, String reason);
+        void onError(String message);
+    }
+
+    private static volatile WakeSink wakeSink;
+
+    public static void setWakeSink(WakeSink sink) {
+        wakeSink = sink;
+    }
+
+    public static void emitWake(String phrase) {
+        WakeSink sink = wakeSink;
+        if (sink == null) return;
+        try { sink.onWake(phrase); } catch (Exception ignored) {}
+    }
+
+    public static void emitWakeState(boolean running, String reason) {
+        WakeSink sink = wakeSink;
+        if (sink == null) return;
+        try { sink.onState(running, reason); } catch (Exception ignored) {}
+    }
+
+    public static void emitWakeError(String message) {
+        WakeSink sink = wakeSink;
+        if (sink == null) return;
+        try { sink.onError(message); } catch (Exception ignored) {}
+    }
+
     public static boolean isAtLeast(int sdk) {
         return Build.VERSION.SDK_INT >= sdk;
     }
@@ -632,15 +670,27 @@ public final class NexaBridge {
         return new File(ctx.getFilesDir(), MODEL_DIR);
     }
 
-    /** The directory Vosk should load: the one containing am/final.mdl, or null. */
+    /**
+     * The directory Vosk should load: the one containing am/final.mdl, or null.
+     * The archive nests its payload in a folder whose name changes between model versions,
+     * and some unzip paths add a second level, so the search walks down instead of assuming
+     * one layout. A wrong guess here used to look exactly like "the model never loads".
+     */
     public static File voskModelDir(Context ctx) {
         File base = modelPackDir(ctx);
         if (new File(base, "am/final.mdl").isFile()) return base;
-        File[] kids = base.listFiles();
-        if (kids != null) {
-            for (File kid : kids) {
-                if (kid.isDirectory() && new File(kid, "am/final.mdl").isFile()) return kid;
-            }
+        return findModelRoot(base, 0);
+    }
+
+    private static File findModelRoot(File dir, int depth) {
+        if (dir == null || depth > 4) return null;
+        File[] kids = dir.listFiles();
+        if (kids == null) return null;
+        for (File kid : kids) {
+            if (!kid.isDirectory()) continue;
+            if (new File(kid, "am/final.mdl").isFile()) return kid;
+            File deeper = findModelRoot(kid, depth + 1);
+            if (deeper != null) return deeper;
         }
         return null;
     }
@@ -728,23 +778,129 @@ public final class NexaBridge {
         f.delete();
     }
 
-    /** Plays one pack clip. Returns false when the clip is missing, so JS can fall back to TTS. */
+    /** A clip smaller than this is a stub or a broken download, not speech. */
+    private static final long MIN_CLIP_BYTES = 2048L;
+
+    /** Plays one pack clip. Returns false when the clip is missing or unplayable, so JS falls back to TTS. */
     public static boolean playClip(Context ctx, String id) {
+        return playClip(ctx, id, null);
+    }
+
+    public static boolean playClip(Context ctx, String id, final SpeechDone onDone) {
         if (id == null || !id.matches("[a-z0-9_]{1,40}")) return false;
         File f = new File(new File(packDir(ctx), "clips"), id + ".mp3");
         if (!f.isFile()) return false;
+        if (f.length() < MIN_CLIP_BYTES) {
+            Log.w(TAG, "clip too small, treated as broken: " + id + " (" + f.length() + " bytes)");
+            return false;
+        }
         try {
+            stopSpeaking();
             if (packPlayer != null) { packPlayer.release(); packPlayer = null; }
-            packPlayer = MediaPlayer.create(ctx, Uri.fromFile(f));
-            if (packPlayer == null) return false;
+            packPlayer = new MediaPlayer();
+            packPlayer.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
+            packPlayer.setDataSource(ctx, Uri.fromFile(f));
             packPlayer.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-                @Override public void onCompletion(MediaPlayer mp) { mp.release(); }
+                @Override public void onCompletion(MediaPlayer mp) {
+                    mp.release();
+                    if (packPlayer == mp) packPlayer = null;
+                    if (onDone != null) onDone.onDone(true);
+                }
             });
+            packPlayer.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                @Override public boolean onError(MediaPlayer mp, int what, int extra) {
+                    Log.w(TAG, "clip failed to play (" + what + "/" + extra + "), falling back to TTS");
+                    try { mp.release(); } catch (Exception ignored) {}
+                    if (packPlayer == mp) packPlayer = null;
+                    if (onDone != null) onDone.onDone(false);
+                    return true;
+                }
+            });
+            packPlayer.prepare();
             packPlayer.start();
             return true;
         } catch (Exception e) {
             Log.w(TAG, "playClip: " + e);
+            if (onDone != null) onDone.onDone(false);
             return false;
         }
+    }
+
+    public static void stopSpeaking() {
+        try {
+            if (packPlayer != null) { packPlayer.release(); packPlayer = null; }
+        } catch (Exception ignored) {}
+        try {
+            if (tts != null) tts.stop();
+        } catch (Exception ignored) {}
+    }
+
+    // ------------------------------------------------------------------
+    // One voice path for every native line: the studio clip when the pack really has that
+    // exact line, the device voice otherwise. A missing, stub or corrupt clip can only ever
+    // cost the clip, never the reply.
+    // ------------------------------------------------------------------
+    private static final Map<String, String> clipIndex = new HashMap<>();
+
+    private static String normaliseText(String text) {
+        if (text == null) return "";
+        return text.toLowerCase(Locale.US).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private static synchronized void ensureClipIndex(Context ctx) {
+        if (!clipIndex.isEmpty()) return;
+        try {
+            File manifest = new File(packDir(ctx), "manifest.json");
+            if (!manifest.isFile()) return;
+            JSONObject m = new JSONObject(readFile(manifest));
+            JSONArray clips = m.optJSONArray("clips");
+            if (clips == null) return;
+            for (int i = 0; i < clips.length(); i++) {
+                JSONObject clip = clips.optJSONObject(i);
+                if (clip == null) continue;
+                String id = clip.optString("id", "");
+                String text = clip.optString("text", "");
+                if (id.isEmpty() || text.isEmpty()) continue;
+                String gender = normaliseGender(clip.optString("gender", ""));
+                clipIndex.put(normaliseText(text) + "|" + gender, id);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "ensureClipIndex: " + e);
+        }
+    }
+
+    /** The clip that says exactly this line in this voice, or null. */
+    public static String clipForText(Context ctx, String text, String gender) {
+        ensureClipIndex(ctx);
+        String key = normaliseText(text);
+        if (key.isEmpty()) return null;
+        String want = normaliseGender(gender);
+        String id = clipIndex.get(key + "|" + want);
+        if (id == null) id = clipIndex.get(key + "|male");
+        if (id == null) id = clipIndex.get(key + "|female");
+        return id;
+    }
+
+    /** Clip first, device voice second. Always answers. */
+    public static void saySmart(final Context ctx, final String text, final String lang,
+                                final String gender, final SpeechDone onDone) {
+        if (text == null || text.trim().isEmpty()) {
+            if (onDone != null) onDone.onDone(false);
+            return;
+        }
+        String id = clipForText(ctx, text, gender);
+        if (id != null) {
+            boolean started = playClip(ctx, id, new SpeechDone() {
+                @Override public void onDone(boolean played) {
+                    if (!played) speakWait(ctx, text, lang, gender, onDone);
+                    else if (onDone != null) onDone.onDone(true);
+                }
+            });
+            if (started) return;
+        }
+        speakWait(ctx, text, lang, gender, onDone);
     }
 }

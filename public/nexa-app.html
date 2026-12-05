@@ -1954,10 +1954,20 @@ function pickVoice(gender){const want=normaliseGender(gender);if(!want||!('speec
 
 /* popover menu */
 const TG=[['sr','Screen reading','NEXA can see what is on your screen'],['sc','Screen control','NEXA can tap, type and scroll for you'],['hey','Hey NEXA','Say “Hey NEXA” to wake NEXA while this page is open (beta)'],['bub','Bubble on Hey NEXA','NEXA listens in a small bubble and does not open the app'],['call','Call assistant','NEXA tells you who is calling and can answer or end calls by voice'],['notif','Notification access','NEXA can read your notifications and control music, only when you ask']];
-document.body.insertAdjacentHTML('beforeend','<div class="pop" id="pop"><div class="pr" id="prc">'+ico(PAL)+'<span>Colour</span><i class="dt"></i>'+ico(pa('M9 6l6 6-6 6'))+'</div><div class="pl"></div><div class="vrow"><span>Voice: <b class="vl"></b></span><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div></div><div class="pl"></div>'+TG.map(t=>'<div class="tg" data-k="'+t[0]+'"><div><b>'+t[1]+'</b><small>'+t[2]+'</small></div><i class="tsw"></i></div>').join('')+'</div>');
+document.body.insertAdjacentHTML('beforeend','<div class="pop" id="pop"><div class="pr" id="prc">'+ico(PAL)+'<span>Colour</span><i class="dt"></i>'+ico(pa('M9 6l6 6-6 6'))+'</div><div class="pl"></div><div class="vrow"><span>Voice: <b class="vl"></b></span><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div></div><div class="pl"></div>'+TG.map(t=>'<div class="tg" data-k="'+t[0]+'"><div><b>'+t[1]+'</b><small>'+t[2]+'</small></div><i class="tsw"></i></div>').join('')+'<div class="pl"></div><div class="pr" id="prv">'+ico(pa('M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3'))+'<span>Test voice</span>'+ico(pa('M9 6l6 6-6 6'))+'</div></div>');
 $('menuBtn').innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
 const pop=$('pop');
 $('menuBtn').onclick=e=>{e.stopPropagation();pop.classList.toggle('show')};
+/* One honest button: plays a real line through clip-then-device-voice and says which path ran. */
+function testVoice(){if(!isNative()){toast('Voice test runs in the NEXA Android app');return}
+  const line='Yes, I am listening.';const q=nn('testVoice',{text:line});
+  if(!q||typeof q.then!=='function'){toast('Voice test is not available in this build');return}
+  toast('Playing a test line…');
+  q.then(r=>{if(!r){toast('Voice test failed to start');return}
+    if(r.clip)toast('Studio clip playing'+(r.packReady?'':' (pack incomplete)'));
+    else if(r.packReady)toast('No clip for that line — using the device voice');
+    else toast('Voice pack not downloaded — using the device voice')}).catch(()=>toast('Voice test failed'))}
+const _prv=$('prv');if(_prv)_prv.onclick=()=>{pop.classList.remove('show');testVoice()};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
 $('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
 function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));const g=voiceGender();document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===g));document.querySelectorAll('.vl').forEach(e=>e.textContent=g==='female'?'Female':g==='male'?'Male':'System')}
@@ -1974,7 +1984,7 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{
 /* ---- feature toggles: permission & setup flow ---- */
 const NN=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;if(p)return p}catch(e){}return window.NexaNative||null};
 const isNative=()=>!!NN();
-const pstate={acc:false,ovl:false,ntf:false,bat:false,lis:false,accSvc:false,lisSvc:false,wake:false,mic:false,call:false};
+const pstate={acc:false,ovl:false,ntf:false,bat:false,lis:false,accSvc:false,lisSvc:false,wake:false,offlineWake:false,mic:false,call:false};
 const nn=(m,a)=>{const p=NN();if(!p||typeof p[m]!=='function')return null;try{const r=p[m](a||{});return r&&typeof r.then==='function'?r.catch(()=>null):r}catch(e){return null}};
 const PM={
   sr:{icon:'M3 6h18M3 12h18M3 18h18',title:'Allow Accessibility',sub:'NEXA reads the screen and taps, types or scrolls only when you ask it to.',
@@ -1999,7 +2009,7 @@ const PM={
       {k:'bat',label:'Battery unrestricted',desc:'Recommended so Android does not pause Hey NEXA. Realme, Xiaomi and Oppo also need auto-start.',open:'openBatterySettings',optional:true}],
     steps:['Allow the microphone so NEXA can hear the wake phrase.','Allow notifications and display over other apps.','Battery unrestricted is optional: Hey NEXA turns on without it.'],
     note:'Battery unrestricted is a recommendation, not a requirement. Realme, Xiaomi and Oppo also need auto-start, otherwise Android may stop the listener after a while.',
-    go:'Turn on Hey NEXA',require:['mic'],extra:[['Open battery & auto-start settings','openBatterySettings'],['Open app info','openAppInfo']]},
+    go:'Turn on Hey NEXA',require:['mic'],extra:[['Test voice','testVoice'],['Open battery & auto-start settings','openBatterySettings'],['Open app info','openAppInfo']]},
   bub:{icon:'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM8 12h.01M12 12h.01M16 12h.01',title:'Bubble on Hey NEXA',sub:'NEXA answers in a small floating bubble instead of taking over the screen.',
     why:'The bubble only appears after you say “Hey NEXA”. It shows the reply and disappears when you close it, and never draws over the keyboard or lock screen.',
     rows:[{k:'ovl',label:'Display over other apps',desc:'Required to show the floating bubble',open:'openOverlaySettings'}],
@@ -2158,7 +2168,7 @@ function renderPerm(){const m=PM[pmKey];if(!m)return;const nat=isNative();
   const live=[];
   if(pmKey==='sr'||pmKey==='sc')live.push('Screen service '+(pstate.accSvc?'running':'not connected'));
   if(pmKey==='notif'||pmKey==='call')live.push('Notification listener '+(pstate.lisSvc?'running':'not connected'));
-  if(pmKey==='hey')live.push('Wake listener '+(pstate.wake?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'),'Voice pack '+(packInfo.ready?'ready ('+packInfo.clips+' clips)':packInfo.downloading?'downloading '+Math.max(0,packInfo.percent)+'%':'not downloaded'),'Offline wake '+(wakeInfo.ready?(wakeInfo.engine?'listening on-device':'ready'):wakeInfo.downloading?'downloading '+Math.max(0,wakeInfo.percent)+'%':'model not downloaded'));
+  if(pmKey==='hey')live.push('Wake listener '+((pstate.wake||pstate.offlineWake)?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'),'Voice pack '+(packInfo.ready?'ready ('+packInfo.clips+' clips)':packInfo.downloading?'downloading '+Math.max(0,packInfo.percent)+'%':'not downloaded'),'Offline wake '+(wakeInfo.ready?(wakeInfo.engine?'listening on-device':'ready'):wakeInfo.downloading?'downloading '+Math.max(0,wakeInfo.percent)+'%':'model not downloaded'));
   if(pmKey==='call')live.push('Call screening role '+(pstate.call?'on':'off'));
   $('pmNote').textContent=(m.note||'')+(live.length?(m.note?'  ·  ':'')+live.join(' · '):'');
   $('pmSec').innerHTML=(m.extra||[]).map(e=>'<button data-nn="'+e[1]+'">'+e[0]+'</button>').join('');
@@ -2169,7 +2179,7 @@ function closePerm(){$('permModal').classList.remove('show');$('permModal').setA
 async function refreshPerm(){
   if(isNative()){const r=await nn('getPermissionStates');
     if(r&&typeof r==='object'){pstate.acc=!!r.accessibility;pstate.ovl=!!r.overlay;pstate.ntf=!!r.notifications;pstate.bat=!!r.battery;pstate.lis=!!r.listener;
-      pstate.accSvc=!!r.accessibilityService;pstate.lisSvc=!!r.listenerService;pstate.wake=!!r.wakeService;pstate.mic=!!r.microphone;pstate.call=!!r.callScreening;
+      pstate.accSvc=!!r.accessibilityService;pstate.lisSvc=!!r.listenerService;pstate.wake=!!r.wakeService;pstate.offlineWake=!!r.offlineWake;pstate.mic=!!r.microphone;pstate.call=!!r.callScreening;
       pstate.cam=!!r.camera;pstate.ph=!!r.phoneState;pstate.cl=!!r.callLog;pstate.ct=!!r.contacts;pstate.an=!!r.answerCalls;pstate.pack=packReady()}}
   else if(typeof Notification!=='undefined'){pstate.ntf=Notification.permission==='granted'}
   if(pmKey==='hey'&&isNative()){pollPack();pollWake();}

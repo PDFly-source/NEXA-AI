@@ -29,12 +29,16 @@ import java.util.regex.Pattern;
 public class NexaWakeWord implements RecognitionListener {
 
     private static final String TAG = "NexaWakeWord";
-    // Tolerates the accents the model actually hears: "hey nexa", "hey neksa", "hey nex a".
-    private static final Pattern WAKE =
-            Pattern.compile("\\bhey[\\s,]+nex+[a4]?\\b|\\bhey[\\s,]+neks?[a4]\\b", Pattern.CASE_INSENSITIVE);
+    // "nexa" is not in the small model's vocabulary, so a grammar of only "hey nexa" can
+    // never match. These are the phonetic neighbours Vosk actually returns for it.
+    private static final Pattern WAKE = Pattern.compile(
+            "\\b(?:hey|hay|hi|ok|okay|a)[\\s,]+(?:nex+[a4u]?|nex+[uo]s|neck?s?|next|nexa)\\b",
+            Pattern.CASE_INSENSITIVE);
+    // Said on its own, the bare name is a wake word too; inside a sentence it is not.
+    private static final Pattern BARE = Pattern.compile("^\\s*nex+a[\\s.!?]*$", Pattern.CASE_INSENSITIVE);
     // After a hit, ignore repeats while the assistant answers, otherwise it re-triggers on
     // its own speech coming back through the microphone.
-    private static final long COOLDOWN_MS = 4000L;
+    private static final long COOLDOWN_MS = 2500L;
 
     public interface Listener {
         void onWake(String phrase);
@@ -49,6 +53,7 @@ public class NexaWakeWord implements RecognitionListener {
     private Model model;
     private SpeechService speech;
     private boolean running = false;
+    private boolean paused = false;
     private long lastHit = 0L;
     private String lastError = "";
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
@@ -85,6 +90,16 @@ public class NexaWakeWord implements RecognitionListener {
         });
     }
 
+    /** Frees the microphone while NEXA speaks, without dropping the loaded model. */
+    public static synchronized void pauseEngine() {
+        if (instance != null) instance.pause();
+    }
+
+    /** Starts listening again after the reply finished. */
+    public static synchronized void resumeEngine() {
+        if (instance != null) instance.resume();
+    }
+
     public static synchronized void stop() {
         if (instance == null) return;
         instance.shutdown();
@@ -107,6 +122,25 @@ public class NexaWakeWord implements RecognitionListener {
             state(true, "offline");
         } catch (Exception e) {
             fail(e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
+    private void pause() {
+        paused = true;
+        try {
+            if (speech != null) speech.stop();
+        } catch (Exception e) {
+            Log.w(TAG, "pause: " + e);
+        }
+    }
+
+    private void resume() {
+        paused = false;
+        if (!running || speech == null) return;
+        try {
+            speech.startListening(this);
+        } catch (Exception e) {
+            fail("could not restart the wake engine");
         }
     }
 
@@ -152,7 +186,8 @@ public class NexaWakeWord implements RecognitionListener {
             JSONObject obj = new JSONObject(json);
             String text = obj.optString(key, "");
             if (text.isEmpty()) return;
-            if (WAKE.matcher(text).find()) hit("hey nexa");
+            if (WAKE.matcher(text).find()) { hit("hey nexa"); return; }
+            if (BARE.matcher(text.trim()).find()) hit("nexa");
         } catch (Exception e) {
             Log.w(TAG, "inspect: " + e);
         }
@@ -161,17 +196,19 @@ public class NexaWakeWord implements RecognitionListener {
     // ---- RecognitionListener ----
 
     @Override public void onPartialResult(String hypothesis) {
+        if (paused) return;
         inspect(hypothesis, "partial");
     }
 
     @Override public void onResult(String hypothesis) {
+        if (paused) return;
         inspect(hypothesis, "text");
     }
 
     @Override public void onFinalResult(String hypothesis) {
-        inspect(hypothesis, "text");
+        if (!paused) inspect(hypothesis, "text");
         // Vosk ends the utterance after a pause; restart so listening never silently stops.
-        if (running && speech != null) {
+        if (running && !paused && speech != null) {
             try {
                 speech.startListening(this);
             } catch (Exception e) {

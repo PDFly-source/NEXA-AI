@@ -218,6 +218,11 @@ const services = `
             android:foregroundServiceType="microphone" />
 
         <service
+            android:name=".NexaWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
             android:name=".NexaCallScreeningService"
             android:exported="true"
             android:permission="android.permission.BIND_SCREENING_SERVICE">

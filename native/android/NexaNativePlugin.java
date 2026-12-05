@@ -193,7 +193,11 @@ public class NexaNativePlugin extends Plugin {
         JSObject out = new JSObject();
         try {
             out.put("status", new JSObject(NexaBridge.modelStatus(getContext())));
-            out.put("engine", new JSObject().put("running", NexaWakeWord.isRunning()).put("error", NexaWakeWord.lastError()));
+            out.put("engine", new JSObject()
+                .put("running", NexaWakeWord.isRunning() || NexaWakeService.isRunning())
+                .put("service", NexaWakeService.isRunning())
+                .put("state", NexaWakeService.state)
+                .put("error", NexaWakeWord.lastError()));
         } catch (Exception e) {
             out.put("status", new JSObject());
         }
@@ -212,40 +216,75 @@ public class NexaNativePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Offline listening. Audio is decoded on the phone; nothing is uploaded. */
+    /**
+     * Offline listening. Audio is decoded on the phone; nothing is uploaded.
+     * It runs inside a foreground service, because an engine hosted by the WebView is paused
+     * by Android the moment the app leaves the screen, which is exactly the "Hey NEXA stops
+     * working in the background" report.
+     */
     @PluginMethod
     public void startWakeWord(PluginCall call) {
         if (NexaBridge.voskModelDir(getContext()) == null) {
             call.reject("wake model not downloaded");
             return;
         }
-        NexaWakeWord.setListener(new NexaWakeWord.Listener() {
+        NexaBridge.setWakeSink(new NexaBridge.WakeSink() {
             @Override public void onWake(String phrase) {
                 JSObject data = new JSObject();
                 data.put("phrase", phrase == null ? "hey nexa" : phrase);
                 data.put("engine", "offline");
                 notifyListeners("wakeWord", data);
             }
-            @Override public void onEngineError(String message) {
+            @Override public void onError(String message) {
                 JSObject data = new JSObject();
                 data.put("error", message == null ? "wake engine error" : message);
                 notifyListeners("wakeWordError", data);
             }
-            @Override public void onEngineState(boolean running, String reason) {
+            @Override public void onState(boolean running, String reason) {
                 JSObject data = new JSObject();
                 data.put("running", running);
                 data.put("reason", reason == null ? "" : reason);
                 notifyListeners("wakeWordState", data);
             }
         });
-        NexaWakeWord.start(getContext());
-        call.resolve();
+        NexaWakeService.start(getContext());
+        JSObject out = new JSObject();
+        out.put("service", "offline");
+        out.put("running", NexaWakeService.isRunning());
+        call.resolve(out);
     }
 
     @PluginMethod
     public void stopWakeWord(PluginCall call) {
+        NexaWakeService.stop(getContext());
         NexaWakeWord.stop();
+        NexaBridge.setWakeSink(null);
         call.resolve();
+    }
+
+    /**
+     * Plays one real line through the same path the assistant uses: studio clip when the pack
+     * has that exact sentence, device voice otherwise. The shell's "Test voice" button calls
+     * this so a broken pack shows an honest result instead of a silent no-op.
+     */
+    @PluginMethod
+    public void testVoice(PluginCall call) {
+        Context ctx = getContext();
+        String text = call.getString("text", "Yes, I am listening.");
+        String lang = call.getString("lang", NexaBridge.recall(ctx, NexaBridge.KEY_TTS_LANG));
+        String gender = call.getString("gender", NexaBridge.recall(ctx, NexaBridge.KEY_TTS_GENDER));
+        final String line = text == null || text.trim().isEmpty() ? "Yes, I am listening." : text.trim();
+        final JSObject out = new JSObject();
+        out.put("line", line);
+        out.put("clip", NexaBridge.clipForText(ctx, line, gender) != null);
+        out.put("packReady", NexaBridge.packReady(ctx));
+        NexaBridge.saySmart(ctx, line, lang, gender, new NexaBridge.SpeechDone() {
+            @Override public void onDone(boolean spoken) {
+                out.put("spoken", spoken);
+                out.put("path", spoken ? "voice" : "failed");
+            }
+        });
+        call.resolve(out);
     }
 
     /** Every clip the downloaded pack describes, so the shell does not hard-code lines. */
@@ -375,6 +414,7 @@ public class NexaNativePlugin extends Plugin {
         result.put("listener", NexaBridge.listenerEnabled(ctx));
         result.put("listenerService", NexaNotificationListener.isConnected());
         result.put("wakeService", NexaVoiceService.running);
+        result.put("offlineWake", NexaWakeService.isRunning());
         result.put("microphone", hasMic());
         result.put("callScreening", callScreeningHeld());
         result.put("camera", granted(Manifest.permission.CAMERA));
