@@ -143,11 +143,13 @@ class NexaCallSession(private val ctx: Context) {
         val notification: Notification = if (Build.VERSION.SDK_INT >= 31) {
             // CallStyle takes a platform Person; the androidx one is only for compat notifications.
             val person = android.app.Person.Builder().setName("NEXA").setImportant(true).build()
-            val builder = Notification.CallStyle.forOngoingCall(person, hangUpIntent())
-            builder.setContentTitle(title)
+            Notification.Builder(ctx, NexaApp.CHANNEL_CALL)
+                .setStyle(Notification.CallStyle.forOngoingCall(person, hangUpIntent()))
+                .setContentTitle(title)
                 .setContentText("Tap to open NEXA")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .setUsesChronometer(true)
                 .setWhen(startedAt)
                 .setContentIntent(openIntent())
@@ -159,7 +161,7 @@ class NexaCallSession(private val ctx: Context) {
                         muteIntent()
                     ).build()
                 )
-            builder.build()
+                .build()
         } else {
             NotificationCompat.Builder(ctx, NexaApp.CHANNEL_CALL)
                 .setContentTitle(title)
