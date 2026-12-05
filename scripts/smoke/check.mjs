@@ -102,6 +102,15 @@ await js(`(() => {
     openAppInfo: rec("openAppInfo"),
     openBatterySettings: rec("openBatterySettings"),
     requestNotifications: rec("requestNotifications"),
+    setSessionActive: (args) => {
+      // Session bookkeeping, not a device action: keeps "no native calls" assertions honest.
+      window.__session = !!(args && args.active);
+      return Promise.resolve({ ok: true, active: !!(args && args.active) });
+    },
+    setBubblePref: (args) => {
+      window.__bubblePref = !!(args && args.on);
+      return Promise.resolve({ ok: true, on: !!(args && args.on) });
+    },
     setTheme: rec("setTheme"),
     getPermissionStates: () => { window.__calls.push("getPermissionStates"); return Promise.resolve(window.__states); },
     widgetStatus: (args) => { window.__calls.push("widgetStatus:" + (args && args.text)); return Promise.resolve({ ok: true, text: args && args.text }); },

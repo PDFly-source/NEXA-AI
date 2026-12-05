@@ -58,10 +58,14 @@ public class MainActivity extends BridgeActivity {
         showBubbleForActiveSession();
     }
 
+    /**
+     * BridgeActivity.onResume() is final, so the bubble is dismissed on window focus: coming
+     * back to NEXA means the in-app orb is the control surface again.
+     */
     @Override
-    protected void onResume() {
-        super.onResume();
-        // The in-app orb is the control surface while the app is open.
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) return;
         try { NexaBubble.hide(this); } catch (Exception ignored) {}
     }
 
