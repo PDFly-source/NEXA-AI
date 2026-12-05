@@ -8,23 +8,7 @@ Download the signed artifacts from the run's **Artifacts** section (GitHub sign-
 
 Voice Pack v3: [ZIP download](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip), 111 lines / 444 clips, English + Hindi, male + female; fixed-line coverage 65%. Free-form speech still uses device TTS; Assamese neural voice is not shipped. Vosk “Hey NEXA” is implemented with an English model but still needs physical-device verification.
 
-**Device status:** successful CI/build/signature verification is not proof of Android 16 installation or runtime behaviour. Infinix install/upgrade, startup, microphone, voice playback, background wake word and native services remain pending owner testing.
-
----
-
-## Current release status — 2026-12-04
-
-**Current main:** `6ff49f227e20f94f35ce94524081121ddb116e86` (`6ff49f2`), release **0.8.0** / Android versionCode **800**.
-
-- Signed Android APK and AAB built successfully in [release workflow #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049).
-- APK identity: `ai.nexa.personal`, minSdk 24, targetSdk 35.
-- APK Signature Scheme v2 and v3 verified; zipalign verification passed.
-- Signing certificate SHA-256: `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` (same certificate as the previous signed release).
-- APK SHA-256: `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5`.
-- Voice Pack v3: [download ZIP](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip); 111 speech lines / 444 clips, English and Hindi, female and male voices. Assamese neural voice and arbitrary-response neural TTS are not included.
-- Offline wake phrase uses Vosk Android 0.3.47 with the pinned English small model; physical-phone recognition remains unverified.
-
-**Important:** CI, browser smoke tests and APK signature checks do not prove installation or native runtime behaviour on the owner's Infinix Android 16 phone. Fresh install, upgrade install, startup, microphone, wake phrase, background service and voice playback still require on-device confirmation. See [HANDOVER](docs/HANDOVER.md) and [PRODUCTION-ROADMAP](docs/PRODUCTION-ROADMAP.md).
+**Device status:** the owner confirmed v0.7.0 physical Android 16 fresh install, first launch and in-place upgrade on 2026-12-04. That confirmation does **not** cover v0.8.0. Install/upgrade and all new v0.8.0 native features still require separate Android 16 validation.
 
 ---
 
@@ -53,9 +37,7 @@ Privacy-first personal AI assistant for Web, PWA and Android.
 
 ## Android native capability status
 
-These are implemented as Android services and compiled into every APK. They are reachable
-from the six toggles, from voice, and from the Device powers screen. They are **not yet
-verified on a physical phone**: the last confirmed device result is the 0.3.0 compat install.
+These capabilities have source implementations and are packaged into the Android app where noted, but implementation and CI compilation are not proof of runtime behaviour. The owner's latest confirmed physical result is v0.7.0 fresh install / first launch / upgrade on Android 16; v0.8.0 native feature behaviour remains pending device validation.
 
 | Capability | Class | Device evidence |
 | --- | --- | --- |
@@ -78,6 +60,14 @@ leaves the device. See `docs/HANDOVER.md` section 15 for what is verified and wh
 - Ordinary workspace preferences and some profile fields use browser storage and are not encrypted. The Knowledge Vault and opt-in remembered Gemini key use separate encryption flows. Do not treat browser storage as a hardware-backed secure enclave.
 - The app does not include ad or analytics scripts.
 
+## Current validation boundary — 2026-12-05
+
+- v0.8.0 release #21 is signed and artifact-verified; APK/AAB are available from the workflow.
+- CI #182 and GitHub Pages #102 passed for source commit `6ff49f2`.
+- The owner's Android 16 install / first-launch / upgrade confirmation applies to v0.7.0 only. v0.8.0 device testing is pending.
+- Seven PRs were open at the latest audit: #20 Premium Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX vault import, #10 Gemini model discovery, #6 PDF/DOCX encrypted vault import, and #5 Gradle dependency resolution. Recheck GitHub before merging; do not assume these remain open.
+- The smoke suite currently reports 112 assertions across both mount styles. The native bridge is stubbed in browser smoke tests; this is not physical Android evidence.
+
 ## Docs for the next maintainer
 
 - [`docs/HANDOVER.md`](docs/HANDOVER.md): architecture, what is verified, gotchas, test recipes.
@@ -90,7 +80,7 @@ leaves the device. See `docs/HANDOVER.md` section 15 for what is verified and wh
 npm install
 npm run dev
 npm run build
-npm run smoke:all    # both mount styles in headless Chrome, 75 assertions
+npm run smoke:all    # both mount styles in headless Chrome, 112 assertions
 ```
 
 ## Android packaging
@@ -123,7 +113,7 @@ GitHub Actions publishes `dist/` to GitHub Pages from `main`. Configure Pages to
 - True semantic/vector knowledge retrieval (current local retrieval is relevance-ranked keyword search), OCR for scanned PDFs, and independent security review of encrypted backup/restore.
 - Verifiable web research with citations and source provenance.
 - Persistent mission queue, retries, budgets, cancellation UI and robust provider timeouts.
-- Complete and device-verify Android native voice assistant, wake-word foreground service, floating bubble, accessibility automation, call controls and notification actions. The current permission bridge/self-test is not proof that these services are complete.
+- Device-verify v0.8.0 Android native voice assistant, wake-word foreground service, floating bubble, accessibility automation, call follow-up, widget/shortcut and notification actions; implementation is not device acceptance. The current permission bridge/self-test is not proof that these services are complete.
 - Native torch, brightness, volume, app launching and share intents.
 - Local model runtime, biometric lock and signed production APK.
 - Security, accessibility, performance and end-to-end device QA.
