@@ -1,6 +1,10 @@
-## Current release — 2026-12-04
+## Current release — 2026-12-05
 
-**v0.7.0**, Android versionCode **700**, source commit `13ba2baa6503f6f32af5297c515641c30f76b82a`. Signed APK and AAB built in [release workflow #20](https://github.com/PDFly-source/NEXA-AI/actions/runs/47410867123). APK: `ai.nexa.personal`, minSdk 24, targetSdk 35, 43,139,030 bytes. Signature v2/v3 verified; zipalign passed; previous signing certificate retained (SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`). APK SHA-256 `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5`.
+**v0.8.0**, Android versionCode **800**, source commit `6ff49f227e20f94f35ce94524081121ddb116e86` (`6ff49f2`). Signed APK and AAB built in [release workflow #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049). APK: `ai.nexa.personal`, minSdk 24, targetSdk 35, **43,169,855 bytes**, SHA-256 `6c4f08e9f5fb7eaf53cc355af8eefeb7b58329926c4c267c5833a994e59fd633`. Signature v2 and v3 verified, one RSA-2048 signer, zipalign verification successful, and the **same certificate** as 0.4.0 and 0.7.0 (SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`), so upgrade installs continue to work.
+
+Download the signed artifacts from the run's **Artifacts** section (GitHub sign-in required): `NEXA-AI-release-apk` (id `15919744794`, 17.33 MB), `NEXA-AI-release-aab` (id `15920506352`, 17.05 MB), `NEXA-AI-apk-verification` (id `15919954056`). Artifacts expire 90 days after the run.
+
+0.8.0 adds 23 features on top of 0.7.0: voice routines, expense ledger, JSON backup and restore, the banking/OTP privacy shield, persona, notes and tasks by voice, screen answers, camera vision, translator, orb gestures, NEXA Halo, voice cleanup, multi-provider AI, notification digest, proactive alerts, agent missions, call follow-up, driving mode, home-screen widget and shortcut, voice reply, document Q&A and the default-assistant role. What each one does is listed in [docs/COMMANDS.md](docs/COMMANDS.md) and the status table in [docs/PRODUCTION-ROADMAP.md](docs/PRODUCTION-ROADMAP.md).
 
 Voice Pack v3: [ZIP download](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip), 111 lines / 444 clips, English + Hindi, male + female; fixed-line coverage 65%. Free-form speech still uses device TTS; Assamese neural voice is not shipped. Vosk “Hey NEXA” is implemented with an English model but still needs physical-device verification.
 
@@ -10,9 +14,9 @@ Voice Pack v3: [ZIP download](https://github.com/PDFly-source/NEXA-AI/releases/d
 
 ## Current release status — 2026-12-04
 
-**Current main:** `13ba2baa6503f6f32af5297c515641c30f76b82a` (`13ba2ba`), release **0.7.0** / Android versionCode **700**.
+**Current main:** `6ff49f227e20f94f35ce94524081121ddb116e86` (`6ff49f2`), release **0.8.0** / Android versionCode **800**.
 
-- Signed Android APK and AAB built successfully in [release workflow #20](https://github.com/PDFly-source/NEXA-AI/actions/runs/47410867123).
+- Signed Android APK and AAB built successfully in [release workflow #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049).
 - APK identity: `ai.nexa.personal`, minSdk 24, targetSdk 35.
 - APK Signature Scheme v2 and v3 verified; zipalign verification passed.
 - Signing certificate SHA-256: `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` (same certificate as the previous signed release).

@@ -362,7 +362,8 @@ tested before the next starts. Version bump and signed APK happen only after the
 | 3 | AI-dependent: camera vision and screen Q&A (1.1), live translator (1.5), notification digest (5.1), circle-to-ask (5.2), voice inbox reply (5.4), PDF Q&A (5.5), multi-AI providers (4.1), proactive alerts (5.6) | NOT STARTED |
 | 4 | Agent work: cross-app missions (3.1), call summary and spam alert (3.3), driving mode (3.4), voice-to-notes cleanup (3.5) | NOT STARTED |
 | 5 | On-device hybrid brain (5.3) | **BLOCKED**: needs an on-device model with a redistributable licence and no paid service |
-| 6 | Full device verification of phases 1 to 4, then version bump and signed release | NOT STARTED (owner-gated) |
+| 6 | Version bump and signed release | **DONE**: 0.8.0 / versionCode 800, release #21, v2+v3 verified, certificate unchanged |
+| 7 | Physical device verification of phases 1 to 3 | NOT STARTED (needs the owner's phone) |
 
 Rules for this programme: no new mandatory permission without a visible reason, no claim of
 completion without a test, and the production signing gate stays manual (`DEPLOY-PRODUCTION`).

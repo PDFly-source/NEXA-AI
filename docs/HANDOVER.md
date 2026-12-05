@@ -51,6 +51,18 @@ Still open from the owner's list: cross-app agent missions (3.1), call summary a
 half), home-screen widget and lock-screen shortcut (3.7), voice inbox reply (5.4), PDF Q&A
 over the vault (5.5), default-assistant launch (6.4), battery-friendly wake tuning (4.3).
 
+## Current authoritative status — v0.8.0 (signed release #21)
+
+- **Main release commit:** `6ff49f227e20f94f35ce94524081121ddb116e86` (`6ff49f2`).
+- **Android package:** `ai.nexa.personal`; versionName `0.8.0`; versionCode `800`; minSdk 24; targetSdk 35.
+- **Release workflow:** [Build NEXA Release #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049), completed successfully from `main` at the commit above, dispatched manually after the owner's `DEPLOY-PRODUCTION`.
+- **Artifacts:** `NEXA-AI-release-apk` (id `15919744794`, 17.33 MB), `NEXA-AI-release-aab` (id `15920506352`, 17.05 MB), `NEXA-AI-apk-verification` (id `15919954056`). Download from the run's Artifacts section (GitHub sign-in required); 90-day retention.
+- **APK:** 43,169,855 bytes. **SHA-256** `6c4f08e9f5fb7eaf53cc355af8eefeb7b58329926c4c267c5833a994e59fd633`.
+- **Signature:** v2 = true; v3 = true; one signer; RSA 2048. **zipalign:** verification successful.
+- **Signing continuity:** certificate SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`, unchanged since 0.4.0, so in-place upgrades keep working.
+- **CI and Pages:** CI #181 and Pages #101 passed for the same commit; debug APK #96 also passed.
+- **Physical Android 16 testing:** the owner's install / first launch / upgrade confirmation was given for **0.7.0**. The 0.8.0 features are **not** device-verified yet; see the phase tables below for exactly what is implemented, what CI proves, and what still needs the phone.
+
 ## 0.8.0 phase 3 — implemented, CI-verified, device testing pending
 
 Version still **0.7.0**. Eight more items from the owner's list, with the native side compiled
