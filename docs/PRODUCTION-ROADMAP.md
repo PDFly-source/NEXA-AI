@@ -1,11 +1,24 @@
-## Latest source status — 2026-12-05 09:47 UTC (main, v0.9.5)
+## Latest source audit — 2026-12-05 11:00 UTC
 
-- Current main commit: [3d2149a](https://github.com/PDFly-source/NEXA-AI/commit/3d2149a35a3f249235b5375fbc242e49d57b66b8); package version is **0.9.5**. This is a source version, **not a signed production release**. Do not infer Android versionCode or release artifacts from package.json.
-- v0.9.3 corrected wake activation/fallback reporting; v0.9.4 stopped the wake listener from opening a second recogniser while NexaWakeService owns the microphone; v0.9.5 moved Battery unrestricted into the visible permission rows and clarified the normal device-TTS fallback toast.
-- Latest CI, Pages and Android debug APK workflows all completed successfully: [CI #47506067744](https://github.com/PDFly-source/NEXA-AI/actions/runs/47506067744), [Pages #47506067730](https://github.com/PDFly-source/NEXA-AI/actions/runs/47506067730), [Android debug APK #47506067803](https://github.com/PDFly-source/NEXA-AI/actions/runs/47506067803).
-- Latest published signed release remains [v0.9.1](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1). No v0.9.5 signed APK/AAB release has been verified in this audit.
-- Physical Android 16 / Infinix acceptance for v0.9.5 remains **PENDING OWNER DEVICE TEST**. CI and debug APK compilation do not prove wake reliability, mic handoff, voice playback, permission flow or OEM battery behaviour.
-- Seven open PRs at this audit: #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX knowledge imports, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resolution. #13 and #6 overlap; reconcile before merging.
+- **Main source:** v0.9.7, commit [b6ab0aa](https://github.com/PDFly-source/NEXA-AI/commit/b6ab0aa9c6b1313aa23b62e063c696533f466873). Package version confirmed from `package.json`.
+- **Latest signed release verified in repository docs:** [v0.9.5](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.5), Android versionCode 905. v0.9.7 is source-only in this audit; no signed v0.9.7 release is verified.
+- **Latest commit workflows all PASS:** [Pages #47512239715](https://github.com/PDFly-source/NEXA-AI/actions/runs/47512239715), [Android debug APK #47512239758](https://github.com/PDFly-source/NEXA-AI/actions/runs/47512239758), [CI #47512239763](https://github.com/PDFly-source/NEXA-AI/actions/runs/47512239763). Jobs: Pages build/deploy, Android debug, CI validate/smoke — all completed successfully.
+- **v0.9.7 changes:** wake service only reports active after Android accepts its foreground claim; the Hey NEXA switch reverts to OFF and stops partial startup when activation fails; generated service manifest explicitly enables `NexaWakeService`. The banking-shield audit found the null/empty/system UI/HOME/self-package handling already present in the prior source.
+- **Physical Android 16 / Infinix validation:** PENDING OWNER DEVICE TEST. No CI result proves wake reliability, microphone ownership, background survival, audio quality, permission flow or OEM battery behaviour.
+- **Open PRs (7):** #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX import, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resolution. #13 and #6 overlap and must be reconciled before merging.
+- **Voice Pack Pro:** neural runtime/model integration remains incomplete; current free-form voice uses device TTS. Assamese neural TTS is not shipped.
+- **Release gate:** never create another production release without the owner's exact `DEPLOY-PRODUCTION` approval. Preserve package ID `ai.nexa.personal` and the production signing certificate.
+
+## Production roadmap — immediate priorities
+
+1. Install and test v0.9.7 on the owner's Android 16 Infinix: fresh install, upgrade from v0.9.5, splash/first launch, wake service foreground claim, wake toggle rollback on denial, cold-background/screen-off/offline wake, mic handoff, command capture, Gemini Live negotiation/fallback, AEC/barge-in, bubble, battery and permission recovery. Record PASS/FAIL/NOT TESTED.
+2. Diagnose any physical-device failure with logcat and reproduce it in source tests before patching.
+3. Complete Voice Pack Pro's actual licensed inference runtime, model download/checksum/install/uninstall lifecycle and offline speech inference; benchmark resource use and test fallback. Do not claim Assamese neural TTS before model/runtime evidence.
+4. Reconcile overlapping PRs #13 and #6, then review #16, #10, #5, #18 and #20 individually; merge only after current checks and conflict review.
+5. Update all docs and workflows after every meaningful source/release change.
+6. Prepare a signed release only after owner approval using exact phrase `DEPLOY-PRODUCTION`.
+
+---
 
 ## Update 2026-12-05 — signed v0.9.1 published
 
