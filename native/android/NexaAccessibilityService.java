@@ -283,4 +283,76 @@ public class NexaAccessibilityService extends AccessibilityService {
         } catch (Exception ignored) {}
         return null;
     }
+    // ------------------------------------------------------------------ named automations
+
+    /**
+     * WhatsApp's send button, for the hands-free messaging flow. The view id is tried first
+     * because the content description is localised; the description is the fallback.
+     */
+    public boolean clickSendButton() {
+        AccessibilityNodeInfo root = activeRoot();
+        if (root == null) return false;
+        AccessibilityNodeInfo button = findByIdContains(root, "send", 0, new int[] { 0 });
+        if (button == null) button = find(root, "send", 0, new int[] { 0 });
+        if (button == null) return false;
+        return clickNode(button);
+    }
+
+    /** The first video card in a YouTube result list, for hands-free playback. */
+    public boolean clickFirstVideoResult() {
+        AccessibilityNodeInfo root = activeRoot();
+        if (root == null) return false;
+        AccessibilityNodeInfo card = findVideoCard(root, 0, new int[] { 0 });
+        if (card == null) return false;
+        return clickNode(card);
+    }
+
+    private AccessibilityNodeInfo findVideoCard(AccessibilityNodeInfo node, int depth, int[] counter) {
+        if (node == null || depth > MAX_DEPTH || counter[0] > MAX_NODES) return null;
+        counter[0]++;
+        try {
+            if (node.isClickable() && !node.isEditable()) {
+                CharSequence text = node.getText();
+                CharSequence desc = node.getContentDescription();
+                String label = ((text == null ? "" : text.toString()) + " "
+                    + (desc == null ? "" : desc.toString())).trim();
+                String lower = label.toLowerCase(Locale.US);
+                // A result card carries a title; one-word chrome ("Search", "Home") is skipped.
+                if (label.length() >= 12 && !lower.contains("search") && !lower.contains("filter")) return node;
+            }
+            int children = node.getChildCount();
+            for (int i = 0; i < children; i++) {
+                AccessibilityNodeInfo found = findVideoCard(node.getChild(i), depth + 1, counter);
+                if (found != null) return found;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private AccessibilityNodeInfo findByIdContains(AccessibilityNodeInfo node, String needle, int depth, int[] counter) {
+        if (node == null || depth > MAX_DEPTH || counter[0] > MAX_NODES) return null;
+        counter[0]++;
+        try {
+            String id = node.getViewIdResourceName();
+            if (id != null && id.toLowerCase(Locale.US).contains(needle)) return node;
+            int children = node.getChildCount();
+            for (int i = 0; i < children; i++) {
+                AccessibilityNodeInfo found = findByIdContains(node.getChild(i), needle, depth + 1, counter);
+                if (found != null) return found;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private boolean clickNode(AccessibilityNodeInfo node) {
+        AccessibilityNodeInfo target = node;
+        int guard = 0;
+        while (target != null && !target.isClickable() && guard++ < 12) target = target.getParent();
+        if (target == null) return false;
+        try {
+            return target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        } catch (Exception e) {
+            return false;
+        }
+    }
 }

@@ -1,3 +1,17 @@
+## v1.0.0 — Rox-parity engine — 2026-12-05
+
+- **Dual-brain with real tool calling** (`NexaAi` + `NexaTools`): 15 native tools, three tool
+  rounds maximum, honest failure sentences, no invented success.
+- **Hands-free WhatsApp / YouTube** through new accessibility primitives
+  (`clickSendButton`, `clickFirstVideoResult`) with a typed-message fallback when accessibility
+  is off.
+- **Streaming TTS** (`NexaSpeech`): sentence chunking with barge-in and queue invalidation.
+- **SQLite memory** (`NexaMemory`): turns, facts, contact aliases; 8 turns of context per call.
+- **EXECUTING orb state** plus the `window.nexaUI` host bridge.
+- **Version 1.0.0**, versionCode 10000. Package and signing identity unchanged.
+- **Still open:** device acceptance on the Infinix Android 16 phone, Voice Pack Pro neural
+  runtime, Assamese neural TTS, battery-tuned wake duty cycle.
+
 ## v0.9.9 — real background answers from the saved key — 2026-12-05
 
 - **Background/bubble AI answers.** New `NexaAi.java` calls Gemini REST (`gemini-2.5-flash`,

@@ -408,6 +408,8 @@ public class NexaWakeService extends Service
     private void stopCapture() {
         stopRecognizer();
         stopLive();
+        // Barge-in: anything still queued belongs to a turn that is over.
+        NexaSpeech.stop();
     }
 
     private void stopLive() {
@@ -474,7 +476,9 @@ public class NexaWakeService extends Service
         state = "reply";
         updateSession("Speaking");
         NexaBridge.emitWakeState(true, "reply");
-        NexaBridge.speakWait(this, text, NexaBridge.recall(this, NexaBridge.KEY_TTS_LANG),
+        // Sentence-chunked speech: the first sentence starts as soon as it exists, so the
+        // answer is heard while the rest of it is still being assembled.
+        NexaSpeech.speakStream(this, text, NexaBridge.recall(this, NexaBridge.KEY_TTS_LANG),
             NexaBridge.recall(this, NexaBridge.KEY_TTS_GENDER), new NexaBridge.SpeechDone() {
                 @Override public void onDone(boolean spoken) { followUpOrEnd(); }
             });

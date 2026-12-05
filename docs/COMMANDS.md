@@ -109,3 +109,27 @@ and controlling other apps' internals. "Call <name>" resolves numbers only.
 
 Every reply lists only the actions the phone confirmed. A routine that the device refused
 (for example silent mode without Do Not Disturb access) names what failed.
+
+## v1.0.0 — Rox-grade commands (native tools)
+
+These run through the model's tool calls (`NexaTools`) in the background service and the
+bubble, and through the shell's device gate when the app is open. Both surfaces report the
+same result string.
+
+| Command (any language the owner speaks) | Tool | What really happens |
+| --- | --- | --- |
+| "WhatsApp Rahul I'm coming in 10 mins" | `send_whatsapp` | Number resolved from contacts or a saved alias, chat opened with the text, Send tapped through accessibility |
+| "Play Arijit Singh songs on YouTube" | `play_youtube` | YouTube search intent, first result clicked through accessibility |
+| "Call Maa" | `call_contact` | Contacts lookup, `ACTION_CALL`, dialer fallback without permission |
+| "Set alarm 6:30" / "6:30 baje alarm lagao" | `set_alarm` | `AlarmClock.ACTION_SET_ALARM` with skip-UI |
+| "10 minute ka timer" | `set_timer` | `AlarmClock.ACTION_SET_TIMER` |
+| "Torch on" / "Battery kiman" | `torch`, `device_status` | CameraManager torch, battery/time/screen read |
+| "Next song" / "Pause" | `media_control` | Media key events |
+| "Wi-Fi settings kholo" | `open_settings` | The exact Settings panel |
+| "Go back" / "Home" / "Screenshot" | `screen_action` | Accessibility global actions |
+| "Remember my office is in Guwahati" | `remember` | Saved in the on-device SQLite memory |
+| "Where is my office" | `recall` | Read back from local memory |
+| "Rahul ko 98765xxxxx se save karo" | `save_contact` | Local alias, never sent to a model |
+
+Fallbacks are honest by design: with accessibility off, the WhatsApp answer says the message
+is typed and one tap is needed; with no contact match, it says the number was not found.

@@ -31,6 +31,8 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.util.Log;
 
+import org.json.JSONObject;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -1794,5 +1796,106 @@ public class NexaNativePlugin extends Plugin {
         result.put("ok", true);
         result.put("on", on);
         call.resolve(result);
+    }
+    // ------------------------------------------------------------------ tools & memory (v1.0.0)
+
+    /**
+     * Runs one native tool by name with a JSON argument map.
+     *
+     * The shell uses this for the quick-action chips and for anything the type-mode command
+     * bar decides needs a real device action. The result is the same sentence the background
+     * service would speak, so both surfaces report the same truth.
+     */
+    @PluginMethod
+    public void executeTool(final PluginCall call) {
+        final String name = call.getString("name", "");
+        JSONObject args = call.getData().optJSONObject("args");
+        final JSONObject toolArgs = args == null ? new JSONObject() : args;
+        if (name == null || name.trim().isEmpty()) {
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            out.put("error", "no-tool");
+            call.resolve(out);
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                JSObject out = new JSObject();
+                String result;
+                try {
+                    result = NexaTools.execute(getContext(), name.trim(), toolArgs);
+                } catch (Throwable t) {
+                    Log.w("NexaTools", "executeTool failed", t);
+                    result = "Woh kaam nahi ho paya.";
+                }
+                out.put("ok", true);
+                out.put("tool", name.trim());
+                out.put("result", result == null ? "" : result);
+                call.resolve(out);
+            }
+        }, "nexa-tool").start();
+    }
+
+    /** The tool names the native layer really has, so the shell never offers a dead chip. */
+    @PluginMethod
+    public void listTools(PluginCall call) {
+        JSArray out = new JSArray();
+        for (String name : NexaTools.names()) out.put(name);
+        JSObject result = new JSObject();
+        result.put("tools", out);
+        call.resolve(result);
+    }
+
+    /** Conversation turns, saved facts and contact aliases, all on this phone. */
+    @PluginMethod
+    public void memoryStatus(PluginCall call) {
+        JSObject out = new JSObject();
+        NexaMemory store = NexaMemory.get(getContext());
+        out.put("ok", store != null);
+        out.put("turns", store == null ? 0 : store.turnCount());
+        out.put("summary", store == null ? "unavailable" : store.status());
+        call.resolve(out);
+    }
+
+    /** Clears the conversation window. Saved facts and contact aliases stay. */
+    @PluginMethod
+    public void memoryClearTurns(PluginCall call) {
+        NexaMemory store = NexaMemory.get(getContext());
+        if (store != null) store.clearTurns();
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        call.resolve(out);
+    }
+
+    /** Everything the owner asked to forget: turns, facts and aliases. */
+    @PluginMethod
+    public void memoryForgetAll(PluginCall call) {
+        NexaMemory store = NexaMemory.get(getContext());
+        if (store != null) store.clearAll();
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        call.resolve(out);
+    }
+
+    /** Saves one durable fact from the shell's own memory panel. */
+    @PluginMethod
+    public void memoryRemember(PluginCall call) {
+        String name = call.getString("name", "");
+        String value = call.getString("value", "");
+        NexaMemory store = NexaMemory.get(getContext());
+        boolean ok = store != null && name != null && !name.trim().isEmpty();
+        if (ok) store.rememberFact(name, value == null ? "" : value);
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        call.resolve(out);
+    }
+
+    /** Barge-in from the UI: stops the queued sentences of the current answer. */
+    @PluginMethod
+    public void stopSpeechQueue(PluginCall call) {
+        NexaSpeech.stop();
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        call.resolve(out);
     }
 }

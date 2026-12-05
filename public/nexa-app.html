@@ -55,6 +55,11 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 .act .mic{background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));color:#fff;border-color:transparent;box-shadow:0 14px 50px rgba(var(--ar),.55)}
 .act .mic::before{opacity:1;animation:sp 2.2s linear infinite}
 .nx-listening .mic::after{opacity:1;animation:rp 1.8s ease-out infinite}
+/* EXECUTING: a short emerald confirmation flash while a real device action runs. */
+.executing .mic::after{opacity:1;border-color:#10b981;animation:rp .9s ease-out infinite}
+.executing .orbwrap{filter:drop-shadow(0 0 44px rgba(16,185,129,.55))}
+@keyframes exf{0%{opacity:0}20%{opacity:1}100%{opacity:0}}
+.executing .orbwrap::after{animation:exf .9s ease-out}
 @keyframes sp{to{transform:rotate(360deg)}}
 @keyframes rp{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.6);opacity:0}}
 
@@ -513,9 +518,11 @@ function loop(ms){const t=ms/1000;
   let raw=0;
   if(st==='listening'){if(analyser){analyser.getByteFrequencyData(buf);raw=buf.reduce((a,b)=>a+b,0)/buf.length/95}else raw=.3+.25*Math.sin(t*4)}
   else if(st==='speaking')raw=.3+.3*Math.abs(Math.sin(t*5.5))*Math.abs(Math.sin(t*2+1));
-  else if(st==='thinking')raw=.15;else raw=.1+.08*Math.sin(t*1.4);
+  else if(st==='thinking')raw=.15;
+  else if(st==='executing')raw=.55+.35*Math.abs(Math.sin(t*9));
+  else raw=.1+.08*Math.sin(t*1.4);
   level+=(Math.min(1,raw)-level)*.18;
-  spin+=(({idle:.5,listening:1.3,thinking:4,speaking:2})[st]-spin)*.05;
+  spin+=(({idle:.5,listening:1.3,thinking:4,speaking:2,executing:6})[st]-spin)*.05;
   if(gl){const s=Math.min(devicePixelRatio||1,1.5),w=Math.round(gc.clientWidth*s);if(gc.width!==w){gc.width=w;gc.height=w}
     gl.viewport(0,0,w,w);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(U.R,w,w);gl.uniform1f(U.T,t);gl.uniform2f(U.LD,lx,ly);gl.uniform1f(U.K,burst);gl.uniform1f(U.E,Math.max(.02,ease));gl.uniform1f(U.L,level);gl.uniform1f(U.S,spin);
@@ -527,7 +534,19 @@ function loop(ms){const t=ms/1000;
   requestAnimationFrame(loop)}
 
 /* voice */
-function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000);if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}}st=s;const ob=$('orb');ob.classList.remove('tap');void ob.offsetWidth;ob.classList.add('tap');app.classList.remove('nx-listening','thinking','speaking','act');if(s!=='idle')app.classList.add(s==='listening'?'nx-listening':s,'act');
+function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000);if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}}st=s;const ob=$('orb');ob.classList.remove('tap');void ob.offsetWidth;ob.classList.add('tap');app.classList.remove('nx-listening','thinking','speaking','executing','act');if(s!=='idle')app.classList.add(s==='listening'?'nx-listening':s,'act');
+/* ===== EXECUTING state =====
+   A device action that really ran gets a short emerald confirmation flash, so the orb
+   reacts to the phone doing work and not only to speech. */
+let exTimer=null;
+function flashExecuting(ms){try{clearTimeout(exTimer);setState('executing');exTimer=setTimeout(()=>{if(st==='executing')setState('idle')},Math.max(400,ms||1100))}catch(e){}}
+/* Bridge the native side (and any host page) uses to drive the orb without touching internals. */
+try{window.nexaUI={
+  setState:function(s){const k=String(s||'').toLowerCase();setState(k==='executing'?'executing':k)},
+  setAudioLevel:function(v){level=Math.max(0,Math.min(1,Number(v)||0))},
+  appendMessage:function(who,text){try{add(who==='nexa'?'a':'u','').textContent=String(text||'')}catch(e){}},
+  flash:function(ms){flashExecuting(ms)}
+}}catch(e){}
   $('state').textContent=label||({idle:'Tap the mic to start',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…'})[s];
   /* The floating bubble takes over when the app is minimized mid-session, so the native
      side has to know a session is live. */
@@ -1828,6 +1847,7 @@ async function deviceRetry(text){
 async function deviceIntent(text){
   const raw=String(text||'').trim();
   if(!raw)return null;
+  if(hasActionVerb(raw))flashExecuting(1600);
   try{const handled=await commandAction(raw);if(handled)return handled}catch(e){console.warn('NEXA command failed',e)}
   try{const act=localAction(raw);if(act)return await act}catch(e){console.warn('NEXA app open failed',e)}
   if(!hasActionVerb(raw))return null;

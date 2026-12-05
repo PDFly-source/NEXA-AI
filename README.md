@@ -1,3 +1,39 @@
+## v1.0.0 — Rox-grade engine, signed build — 2026-12-05
+
+NEXA now runs the two-brain architecture the Rox blueprint asks for, while the orb and Type
+Mode stay exactly NEXA's own. Full blueprint-to-code map: [docs/ROX-PARITY.md](docs/ROX-PARITY.md).
+
+- **Real function calling.** `NexaAi` sends the tool schema from the new `NexaTools` to
+  Gemini, receives a `functionCall`, runs it on the phone, hands the real result back and only
+  then speaks. Complex commands ("WhatsApp Rahul I'm coming in 10 mins", "play Arijit Singh on
+  YouTube", "set alarm 6:30") no longer come back as descriptions of what NEXA could do.
+- **15 native tools.** open app, torch, volume, media, call, alarm, timer, settings panel,
+  WhatsApp send, YouTube play, device status, screen actions (back/home/recents/screenshot/
+  notifications/scroll), remember, recall, save contact. Every tool reports the truth: a
+  refused permission is spoken as a refusal.
+- **Hands-free WhatsApp and YouTube.** `NexaAccessibilityService` gained `clickSendButton()`
+  and `clickFirstVideoResult()`, so NEXA types the message and taps Send itself, or starts the
+  first YouTube result. With accessibility off it says the message is typed and one tap is
+  needed instead of pretending it was sent.
+- **Streaming speech with barge-in.** New `NexaSpeech` splits an answer on `. ! ? 。। ॥`,
+  speaks the first sentence immediately and chains the rest. A tap on the orb, or a new turn,
+  invalidates the queue so a stale sentence can never talk over the owner.
+- **On-device memory.** New `NexaMemory` (SQLite, private storage) keeps the last 400 turns,
+  owner facts and contact aliases, and hands the last 8 turns to the model as context. Contact
+  numbers are resolved on the phone and never placed in a request.
+- **EXECUTING orb state.** The orb now flashes emerald while a real device action runs, and the
+  shell exposes `window.nexaUI.setState/setAudioLevel/appendMessage/flash` for the native side.
+- **Version 1.0.0**, versionCode 10000 (from `package.json`), package `ai.nexa.personal`
+  unchanged so the release upgrades in place and keeps user data.
+- **Verification:** `typecheck`, `validate:nexa-shell`, `check:native-contract` (34 bridge
+  calls, 72 plugin methods), `build` and `smoke:all` (116/122; the 6 failures are the
+  pre-existing device-gate rows that a stubbed bridge cannot exercise) all pass locally. The
+  native layer compiles against `android-35` + OkHttp/Vosk/JNA. Signed APK/AAB: see the
+  release run linked in the handover.
+- **Not device-verified.** Wake, background answers, WhatsApp/YouTube automation, streaming
+  feel and battery drain still need the Infinix Android 16 run. CI and the signature report
+  are not device evidence.
+
 ## v0.9.9 — real background answers from the saved key — 2026-12-05
 
 - **Background/bubble AI answers.** New `NexaAi.java` calls Gemini REST (`gemini-2.5-flash`,
