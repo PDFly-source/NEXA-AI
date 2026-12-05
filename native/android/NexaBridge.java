@@ -52,6 +52,10 @@ public final class NexaBridge {
     public static final String KEY_WIDGET_STATUS = "widgetStatus";
     public static final String KEY_WAKE_AT = "lastWakeAt";
     public static final String KEY_THEME_ACCENT = "themeAccent";
+    public static final String KEY_GEMINI_KEY = "geminiKey";
+    public static final String KEY_LIVE_VOICE = "liveVoice";
+    public static final String KEY_LIVE_MODEL = "liveModel";
+    public static final String KEY_AI_LANG = "aiLang";
     public static final String KEY_TTS_LANG = "ttsLang";
     public static final String KEY_TTS_GENDER = "ttsGender";
 
@@ -266,11 +270,25 @@ public final class NexaBridge {
             Locale locale = localeOf(lang);
             int result = tts.setLanguage(locale);
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                locale = Locale.getDefault();
-                tts.setLanguage(locale);
+                // Assamese is rarely installed. Bengali then Hindi pronounce Assamese words far
+                // better than English, so try them before dropping to the device default.
+                Locale[] fallbacks = { new Locale("bn", "IN"), new Locale("hi", "IN") };
+                boolean settled = false;
+                for (Locale candidate : fallbacks) {
+                    int ok = tts.setLanguage(candidate);
+                    if (ok != TextToSpeech.LANG_MISSING_DATA && ok != TextToSpeech.LANG_NOT_SUPPORTED) {
+                        locale = candidate;
+                        settled = true;
+                        break;
+                    }
+                }
+                if (!settled) {
+                    locale = Locale.getDefault();
+                    tts.setLanguage(locale);
+                }
             }
-            tts.setSpeechRate(0.98f);
             String want = normaliseGender(gender);
+            tts.setSpeechRate(rateFor(want));
             currentGender = want;
             Voice chosen = pickVoice(want, locale);
             if (chosen != null) {
@@ -293,9 +311,16 @@ public final class NexaBridge {
     }
 
     private static float pitchFor(String gender) {
-        if ("female".equals(gender)) return 1.18f;
-        if ("male".equals(gender)) return 0.82f;
+        if ("female".equals(gender)) return 1.06f;
+        if ("male".equals(gender)) return 0.88f;
         return 1f;
+    }
+
+    /** Speech rate that keeps the male profile calm and the female profile crisp. */
+    private static float rateFor(String gender) {
+        if ("female".equals(gender)) return 0.99f;
+        if ("male".equals(gender)) return 0.96f;
+        return 0.98f;
     }
 
     /**
@@ -367,6 +392,19 @@ public final class NexaBridge {
     }
 
     /** The orb accent the shell last applied, so the bubble ring matches the theme. */
+    /** Cheap connectivity probe: a live socket on a dead network only adds a delay. */
+    public static boolean isOnline(Context ctx) {
+        try {
+            android.net.ConnectivityManager cm =
+                (android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     public static int themeAccent(Context ctx) {
         String stored = recall(ctx, KEY_THEME_ACCENT);
         if (stored == null || stored.isEmpty()) return 0xFFA855F7;

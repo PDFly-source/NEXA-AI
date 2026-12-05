@@ -1723,7 +1723,7 @@ async function commandAction(text){
   }
   if(hit(t,['male','female','man','woman'])&&hit(t,['voice','kantho','awaj','মাত','মাতৃ'])){
     const want=/female|woman/.test(t)?'female':'male';
-    prefs.voice=want;sv('nexa-prefs',prefs);
+    prefs.voice=want;sv('nexa-prefs',prefs);pushAiConfig();
     try{writeCapabilities({voice:want})}catch(e){}
     const nv2=NV();if(nv2&&nv2.setVoiceLanguage)try{await nv2.setVoiceLanguage({lang:voiceLang(),gender:want})}catch(e){}
     return want==='female'?'Female voice selected.':'Male voice selected.';
@@ -1940,7 +1940,15 @@ function voiceLang(){const cap=readCapabilities(),id=String(cap.language||'');if
 })();
 const ai={key:'',rem:false,model:ld('nexa-model','gemini-2.5-flash'),models:ld('nexa-models',['gemini-3.5-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.5-pro'])};
 try{const k=localStorage.getItem('nexa-key');if(k){ai.key=k;ai.rem=true}}catch(e){}
-const saveP=()=>sv('nexa-profile',prof);let persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}};
+setTimeout(()=>{try{pushAiConfig();refreshLiveStatus()}catch(e){}},1200);
+const saveP=()=>sv('nexa-profile',prof);
+/* The wake service runs with no page alive, so the key, language and voice choice are
+   mirrored into native preferences. The key is only mirrored when "remember" is ticked. */
+let liveInfo={};
+function pushAiConfig(){try{const p=NN();if(!p||typeof p.setAiConfig!=='function')return;
+  p.setAiConfig({key:ai.key||'',remember:!!ai.rem,lang:(langs[li]||['','en-IN'])[1]||'en-IN',gender:prefs.voice||'female',live:prefs.live===false?'0':'1'}).catch(()=>{})}catch(e){}}
+function refreshLiveStatus(){const q=nn('liveVoiceStatus');if(q&&typeof q.then==='function')q.then(r=>{liveInfo=r||{}})}
+let persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}pushAiConfig()};
 const PER='<circle cx="12" cy="8" r="3.6"/>'+pa('M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5'),PAL=pa('M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.4-.8-.4-1.2 0-1 .8-1.9 1.9-1.9H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z')+'<circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',CHV=pa('M6 9l6 6 6-6'),XX=pa('M6 6l12 12M18 6L6 18');
 const hostGeminiPending=new Map();let hostGeminiSeq=0;async function gemini(body){if(!ai.key)throw new Error('Connect Gemini in NEXA AI connections first.');return await new Promise((resolve,reject)=>{const id='g'+(++hostGeminiSeq);const timer=setTimeout(()=>{hostGeminiPending.delete(id);reject(new Error('NEXA AI request timed out.'))},65000);hostGeminiPending.set(id,{resolve,reject,timer});parent.postMessage({type:'NEXA_GEMINI_REQUEST',id,body},location.origin)})}
 const FEMALE_VOICE=/female|woman|zira|samantha|aria|heera|priya|neerja|swara|kalpana|veena|hazel|susan|karen|tessa|fiona|#f|_f_|sfg/i,
@@ -1973,7 +1981,7 @@ $('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
 function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));const g=voiceGender();document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===g));document.querySelectorAll('.vl').forEach(e=>e.textContent=g==='female'?'Female':g==='male'?'Male':'System')}
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{
   const want=b.dataset.v;
-  prefs.voice=want;sv('nexa-prefs',prefs);writeCapabilities({voice:want});syncUI();
+  prefs.voice=want;sv('nexa-prefs',prefs);writeCapabilities({voice:want});pushAiConfig();syncUI();
   /* The native engine keeps its own copy of the gender. Writing only the local store is
      what made "Male" keep speaking with the female voice: the bridge was never told. */
   const nvp=NN();
@@ -2277,7 +2285,7 @@ function applyPhoto(){const p=prof.photo;['ph','av','av2'].forEach(id=>{const e=
 function renderLists(){[['saved',prof.saved],['rem',prof.rem],['rout',prof.rout]].forEach(a=>{const k=a[0],arr=a[1],el=$('ab-'+k);el.innerHTML=arr.length?'':'<div class="empty">'+EMPTY[k]+'</div>';arr.forEach((x,i)=>{const d=document.createElement('div');d.className='it';const s=document.createElement('span');s.textContent=typeof x==='string'?x:x.n+' · '+x.d;d.appendChild(s);if(k!=='rout'){const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Delete');b.onclick=()=>{arr.splice(i,1);saveP();renderLists()};d.appendChild(b)}el.appendChild(d)});$('c-'+k).textContent='('+arr.length+')'})}
 function fillModels(){$('amod').innerHTML=Array.from(new Set([ai.model].concat(ai.models))).map(m=>'<option'+(m===ai.model?' selected':'')+'>'+m+'</option>').join('')}
 function openProfile(){$('pfn').value=prof.first;$('pln').value=prof.last;$('pmem').value=prof.mem;$('pkey').value=ai.key;$('pacc').textContent=(prof.first+' '+prof.last).trim()||'Personal workspace';renderLists();applyPhoto();syncUI();showOv('pfw',true)}
-function openAI(){fillModels();$('akey').value=ai.key;$('arem').checked=!!ai.rem;am('');showOv('aiw',true)}
+function openAI(){refreshLiveStatus();fillModels();$('akey').value=ai.key;$('arem').checked=!!ai.rem;am('');showOv('aiw',true)}
 $('profBtn').onclick=openProfile;$('pai').onclick=()=>openAI();$('pfx').onclick=$('pbk').onclick=()=>showOv('pfw',false);$('aix').onclick=$('abk').onclick=()=>showOv('aiw',false);
 document.querySelector('.ni[data-n="AI connections"]').onclick=()=>{closeNav();openAI()};
 document.querySelectorAll('.ah').forEach(b=>b.onclick=()=>b.parentElement.classList.toggle('open'));

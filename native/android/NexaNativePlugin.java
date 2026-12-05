@@ -1211,6 +1211,52 @@ public class NexaNativePlugin extends Plugin {
         call.resolve();
     }
 
+    // ---- AI config mirrored for cold-background services ----
+    /**
+     * The wake service has no WebView, so the key, language, voice gender and live-voice
+     * preference have to live on the device too. The key is only stored when the owner ticked
+     * "remember", and it is cleared the moment that changes.
+     */
+    @PluginMethod
+    public void setAiConfig(PluginCall call) {
+        Context ctx = getContext();
+        boolean remember = Boolean.TRUE.equals(call.getBoolean("remember", false));
+        String key = call.getString("key", null);
+        String lang = call.getString("lang", null);
+        String gender = call.getString("gender", null);
+        String live = call.getString("live", null);
+        String model = call.getString("model", null);
+        if (remember && key != null) NexaBridge.remember(ctx, NexaBridge.KEY_GEMINI_KEY, key.trim());
+        if (!remember) NexaBridge.remember(ctx, NexaBridge.KEY_GEMINI_KEY, "");
+        if (lang != null && !lang.isEmpty()) NexaBridge.remember(ctx, NexaBridge.KEY_AI_LANG, lang);
+        if (gender != null && !gender.isEmpty()) {
+            NexaBridge.remember(ctx, NexaBridge.KEY_TTS_GENDER, NexaBridge.normaliseGender(gender));
+        }
+        if (live != null) {
+            NexaBridge.remember(ctx, NexaBridge.KEY_LIVE_VOICE,
+                ("1".equals(live) || "true".equals(live)) ? "1" : "0");
+        }
+        if (model != null && !model.isEmpty()) NexaBridge.remember(ctx, NexaBridge.KEY_LIVE_MODEL, model);
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        out.put("remembered", remember);
+        out.put("live", "1".equals(NexaBridge.recall(ctx, NexaBridge.KEY_LIVE_VOICE)));
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void liveVoiceStatus(PluginCall call) {
+        Context ctx = getContext();
+        JSObject out = new JSObject();
+        out.put("enabled", "1".equals(NexaBridge.recall(ctx, NexaBridge.KEY_LIVE_VOICE)));
+        String key = NexaBridge.recall(ctx, NexaBridge.KEY_GEMINI_KEY);
+        out.put("key", key != null && !key.isEmpty());
+        out.put("online", NexaBridge.isOnline(ctx));
+        out.put("wakeService", NexaWakeService.isRunning());
+        out.put("state", NexaWakeService.state);
+        call.resolve(out);
+    }
+
     // ------------------------------------------------------------------ alarms, timers, calendar
     // These hand the request to the phone's own clock/calendar apps, so the alarm really
     // rings and the event really lands in the user's calendar. Nothing is simulated.

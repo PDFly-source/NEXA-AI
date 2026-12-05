@@ -262,6 +262,8 @@ dependencies {
     // Offline \"Hey NEXA\": small Vosk model decoded on the phone, no network round trip.
     implementation 'com.alphacephei:vosk-android:0.3.47'
     implementation 'net.java.dev.jna:jna:5.13.0@aar'
+    // Gemini Live socket for real-time neural voice in the cold-background session.
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
 `;
       writeFileSync(gradleFile, gradle);
