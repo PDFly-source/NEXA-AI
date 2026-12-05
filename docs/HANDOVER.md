@@ -1,8 +1,6 @@
-## 0.8.0 phase 1 — implemented, CI-verified, device testing pending
+## v0.8.0 phase 1 — implemented, CI-verified, device testing pending
 
-Version stays **0.7.0** until every phase below is finished; the owner asked for the version
-bump and the signed build only after the whole feature list lands. Nothing here changes the
-package identity or the signing setup.
+These phase features were delivered before the v0.8.0 version bump. The signed v0.8.0 release is now built; the phase feature tables below remain source/CI evidence, not proof of physical-device acceptance.
 
 Shipped in this phase (source + tests on `main`):
 
@@ -26,9 +24,9 @@ seconds of one of those apps coming to the front.
 Still pending for these five: physical-device runs (routine DND grant, shield against a real
 banking app, expense and backup round trip on the phone). CI cannot prove any of that.
 
-## 0.8.0 phase 2 — implemented, CI-verified, device testing pending
+## v0.8.0 phase 2 — implemented, CI-verified, device testing pending
 
-Version still **0.7.0**. Ten more owner-requested features landed on `main` after phase 1:
+Ten more owner-requested features landed on `main` after phase 1; these are included in signed v0.8.0:
 
 | Item | Where | State |
 |---|---|---|
@@ -62,10 +60,14 @@ over the vault (5.5), default-assistant launch (6.4), battery-friendly wake tuni
 - **Signing continuity:** certificate SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`, unchanged since 0.4.0, so in-place upgrades keep working.
 - **CI and Pages:** CI #181 and Pages #101 passed for the same commit; debug APK #96 also passed.
 - **Physical Android 16 testing:** the owner's install / first launch / upgrade confirmation was given for **0.7.0**. The 0.8.0 features are **not** device-verified yet; see the phase tables below for exactly what is implemented, what CI proves, and what still needs the phone.
+- **Latest automation:** CI #182 (validate + smoke) and Pages #102 (build + deploy) passed for the release source; browser smoke is 112 assertions on both mount styles and uses a stub native bridge.
+- **Open PR snapshot (recheck before action):** #20 Premium Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 and #6 PDF/DOCX vault import (overlapping scope), #10 Gemini model discovery, #5 Gradle dependency resolution.
+- **Next device acceptance:** install/upgrade v0.8.0; test splash/startup; routines + DND; privacy shield; wake word/background/battery; accessibility missions; notification/media/reply; widget/shortcut/driving mode; camera and document Q&A.
 
-## 0.8.0 phase 3 — implemented, CI-verified, device testing pending
 
-Version still **0.7.0**. Eight more items from the owner's list, with the native side compiled
+## v0.8.0 phase 3 — implemented, CI-verified, device testing pending
+
+Eight more items from the owner's list landed before the v0.8.0 release; the native side was compiled
 by the debug-APK workflow:
 
 | Item | What is real now |
@@ -81,28 +83,12 @@ by the debug-APK workflow:
 
 Smoke is now **112 assertions**, green on both mounts.
 
-## Current authoritative status — v0.7.0 (owner-confirmed Android 16 install + upgrade)
+## Historical v0.7.0 device confirmation
 
-This section supersedes older release snapshots and historical audit notes later in this file. Treat older version-specific sections as records of those releases, not as the current state.
-
-- **Main release commit:** `13ba2baa6503f6f32af5297c515641c30f76b82a` (`13ba2ba`).
-- **Android package:** `ai.nexa.personal`; versionName `0.7.0`; versionCode `700`; minSdk 24; targetSdk 35.
-- **Release workflow:** [Build NEXA Release #20](https://github.com/PDFly-source/NEXA-AI/actions/runs/47410867123), completed successfully from `main` at the commit above.
-- **Artifacts:** GitHub Actions uploaded `NEXA-AI-release-apk` (artifact ID `15881869111`), `NEXA-AI-release-aab` (artifact ID `15882252026`), and `NEXA-AI-apk-verification` (artifact ID `15881817217`). Download them from the workflow run's Artifacts section. They expire **2027-03-04**.
-- **APK size:** 43,139,030 bytes. **APK SHA-256:** `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5`.
-- **APK signature:** v2 = true; v3 = true; one signer; RSA 2048. **zipalign:** verification successful.
-- **Signing continuity:** certificate SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`, matching the earlier signed release certificate.
-- **CI and Pages:** CI run #169 and Pages run #89 passed for the same source commit; debug APK run #91 also passed. The signed release #20 is a separate successful workflow.
-- **Physical Android 16 install:** **OWNER-CONFIRMED PASS (2026-12-04)**.
-- **Fresh install / app first launch:** **OWNER-CONFIRMED PASS (2026-12-04)**.
-- **Upgrade install over the previous signed build:** **OWNER-CONFIRMED PASS (2026-12-04)**.
-- **Still not confirmed on hardware:** Voice Pack v3 download/playback/fallback, offline wake phrase with app backgrounded, microphone/background reliability, floating bubble, accessibility actions, notification/media controls, call announcement and OEM battery behaviour.
-- **Voice Pack v3 package:** [nexa-voicepack-v3.zip](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip), 111 lines / 444 audio clips, English + Hindi, female + male. Fixed-line coverage measured at 65%; free-form responses still use device TTS. No Assamese neural voice model is shipped.
-- **Offline wake word:** Vosk Android 0.3.47 and `vosk-model-small-en-us-0.15`; model size 41,205,931 bytes; SHA-256 `30f26242c4eb449f948e42cb302dd7a686aa9a3423a8367f99ff41780942498`. “Hey NEXA” detection is implemented, but real-device detection remains unconfirmed.
-- **Known boundaries:** no automatic call answer/end, no SMS reading, no arbitrary control of other apps' internals, no claim of unrestricted always-on listening. Background microphone operation can be affected by OEM battery management. User-provided Gemini key remains optional; no mandatory paid billing.
-
-The owner-confirmed install result applies to the v0.7.0 fresh-install, first-launch and in-place-upgrade path. Do not extend that confirmation to the separate voice, wake-word, background or native capability tests listed as unconfirmed.
-
+The owner confirmed v0.7.0 physical Android 16 installation, first launch and in-place upgrade on
+2026-12-04. This historical confirmation must not be carried forward as evidence for v0.8.0.
+For the current v0.8.0 release, use the authoritative status above and test the newer APK on
+hardware before marking any v0.8.0 device capability as passed.
 
 ---
 
@@ -111,7 +97,7 @@ The owner-confirmed install result applies to the v0.7.0 fresh-install, first-la
 Everything the next agent needs: what the product is, how the pieces fit, what is verified
 working, what is only implemented but untested, and the rules that keep it from breaking.
 
-Version: **0.5.3 (merged to main; signed release artifact built)**. Last updated: 2026-12-04.
+Current release: **v0.8.0** (versionCode 800; signed release #21). Last synchronized: 2026-12-05. Historical sections below describe earlier releases and must not override the current v0.8.0 status.
 
 Audit commits on `main`:
 
