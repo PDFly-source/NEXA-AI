@@ -1,3 +1,27 @@
+# NEXA AI — Current maintainer handover
+
+- Repository: https://github.com/PDFly-source/NEXA-AI
+- Branch: `main`; package: `ai.nexa.personal`.
+- Source package version: v0.9.7; audited code commit: `b6ab0aa9c6b1313aa23b62e063c696533f466873`; documentation commits follow it.
+- Owner confirms v0.9.7 signing verification is complete. Supplied Android App info screenshot shows NEXA AI 0.9.7 installed. Do not infer versionCode, checksum, signature scheme or certificate fingerprint from screenshot.
+- Target device: Infinix Android 16. App install/version display is confirmed; feature-level acceptance remains pending.
+- First action: re-fetch main, package version, PR heads/checks, Actions runs, release tag/assets and signing verification report.
+- Record device tests PASS / FAIL / NOT TESTED. CI and debug APK builds do not prove native runtime.
+- Preserve package ID and production signing identity. Never commit keys or credentials.
+- Never dispatch production without exact owner approval `DEPLOY-PRODUCTION`.
+
+## Owner-confirmed v0.9.7 status — 2026-12-05 11:24 UTC
+
+- Owner supplied an Android App info screenshot showing **NEXA AI 0.9.7 installed** and explicitly confirmed **signing verification is complete**.
+- Signing status is **OWNER-CONFIRMED**. The screenshot proves the installed version display only; it does not expose versionCode, APK SHA-256, signature scheme, signer certificate fingerprint or verification workflow. Do not invent those values; attach the actual verification report/artifact metadata when available.
+- Main source/package version: v0.9.7; audited code commit [b6ab0aa](https://github.com/PDFly-source/NEXA-AI/commit/b6ab0aa9c6b1313aa23b62e063c696533f466873). Documentation commits follow this code commit.
+- Source CI #47512239763, Pages #47512239715 and Android debug APK #47512239758 passed for b6ab0aa.
+- Screenshot confirms app installation/version display, not wake-word, background service, microphone, Gemini Live, permissions, voice, battery or other feature runtime. Feature-level device acceptance remains pending unless separately demonstrated.
+- Seven open PRs: #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX imports, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resilience. #13/#6 overlap and need reconciliation.
+- Voice Pack Pro neural runtime/model integration remains incomplete; device TTS is the free-form fallback. Assamese neural TTS is not shipped.
+- Never dispatch another production release without exact owner approval `DEPLOY-PRODUCTION`. Preserve package `ai.nexa.personal` and production signing identity.
+
+
 ## Latest source audit — 2026-12-05 11:00 UTC
 
 - **Main source:** v0.9.7, commit [b6ab0aa](https://github.com/PDFly-source/NEXA-AI/commit/b6ab0aa9c6b1313aa23b62e063c696533f466873). Package version confirmed from `package.json`.
@@ -14,7 +38,7 @@
 - Repository: https://github.com/PDFly-source/NEXA-AI
 - Branch: `main`; package: `ai.nexa.personal`.
 - Latest source: v0.9.7, commit `b6ab0aa`.
-- Latest signed release verified in existing docs: [v0.9.5](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.5), versionCode 905.
+- Latest release: v0.9.7; owner confirms signing verification. Screenshot confirms installed version only; attach full signature report for cryptographic metadata.
 - Target device: Infinix Android 16. Physical acceptance for v0.9.7 is pending.
 - First action for every handover: recheck `main`, package version, latest commits, open PR heads/checks, Actions runs and release metadata.
 - Do not use CI/debug APK success as proof of physical-device behaviour. Record device checks as PASS / FAIL / NOT TESTED.
@@ -23,13 +47,13 @@
 
 # NEXA AI — Current maintainer snapshot (2026-12-05)
 
-**Latest signed production release: v0.9.1 (versionCode 901). Latest main source: v0.9.5 (not signed/released).** Package `ai.nexa.personal`; source commit `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470`. Release is published and signed: https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1
+**Historical signed production release:** v0.9.1 (versionCode 901). Latest main source and owner-confirmed installed release: v0.9.7. Package `ai.nexa.personal`; source commit `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470`. Release is published and signed: https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1
 
 - Release workflow #47497099816: success. APK/AAB built; signature v2/v3 and zipalign verified; certificate continuity preserved.
 - APK: 43,606,501 bytes; SHA-256 `03a789b6e98b40f41f67d42f7898aadc4f86fd4b0f1b4755454f89997f9230df`.
 - Release artifacts: APK `15922794222`, AAB `15922524338`, verification `15922808841` (90-day retention, expires 2027-03-05).
 - Source CI #47496339296, Pages #47496339282 and Android APK build #47496339273: all passed.
-- **Physical Android 16 validation is pending for v0.9.5.** The prior owner confirmation was for v0.7.0 only.
+- **v0.9.7 install/version display is owner-confirmed; feature-level Android 16 validation remains pending.** The prior owner confirmation was for v0.7.0 only.
 - First device gates: fresh install and v0.8.0 upgrade; splash/first launch; cold-background and offline wake; Gemini key sync/model negotiation; AEC/barge-in; bubble and battery reliability.
 - v0.9.1 includes Live model configuration/fallback, native key mirroring and echo-aware barge-in. These are CI/build-verified, not device-proven.
 - Voice Pack Pro neural runtime/model binaries and Assamese neural TTS remain incomplete. Existing device TTS is fallback.
