@@ -7,7 +7,7 @@ adb logcat -s NexaLive NexaWakeVoice
 # expected when a model is retired: "live model models/gemini-4-live after: ..."
 ```
 
-> **Source/release note (2026-12-05):** Latest source is v0.9.7 at `b6ab0aa`; Pages #47512239715, Android debug APK #47512239758 and CI #47512239763 all passed. Latest signed release documented is v0.9.5 (versionCode 905): https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.5. v0.9.7 is not verified as signed/released. Native permission/service behaviour still needs target-phone testing. Never dispatch a production release without exact owner approval `DEPLOY-PRODUCTION`. See [HANDOVER](HANDOVER.md).
+> **Source/release note (2026-12-05):** Main source/package is v0.9.7 at `b6ab0aa`; CI #47512239763, Pages #47512239715 and Android debug APK #47512239758 passed. Owner confirms signing verification and supplied screenshot showing installed app version 0.9.7. Exact versionCode, APK checksum, signature scheme and certificate fingerprint must come from the release verification report, not the screenshot. Feature-level device tests remain pending. Never dispatch production without exact owner approval `DEPLOY-PRODUCTION`. See [HANDOVER](HANDOVER.md).
 
 # NEXA command reference
 
