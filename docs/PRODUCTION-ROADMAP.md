@@ -1,3 +1,12 @@
+## Latest source status — 2026-12-05 09:47 UTC (main, v0.9.5)
+
+- Current main commit: [3d2149a](https://github.com/PDFly-source/NEXA-AI/commit/3d2149a35a3f249235b5375fbc242e49d57b66b8); package version is **0.9.5**. This is a source version, **not a signed production release**. Do not infer Android versionCode or release artifacts from package.json.
+- v0.9.3 corrected wake activation/fallback reporting; v0.9.4 stopped the wake listener from opening a second recogniser while NexaWakeService owns the microphone; v0.9.5 moved Battery unrestricted into the visible permission rows and clarified the normal device-TTS fallback toast.
+- Latest CI, Pages and Android debug APK workflows all completed successfully: [CI #47506067744](https://github.com/PDFly-source/NEXA-AI/actions/runs/47506067744), [Pages #47506067730](https://github.com/PDFly-source/NEXA-AI/actions/runs/47506067730), [Android debug APK #47506067803](https://github.com/PDFly-source/NEXA-AI/actions/runs/47506067803).
+- Latest published signed release remains [v0.9.1](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1). No v0.9.5 signed APK/AAB release has been verified in this audit.
+- Physical Android 16 / Infinix acceptance for v0.9.5 remains **PENDING OWNER DEVICE TEST**. CI and debug APK compilation do not prove wake reliability, mic handoff, voice playback, permission flow or OEM battery behaviour.
+- Seven open PRs at this audit: #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX knowledge imports, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resolution. #13 and #6 overlap; reconcile before merging.
+
 ## Update 2026-12-05 — signed v0.9.1 published
 
 Release workflow dispatched by the owner's `DEPLOY-PRODUCTION` and green (run 47497099816):
@@ -52,9 +61,9 @@ Still open, in priority order:
 4. **Assamese neural TTS** — still no model, runtime or licence on disk; device TTS covers
    `as-IN` only where the phone ships it. Do not claim neural Assamese.
 
-# NEXA AI — Current production status (v0.9.1)
+# NEXA AI — Historical signed production status (v0.9.1; latest source is v0.9.5)
 
-> **Authoritative snapshot — 2026-12-05.** This section supersedes older release snapshots below. Historical v0.8.0 feature records are retained for traceability; use this section for current release and remaining-work decisions.
+> **Historical release snapshot.** The latest source status is recorded at the top of this document. This v0.9.1 release record is retained for signed artifact traceability.
 
 ## v0.9.1 — signed production release
 
