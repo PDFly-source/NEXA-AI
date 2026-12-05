@@ -20,13 +20,12 @@ jobs:
       - name: No WebView, Capacitor or JS bridge in the app
         run: |
           set -e
-          if grep -rniE "webview|capacitor|javascriptinterface|loadUrl\(" android-native/app/src || true; then
-            if grep -rniE "webview|capacitor|javascriptinterface|loadUrl\(" android-native/app/src; then
-              echo "::error::The pure-native app must not reference a WebView, Capacitor or a JS bridge."
-              exit 1
-            fi
+          # Real API usage only: a comment that says "no WebView" is not a WebView.
+          if grep -rnE "android\.webkit|WebView[[:space:]]*\(|loadUrl\(|addJavascriptInterface|com\.getcapacitor|@JavascriptInterface" android-native/app/src; then
+            echo "::error::The pure-native app must not use a WebView, Capacitor or a JS bridge."
+            exit 1
           fi
-          echo "clean: no WebView, Capacitor or JS bridge"
+          echo "clean: no WebView, Capacitor or JS bridge usage"
 
       - name: Version and package identity
         run: |
