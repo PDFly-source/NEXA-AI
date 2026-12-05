@@ -12,7 +12,6 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.Person
 import ai.nexa.personal.NexaApp
 import ai.nexa.personal.R
 import ai.nexa.personal.core.NexaState
@@ -142,7 +141,8 @@ class NexaCallSession(private val ctx: Context) {
             else -> "NEXA • Connected"
         }
         val notification: Notification = if (Build.VERSION.SDK_INT >= 31) {
-            val person = Person.Builder().setName("NEXA").setImportant(true).build()
+            // CallStyle takes a platform Person; the androidx one is only for compat notifications.
+            val person = android.app.Person.Builder().setName("NEXA").setImportant(true).build()
             val builder = Notification.CallStyle.forOngoingCall(person, hangUpIntent())
             builder.setContentTitle(title)
                 .setContentText("Tap to open NEXA")
