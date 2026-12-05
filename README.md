@@ -1,3 +1,14 @@
+## Owner-confirmed v0.9.7 status — 2026-12-05 11:24 UTC
+
+- Owner supplied an Android App info screenshot showing **NEXA AI 0.9.7 installed** and explicitly confirmed that **signing verification is complete**.
+- Record signing as **OWNER-CONFIRMED**. The screenshot proves the installed version display only; it does not show versionCode, APK SHA-256, signature scheme, signer certificate fingerprint or the verification workflow. Do not invent those values; attach the actual verification report/artifact metadata when available.
+- Main source/package version: v0.9.7; audited source commit [b6ab0aa](https://github.com/PDFly-source/NEXA-AI/commit/b6ab0aa9c6b1313aa23b62e063c696533f466873). Documentation commits follow this code commit.
+- Source CI #47512239763, Pages #47512239715 and Android debug APK #47512239758 passed for b6ab0aa.
+- Screenshot confirms app installation/version display, not wake-word, background service, microphone, Gemini Live, permissions, voice, battery or other feature runtime. Feature-level device acceptance remains pending unless separately demonstrated.
+- Seven open PRs: #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX imports, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resilience. #13/#6 overlap and need reconciliation.
+- Voice Pack Pro neural runtime/model integration remains incomplete; device TTS is the free-form fallback. Assamese neural TTS is not shipped.
+- Never dispatch another production release without exact owner approval `DEPLOY-PRODUCTION`. Preserve package `ai.nexa.personal` and production signing identity.
+
 ## Latest owner-confirmed release status — 2026-12-05 11:24 UTC
 
 - **Installed app version:** NEXA AI **v0.9.7**. The owner supplied an Android App info screenshot showing app name NEXA AI and version 0.9.7.
