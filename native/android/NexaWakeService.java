@@ -439,7 +439,7 @@ public class NexaWakeService extends Service
         final String prompt = text;
         new Thread(new Runnable() {
             public void run() {
-                String answer;
+                String answer = null;
                 boolean failed = false;
                 String lang = NexaBridge.recall(NexaWakeService.this, NexaBridge.KEY_AI_LANG);
                 try {
