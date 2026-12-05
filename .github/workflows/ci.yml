@@ -30,8 +30,8 @@ jobs:
       - name: Version and package identity
         run: |
           set -e
-          grep -q 'versionCode = 10002' android-native/app/build.gradle.kts
-          grep -q 'versionName = "1.0.2"' android-native/app/build.gradle.kts
+          grep -q 'versionCode = 10003' android-native/app/build.gradle.kts
+          grep -q 'versionName = "1.0.3"' android-native/app/build.gradle.kts
           grep -q 'applicationId = "ai.nexa.personal"' android-native/app/build.gradle.kts
           grep -q 'android:name=".service.NexaWakeService"' android-native/app/src/main/AndroidManifest.xml
           grep -q 'android:foregroundServiceType="microphone"' android-native/app/src/main/AndroidManifest.xml
@@ -70,6 +70,18 @@ jobs:
           grep -q 'NexaLiveSession' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
           grep -q 'sendToolResponse' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
           echo "live duplex voice, neural voices and tool responses wired"
+
+      - name: Wake engine binaries and endpointing are wired
+        run: |
+          set -e
+          grep -q 'vosk-android:0.3.75' android-native/app/build.gradle.kts
+          grep -q 'jna:5.19.1@aar' android-native/app/build.gradle.kts
+          grep -q 'setEndpointerMode' android-native/app/src/main/java/ai/nexa/personal/audio/NexaWakeWord.kt
+          grep -q 'setEndpointerDelays' android-native/app/src/main/java/ai/nexa/personal/audio/NexaWakeWord.kt
+          grep -q 'hey nexa' android-native/app/src/main/java/ai/nexa/personal/audio/NexaWakeWord.kt
+          grep -q 'NexaVad' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
+          grep -q 'vad.speech' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
+          echo "vosk 0.3.75 + jna 5.19.1, grammar wake, eager endpointing, adaptive follow-up VAD"
 
       - name: Compose activity with no bridge
         run: |

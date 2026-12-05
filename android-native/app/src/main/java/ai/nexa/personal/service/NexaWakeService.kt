@@ -28,6 +28,7 @@ import ai.nexa.personal.ai.NexaTools
 import ai.nexa.personal.audio.NexaAudio
 import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
+import ai.nexa.personal.audio.NexaVad
 import ai.nexa.personal.audio.NexaWakeWord
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaMessage
@@ -58,6 +59,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var playback: NexaPlayback? = null
     private var liveAudio: NexaAudio? = null
     private var liveFrames = 0
+    private val vad = NexaVad()
 
     private var state: NexaState = NexaState.PASSIVE_WAKE
     private var muted = false
@@ -567,6 +569,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
         stopLiveMic()
         liveFrames = 0
+        vad.reset()
         val mic = NexaAudio(
             onRms = { level ->
                 NexaBus.setAmplitude(level)
@@ -582,8 +585,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
                             NexaBus.setStatus("Listening")
                         }
                     }
-                } else if (level >= 0.14f) {
-                    cancelLiveFollowup()
+                } else if (vad.speech(level)) {
+                    // Real speech above the room's own noise floor, not a passing fan.
+                    if (state == NexaState.FOLLOWUP_4S) cancelLiveFollowup()
                 }
             },
             onPcm = { buffer, read -> live?.sendAudio(buffer, read) },

@@ -95,7 +95,21 @@ class NexaWakeWord(private val ctx: Context) {
         return try {
             val loaded = Model(NexaWakeModel.modelDir(ctx).absolutePath)
             model = loaded
-            recognizer = Recognizer(loaded, 16000.0f, GRAMMAR)
+            recognizer = Recognizer(loaded, 16000.0f, GRAMMAR).also { engine ->
+                // vosk-android 0.3.75 (NDK r28c) exposes the native endpointer that the old
+                // 0.3.47 wrapper did not. Eager mode plus short delays is what makes a wake
+                // commit in milliseconds instead of waiting out the default silence window.
+                try {
+                    engine.setEndpointerMode(ENDPOINTER_MODE_EAGER)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "endpointer mode not exposed by this library", e)
+                }
+                try {
+                    engine.setEndpointerDelays(ENDPOINT_START_MAX, ENDPOINT_SILENCE, ENDPOINT_MAX)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "endpointer delays not exposed by this library", e)
+                }
+            }
             true
         } catch (e: Exception) {
             Log.w(TAG, "model load failed", e)
@@ -141,5 +155,11 @@ class NexaWakeWord(private val ctx: Context) {
     companion object {
         private const val TAG = "NexaWakeWord"
         private const val GRAMMAR = """["hey nexa", "hey nexa ai", "nexa", "[unk]"]"""
+        /** vosk_api.h: 0 = default, 1 = eager (shortest wait for a commit). */
+        private const val ENDPOINTER_MODE_EAGER = 1
+        /** Max wait for speech to start, silence that ends an utterance, hard cap. Seconds. */
+        private const val ENDPOINT_START_MAX = 0.8f
+        private const val ENDPOINT_SILENCE = 0.35f
+        private const val ENDPOINT_MAX = 8.0f
     }
 }
