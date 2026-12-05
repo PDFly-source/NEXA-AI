@@ -10,16 +10,16 @@ browser keeps its own copy.
 
 ## Current release — 2026-12-05
 
-**v0.8.0**, Android versionCode **800**, source commit `6ff49f227e20f94f35ce94524081121ddb116e86` (`6ff49f2`). Signed APK and AAB built in [release workflow #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049). APK: `ai.nexa.personal`, minSdk 24, targetSdk 35, **43,169,855 bytes**, SHA-256 `6c4f08e9f5fb7eaf53cc355af8eefeb7b58329926c4c267c5833a994e59fd633`. Signature v2 and v3 verified, one RSA-2048 signer, zipalign verification successful, and the **same certificate** as 0.4.0 and 0.7.0 (SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`), so upgrade installs continue to work.
+**v0.9.1**, Android versionCode **901**, source commit `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470` (`5bb1bc9`). Signed APK and AAB published in [release v0.9.1](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1); [release workflow](https://github.com/PDFly-source/NEXA-AI/actions/runs/47497099816) completed successfully. Package `ai.nexa.personal`, minSdk 24, targetSdk 35. APK size **43,606,501 bytes**, SHA-256 `03a789b6e98b40f41f67d42f7898aadc4f86fd4b0f1b4755454f89997f9230df`. Signature v2 and v3 verified, zipalign passed, and the existing production certificate is unchanged (SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`).
 
-Download the signed artifacts from the run's **Artifacts** section (GitHub sign-in required): `NEXA-AI-release-apk` (id `15919744794`, 17.33 MB), `NEXA-AI-release-aab` (id `15920506352`, 17.05 MB), `NEXA-AI-apk-verification` (id `15919954056`). Artifacts expire 90 days after the run.
+Release workflow artifacts (90-day retention; available until 2027-03-05):
+- APK `NEXA-AI-release-apk` — artifact ID `15922794222`
+- AAB `NEXA-AI-release-aab` — artifact ID `15922524338`
+- Verification `NEXA-AI-apk-verification` — artifact ID `15922808841`
 
-0.8.0 adds 23 features on top of 0.7.0: voice routines, expense ledger, JSON backup and restore, the banking/OTP privacy shield, persona, notes and tasks by voice, screen answers, camera vision, translator, orb gestures, NEXA Halo, voice cleanup, multi-provider AI, notification digest, proactive alerts, agent missions, call follow-up, driving mode, home-screen widget and shortcut, voice reply, document Q&A and the default-assistant role. What each one does is listed in [docs/COMMANDS.md](docs/COMMANDS.md) and the status table in [docs/PRODUCTION-ROADMAP.md](docs/PRODUCTION-ROADMAP.md).
+The v0.9.1 changes add the Gemini Live model selector/fallback chain, native mirroring of the active Gemini key, and echo-aware barge-in. These are source-implemented and CI/build-verified, **not yet physically verified** on the Android 16 Infinix. The AAB is built but is not published to Google Play.
 
-Voice Pack v3: [ZIP download](https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip), 111 lines / 444 clips, English + Hindi, male + female; fixed-line coverage 65%. Free-form speech still uses device TTS; Assamese neural voice is not shipped. Vosk “Hey NEXA” is implemented with an English model but still needs physical-device verification.
-
-**Device status:** the owner confirmed v0.7.0 physical Android 16 fresh install, first launch and in-place upgrade on 2026-12-04. That confirmation does **not** cover v0.8.0. Install/upgrade and all new v0.8.0 native features still require separate Android 16 validation.
-
+Voice Pack v3 remains 111 lines / 444 clips (English + Hindi, male + female; about 65% fixed-line coverage). Free-form speech still uses device TTS; **Assamese neural TTS is not shipped**.
 ---
 
 # NEXA AI
@@ -47,7 +47,7 @@ Privacy-first personal AI assistant for Web, PWA and Android.
 
 ## Android native capability status
 
-These capabilities have source implementations and are packaged into the Android app where noted, but implementation and CI compilation are not proof of runtime behaviour. The owner's latest confirmed physical result is v0.7.0 fresh install / first launch / upgrade on Android 16; v0.8.0 native feature behaviour remains pending device validation.
+These capabilities have source implementations and are packaged into the Android app where noted, but implementation and CI compilation are not proof of runtime behaviour. The owner's latest confirmed physical result remains v0.7.0 fresh install / first launch / upgrade on Android 16. v0.9.1 install/upgrade and native feature behaviour remain pending device validation.
 
 | Capability | Class | Device evidence |
 | --- | --- | --- |
@@ -72,11 +72,13 @@ leaves the device. See `docs/HANDOVER.md` section 15 for what is verified and wh
 
 ## Current validation boundary — 2026-12-05
 
-- v0.8.0 release #21 is signed and artifact-verified; APK/AAB are available from the workflow.
-- CI #182 and GitHub Pages #102 passed for source commit `6ff49f2`.
-- The owner's Android 16 install / first-launch / upgrade confirmation applies to v0.7.0 only. v0.8.0 device testing is pending.
-- Seven PRs were open at the latest audit: #20 Premium Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX vault import, #10 Gemini model discovery, #6 PDF/DOCX encrypted vault import, and #5 Gradle dependency resolution. Recheck GitHub before merging; do not assume these remain open.
-- The smoke suite currently reports 112 assertions across both mount styles. The native bridge is stubbed in browser smoke tests; this is not physical Android evidence.
+- v0.9.1 release is signed and published. [Release workflow #47497099816](https://github.com/PDFly-source/NEXA-AI/actions/runs/47497099816) completed all signing, APK/AAB build, signature verification and artifact upload steps successfully.
+- Source commit `5bb1bc9`: GitHub CI, Pages deploy and Android APK build all completed successfully (runs `47496339296`, `47496339282`, `47496339273`).
+- APK SHA-256: `03a789b6e98b40f41f67d42f7898aadc4f86fd4b0f1b4755454f89997f9230df`; production signing certificate unchanged.
+- The owner's Android 16 install / first-launch / upgrade confirmation applies to v0.7.0 only. v0.9.1 fresh install, upgrade from v0.8.0 and native feature tests are pending.
+- Seven PRs remain open at this audit: #20 Premium Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX vault import, #10 Gemini model discovery, #6 PDF/DOCX encrypted vault import, and #5 Gradle dependency resolution. PRs #13 and #6 overlap; reconcile before merging.
+- Smoke suite: 112 assertions across both mount styles. The native bridge is stubbed in browser smoke tests; this is not physical Android evidence.
+- v0.9.1 device gates: cold-background wake and command capture, offline wake, Gemini Live negotiated model, key sync, echo-canceller attachment/barge-in, bubble controls, battery/background reliability, and upgrade/splash on the Infinix Android 16 device.
 
 ## Docs for the next maintainer
 
