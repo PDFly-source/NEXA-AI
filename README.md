@@ -1,3 +1,31 @@
+## v1.0.1 — pure native Kotlin + Compose, zero WebView — 2026-12-06
+
+The hybrid layer is gone. `android-native/` is a real Gradle project: `MainActivity` is a
+`ComponentActivity` rendering Compose, the session lives in `NexaWakeService`, and no WebView,
+Capacitor or JavaScript bridge exists anywhere in the app. The old shell is archived in
+`legacy/` and no workflow builds it. Full map: [docs/PURE-NATIVE.md](docs/PURE-NATIVE.md).
+
+- **One state machine, one microphone owner:** `PASSIVE_WAKE → WAKE_DETECTED →
+  HANDOFF_150MS → ACTIVE_LISTENING → THINKING_OR_EXECUTING → SPEAKING_WITH_BARGE_IN →
+  FOLLOWUP_4S → TEARDOWN_TO_WAKE`, with the exact 150 ms handoff after "Hey NEXA".
+- **Call-style sessions:** exclusive audio focus, `MODE_IN_COMMUNICATION`, speaker routing,
+  `AcousticEchoCanceler` + `NoiseSuppressor` on the capture session, and a
+  `Notification.CallStyle.forOngoingCall` notification with a chronometer and working Mute;
+  Hang Up ends the session and restores `MODE_NORMAL`.
+- **Live bubble:** 58dp overlay with real-amplitude equalizer bars, state-coloured ring,
+  edge snapping, and a tap menu whose Mute, Stop and Open NEXA all drive the service.
+- **Native pipeline:** `NexaRouter` fast path → `NexaAiClient` (Gemini function calling, 3 tool
+  rounds) → `NexaTools` (15 actions) → `NexaTts` sentence chunks with barge-in. On-device SQLite
+  memory and encrypted preferences; the Gemini key never leaves the phone except as the request.
+- **Version 1.0.1 / versionCode 10001**, same `applicationId` `ai.nexa.personal` and the same
+  release keystore, so it upgrades in place. Built APK reports
+  `package: ai.nexa.personal versionCode=10001 versionName=1.0.1`.
+- **CI:** native guard job (no WebView/Capacitor/JS bridge, version + manifest facts, state
+  machine + CallStyle + AEC present) and a Gradle debug build, both green. Signed release is
+  owner-gated on `DEPLOY-PRODUCTION`.
+- **Not device-verified:** wake reliability, barge-in feel, CallStyle on Infinix XOS and battery
+  drain still need the phone. The voice path is REST + chunked TTS, not the Live socket yet.
+
 ## v1.0.0 — Rox-grade engine, signed build — 2026-12-05
 
 NEXA now runs the two-brain architecture the Rox blueprint asks for, while the orb and Type

@@ -1,3 +1,7 @@
+> **v1.0.1 note:** the app is now pure Kotlin + Compose (`android-native/`). File names in this
+> document describe the design; where they name a `.java` file from the retired hybrid layer, the
+> native equivalent is listed in [PURE-NATIVE.md](PURE-NATIVE.md).
+
 # Rox AI — A to Z
 
 The complete reference for the Rox-grade architecture NEXA AI implements: every layer, every
