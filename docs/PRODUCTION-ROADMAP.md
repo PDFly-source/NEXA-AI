@@ -1,3 +1,24 @@
+## Published production release v0.9.8 — 2026-12-05
+
+Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.8
+(tag `v0.9.8` on commit `bcc7b84`, signed build workflow run 47517935561).
+
+| Asset | Size | Notes |
+| --- | --- | --- |
+| `NEXA-0.9.8-release-signed.apk` | 43,611,937 B | SHA-256 `204dab08f2179ef067d29652170be906a5027e770d5dcb3ce1fc6cb7da640203` |
+| `NEXA-0.9.8-release.aab` | 18,488,773 B | SHA-256 `27438a0dd9934e1b1609944e4ade64b161cb82a8da810c6af7ae34d5a149a6e0` |
+| `NEXA-0.9.8-signature-verification.txt` | 1,323 B | apksigner + zipalign report |
+
+versionName 0.9.8, versionCode 908, package `ai.nexa.personal`, minSdk 24, targetSdk 35.
+v2 + v3 signatures verified, zipalign OK, signer certificate SHA-256
+`36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` — unchanged from v0.9.7, so the
+release installs over the existing app and keeps user data.
+
+Device status: the APK is published, but **no physical-device test has been run for 0.9.8**. Command
+execution in every language, long-session wake behaviour and the crash containment are still
+NOT TESTED on the Infinix Android 16 phone. CI, smoke (122 checks, stubbed bridge) and the signing
+report are the only evidence attached to this release.
+
 ## v0.9.8 status — 2026-12-05
 
 - **Command execution [done in source]**: deterministic gate before every model call, installed

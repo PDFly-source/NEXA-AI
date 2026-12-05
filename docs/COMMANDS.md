@@ -1,3 +1,7 @@
+- Production release (owner phrase `DEPLOY-PRODUCTION` required first): dispatch
+  `Build NEXA Release` on `main`, download the `NEXA-AI-release-apk`, `NEXA-AI-release-aab` and
+  `NEXA-AI-apk-verification` artifacts, then create the tag/release and upload the APK, AAB and
+  verification report. v0.9.8 used exactly this flow.
 ## Checking the live voice path on a device
 
 ```sh
