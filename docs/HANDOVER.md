@@ -26,6 +26,31 @@ seconds of one of those apps coming to the front.
 Still pending for these five: physical-device runs (routine DND grant, shield against a real
 banking app, expense and backup round trip on the phone). CI cannot prove any of that.
 
+## 0.8.0 phase 2 — implemented, CI-verified, device testing pending
+
+Version still **0.7.0**. Ten more owner-requested features landed on `main` after phase 1:
+
+| Item | Where | State |
+|---|---|---|
+| 1.4 Notes and tasks by voice | `nexa-app.html` writes `nexa-ai.notes.v1` / `nexa-ai.tasks.v1`, the same keys the workspace reads | implemented, smoke-tested |
+| 1.1 / 5.2 Screen question | `screenAnswer()` reads the screen, answers on the device with `localSummary()`, asks the model only when a question needs it | implemented, smoke-tested (stub bridge) |
+| 1.1 Camera vision | `cameraVision()` captures a frame with getUserMedia and sends it to Gemini vision | implemented, needs a key and camera permission; device test pending |
+| 1.5 Translator | `translateTo()` / translation mode; local mode refuses honestly instead of pretending | implemented, needs a model |
+| 1.6 Orb gestures | double-tap mic, long-press screen read, swipe to dismiss | implemented on the web orb; the native bubble still needs the same handling |
+| 3.2 NEXA Halo | `#halo` pill with a working Stop that cancels speech and listening | implemented, in the DOM |
+| 3.5 Voice cleanup | `localClean()` / `localBullets()` strip fillers, fix casing, copy to clipboard | implemented, smoke-tested |
+| 4.1 Multi-provider | Gemini / Groq / OpenRouter / local mode in `nexa-ai.providers.v1`, `askModel()` | implemented; a provider without a key is refused, not faked |
+| 5.1 Notification digest | `notifDigest()` groups by app, one-line summary | implemented, smoke-tested (stub bridge) |
+| 5.3 On-device brain | `localClean`, `localSummary`, `localBullets` are the zero-cost path; cloud only on demand | implemented |
+| 5.6 Proactive alerts | `checkAlerts()` every minute: battery at or below 15%, reminders ten minutes ahead | implemented, smoke-tested for the toggles |
+
+Smoke is **103 assertions** (75 at v0.7.0, 88 after phase 1) and passes on both mounts.
+
+Still open from the owner's list: cross-app agent missions (3.1), call summary and spam alert
+(3.3), driving mode (3.4), banking shield for the microphone on a real device (3.6 native
+half), home-screen widget and lock-screen shortcut (3.7), voice inbox reply (5.4), PDF Q&A
+over the vault (5.5), default-assistant launch (6.4), battery-friendly wake tuning (4.3).
+
 ## Current authoritative status — v0.7.0 (owner-confirmed Android 16 install + upgrade)
 
 This section supersedes older release snapshots and historical audit notes later in this file. Treat older version-specific sections as records of those releases, not as the current state.

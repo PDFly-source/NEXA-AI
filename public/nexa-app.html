@@ -237,9 +237,19 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgb(var(--ar));out
 .pmf button:active{transform:scale(.97)}
 .pmf .prim{flex:1.45;border:0;color:#0a0a12;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));box-shadow:0 12px 30px rgba(var(--cr),.34)}
 .pmf .prim:disabled{opacity:.5;box-shadow:none}
+
+/* NEXA Halo: one line at the top while NEXA is working, with a real Stop. */
+#halo{position:fixed;top:0;left:0;right:0;z-index:60;display:none;align-items:center;justify-content:center;gap:10px;
+ padding:8px 14px;font:600 12.5px/1.3 Sora,system-ui,sans-serif;letter-spacing:.01em;color:#dff6ff;
+ background:linear-gradient(90deg,rgba(34,211,238,.22),rgba(79,107,255,.22),rgba(217,70,239,.22));
+ border-bottom:1px solid rgba(120,200,255,.28);backdrop-filter:blur(10px)}
+#halo.on{display:flex}
+#haloStop{all:unset;cursor:pointer;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.28);font:600 11.5px Sora,system-ui,sans-serif;color:#fff}
+#haloStop:hover{background:rgba(255,255,255,.12)}
 </style>
 </head>
 <body>
+<div id="halo" role="status" aria-live="polite"><span id="haloTxt"></span><button id="haloStop" hidden type="button">Stop</button></div>
 <div class="bg"></div>
 <div class="app" id="app">
   <header>
@@ -871,6 +881,243 @@ function shieldStart(){
   },3000);
 }
 
+/* ===== 0.8.0 phase 2: notes, tasks, halo, on-device brain, providers, alerts =====
+   Everything here is local-first: notes and tasks go into the same storage keys the
+   workspace reads, quick tasks are handled on the device with no network call, and a cloud
+   model is asked only when the owner has connected one and the task really needs it. */
+const NOTES_KEY='nexa-ai.notes.v1', TASKS_KEY='nexa-ai.tasks.v1', PROV_KEY='nexa-ai.providers.v1', ALERT_KEY='nexa-ai.alerts.v1';
+const rdArr=k=>{try{const v=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(v)?v:[]}catch(e){return []}};
+const wrArr=(k,a)=>{try{localStorage.setItem(k,JSON.stringify(a))}catch(e){}};
+const uid=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---- 1.4 notes and tasks ---- */
+function noteAdd(text){
+  const t=String(text||'').trim();if(!t)return null;
+  const arr=rdArr(NOTES_KEY),n={id:uid(),title:t.split(/[.\n]/)[0].slice(0,60),body:t,updatedAt:Date.now()};
+  arr.unshift(n);wrArr(NOTES_KEY,arr);return n;
+}
+function taskAdd(text,due){
+  const t=String(text||'').trim();if(!t)return null;
+  const arr=rdArr(TASKS_KEY),k={id:uid(),title:t.slice(0,120),due:due||'',done:false,createdAt:Date.now()};
+  arr.unshift(k);wrArr(TASKS_KEY,arr);return k;
+}
+function taskDone(index){
+  const arr=rdArr(TASKS_KEY),open=arr.filter(x=>!x.done),pick=open[index];
+  if(!pick)return null;pick.done=true;wrArr(TASKS_KEY,arr);return pick;
+}
+function localSearch(q){
+  const needle=String(q||'').toLowerCase().trim();if(!needle)return [];
+  const hits=[];
+  rdArr(NOTES_KEY).forEach(n=>{if((n.title+' '+n.body).toLowerCase().includes(needle))hits.push({kind:'note',text:n.title})});
+  rdArr(TASKS_KEY).forEach(t=>{if(String(t.title||'').toLowerCase().includes(needle))hits.push({kind:'task',text:t.title})});
+  (prof.saved||[]).forEach(s=>{if(String(s||'').toLowerCase().includes(needle))hits.push({kind:'saved',text:String(s)})});
+  return hits;
+}
+
+/* ---- 3.2 NEXA Halo: one visible line while NEXA is working, with a real Stop ---- */
+let haloDepth=0,haloAbort=false;
+function halo(text){
+  const el=document.getElementById('halo');if(!el)return;
+  haloDepth++;haloAbort=false;const t=document.getElementById('haloTxt');if(t)t.textContent=text;el.classList.add('on');
+  const b=document.getElementById('haloStop');if(b)b.hidden=false;
+}
+function haloOff(){
+  const el=document.getElementById('halo');if(!el)return;
+  haloDepth=Math.max(0,haloDepth-1);
+  if(haloDepth)return;
+  el.classList.remove('on');const t=document.getElementById('haloTxt');if(t)t.textContent='';
+  const b=document.getElementById('haloStop');if(b)b.hidden=true;
+}
+function haloStop(){
+  haloAbort=true;haloDepth=0;haloOff();
+  try{const nv=NV();nv&&nv.stopSpeaking&&nv.stopSpeaking();nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}
+  try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}
+  setState('idle','Stopped.');
+}
+
+/* ---- 5.3 on-device brain: deterministic, instant, zero cost ---- */
+const CLEAN_FILLERS=['you know','i mean','sort of','kind of','basically','actually','literally','um','uh','erm','hmm','mane','matlab'];
+function localClean(text){
+  let t=String(text||'').replace(/\s+/g,' ').trim();
+  if(!t)return '';
+  CLEAN_FILLERS.forEach(f=>{
+    const esc=f.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    t=t.replace(new RegExp('(^|[\\s,])'+esc+'([\\s,]|$)','gi'),'$1$2');
+  });
+  t=t.trim().replace(/^(?:so|well|okay|ok|now|and|but)\s+/i,'');
+  t=t.replace(/\s+([,.!?])/g,'$1').replace(/,\s*,/g,',').replace(/\s+/g,' ').trim();
+  t=t.replace(/\bi\b/g,'I');
+  t=t.replace(/(^|[.!?]\s+)([a-z])/g,(m,p,c)=>p+c.toUpperCase());
+  if(t&&!/[.!?]$/.test(t))t+='.';
+  return t;
+}
+function localBullets(text){
+  const parts=String(text||'').split(/(?:[.!?]\s+|\n+|,\s*(?:aru|and|আৰু)\s*)/).map(x=>x.trim()).filter(Boolean);
+  return parts.map(p=>'• '+localClean(p).replace(/\.$/,'')).join('\n');
+}
+function localSummary(text,maxSentences){
+  const clean=String(text||'').replace(/\s+/g,' ').trim();
+  if(!clean)return '';
+  const sentences=clean.split(/(?<=[.!?])\s+/).filter(s=>s.length>2);
+  if(sentences.length<=2)return clean;
+  const stop=new Set(('the a an and or but of to in on for with is are was were be been it this that these those i you he she they we my your as at by from not no do does did have has had will would can could').split(' '));
+  const freq={};
+  clean.toLowerCase().split(/[^a-z0-9\u0980-\u09FF\u0900-\u097F]+/).forEach(w=>{if(w.length>2&&!stop.has(w))freq[w]=(freq[w]||0)+1});
+  const scored=sentences.map((s,i)=>{
+    const words=s.toLowerCase().split(/[^a-z0-9\u0980-\u09FF\u0900-\u097F]+/);
+    let score=0;words.forEach(w=>{if(freq[w])score+=freq[w]});
+    return {s,i,score:score/Math.max(4,words.length)};
+  });
+  const keep=scored.slice().sort((a,b)=>b.score-a.score).slice(0,Math.max(1,maxSentences||3)).sort((a,b)=>a.i-b.i);
+  return keep.map(x=>x.s).join(' ');
+}
+
+/* ---- 4.1 providers: Gemini, Groq, OpenRouter or a local-only mode ---- */
+/* Defaults only: the stored values are merged in hydratePhase2(), which runs after the
+   storage helpers exist. Reading localStorage here would hit the temporal dead zone. */
+let prov={active:'gemini',gemini:'',groq:'',openrouter:'',models:{gemini:'gemini-2.0-flash',groq:'llama-3.3-70b-versatile',openrouter:'google/gemini-2.0-flash-001'}};
+function hydratePhase2(){
+  try{prov=Object.assign(prov,ld(PROV_KEY,{})||{});alerts=Object.assign(alerts,ld(ALERT_KEY,{})||{})}catch(e){}
+}
+const saveProv=()=>sv(PROV_KEY,prov);
+const PROV_NAMES={gemini:'Gemini',groq:'Groq',openrouter:'OpenRouter',local:'local mode'};
+async function askModel(prompt,system){
+  const p=prov.active;
+  if(p==='local')return null;
+  if(p==='gemini'){
+    if(!ai.key)return null;
+    try{const r=await gemini({contents:[{role:'user',parts:[{text:(system?system+'\n\n':'')+prompt}]}]});return String(r||'').trim()}catch(e){return null}
+  }
+  const key=prov[p];if(!key)return null;
+  const url=p==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:prov.models[p],messages:[...(system?[{role:'system',content:system}]:[]),{role:'user',content:prompt}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+    return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();
+  }catch(e){return null}
+}
+async function askVision(base64,question){
+  if(!ai.key)return null;
+  try{
+    const r=await gemini({contents:[{role:'user',parts:[{inline_data:{mime_type:'image/jpeg',data:base64}},{text:question||'Describe what you see and answer any question in it.'}]}]});
+    return String(r||'').trim();
+  }catch(e){return null}
+}
+
+/* ---- 5.6 proactive alerts ---- */
+let alerts={battery:true,reminders:true,lastBattery:0};
+const saveAlerts=()=>sv(ALERT_KEY,alerts);
+let alertTimer=null;
+async function checkAlerts(){
+  const now=Date.now();
+  if(alerts.battery){
+    const nv=NV();
+    if(nv&&nv.battery){
+      const b=await nv.battery().catch(()=>null);
+      const pct=b&&typeof b.percent==='number'?b.percent:null;
+      if(pct!==null&&pct<=15&&now-(alerts.lastBattery||0)>30*60*1000){
+        alerts.lastBattery=now;saveAlerts();
+        speak('Battery is at '+pct+' percent. Charge when you can.');
+      }
+    }
+  }
+  if(alerts.reminders){
+    (prof.rem||[]).forEach(r=>{
+      if(!r||r.nudged||!r.at)return;
+      const at=Number(r.at);if(!at)return;
+      if(at>now&&at-now<=10*60*1000){
+        r.nudged=true;saveP();
+        speak('In ten minutes: '+(r.n||r.d||'your reminder')+'.');
+      }
+    });
+  }
+}
+function startAlerts(){if(alertTimer)return;alertTimer=setInterval(checkAlerts,60000);setTimeout(checkAlerts,2500)}
+
+/* ---- 1.1 / 5.2 screen questions ---- */
+async function screenAnswer(question){
+  const nv=NV();
+  if(!nv||!nv.readScreen)return 'Reading the screen works in the NEXA Android app with the accessibility service on.';
+  halo('Reading the screen');
+  try{
+    const r=await nv.readScreen().catch(()=>null);
+    if(r&&r.blocked)return 'This looks like a banking or password screen, so I stay out of it.';
+    if(!r||!r.ok)return 'I could not read the screen. Turn on the NEXA accessibility service first.';
+    const text=String(r.text||'').trim();
+    if(!text)return 'The screen has no readable text.';
+    if(question){
+      const ai=await askModel('Screen text:\n'+text.slice(0,4000)+'\n\nQuestion: '+question+'\nAnswer in two short sentences.');
+      if(ai)return ai;
+    }
+    return 'On screen: '+localSummary(text,3);
+  }finally{haloOff()}
+}
+
+/* ---- 5.1 notification digest ---- */
+async function notifDigest(){
+  const nv=NV();
+  if(!nv||!nv.readNotifications)return 'The notification digest needs the NEXA Android app with notification access.';
+  halo('Reading notifications');
+  try{
+    const r=await nv.readNotifications().catch(()=>null);
+    if(!r||!r.ok)return 'Notification access is off, so I cannot read them.';
+    const items=(r.items||[]).filter(Boolean);
+    if(!items.length)return 'No notifications waiting.';
+    const by={};items.forEach(i=>{const k=i.app||'Other';(by[k]=by[k]||[]).push(i)});
+    const shape=Object.keys(by).map(k=>k+': '+by[k].length).join(', ');
+    const ai=await askModel('Summarise these phone notifications in one spoken sentence, important first:\n'+items.slice(0,12).map(i=>(i.app||'')+': '+(i.title||'')+' '+(i.text||'')).join('\n'));
+    return ai||('You have '+items.length+(items.length===1?' notification. ':' notifications. ')+shape+'.');
+  }finally{haloOff()}
+}
+
+/* ---- 1.5 translator ---- */
+const LANG_NAME={as:'Assamese',hi:'Hindi',en:'English',bn:'Bengali'};
+function guessLang(text){
+  const t=String(text||'');
+  if(/[\u0980-\u09FF]/.test(t))return 'as';
+  if(/[\u0900-\u097F]/.test(t))return 'hi';
+  return 'en';
+}
+async function translateTo(text,to){
+  const clean=String(text||'').trim();
+  if(!clean)return '';
+  const from=guessLang(clean);
+  if(from===to)return clean;
+  const ai=await askModel('Translate this '+LANG_NAME[from]+' text into '+LANG_NAME[to]+'. Reply with the translation only, no notes.\n\n'+clean);
+  return ai||'';
+}
+let transMode=false,transTo='hi';
+async function translateSpeak(text){
+  const out=await translateTo(text,transTo);
+  if(!out)return 'Connect a model in AI connections for translation. Local mode cannot translate yet.';
+  speak(out,transTo);
+  return out;
+}
+
+/* ---- 1.1 camera vision ---- */
+async function cameraVision(question){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return 'The camera is not available here.';
+  halo('Looking through the camera');
+  let stream=null;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    const v=document.createElement('video');v.srcObject=stream;v.muted=true;v.playsInline=true;
+    await v.play();await new Promise(r=>setTimeout(r,700));
+    const c=document.createElement('canvas');
+    c.width=v.videoWidth||640;c.height=v.videoHeight||480;
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    const b64=c.toDataURL('image/jpeg',0.82).split(',')[1];
+    const ai=await askVision(b64,question||'Describe what you see in two short sentences.');
+    return ai||'I captured the picture but no model is connected to read it. Add a Gemini key in AI connections.';
+  }catch(e){
+    return 'Camera permission was refused. Allow the camera and try again.';
+  }finally{
+    try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
+    haloOff();
+  }
+}
+
 async function commandAction(text){
   const raw=String(text||'').trim();
   if(!raw)return null;
@@ -1075,6 +1322,99 @@ async function commandAction(text){
     return 'No calendar here, so I saved “'+label+'” for '+fmtWhen(date)+' in your reminders.';
   }
 
+  /* ---- 1.4 notes and tasks: written into the same keys the workspace reads ---- */
+  const noteSay=raw.match(/^(?:note kora|note likha|note likhu|note banao|add note|write note|take note|নোট লিখ|নোট কৰ|नोट लिखो|नोट बनाओ)\s*[:\-]?\s*(.+)$/i);
+  if(noteSay){
+    const n=noteAdd(noteSay[1]);
+    if(n)return 'Saved to Notes: '+n.title+'.';
+  }
+  if(/^(?:notes dekhaoa|notes dekha|show notes|my notes|list notes|নোট দেখু|नोट दिखाओ)$/i.test(t)){
+    const arr=rdArr(NOTES_KEY);
+    if(!arr.length)return 'No notes yet. Say “note kora …” to add one.';
+    return 'You have '+arr.length+(arr.length===1?' note. ':' notes. ')+'Latest: '+arr.slice(0,3).map(n=>n.title).join('; ')+'.';
+  }
+  const taskSay=raw.match(/^(?:task add|task kora|task banao|add task|new task|কাম লিখ|কাম যোগ|काम जोड़ो|काम लिखो)\s*[:\-]?\s*(.+)$/i);
+  if(taskSay){
+    const k=taskAdd(taskSay[1]);
+    if(k)return 'Task added: '+k.title+'.';
+  }
+  if(/^(?:task list|tasks|task dekhaoa|my tasks|show tasks|কামৰ তালিকা|काम की सूची)$/i.test(t)){
+    const arr=rdArr(TASKS_KEY).filter(x=>!x.done);
+    if(!arr.length)return 'No open tasks. Say “task add …” to create one.';
+    return arr.length+' open task'+(arr.length===1?'':'s')+': '+arr.slice(0,5).map((x,i)=>(i+1)+'. '+x.title).join('; ')+'.';
+  }
+  const taskDoneM=t.match(/^(?:task|কাম|काम)\s*(\d+)\s*(?:done|hol|holo|complete|kora|শেষ|पूरा)$/i);
+  if(taskDoneM){
+    const pick=taskDone(Number(taskDoneM[1])-1);
+    return pick?('Done: '+pick.title+'.'):'There is no open task number '+taskDoneM[1]+'.';
+  }
+  const findM=raw.match(/^(?:search my notes|note khuj|find in notes|নোটত বিচাৰ)\s+(.+)$/i);
+  if(findM){
+    const hits=localSearch(findM[1]);
+    if(!hits.length)return 'Nothing in your notes, tasks or saved items matches “'+findM[1]+'”.';
+    return hits.length+' match'+(hits.length===1?'':'es')+': '+hits.slice(0,5).map(h=>h.kind+' — '+h.text).join('; ')+'.';
+  }
+
+  /* ---- 1.1 / 5.2 screen questions and camera vision ---- */
+  const screenQ=raw.match(/^(?:screen bujai diya|screen bujai|summari[sz]e (?:this )?screen|screen summarize|ei screen ot ki ase|screen explain kora|ask about screen|screen ok kotha pati|স্ক্রীন বুজাই|स्क्रीन समझाओ)\s*[:\-]?\s*(.*)$/i);
+  if(screenQ)return await screenAnswer(screenQ[1]||'');
+  const camM=raw.match(/^(?:camera vision|camera re ki ase|ei photo bujai|camera bujai|what is this|ei ki|এই ছবি|यह क्या है)\s*[:\-]?\s*(.*)$/i);
+  if(camM)return await cameraVision(camM[1]||'');
+
+  /* ---- 5.1 notification digest ---- */
+  if(hit(t,['notification digest','notification saman','sob notification','notification summary','notifications saman kora','নোটিফিকেশন সাৰাংশ','सूचनाएं समझाओ']))
+    return await notifDigest();
+
+  /* ---- 1.5 translator ---- */
+  if(/^(?:translate mode on|translator mode on|translate mode kora|অনুবাদ মোড)$/i.test(t)){
+    transMode=true;return 'Translation mode is on. Say a sentence and I will translate it into '+LANG_NAME[transTo]+'. Say “translate mode off” to stop.';
+  }
+  if(/^(?:translate mode off|translator mode off|অনুবাদ মোড বন্ধ)$/i.test(t)){
+    transMode=false;return 'Translation mode is off.';
+  }
+  const transTarget=t.match(/(?:translate|anubad)\s+(?:mode\s+)?(?:to\s+|into\s+|loi\s+)?(assamese|asamiya|hindi|english|bengali|অসমীয়া|হিন্দী|ইংৰাজী|हिंदी|अंग्रेजी)/i);
+  if(transTarget){
+    const map={'assamese':'as','asamiya':'as','অসমীয়া':'as','hindi':'hi','হিন্দী':'hi','हिंदी':'hi','english':'en','ইংৰাজী':'en','अंग्रेजी':'en','bengali':'bn'};
+    transTo=map[transTarget[1].toLowerCase()]||transTo;
+    return 'Translation target set to '+LANG_NAME[transTo]+'.';
+  }
+  const transM=raw.match(/^(?:translate|anubad kora|anubad)\s+(.+?)(?:\s+(?:to|into|loi)\s+(assamese|hindi|english|bengali))?$/i);
+  if(transM){
+    const to=transM[2]?({'assamese':'as','hindi':'hi','english':'en','bengali':'bn'}[transM[2].toLowerCase()]||transTo):transTo;
+    return await translateSpeak(transM[1]);
+  }
+
+  /* ---- 4.1 providers ---- */
+  if(/^(?:provider dekhaoa|which provider|ai provider|provider)$/i.test(t))
+    return 'Active model provider: '+PROV_NAMES[prov.active]+'. Say “use groq”, “use openrouter”, “use gemini” or “local mode”.';
+  const provM=t.match(/^(?:use|switch to|provider)\s+(gemini|groq|openrouter|local(?: mode)?)$/i);
+  if(provM){
+    const want=/local/i.test(provM[1])?'local':provM[1].toLowerCase();
+    if(want!=='gemini'&&want!=='local'&&!prov[want])return 'Add your '+PROV_NAMES[want]+' key in AI connections first.';
+    prov.active=want;saveProv();
+    return 'Now using '+PROV_NAMES[want]+(want==='local'?' — quick tasks stay on the phone, no network call.':'.');
+  }
+
+  /* ---- 3.5 voice-to-notes cleanup ---- */
+  const cleanM=raw.match(/^(?:clean kora|clean up|polish|thik kora|sudharo|সফল কৰি লিখা|साफ करो)\s*[:\-]?\s*(.+)$/i);
+  if(cleanM){
+    const cleaned=/bullet|list/i.test(raw)?localBullets(cleanM[1]):localClean(cleanM[1]);
+    const nv=NV();
+    if(nv&&nv.clipboard){const r=await nv.clipboard({action:'write',text:cleaned}).catch(()=>null);if(r&&r.ok)return cleaned+' (copied)'}
+    else if(navigator.clipboard){try{await navigator.clipboard.writeText(cleaned);return cleaned+' (copied)'}catch(e){}}
+    return cleaned;
+  }
+
+  /* ---- 5.6 alerts ---- */
+  if(/^(?:alert on|alerts on|proactive alert on|সতৰ্ক কৰ)$/i.test(t)){
+    alerts.battery=true;alerts.reminders=true;saveAlerts();startAlerts();
+    return 'Proactive alerts on: low battery and reminders ten minutes ahead.';
+  }
+  if(/^(?:alert off|alerts off|proactive alert off)$/i.test(t)){
+    alerts.battery=false;alerts.reminders=false;saveAlerts();
+    return 'Proactive alerts off.';
+  }
+
   /* ---- notes, memory, lists ---- */
   const remember=/^(please )?/.test(t)&&hit(t,['remember','note','মনে ৰাখ','লিখি ৰাখ','याद रख']);
   const listAdd=t.match(/(?<![a-z0-9])(shopping list|bazar list|list|notes?)(?![a-z]).*(?<![a-z0-9])(add|lagao|kora|লগাও|जोड़ो)(?![a-z])/)||/(?<![a-z0-9])(add|lagao)(?![a-z]).*(?<![a-z0-9])(to )?(shopping list|list|notes?)(?![a-z])/.test(t);
@@ -1229,6 +1569,12 @@ function localAction(text){
 
 async function handle(text){setState('thinking');$('say').textContent=text;
   let r=null;
+  /* Translation mode: everything the owner says is translated instead of executed, except
+     the command that turns it off. */
+  if(transMode&&!/^(translate mode off|translator mode off|অনুবাদ মোড বন্ধ|stop)$/i.test(String(text||'').trim())){
+    try{r=await translateSpeak(text)}catch(e){r='Translation failed.'}
+    if(!active)return;setState('speaking');$('say').textContent=r;await speak(r,transTo);if(active)setTimeout(()=>{if(active)listen()},300);return;
+  }
   try{r=await commandAction(text)}catch(e){console.warn('NEXA command failed',e)}
   if(!r){const act=localAction(text);if(act){try{r=await act}catch(e){r='I could not run that on this phone.'}}}
   if(!r)r=await reply(text);
@@ -1270,7 +1616,25 @@ async function toggle(){if(demoOn){demoOn=false;setState('idle');$('say').textCo
   if(active&&onlineOffer){onlineOffer=false;try{localStorage.setItem('nexa.online-voice','1')}catch(e){}nativeListen(NV());return}
   if(active){active=false;shieldStop();++nativeToken;const nv=NV();try{nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}try{rec&&rec.abort()}catch(e){}try{nv&&nv.stopSpeaking&&nv.stopSpeaking()}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();setState('idle');$('say').textContent='';return}
   active=true;if(!NV())await initMic();listen()}
-$('mic').onclick=toggle;$('orb').onclick=toggle;
+$('mic').onclick=toggle;
+/* 1.6 orb gestures: double-tap starts the mic, long-press reads the screen, a swipe
+   dismisses. A plain tap keeps the old behaviour (start/stop listening). */
+(function orbGestures(){
+  const orb=$('orb');if(!orb)return;
+  let lastTap=0,holdTimer=null,longFired=false,startX=0,startY=0,moved=false;
+  const down=e=>{moved=false;longFired=false;startX=(e.touches?e.touches[0].clientX:e.clientX);startY=(e.touches?e.touches[0].clientY:e.clientY);
+    holdTimer=setTimeout(()=>{longFired=true;handle('screen bujai diya')},650)};
+  const move=e=>{const x=(e.touches?e.touches[0].clientX:e.clientX),y=(e.touches?e.touches[0].clientY:e.clientY);
+    if(Math.abs(x-startX)>26||Math.abs(y-startY)>26)moved=true};
+  const up=()=>{clearTimeout(holdTimer);if(longFired||moved)return;
+    const now=Date.now();if(now-lastTap<320){lastTap=0;if(!active)toggle();return}lastTap=now;
+    setTimeout(()=>{if(lastTap&&Date.now()-lastTap>=320&&!longFired&&!moved){lastTap=0;toggle()}},340)};
+  const swipe=e=>{const y=(e.changedTouches?e.changedTouches[0].clientY:e.clientY);
+    if(Math.abs(y-startY)>70){active=false;setState('idle','Orb dismissed. Tap the mic to talk.');try{const nv=NV();nv&&nv.cancelListening&&nv.cancelListening()}catch(err){}}};
+  orb.addEventListener('pointerdown',down);orb.addEventListener('pointermove',move);
+  orb.addEventListener('pointerup',()=>{swipe({clientY:startY});up()});
+  orb.addEventListener('pointercancel',()=>{clearTimeout(holdTimer)});
+})();
 
 function setMode(m){mode=m;app.classList.toggle('typing',m==='type');if(m==='type'&&active)toggle()}
 $('modeBtn').onclick=()=>setMode(mode==='voice'?'type':'voice');
@@ -1292,6 +1656,8 @@ $('nav').innerHTML='<div class="nb" id="nb"></div><aside class="dr"><div class="
  +'<div class="priv">'+ico(I.vault)+'<div><b>Private by design</b><small>Stored on this device</small></div>'+ico(pa('M5 12l5 5 9-10'))+'</div>'
  +'<div class="me"><div class="av" id="av">N</div><div><b id="wsn">Personal workspace</b><small>Local mode</small></div><button class="st" id="nst" aria-label="Settings">'+ico(I.sliders)+'</button></div></aside>';
 document.body.insertAdjacentHTML('beforeend','<div class="toast" id="toast"></div>');
+try{const hs=document.getElementById('haloStop');if(hs)hs.onclick=haloStop}catch(e){}
+try{startAlerts()}catch(e){}
 let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1900)}
 const nav=$('nav'),closeNav=()=>nav.classList.remove('open'),HELLO='<div class="hello" id="hello"><b>Hi, I’m NEXA</b>Ask me anything or tell me what to do.</div>';
 function openSheet(k){buildSheet();const p=$('panel');p.classList.remove('prof','set');p.classList.add(k,'show')}
@@ -1330,6 +1696,7 @@ let prof=Object.assign({first:'',last:'',photo:'',mem:'',saved:[],rem:[],rout:[{
    Nested objects are merged by hand because Object.assign above only copies the top level. */
 prof.persona=Object.assign({name:'NEXA',tone:'friendly',female:'NEXA Aura',male:'NEXA Nova'},prof.persona||{});
 prof.spend=Array.isArray(prof.spend)?prof.spend:[];
+try{hydratePhase2()}catch(e){}
 let prefs=Object.assign({voice:'female',sr:false,sc:false,hey:false,bub:false,call:false,notif:false},ld('nexa-prefs',{}));
 /* ===== one voice preference for the whole app =====
    The workspace page stores voice and language in nexa-ai.capabilities.v1; this shell used

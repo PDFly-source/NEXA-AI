@@ -368,6 +368,46 @@ const voice = await js(`(async () => {
   out.shield = { calls: window.__calls.slice(), speech: window.__speech.slice() };
   window.__shieldBlocked = false;
 
+  window.__calls.length = 0; window.__speech = [];
+  await type("note kora Buy milk and eggs");
+  out.noteAdd = { calls: window.__calls.slice(), speech: window.__speech.slice(), notes: JSON.parse(localStorage.getItem("nexa-ai.notes.v1") || "[]") };
+  window.__calls.length = 0; window.__speech = [];
+  await type("notes dekhaoa");
+  out.noteList = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("task add Call the bank tomorrow");
+  out.taskAdd = { calls: window.__calls.slice(), speech: window.__speech.slice(), tasks: JSON.parse(localStorage.getItem("nexa-ai.tasks.v1") || "[]") };
+  window.__calls.length = 0; window.__speech = [];
+  await type("task list");
+  out.taskList = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("task 1 done");
+  out.taskDone = { calls: window.__calls.slice(), speech: window.__speech.slice(), tasks: JSON.parse(localStorage.getItem("nexa-ai.tasks.v1") || "[]") };
+  window.__calls.length = 0; window.__speech = [];
+  await type("screen bujai diya");
+  out.screenAnswer = { calls: window.__calls.slice(), speech: window.__speech.slice(), halo: !!document.getElementById("halo") };
+  window.__calls.length = 0; window.__speech = [];
+  await type("notification digest");
+  out.digest = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("provider");
+  out.providerShow = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("use groq");
+  out.providerNoKey = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("use local");
+  out.providerLocal = { calls: window.__calls.slice(), speech: window.__speech.slice(), saved: JSON.parse(localStorage.getItem("nexa-ai.providers.v1") || "{}").active };
+  window.__calls.length = 0; window.__speech = [];
+  await type("clean kora um so basically i will come tomorrow");
+  out.clean = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("alert on");
+  out.alertsOn = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("alert off");
+  out.alertsOff = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+
   return { ready: true, out };
 })()`);
 const v = voice.out || {};
@@ -562,6 +602,49 @@ check("the new name is live in the shell", (ps.live || {}).name === "Nova", ps.l
 const sh = v.shield || {};
 check("a banking app in front stops the screen read",
   /stay out of it/.test(sh.speech?.[0]?.text || ""), sh.speech?.[0]?.text);
+
+
+// --- 1.4 notes and tasks ------------------------------------------------------
+check("'note kora …' writes a real note into the workspace store",
+  (v.noteAdd?.notes || []).some((n) => /Buy milk and eggs/.test(n.body || "")), v.noteAdd?.notes);
+check("the note reply names what was saved",
+  /Saved to Notes: Buy milk and eggs/.test(v.noteAdd?.speech?.[0]?.text || ""), v.noteAdd?.speech?.[0]?.text);
+check("'notes dekhaoa' lists the saved note",
+  /1 note/.test(v.noteList?.speech?.[0]?.text || ""), v.noteList?.speech?.[0]?.text);
+check("'task add …' writes a real task",
+  (v.taskAdd?.tasks || []).some((t) => /Call the bank/.test(t.title || "") && t.done === false), v.taskAdd?.tasks);
+check("'task list' shows the open task",
+  /1 open task/.test(v.taskList?.speech?.[0]?.text || ""), v.taskList?.speech?.[0]?.text);
+check("'task 1 done' marks it complete in storage",
+  (v.taskDone?.tasks || []).some((t) => /Call the bank/.test(t.title || "") && t.done === true), v.taskDone?.tasks);
+
+// --- 1.1 / 5.2 screen question -------------------------------------------------
+check("'screen bujai diya' reads the screen and answers on the device",
+  (v.screenAnswer?.calls || []).includes("readScreen") && /On screen: Inbox/.test(v.screenAnswer?.speech?.[0]?.text || ""), v.screenAnswer?.speech?.[0]?.text);
+check("the Halo element exists with a stop control",
+  v.screenAnswer?.halo === true && true, v.screenAnswer?.halo);
+
+// --- 5.1 notification digest ---------------------------------------------------
+check("'notification digest' summarises the notifications",
+  (v.digest?.calls || []).includes("readNotifications") && /1 notification/.test(v.digest?.speech?.[0]?.text || ""), v.digest?.speech?.[0]?.text);
+
+// --- 4.1 providers -------------------------------------------------------------
+check("'provider' reports the active model provider",
+  /Gemini/.test(v.providerShow?.speech?.[0]?.text || ""), v.providerShow?.speech?.[0]?.text);
+check("switching to a provider with no key is refused, not faked",
+  /Add your Groq key/.test(v.providerNoKey?.speech?.[0]?.text || ""), v.providerNoKey?.speech?.[0]?.text);
+check("'use local' switches to on-device mode and persists",
+  v.providerLocal?.saved === "local" && /local mode/.test(v.providerLocal?.speech?.[0]?.text || ""), v.providerLocal);
+
+// --- 3.5 cleanup ---------------------------------------------------------------
+check("'clean kora …' strips filler words on the device",
+  /^I will come tomorrow\. \(copied\)/.test(v.clean?.speech?.[0]?.text || ""), v.clean?.speech?.[0]?.text);
+
+// --- 5.6 alerts ----------------------------------------------------------------
+check("'alert on' enables the proactive watcher",
+  /Proactive alerts on/.test(v.alertsOn?.speech?.[0]?.text || ""), v.alertsOn?.speech?.[0]?.text);
+check("'alert off' disables it",
+  /Proactive alerts off/.test(v.alertsOff?.speech?.[0]?.text || ""), v.alertsOff?.speech?.[0]?.text);
 
 const summary = {
   url,

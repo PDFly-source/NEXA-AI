@@ -160,7 +160,7 @@ PR #20 (`feature/premium-voice-pack-v1`) remains a draft, unmerged and separate 
 | Feature | Status | Evidence / gap |
 | --- | --- | --- |
 | Production web build (`tsc -b` + `vite build`) | **DONE** | typecheck and build pass locally and in CI |
-| Relative-base bundle that runs at `/` and under `/NEXA-AI/` | **DONE** | smoke suite mounts both and passes 75/75 each |
+| Relative-base bundle that runs at `/` and under `/NEXA-AI/` | **DONE** | smoke suite mounts both and passes 103/103 each |
 | Shell validation guard (`validate:nexa-shell`) | **DONE** | in `ci.yml` |
 | Smoke suite in CI (both mounts, fails the run, uploads logs and screenshot) | **DONE** | `smoke` job in `.github/workflows/ci.yml`, `npm run smoke:all` |
 | Native contract check (shell calls versus `@PluginMethod`) | **DONE** | `npm run check:native-contract`, `validate` job in `ci.yml`: 25 calls, all present |
