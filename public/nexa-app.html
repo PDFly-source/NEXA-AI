@@ -2311,7 +2311,15 @@ function wakeNativeStart(){
   if(!wakeInfo.ready)return false;
   if(!wakeEvt){
     try{
-      p.addListener('wakeWord',d=>{if(prefs.hey&&!active&&mode==='voice'){toast('“Hey NEXA”');toggle()}});
+      p.addListener('wakeWord',d=>{if(!prefs.hey||active||mode!=='voice')return;toast('“Hey NEXA”');
+        /* ROOT CAUSE of "Didn't catch that. Tap the mic.": the wake service already owns the
+           microphone and runs the session (startCapture -> live socket or its own recogniser).
+           Calling toggle() here opened a SECOND recogniser on the same mic, so one of the two
+           engines got busy/timeout and the session died with no transcript. When the native
+           engine is driving, show the state only; the service captures, answers and speaks. */
+        if(wakeNative){setState('listening','Listening…');
+          setTimeout(()=>{if(!active&&st==='listening')setState('idle')},15000);return}
+        toggle()});
       p.addListener('wakeWordError',d=>{toast('Offline wake stopped: '+((d&&d.error)||'engine error')+' — using online listening');wakeNative=false;setTimeout(wakeStart,400)});
       wakeEvt=true;
     }catch(e){return false}
