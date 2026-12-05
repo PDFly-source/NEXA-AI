@@ -1,3 +1,23 @@
+## v0.9.9 — real background answers from the saved key — 2026-12-05
+
+- **Background/bubble AI answers.** New `NexaAi.java` calls Gemini REST (`gemini-2.5-flash`,
+  then `gemini-2.0-flash`, then `gemini-flash-latest`) with the key already stored on the phone,
+  so a bubble or cold "Hey NEXA" question is answered without any WebView.
+- **No dead fallback.** `NexaWakeService` tries the Live socket, then REST, then speaks a short
+  honest line ("Gemini key add karo AI connections me..."). The shell's
+  "Connect your AI service in NEXA_ENDPOINT" answer is gone: it now asks the native side
+  (`askAi`) or tells the owner to add a key.
+- **Key hydration.** The shell reads the stored key at boot through the new `getAiConfig` bridge
+  method and accepts it in the AI wrap, so a key saved once works in every surface.
+- **Verified build:** release run 47520312055 on commit `6e986f5` produced versionName 0.9.9 /
+  versionCode 909; v2 + v3 signatures verified, zipalign OK, signer cert SHA-256
+  `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` (unchanged). Checksums are in
+  the release asset and in this section's build report. No GitHub Release published: that needs
+  `DEPLOY-PRODUCTION`.
+- **Still open:** device verification of the bubble/wake answers, and the `android-apk.yml` debug
+  job hit a transient Maven resolution failure for `kotlin-stdlib-jdk8` while the release build of
+  the same commit succeeded (PR #5 targets this).
+
 ## Published production release v0.9.8 — 2026-12-05
 
 Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.8

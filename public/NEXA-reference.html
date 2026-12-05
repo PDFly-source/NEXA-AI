@@ -484,7 +484,7 @@ async function reply(text){const t=text.toLowerCase();
   if(/\b(date|today|tarikh)\b/.test(t))return"Today is "+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+".";
   if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
   if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
-  return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
+  return"Add your Gemini API key in AI connections, and I will answer this properly."}
 function speak(text){const nv=NV();if(nv&&nv.speakWait)return nv.speakWait({text:String(text),lang:langs[li][1],gender:prefs.voice}).then(()=>{}).catch(()=>{});
   return new Promise(res=>{if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=langs[li][1];const vc=pickVoice();if(vc){u.voice=vc;u.lang=vc.lang}u.pitch=vc?1:(prefs.voice==='female'?1.2:.8);u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
 const APP_ALIAS={yt:'youtube',wa:'whatsapp',insta:'instagram',fb:'facebook',gmail:'gmail',maps:'maps',gmaps:'google maps',play:'play store',settings:'settings'};
