@@ -58,7 +58,7 @@ over the vault (5.5), default-assistant launch (6.4), battery-friendly wake tuni
 - **APK:** 43,169,855 bytes. **SHA-256** `6c4f08e9f5fb7eaf53cc355af8eefeb7b58329926c4c267c5833a994e59fd633`.
 - **Signature:** v2 = true; v3 = true; one signer; RSA 2048. **zipalign:** verification successful.
 - **Signing continuity:** certificate SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`, unchanged since 0.4.0, so in-place upgrades keep working.
-- **CI and Pages:** CI #181 and Pages #101 passed for the same commit; debug APK #96 also passed.
+- **CI and Pages:** CI #182 and Pages #102 passed for the v0.8.0 release source; the signed release workflow #21 is separately verified.
 - **Physical Android 16 testing:** the owner's install / first launch / upgrade confirmation was given for **0.7.0**. The 0.8.0 features are **not** device-verified yet; see the phase tables below for exactly what is implemented, what CI proves, and what still needs the phone.
 - **Latest automation:** CI #182 (validate + smoke) and Pages #102 (build + deploy) passed for the release source; browser smoke is 112 assertions on both mount styles and uses a stub native bridge.
 - **Open PR snapshot (recheck before action):** #20 Premium Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 and #6 PDF/DOCX vault import (overlapping scope), #10 Gemini model discovery, #5 Gradle dependency resolution.
@@ -79,7 +79,7 @@ by the debug-APK workflow:
 | 5.4 Voice reply | The notification listener keeps the free-form `RemoteInput` action of the latest message and `replyNotification` sends the owner's words through the app's own reply path. |
 | 5.5 Document Q&A | Text/markdown documents are read on the device, stored locally (last 3) and answered by keyword match, or by the connected model when one is set. PDFs are extracted in the Knowledge Vault, not in the shell. |
 | 6.4 Default assistant | The manifest declares `android.intent.action.ASSIST` and `VOICE_COMMAND`; `openDefaultAppsSettings` opens the screen where the owner picks NEXA. |
-| 4.3 Battery-friendly wake | **Not changed.** Tuning the wake listener needs on-device battery measurement; shipping an unverified duty cycle would risk the wake word that is already owner-confirmed. Documented as pending with a measurement plan. |
+| 4.3 Battery-friendly wake | **Not changed.** Tuning the wake listener needs on-device battery measurement; shipping an unverified duty cycle would risk the wake word, which is implemented but still requires physical-device verification. Documented as pending with a measurement plan. |
 
 Smoke is now **112 assertions**, green on both mounts.
 
