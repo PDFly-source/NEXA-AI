@@ -18,11 +18,15 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import ai.nexa.personal.NexaApp
 import ai.nexa.personal.R
 import ai.nexa.personal.ai.NexaAiClient
+import ai.nexa.personal.ai.NexaLiveSession
 import ai.nexa.personal.ai.NexaRouter
+import ai.nexa.personal.ai.NexaTools
 import ai.nexa.personal.audio.NexaAudio
+import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaWakeWord
 import ai.nexa.personal.core.NexaBus
@@ -50,6 +54,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var wakeAudio: NexaAudio? = null
     private var bargeAudio: NexaAudio? = null
     private var recognizer: SpeechRecognizer? = null
+    private var live: NexaLiveSession? = null
+    private var playback: NexaPlayback? = null
+    private var liveAudio: NexaAudio? = null
+    private var liveFrames = 0
 
     private var state: NexaState = NexaState.PASSIVE_WAKE
     private var muted = false
@@ -236,11 +244,23 @@ class NexaWakeService : Service(), NexaBubble.Host {
             callSession?.begin()
             startedAt = System.currentTimeMillis()
         }
+        if (live?.isReady == true) {
+            live?.sendText(text)
+            setState(NexaState.THINKING_OR_EXECUTING)
+            NexaBus.setStatus("Working on it")
+            return
+        }
         handleCommand(text, speak = !NexaPrefs.silentTypeMode, typed = true)
     }
 
-    @SuppressLint("MissingPermission")
+    /** Live speech-to-speech first; the recogniser is the silent fallback. */
     private fun startListening() {
+        if (startLive()) return
+        startRecogniser()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startRecogniser() {
         if (muted) {
             setState(NexaState.ACTIVE_LISTENING)
             NexaBus.setStatus("Muted")
@@ -462,6 +482,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         main.removeCallbacksAndMessages(null)
         stopRecognizer()
         stopBargeMonitor()
+        stopLive()
         try {
             tts?.stop()
         } catch (_: Exception) {
@@ -492,12 +513,182 @@ class NexaWakeService : Service(), NexaBubble.Host {
         if (muted) {
             stopRecognizer()
             stopBargeMonitor()
+            stopLiveMic()
             tts?.stop()
             setState(NexaState.ACTIVE_LISTENING)
             NexaBus.setStatus("Muted")
         } else {
             if (state == NexaState.SPEAKING_WITH_BARGE_IN) return
-            startListening()
+            if (live != null) startLiveMic() else startListening()
+        }
+    }
+
+    // ------------------------------------------------------------------ live speech-to-speech
+
+    /**
+     * Opens the Gemini Live duplex session. Returns false when there is no key or no output
+     * device, so the caller can drop to the offline recogniser without telling the owner
+     * about a developer error.
+     */
+    private fun startLive(): Boolean {
+        if (live?.isReady == true) {
+            startLiveMic()
+            return true
+        }
+        if (NexaPrefs.geminiKey.isBlank()) return false
+        val out = NexaPlayback { level -> NexaBus.setAmplitude(level) }
+        if (!out.start()) return false
+        playback = out
+        setState(NexaState.ACTIVE_LISTENING)
+        NexaBus.setStatus("Connecting")
+        val session = NexaLiveSession(this, liveCallbacks)
+        live = session
+        if (!session.connect()) {
+            stopLive()
+            return false
+        }
+        main.postDelayed(liveWatchdog, LIVE_SETUP_TIMEOUT_MS)
+        return true
+    }
+
+    private val liveWatchdog = Runnable {
+        if (live?.isReady != true) {
+            Log.w(TAG, "live setup timed out, using the offline voice path")
+            stopLive()
+            startRecogniser()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startLiveMic() {
+        if (muted) {
+            NexaBus.setStatus("Muted")
+            return
+        }
+        stopLiveMic()
+        liveFrames = 0
+        val mic = NexaAudio(
+            onRms = { level ->
+                NexaBus.setAmplitude(level)
+                if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
+                    // Local barge-in: the server also sends interrupted, but the mic must stop
+                    // the speaker the instant the owner talks over NEXA.
+                    if (level >= BARGE_RMS) liveFrames++ else liveFrames = 0
+                    if (liveFrames >= 3) {
+                        liveFrames = 0
+                        main.post {
+                            playback?.flushNow()
+                            setState(NexaState.ACTIVE_LISTENING)
+                            NexaBus.setStatus("Listening")
+                        }
+                    }
+                } else if (level >= 0.14f) {
+                    cancelLiveFollowup()
+                }
+            },
+            onPcm = { buffer, read -> live?.sendAudio(buffer, read) },
+            source = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            frameSamples = LIVE_FRAME_SAMPLES
+        )
+        if (mic.start()) liveAudio = mic
+        setState(NexaState.ACTIVE_LISTENING)
+        NexaBus.setStatus("Listening")
+    }
+
+    private fun stopLiveMic() {
+        liveAudio?.stop()
+        liveAudio = null
+    }
+
+    private fun stopLive() {
+        main.removeCallbacks(liveWatchdog)
+        cancelLiveFollowup()
+        stopLiveMic()
+        try {
+            live?.close()
+        } catch (_: Exception) {
+        }
+        live = null
+        playback?.stop()
+        playback = null
+    }
+
+    private fun cancelLiveFollowup() {
+        main.removeCallbacks(liveFollowup)
+    }
+
+    private val liveFollowup = Runnable {
+        if (state == NexaState.FOLLOWUP_4S || state == NexaState.ACTIVE_LISTENING) closeSession()
+    }
+
+    private val liveCallbacks = object : NexaLiveSession.Callbacks {
+        override fun onReady() {
+            main.removeCallbacks(liveWatchdog)
+            startLiveMic()
+        }
+
+        override fun onAudio(pcm: ByteArray) {
+            if (state != NexaState.SPEAKING_WITH_BARGE_IN) {
+                setState(NexaState.SPEAKING_WITH_BARGE_IN)
+                NexaBus.setStatus("Speaking")
+            }
+            playback?.write(pcm)
+        }
+
+        override fun onInputText(text: String) {
+            NexaBus.add(NexaMessage("owner", text))
+            cancelLiveFollowup()
+        }
+
+        override fun onOutputText(text: String) {
+            NexaBus.setStatus(text)
+        }
+
+        override fun onToolCall(id: String, name: String, args: JSONObject) {
+            setState(NexaState.THINKING_OR_EXECUTING)
+            NexaBus.setExecuting(true)
+            NexaBus.setStatus("Working on it")
+            Thread({
+                val result = try {
+                    NexaTools.execute(this@NexaWakeService, name, args)
+                } catch (e: Exception) {
+                    Log.w(TAG, "tool failed", e)
+                    "That did not work on this phone."
+                }
+                main.post {
+                    NexaBus.setExecuting(false)
+                    live?.sendToolResponse(id, name, result)
+                    setState(NexaState.ACTIVE_LISTENING)
+                    NexaBus.setStatus("Listening")
+                }
+            }, "nexa-live-tool").start()
+        }
+
+        override fun onTurnComplete() {
+            NexaBus.setExecuting(false)
+            if (state != NexaState.TEARDOWN_TO_WAKE) {
+                setState(NexaState.FOLLOWUP_4S)
+                NexaBus.setStatus("Listening")
+            }
+            cancelLiveFollowup()
+            main.postDelayed(liveFollowup, FOLLOWUP_MS)
+        }
+
+        override fun onInterrupted() {
+            playback?.flushNow()
+            if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
+                setState(NexaState.ACTIVE_LISTENING)
+                NexaBus.setStatus("Listening")
+            }
+        }
+
+        override fun onClosed(reason: String) {
+            Log.i(TAG, "live closed: $reason")
+            stopLive()
+            if (state != NexaState.TEARDOWN_TO_WAKE && state != NexaState.PASSIVE_WAKE) {
+                // Silent fallback: the offline recogniser keeps the session alive.
+                startRecogniser()
+            }
         }
     }
 
@@ -542,6 +733,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
         private const val BARGE_GRACE_MS = 400L
         private const val BARGE_RMS = 0.42f
         private const val BARGE_FRAMES = 5
+        private const val LIVE_SETUP_TIMEOUT_MS = 4000L
+        /** 20 ms at 16 kHz: small enough that a turn feels continuous. */
+        private const val LIVE_FRAME_SAMPLES = 320
 
         @Volatile var running: Boolean = false
             private set

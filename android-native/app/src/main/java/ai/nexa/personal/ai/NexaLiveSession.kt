@@ -1,0 +1,310 @@
+package ai.nexa.personal.ai
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.util.Log
+import ai.nexa.personal.core.NexaPrefs
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Gemini Live (BidiGenerateContent) speech-to-speech session.
+ *
+ * Mic in: 16 kHz mono PCM, streamed as realtimeInput mediaChunks.
+ * Voice out: 24 kHz mono PCM from serverContent.modelTurn.parts[].inlineData, played by
+ * NexaPlayback. Text is never read aloud here; TextToSpeech stays the offline fallback.
+ *
+ * The endpoint, models and voices are constants on purpose: the release report has to name
+ * exactly what the app talks to.
+ */
+class NexaLiveSession(
+    private val ctx: Context,
+    private val callbacks: Callbacks
+) {
+
+    interface Callbacks {
+        fun onReady()
+        fun onAudio(pcm: ByteArray)
+        fun onInputText(text: String)
+        fun onOutputText(text: String)
+        fun onToolCall(id: String, name: String, args: JSONObject)
+        fun onTurnComplete()
+        fun onInterrupted()
+        fun onClosed(reason: String)
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val client = OkHttpClient.Builder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+
+    private var socket: WebSocket? = null
+    private var modelIndex = 0
+
+    @Volatile
+    private var open = false
+
+    @Volatile
+    private var setupDone = false
+
+    @Volatile
+    private var closed = false
+
+    val isReady: Boolean get() = open && setupDone
+
+    fun connect(): Boolean {
+        val key = NexaPrefs.geminiKey
+        if (key.isBlank()) return false
+        modelIndex = 0
+        closed = false
+        return open(MODELS[0])
+    }
+
+    private fun open(model: String): Boolean {
+        val key = NexaPrefs.geminiKey
+        val request = try {
+            Request.Builder().url(ENDPOINT + key).build()
+        } catch (e: Exception) {
+            Log.w(TAG, "bad endpoint", e)
+            return false
+        }
+        val ws = client.newWebSocket(request, Listener(model))
+        socket = ws
+        return true
+    }
+
+    private fun setupMessage(model: String): String {
+        val setup = JSONObject()
+
+        val generation = JSONObject()
+        generation.put("responseModalities", JSONArray().put("AUDIO"))
+        generation.put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voiceName()))))
+        setup.put("generationConfig", generation)
+
+        setup.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
+
+        val tools = JSONArray().put(JSONObject().put("functionDeclarations", NexaTools.schema()))
+        setup.put("tools", tools)
+
+        setup.put("inputAudioTranscription", JSONObject())
+        setup.put("outputAudioTranscription", JSONObject())
+
+        val root = JSONObject()
+        root.put("setup", setup)
+        return root.toString()
+    }
+
+    private fun voiceName(): String =
+        if (NexaPrefs.voiceGender.equals("male", true)) VOICE_MALE else VOICE_FEMALE
+
+    /** Streams one 16 kHz frame up. Frames are ~20 ms, so the turn feels continuous. */
+    fun sendAudio(pcm: ShortArray, read: Int) {
+        val ws = socket ?: return
+        if (!setupDone || closed || read <= 0) return
+        val bytes = ByteArray(read * 2)
+        var i = 0
+        while (i < read) {
+            val value = pcm[i].toInt()
+            bytes[i * 2] = (value and 0xFF).toByte()
+            bytes[i * 2 + 1] = ((value shr 8) and 0xFF).toByte()
+            i++
+        }
+        val chunk = JSONObject()
+            .put("mimeType", "audio/pcm;rate=16000")
+            .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+        val message = JSONObject().put("realtimeInput", JSONObject().put("mediaChunks", JSONArray().put(chunk)))
+        try {
+            ws.send(message.toString())
+        } catch (e: Exception) {
+            Log.w(TAG, "audio send failed", e)
+        }
+    }
+
+    /** Type Mode goes through the same live turn, so the voice and the brain stay in sync. */
+    fun sendText(text: String) {
+        val ws = socket ?: return
+        if (!setupDone || closed) return
+        val turns = JSONArray().put(
+            JSONObject()
+                .put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", text)))
+        )
+        val message = JSONObject().put("clientContent", JSONObject().put("turns", turns).put("turnComplete", true))
+        try {
+            ws.send(message.toString())
+        } catch (e: Exception) {
+            Log.w(TAG, "text send failed", e)
+        }
+    }
+
+    fun sendToolResponse(id: String, name: String, result: String) {
+        val ws = socket ?: return
+        if (closed) return
+        val response = JSONObject()
+            .put("id", id)
+            .put("name", name)
+            .put("response", JSONObject().put("result", result))
+        val message = JSONObject().put("toolResponse", JSONObject().put("functionResponses", JSONArray().put(response)))
+        try {
+            ws.send(message.toString())
+        } catch (e: Exception) {
+            Log.w(TAG, "tool response failed", e)
+        }
+    }
+
+    fun close() {
+        closed = true
+        open = false
+        setupDone = false
+        val ws = socket
+        socket = null
+        try {
+            ws?.close(1000, "closed")
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun handle(json: String) {
+        val root = try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            Log.w(TAG, "bad frame", e)
+            return
+        }
+        if (root.has("setupComplete")) {
+            setupDone = true
+            open = true
+            main.post { callbacks.onReady() }
+            return
+        }
+        if (root.has("toolCall")) {
+            val calls = root.optJSONObject("toolCall")?.optJSONArray("functionCalls") ?: return
+            var i = 0
+            while (i < calls.length()) {
+                val call = calls.optJSONObject(i) ?: continue
+                val id = call.optString("id")
+                val name = call.optString("name")
+                val args = call.optJSONObject("args") ?: JSONObject()
+                main.post { callbacks.onToolCall(id, name, args) }
+                i++
+            }
+            return
+        }
+        val content = root.optJSONObject("serverContent") ?: return
+        if (content.optBoolean("interrupted", false)) {
+            main.post { callbacks.onInterrupted() }
+        }
+        content.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let { text ->
+            main.post { callbacks.onInputText(text) }
+        }
+        content.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let { text ->
+            main.post { callbacks.onOutputText(text) }
+        }
+        val turn = content.optJSONObject("modelTurn")
+        val parts = turn?.optJSONArray("parts")
+        if (parts != null) {
+            var i = 0
+            while (i < parts.length()) {
+                val inline = parts.optJSONObject(i)?.optJSONObject("inlineData")
+                val data = inline?.optString("data")
+                if (!data.isNullOrBlank()) {
+                    val pcm = try {
+                        Base64.decode(data, Base64.DEFAULT)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (pcm != null && pcm.isNotEmpty()) main.post { callbacks.onAudio(pcm) }
+                }
+                i++
+            }
+        }
+        if (content.optBoolean("turnComplete", false)) {
+            main.post { callbacks.onTurnComplete() }
+        }
+    }
+
+    private inner class Listener(private val model: String) : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            open = true
+            try {
+                webSocket.send(setupMessage(model))
+            } catch (e: Exception) {
+                Log.w(TAG, "setup send failed", e)
+            }
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            handle(text)
+        }
+
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            handle(bytes.utf8())
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            open = false
+            setupDone = false
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            open = false
+            setupDone = false
+            if (closed) return
+            closed = true
+            main.post { callbacks.onClosed(reason.ifBlank { "closed" }) }
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            val wasReady = setupDone
+            open = false
+            setupDone = false
+            Log.w(TAG, "live socket failed: " + t.message, t)
+            if (closed) return
+            // A retired model is the usual cause: try the next one once, then fall back to REST.
+            if (!wasReady && modelIndex + 1 < MODELS.size) {
+                modelIndex++
+                closed = false
+                open(MODELS[modelIndex])
+                return
+            }
+            closed = true
+            main.post { callbacks.onClosed("socket failed") }
+        }
+    }
+
+    companion object {
+        private const val TAG = "NexaLive"
+
+        /** Verified endpoint: Gemini Live BidiGenerateContent over WebSocket. */
+        const val ENDPOINT =
+            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
+
+        const val MODEL_PRIMARY = "models/gemini-2.5-flash-native-audio-preview-09-2025"
+        const val MODEL_FALLBACK = "models/gemini-2.0-flash-live-001"
+        val MODELS = listOf(MODEL_PRIMARY, MODEL_FALLBACK)
+
+        const val VOICE_FEMALE = "Aoede"
+        const val VOICE_MALE = "Fenrir"
+
+        const val SYSTEM_PROMPT =
+            "You are NEXA, the owner's personal voice assistant on their Android phone. " +
+                "Speak like a warm, friendly human on a phone call: natural, short, never textbook and never robotic. " +
+                "Answer in one or two short spoken sentences unless the owner asks for detail. " +
+                "Never use markdown, asterisks, bullets, links, emojis or code in speech. " +
+                "Match the owner's language and natural code-switching: Assamese, Hindi, Hinglish or English. " +
+                "When the owner asks for something the phone can do, call the matching tool instead of describing it, " +
+                "then confirm in a few words (for example 'YouTube khol diya'). " +
+                "Never mention API keys, endpoints, models, developer errors or fallbacks. " +
+                "If something fails, say briefly what you could not do and offer the next step."
+    }
+}

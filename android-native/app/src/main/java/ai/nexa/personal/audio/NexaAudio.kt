@@ -18,7 +18,11 @@ import kotlin.math.sqrt
  */
 class NexaAudio(
     private val onRms: (Float) -> Unit,
-    private val onPcm: ((ShortArray, Int) -> Unit)? = null
+    private val onPcm: ((ShortArray, Int) -> Unit)? = null,
+    /** VOICE_COMMUNICATION for the live duplex session, VOICE_RECOGNITION for wake. */
+    private val source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION,
+    /** 0 keeps the engine's own buffer size; a value streams fixed-size frames. */
+    private val frameSamples: Int = 0
 ) {
     private var record: AudioRecord? = null
     private var thread: Thread? = null
@@ -40,7 +44,7 @@ class NexaAudio(
         val bufferSize = maxOf(min * 2, 8192)
         val rec = try {
             @Suppress("DEPRECATION")
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, CHANNEL, ENCODING, bufferSize)
+            AudioRecord(source, SAMPLE_RATE, CHANNEL, ENCODING, bufferSize)
         } catch (e: Exception) {
             Log.w(TAG, "AudioRecord refused", e)
             return false
@@ -81,7 +85,8 @@ class NexaAudio(
     }
 
     private fun loop(rec: AudioRecord, bufferSize: Int) {
-        val buffer = ShortArray(bufferSize / 2)
+        val frame = if (frameSamples > 0) minOf(frameSamples, bufferSize / 2) else bufferSize / 2
+        val buffer = ShortArray(frame)
         while (running) {
             val read = try {
                 rec.read(buffer, 0, buffer.size)
