@@ -366,6 +366,9 @@ public final class NexaBridge {
 
     public static void stopSpeaking() {
         try {
+            if (packPlayer != null) { packPlayer.release(); packPlayer = null; }
+        } catch (Exception ignored) {}
+        try {
             if (tts != null) tts.stop();
         } catch (Exception ignored) {}
     }
@@ -827,15 +830,6 @@ public final class NexaBridge {
             if (onDone != null) onDone.onDone(false);
             return false;
         }
-    }
-
-    public static void stopSpeaking() {
-        try {
-            if (packPlayer != null) { packPlayer.release(); packPlayer = null; }
-        } catch (Exception ignored) {}
-        try {
-            if (tts != null) tts.stop();
-        } catch (Exception ignored) {}
     }
 
     // ------------------------------------------------------------------
