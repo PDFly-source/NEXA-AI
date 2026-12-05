@@ -2001,7 +2001,7 @@ function testVoice(){if(!isNative()){toast('Voice test runs in the NEXA Android 
   toast('Playing a test line…');
   q.then(r=>{if(!r){toast('Voice test failed to start');return}
     if(r.clip)toast('Studio clip playing'+(r.packReady?'':' (pack incomplete)'));
-    else if(r.packReady)toast('No clip for that line — using the device voice');
+    else if(r.packReady)toast('Playing this line with the device voice');
     else toast('Voice pack not downloaded — using the device voice')}).catch(()=>toast('Voice test failed'))}
 const _prv=$('prv');if(_prv)_prv.onclick=()=>{pop.classList.remove('show');testVoice()};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
@@ -2040,9 +2040,10 @@ const PM={
     rows:[{k:'mic',label:'Microphone',desc:'Required to hear “Hey NEXA”',open:'requestMicrophone'},
       {k:'pack',label:'NEXA Voice Pack',desc:'Studio clips for NEXA\'s fixed lines (0.4 MB · needs internet once)',pack:true},
       {k:'wake',label:'Offline wake word model',desc:'Lets “Hey NEXA” work with no internet (39 MB · Wi-Fi recommended)',wake:true},
+      {k:'bat',label:'Battery unrestricted',desc:'Recommended so Android does not pause Hey NEXA. Realme, Xiaomi and Oppo also need auto-start.',open:'openBatterySettings',optional:true},
       {k:'ntf',label:'Allow notifications',desc:'Lets NEXA keep listening reliably and notify you when needed',open:'requestNotifications'},
       {k:'ovl',label:'Display over other apps',desc:'Lets NEXA pop up automatically when you say “Hey NEXA”',open:'openOverlaySettings'},
-      {k:'bat',label:'Battery unrestricted',desc:'Recommended so Android does not pause Hey NEXA. Realme, Xiaomi and Oppo also need auto-start.',open:'openBatterySettings',optional:true}],
+],
     steps:['Allow the microphone so NEXA can hear the wake phrase.','Allow notifications and display over other apps.','Battery unrestricted is optional: Hey NEXA turns on without it.'],
     note:'Battery unrestricted is a recommendation, not a requirement. Realme, Xiaomi and Oppo also need auto-start, otherwise Android may stop the listener after a while.',
     go:'Turn on Hey NEXA',require:['mic'],extra:[['Test voice','testVoice'],['Open battery & auto-start settings','openBatterySettings'],['Open app info','openAppInfo']]},
