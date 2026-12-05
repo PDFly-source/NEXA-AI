@@ -1,6 +1,12 @@
 ## Latest source audit — 2026-12-05 (main, v0.9.6)
 
 - Package version is now **0.9.6** (blueprint pass: single native mic owner, real wake state in
+- 0.9.6 crash/shield repair (same version, unreleased): every `onStartCommand` path except STOP now
+  calls `ensureForeground()` before any model/TTS/socket/bubble work (`NexaWakeService.java`,
+  `NexaVoiceService.java`); `startForeground` retries without the microphone type, and on a second
+  failure logs, emits `emitWakeError`, and stops the service instead of running without a
+  notification. `NexaBridge.isBlockedPackage()` no longer treats an empty/unknown package as a
+  banking screen, and exempts system UI, the current HOME launcher and `ai.nexa.personal`.
   the UI, 150 ms audio handoff, spoken-first live prompt, silent TTS fallback, toast CSS).
   This is a **source version**, not a signed release; do not infer versionCode or artifacts from
   package.json.

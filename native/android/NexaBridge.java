@@ -6,6 +6,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
@@ -135,14 +137,50 @@ public final class NexaBridge {
 
     private NexaBridge() {}
 
+    /** System chrome that is never a banking screen, even though it draws over the app. */
+    private static final String[] SHIELD_SYSTEM = new String[] {
+        "com.android.systemui", "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller", "com.android.providers"
+    };
+
+    /**
+     * True only for a real banking / payment / password app in front.
+     *
+     * An unknown package (empty string, launcher, system UI, or NEXA itself) is NOT a banking
+     * screen. Treating "unknown" as blocked is what made NEXA announce "I stay quiet while a
+     * banking app is open" on an empty home screen or right after the service connected.
+     */
     public static boolean isBlockedPackage(String pkg) {
-        if (pkg == null) return true;
-        String value = pkg.toLowerCase(Locale.US);
-        if (value.isEmpty()) return true;
+        return isBlockedPackage(null, pkg);
+    }
+
+    public static boolean isBlockedPackage(Context ctx, String pkg) {
+        if (pkg == null) return false;
+        String value = pkg.trim().toLowerCase(Locale.US);
+        if (value.isEmpty()) return false;
+        if (value.equals("ai.nexa.personal")) return false;
+        if (ctx != null && value.equals(ctx.getPackageName().toLowerCase(Locale.US))) return false;
+        for (String system : SHIELD_SYSTEM) {
+            if (value.equals(system) || value.startsWith(system + ".")) return false;
+        }
+        if (ctx != null && value.equals(homePackage(ctx))) return false;
         for (String needle : BLOCKED) {
             if (value.contains(needle)) return true;
         }
         return false;
+    }
+
+    /** The package Android treats as HOME right now, so the launcher never trips the shield. */
+    private static String homePackage(Context ctx) {
+        try {
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo info = ctx.getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            if (info != null && info.activityInfo != null && info.activityInfo.packageName != null) {
+                return info.activityInfo.packageName.toLowerCase(Locale.US);
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     /** Removes one-time-password style values from anything we are about to surface. */

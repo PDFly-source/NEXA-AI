@@ -558,14 +558,16 @@ public class NexaNativePlugin extends Plugin {
         JSObject result = new JSObject();
         NexaAccessibilityService service = NexaAccessibilityService.get();
         String pkg = service == null ? "" : service.activePackage();
-        boolean blocked = NexaBridge.isBlockedPackage(pkg);
+        boolean blocked = NexaBridge.isBlockedPackage(getContext(), pkg);
+        boolean known = service != null && pkg != null && !pkg.trim().isEmpty();
         result.put("ok", true);
         result.put("connected", service != null);
         result.put("package", pkg);
+        result.put("known", known);
         result.put("blocked", blocked);
         result.put("message", blocked
             ? "NEXA pauses screen reading and listening in banking, payment and password apps."
-            : "Clear.");
+            : (known ? "Clear." : "No app in front, so there is nothing to shield."));
         call.resolve(result);
     }
 
@@ -581,7 +583,7 @@ public class NexaNativePlugin extends Plugin {
             return;
         }
         String pkg = service.activePackage();
-        if (NexaBridge.isBlockedPackage(pkg)) {
+        if (NexaBridge.isBlockedPackage(getContext(), pkg)) {
             result.put("ok", false);
             result.put("blocked", true);
             result.put("package", pkg);

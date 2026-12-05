@@ -82,7 +82,7 @@ public class NexaAccessibilityService extends AccessibilityService {
         }
         if (root == null) return "";
         String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
-        if (NexaBridge.isBlockedPackage(pkg)) return "";
+        if (NexaBridge.isBlockedPackage(this, pkg)) return "";
         StringBuilder builder = new StringBuilder();
         int[] counter = new int[] { 0 };
         try {
@@ -228,7 +228,7 @@ public class NexaAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null) return null;
             String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
-            if (NexaBridge.isBlockedPackage(pkg)) return null;
+            if (NexaBridge.isBlockedPackage(this, pkg)) return null;
             return root;
         } catch (Exception e) {
             return null;

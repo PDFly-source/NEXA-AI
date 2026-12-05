@@ -537,3 +537,28 @@ Local evidence on this tree: `npm run build` PASS, `validate:nexa-shell` PASS, n
 PASS (32 calls, 63 exposed, all matched), both shells syntax-checked. **Not** run: `npm run
 smoke` (needs a Chrome with remote debugging) and every physical-device item. Version is 0.9.6;
 no release was dispatched.
+
+---
+
+## 2026-12-05 — v0.9.6 crash and privacy-shield repair (unreleased)
+
+Two 0.9.5 defects that the 0.9.6 blueprint pass had not covered.
+
+**1. Background/service start crash.** `NexaWakeService` and `NexaVoiceService` declared
+`android:foregroundServiceType="microphone"` in the manifest and returned `START_STICKY`, but only
+the plain START path called `startForeground`, and the helper swallowed every failure with a single
+`Log.w`. `ACTION_MUTE` / `ACTION_HANGUP` on a fresh process therefore had no foreground claim inside
+Android's 5 second window, and a rejected `startForeground` left a zombie service with no
+notification. Both services now call `ensureForeground()` at the top of `onStartCommand`, retry
+without the microphone type, and on a second failure log, report through `emitWakeError` and stop
+themselves.
+
+**2. False "banking app is open".** `NexaBridge.isBlockedPackage("")` returned `true`, so an empty
+`activePackage()` (service just connected, launcher, system UI, or NEXA in front) paused listening
+and announced a banking screen. The check now returns false for null/empty, for `ai.nexa.personal`,
+for system UI and permission-controller packages, and for whatever package Android currently treats
+as HOME; only a configured banking / UPI / payment / password package is blocked.
+
+Verification status: `npm run build`, `validate:nexa-shell` and `check:native-contract` pass;
+CI/Pages/Android debug builds are the source evidence. Both defects are **NOT TESTED on a physical
+Android 16 device** until the owner installs the signed build.

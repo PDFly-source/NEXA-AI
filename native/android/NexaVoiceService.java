@@ -64,6 +64,8 @@ public class NexaVoiceService extends Service implements RecognitionListener {
     private static final String SESSION_CHANNEL_ID = "nexa-live-session";
     private boolean sessionActive = false;
     private boolean muted = false;
+    /** True once startForeground() succeeded for this service instance. */
+    private boolean foregroundUp = false;
     private long sessionStartedAt = 0L;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
@@ -88,6 +90,8 @@ public class NexaVoiceService extends Service implements RecognitionListener {
             stopSelf();
             return START_NOT_STICKY;
         }
+        // Same 5 second rule as NexaWakeService: claim the foreground slot before any work.
+        if (!ensureForeground()) return START_NOT_STICKY;
         if (ACTION_HANGUP.equals(action)) {
             endSession();
             startListening(400);
@@ -319,15 +323,34 @@ public class NexaVoiceService extends Service implements RecognitionListener {
     }
 
     private void startInForeground() {
+        ensureForeground();
+    }
+
+    /** Claims the microphone foreground slot; retries without the type, then stops honestly. */
+    private boolean ensureForeground() {
+        if (foregroundUp) return true;
+        Notification notification = buildNotification();
         try {
-            Notification notification = buildNotification();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             } else {
                 startForeground(NOTIFICATION_ID, notification);
             }
-        } catch (Exception e) {
-            Log.w(TAG, "startForeground failed", e);
+            foregroundUp = true;
+            return true;
+        } catch (Exception typed) {
+            Log.w(TAG, "startForeground with microphone type failed, retrying without it", typed);
+        }
+        try {
+            startForeground(NOTIFICATION_ID, notification);
+            foregroundUp = true;
+            return true;
+        } catch (Exception plain) {
+            Log.e(TAG, "startForeground failed, stopping instead of running blind", plain);
+            running = false;
+            stopped = true;
+            stopSelf();
+            return false;
         }
     }
 

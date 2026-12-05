@@ -52,6 +52,8 @@ public class NexaWakeService extends Service
     private static final int ID_PASSIVE = 4213;
     private static final int ID_SESSION = 4214;
     private static final long CAPTURE_LIMIT_MS = 7000L;
+    /** Android kills a foreground service that has not called startForeground within 5 s. */
+    private static final String PASSIVE_TEXT = "Tap Stop to turn off wake word";
     private static final long FOLLOW_UP_MS = 4000L;
     /** Time the passive engine gets to release the AudioRecord before the active stream opens. */
     private static final long HANDOFF_GAP_MS = 150L;
@@ -67,6 +69,8 @@ public class NexaWakeService extends Service
     private AudioFocusRequest focusRequest;
     private PowerManager.WakeLock wakeLock;
     private boolean muted;
+    /** True once startForeground() succeeded for this service instance. */
+    private boolean foregroundUp;
     private boolean liveMode;
     private long sessionStart;
     private int turnCount;
@@ -114,6 +118,10 @@ public class NexaWakeService extends Service
             shutdown();
             return START_NOT_STICKY;
         }
+        // Claim the foreground slot before any model load, TTS, socket or bubble work. Every
+        // action except STOP needs it, otherwise Android raises
+        // ForegroundServiceDidNotStartInTimeException and the owner sees "NEXA AI has stopped".
+        if (!ensureForeground(PASSIVE_TEXT)) return START_NOT_STICKY;
         if (ACTION_HANGUP.equals(action)) {
             endSession("hang up");
             return START_STICKY;
@@ -152,6 +160,7 @@ public class NexaWakeService extends Service
     private void shutdown() {
         state = "stopped";
         running = false;
+        foregroundUp = false;
         handler.removeCallbacksAndMessages(null);
         try { NexaWakeWord.pauseEngine(); } catch (Exception ignored) {}
         try { NexaWakeWord.stop(); } catch (Exception ignored) {}
@@ -171,7 +180,7 @@ public class NexaWakeService extends Service
     private void startPassive() {
         state = "passive";
         running = true;
-        startForegroundSafe(buildPassiveNotification("Tap Stop to turn off wake word"));
+        if (!ensureForeground(PASSIVE_TEXT)) return;
         NexaBridge.emitWakeState(true, "listening");
         if (!NexaWakeWord.isRunning()) {
             NexaWakeWord.setListener(this);
@@ -181,15 +190,37 @@ public class NexaWakeService extends Service
         }
     }
 
-    private void startForegroundSafe(Notification notification) {
+    /**
+     * Puts the service in the foreground with the microphone type. Retries without the type if the
+     * platform rejects it, and stops the service instead of leaving it running without a
+     * notification when both attempts fail. Never fails silently.
+     */
+    private boolean ensureForeground(String text) {
+        if (foregroundUp) return true;
+        Notification notification = buildPassiveNotification(text);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(ID_PASSIVE, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             } else {
                 startForeground(ID_PASSIVE, notification);
             }
-        } catch (Exception e) {
-            Log.w(TAG, "startForeground failed", e);
+            foregroundUp = true;
+            return true;
+        } catch (Exception typed) {
+            Log.w(TAG, "startForeground with microphone type failed, retrying without it", typed);
+        }
+        try {
+            startForeground(ID_PASSIVE, notification);
+            foregroundUp = true;
+            return true;
+        } catch (Exception plain) {
+            Log.e(TAG, "startForeground failed, stopping instead of running blind", plain);
+            state = "error";
+            running = false;
+            NexaBridge.emitWakeError("Android refused the microphone service: " + plain.getClass().getSimpleName());
+            updatePassive("Wake listener could not start: " + plain.getClass().getSimpleName());
+            stopSelf();
+            return false;
         }
     }
 
