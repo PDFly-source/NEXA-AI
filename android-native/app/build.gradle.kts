@@ -12,8 +12,8 @@ android {
         applicationId = "ai.nexa.personal"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10003
-        versionName = "1.0.3"
+        versionCode = 10004
+        versionName = "1.0.4"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
     }
 
@@ -27,7 +27,7 @@ android {
                 storePassword = System.getenv("NEXA_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("NEXA_KEY_ALIAS")
                 keyPassword = System.getenv("NEXA_KEY_PASSWORD")
-                enableV1Signing = false
+                enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
             }
