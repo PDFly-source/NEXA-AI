@@ -1,12 +1,21 @@
+## Latest source audit — 2026-12-05 09:47 UTC (main, v0.9.5)
+
+- Main source commit: [3d2149a](https://github.com/PDFly-source/NEXA-AI/commit/3d2149a35a3f249235b5375fbc242e49d57b66b8); package version 0.9.5. This is **not** a signed production release; do not infer versionCode or release artifacts from package.json.
+- v0.9.3 fixed wake activation/fallback reporting; v0.9.4 removed the competing second recogniser while NexaWakeService owns the microphone; v0.9.5 moved Battery unrestricted into the visible permission rows and clarified device-TTS fallback messaging.
+- CI #47506067744, Pages #47506067730 and Android debug APK #47506067803 all completed successfully.
+- Latest signed release remains [v0.9.1](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1). No signed v0.9.5 APK/AAB was verified.
+- Physical Android 16 / Infinix acceptance for v0.9.5 remains **PENDING OWNER DEVICE TEST**. CI and debug compilation are not device-runtime evidence.
+- Seven open PRs: #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX knowledge imports, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resolution. PRs #13 and #6 overlap; reconcile before merging.
+
 # NEXA AI — Current maintainer snapshot (2026-12-05)
 
-**Current production release: v0.9.1 (versionCode 901).** Package `ai.nexa.personal`; source commit `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470`. Release is published and signed: https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1
+**Latest signed production release: v0.9.1 (versionCode 901). Latest main source: v0.9.5 (not signed/released).** Package `ai.nexa.personal`; source commit `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470`. Release is published and signed: https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1
 
 - Release workflow #47497099816: success. APK/AAB built; signature v2/v3 and zipalign verified; certificate continuity preserved.
 - APK: 43,606,501 bytes; SHA-256 `03a789b6e98b40f41f67d42f7898aadc4f86fd4b0f1b4755454f89997f9230df`.
 - Release artifacts: APK `15922794222`, AAB `15922524338`, verification `15922808841` (90-day retention, expires 2027-03-05).
 - Source CI #47496339296, Pages #47496339282 and Android APK build #47496339273: all passed.
-- **Physical Android 16 validation is pending for v0.9.1.** The prior owner confirmation was for v0.7.0 only.
+- **Physical Android 16 validation is pending for v0.9.5.** The prior owner confirmation was for v0.7.0 only.
 - First device gates: fresh install and v0.8.0 upgrade; splash/first launch; cold-background and offline wake; Gemini key sync/model negotiation; AEC/barge-in; bubble and battery reliability.
 - v0.9.1 includes Live model configuration/fallback, native key mirroring and echo-aware barge-in. These are CI/build-verified, not device-proven.
 - Voice Pack Pro neural runtime/model binaries and Assamese neural TTS remain incomplete. Existing device TTS is fallback.
