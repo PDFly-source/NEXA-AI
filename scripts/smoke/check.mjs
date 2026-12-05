@@ -111,6 +111,9 @@ await js(`(() => {
       window.__bubblePref = !!(args && args.on);
       return Promise.resolve({ ok: true, on: !!(args && args.on) });
     },
+    startWakeService: () => { window.__calls.push("startWakeService"); return Promise.resolve({ ok: true, running: true }); },
+    stopWakeService: () => { window.__calls.push("stopWakeService"); return Promise.resolve({ ok: true, running: false }); },
+    startWakeWord: () => { window.__calls.push("startWakeWord"); return Promise.resolve({ ok: true, engine: "offline" }); },
     setTheme: rec("setTheme"),
     getPermissionStates: () => { window.__calls.push("getPermissionStates"); return Promise.resolve(window.__states); },
     widgetStatus: (args) => { window.__calls.push("widgetStatus:" + (args && args.text)); return Promise.resolve({ ok: true, text: args && args.text }); },
@@ -187,6 +190,41 @@ check("primary action opens the missing setting and keeps the switch off",
   native.afterOpen.calls.filter((c) => c === "openAccessibilitySettings").length >= 2 && native.afterOpen.on === false);
 check("toggle reverts when permission is still missing", native.afterReturn.on === false && native.afterReturn.tg === false);
 check("toggle stays on once granted", native.afterGrant.on === true);
+
+/* Rox parity: a green modal must activate real listening, and an allowed overlay must not
+   send the owner back into Android Settings. */
+const rox = await js(`(async () => {
+  window.__states = { accessibility: true, overlay: true, notifications: true, battery: true, microphone: true, listener: true, wakeService: false, offlineWake: false };
+  window.__calls.length = 0;
+  const tg = document.querySelector('.tg[data-k="hey"]');
+  if (tg.classList.contains('on')) tg.click();
+  tg.click();
+  await new Promise(r => setTimeout(r, 450));
+  const cta = document.getElementById('pmGo');
+  const label = (cta.textContent || '').trim();
+  cta.click();
+  await new Promise(r => setTimeout(r, 700));
+  const wakeToast = (document.getElementById('toast').textContent || '');
+  const wakeCalls = window.__calls.slice();
+  window.__calls.length = 0;
+  const btg = document.querySelector('.tg[data-k="bub"]');
+  btg.click();
+  await new Promise(r => setTimeout(r, 450));
+  const bcta = document.getElementById('pmGo');
+  const bLabel = (bcta.textContent || '').trim();
+  bcta.click();
+  await new Promise(r => setTimeout(r, 350));
+  return { label, wakeToast, wakeCalls, on: !!prefs.hey,
+    bLabel, bCalls: window.__calls.slice(), bubOn: !!prefs.bub, bubPref: !!window.__bubblePref };
+})()`);
+check("'Turn on Hey NEXA' with every row green starts real listening",
+  rox.wakeCalls.includes("startWakeWord") || rox.wakeCalls.includes("startWakeService"), rox.wakeCalls);
+check("'Turn on Hey NEXA' never asks for steps that are already done",
+  !/Finish the steps/i.test(rox.wakeToast) && rox.on === true, rox.wakeToast);
+check("bubble modal says 'Turn on Bubble' once overlay is allowed",
+  rox.bLabel === "Turn on Bubble", rox.bLabel);
+check("'Turn on Bubble' enables the bubble without opening Settings",
+  rox.bubOn === true && rox.bubPref === true && !rox.bCalls.includes("openOverlaySettings"), rox.bCalls);
 
 const device = await js(`(async () => {
   const target = [...document.querySelectorAll(".nav")].find((b) => /Device powers/i.test(b.textContent || ""));

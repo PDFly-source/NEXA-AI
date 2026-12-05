@@ -476,3 +476,20 @@ Three defects seen in the real-device recording are fixed in source:
 Status: IMPLEMENTED, BUILD VERIFIED (CI + signed build), CI VERIFIED (112 smoke checks).
 DEVICE VERIFIED: pending - the three acceptance cases must be repeated on the Infinix
 Android 16 phone with the 0.9.2 APK.
+
+### 2026-12-05, 0.9.3: honest wake activation and Rox parity checks
+
+Found while auditing the wake path: `wakeNativeStart()` returned true as soon as the plugin
+exposed `startWakeWord`, so a phone without the offline model downloaded called
+`startWakeWord`, the call rejected ("wake model not downloaded"), and the fallback
+`startWakeService()` never ran. The toggle said "Hey NEXA is on" while nothing was listening.
+
+- One activation path (`wakeActivate`): on-device engine when its model is installed,
+  foreground listener service otherwise, in-page recogniser only as the last resort, and the
+  toast now states which one actually started.
+- Native no longer starts the in-page recogniser at the same time as the service, so the two
+  engines stop fighting for the microphone.
+- Four Rox-parity smoke checks: green modal starts real listening, no "Finish the steps" when
+  everything is allowed, "Turn on Bubble" label, and no Settings redirect when overlay is on.
+
+Smoke: 116 checks, 0 failures. Version 0.9.3 (versionCode 903).
