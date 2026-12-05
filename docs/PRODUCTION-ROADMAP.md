@@ -18,14 +18,14 @@ Live model negotiates, barge-in feel, bubble, upgrade over v0.8.0 on the Infinix
 - Still open from earlier phases: physical-device acceptance of v0.8.0/v0.9.x, real Assamese
   voice quality, and the open PR reconciliation (#20, #18, #16, #13, #10, #6, #5).
 
-## Update 2026-12-05 — v0.9.0 cold background session
+## Historical update 2026-12-05 — v0.9.0 cold background session (superseded by v0.9.1)
 
 Implemented on `main` (`17f844d`), APK workflow PASS: cold-background command capture, native
 local action router, Gemini Live WebSocket with device fallback, Assamese -> Bengali -> Hindi
 voice fallback, wake lock and prefs mirroring. Still PENDING DEVICE TEST, and the Live model name
 needs re-checking against Google's current Live model list before the next release.
 
-## Update 2026-12-05 — wake word and voice
+## Historical update 2026-12-05 — wake word and voice
 
 Closed on `main` (compile-verified by the APK workflow, device test still required):
 
@@ -52,27 +52,52 @@ Still open, in priority order:
 4. **Assamese neural TTS** — still no model, runtime or licence on disk; device TTS covers
    `as-IN` only where the phone ships it. Do not claim neural Assamese.
 
-# NEXA AI — Current production status (v0.8.0)
+# NEXA AI — Current production status (v0.9.1)
 
-> **Authoritative snapshot — 2026-12-05.** This section reflects the latest inspected `main`
-> release and workflows. Older version sections below are retained as historical records only.
+> **Authoritative snapshot — 2026-12-05.** This section supersedes older release snapshots below. Historical v0.8.0 feature records are retained for traceability; use this section for current release and remaining-work decisions.
 
-## v0.8.0 — signed release #21
+## v0.9.1 — signed production release
 
 | Item | Status | Evidence / remaining work |
 | --- | --- | --- |
-| App version | **0.8.0** | `package.json`; Android versionCode `800` |
-| Release source commit | **6ff49f2** | `6ff49f227e20f94f35ce94524081121ddb116e86` |
-| Signed APK + AAB | **PASS** | [Release workflow #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049) completed successfully |
+| App version | **0.9.1** | `package.json`; Android versionCode `901` |
+| Release source commit | **5bb1bc9** | `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470` |
+| Signed APK + AAB | **PASS / PUBLISHED** | [Release v0.9.1](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1); [workflow #47497099816](https://github.com/PDFly-source/NEXA-AI/actions/runs/47497099816) |
 | APK identity | **VERIFIED** | `ai.nexa.personal`; minSdk 24; targetSdk 35 |
-| APK size / SHA-256 | **VERIFIED** | 43,169,855 bytes; `6c4f08e9f5fb7eaf53cc355af8eefeb7b58329926c4c267c5833a994e59fd633` |
-| Signature / alignment | **VERIFIED** | v2 + v3; one RSA-2048 signer; zipalign passed |
-| Signing certificate continuity | **VERIFIED** | `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`; unchanged from 0.4.0 / 0.7.0 |
-| Release artifacts | **UPLOADED** | APK artifact `15919744794`; AAB `15920506352`; verification `15919954056`; 90-day retention |
-| CI | **PASS** | run #182; validate + smoke jobs passed |
-| GitHub Pages | **PASS** | run #102; build + deploy jobs passed |
-| Browser smoke suite | **PASS** | 112 assertions across both mount styles; native bridge is stubbed |
-| Physical Android 16 v0.8.0 install / upgrade | **PENDING OWNER TEST** | v0.7.0 install/first-launch/upgrade was owner-confirmed on 2026-12-04; this does not validate v0.8.0 |
+| APK size / SHA-256 | **VERIFIED** | 43,606,501 bytes; `03a789b6e98b40f41f67d42f7898aadc4f86fd4b0f1b4755454f89997f9230df` |
+| Signature / alignment | **VERIFIED** | v2 + v3; zipalign passed |
+| Signing certificate continuity | **VERIFIED** | `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`; unchanged |
+| Release artifacts | **UPLOADED** | APK `15922794222`; AAB `15922524338`; verification `15922808841`; expires 2027-03-05 |
+| CI / Pages / Android debug APK | **PASS** | runs `47496339296`, `47496339282`, `47496339273` for source commit `5bb1bc9` |
+| Physical Android 16 v0.9.1 install / upgrade | **PENDING OWNER TEST** | v0.7.0 owner confirmation does not validate v0.9.1 |
+
+## v0.9.1 delivered changes and verification boundary
+
+| Area | Source status | Required device evidence |
+| --- | --- | --- |
+| Gemini Live endpoint and configurable model chain | Implemented; CI/build verified | Confirm socket handshake, selected model and fallback using logcat |
+| Active Gemini key mirroring to native preferences | Implemented | Save key, verify `AI key synced` and cold-background session works |
+| Echo-aware barge-in | Implemented using `VOICE_COMMUNICATION`, AEC/NS and tuned RMS gate | Confirm AEC attaches and speaking over playback reliably interrupts without self-trigger |
+| v0.9.0 cold-background capture, local action router, wake service and bubble | Implemented in source; Android build passed | Cold-start, locked-screen, offline, bubble controls, return-to-listening and battery tests |
+| Assamese voice | Device TTS fallback only | No Assamese neural TTS model/runtime is shipped |
+
+## Current remaining work — priority order
+
+1. **Owner device acceptance:** install v0.9.1 fresh and upgrade over v0.8.0 on Android 16 Infinix; verify splash, first launch, no white/blank screen and retained app data.
+2. **Wake/session:** test Hey NEXA from cold background and screen-off; verify command capture after acknowledgement; repeat offline with Vosk model present.
+3. **Gemini Live:** save a valid key, verify native key sync, capture actual negotiated model from logcat, confirm model retry/fallback and real response audio.
+4. **Barge-in/audio:** verify `AcousticEchoCanceler` attachment, interruption while NEXA speaks, audio focus handoff, male/female playback and no self-trigger.
+5. **Bubble/service:** test drag, edge snap, Mute/Stop/Open, notification Stop/Hang up, OEM battery restrictions, process death and 30-minute battery usage.
+6. **Existing native features:** re-test accessibility missions, notification access/reply, media controls, widget/shortcut, call follow-up, driving mode, camera and document Q&A. Record PASS / FAIL / NOT TESTED.
+7. **Voice quality:** premium neural voice runtime/model licensing, downloadable model lifecycle and Assamese neural TTS remain unfinished. Do not label Voice Pack Pro or Assamese neural speech complete.
+8. **PR reconciliation:** recheck latest heads/checks before merge. #20 (Voice Pack Pro, draft), #18 (native foundation, draft), #16 (Profile & Memory), #13 and #6 (overlapping PDF/DOCX imports), #10 (Gemini model discovery), #5 (Gradle mirror). Resolve overlap and stale branches before merge.
+
+## Release security rules
+
+- Preserve package ID `ai.nexa.personal` and the existing production signing certificate.
+- Production signing stays manually gated. Do not dispatch another production release unless the owner explicitly supplies `DEPLOY-PRODUCTION` for that release.
+- Never commit keystores, signing passwords, API keys or other secrets.
+- A green CI run, signed artifact and physical-device acceptance are three separate evidence classes.
 
 ## v0.8.0 feature delivery
 
