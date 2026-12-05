@@ -1,3 +1,21 @@
+# NEXA AI — Current maintainer snapshot (2026-12-05)
+
+**Current production release: v0.9.1 (versionCode 901).** Package `ai.nexa.personal`; source commit `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470`. Release is published and signed: https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1
+
+- Release workflow #47497099816: success. APK/AAB built; signature v2/v3 and zipalign verified; certificate continuity preserved.
+- APK: 43,606,501 bytes; SHA-256 `03a789b6e98b40f41f67d42f7898aadc4f86fd4b0f1b4755454f89997f9230df`.
+- Release artifacts: APK `15922794222`, AAB `15922524338`, verification `15922808841` (90-day retention, expires 2027-03-05).
+- Source CI #47496339296, Pages #47496339282 and Android APK build #47496339273: all passed.
+- **Physical Android 16 validation is pending for v0.9.1.** The prior owner confirmation was for v0.7.0 only.
+- First device gates: fresh install and v0.8.0 upgrade; splash/first launch; cold-background and offline wake; Gemini key sync/model negotiation; AEC/barge-in; bubble and battery reliability.
+- v0.9.1 includes Live model configuration/fallback, native key mirroring and echo-aware barge-in. These are CI/build-verified, not device-proven.
+- Voice Pack Pro neural runtime/model binaries and Assamese neural TTS remain incomplete. Existing device TTS is fallback.
+- Seven PRs are still open at this audit (#20, #18, #16, #13, #10, #6, #5); #13/#6 overlap and need reconciliation.
+
+Start every handover by rechecking `main`, open PR heads/checks, latest workflows and release metadata. Do not infer device success from CI. Do not create another production release without the exact owner approval phrase `DEPLOY-PRODUCTION`.
+
+---
+
 ## 2026-12-05 v0.9.1 signed production release — PUBLISHED
 
 Owner sent `DEPLOY-PRODUCTION`; the manual release workflow was dispatched on `main`
@@ -14,9 +32,7 @@ Owner sent `DEPLOY-PRODUCTION`; the manual release workflow was dispatched on `m
 | SDK | minSdk 24, targetSdk 35 |
 | AAB | built and attached to the workflow run (`NEXA-AI-release-aab`), not published to Play |
 
-The APK installs over v0.8.0 in place because the certificate is the same. Everything in
-this release is IMPLEMENTED and CI-verified; **physical-device testing is still PENDING
-DEVICE TEST** on the owner's Android 16 Infinix.
+The APK is signed with the same production certificate and is expected to upgrade over v0.8.0. The release build and source checks passed; this does not prove feature runtime. **Physical-device testing remains PENDING DEVICE TEST** on the owner's Android 16 Infinix.
 
 ## 2026-12-05 v0.9.1 real-device traps — IMPLEMENTED, CI-verified, PENDING DEVICE TEST
 
@@ -40,7 +56,7 @@ negotiates, and barge-in feel are all **PENDING DEVICE TEST**; check logcat for
 `NexaLive: echo canceller enabled` and `live model models/... after: ...` when a model is
 rejected.
 
-## 2026-12-05 v0.9.0 cold-background session, Gemini Live and local actions — IMPLEMENTED, CI-verified, PENDING DEVICE TEST
+## Historical v0.9.0 cold-background session, Gemini Live and local actions — superseded by v0.9.1
 
 Owner report: saying "Hey NEXA" in the background played "Yes?" and then went back to passive
 listening, so a command could only be given with the app open. That gap is closed in source.
