@@ -1,3 +1,5 @@
+**Current signed release:** v0.9.1 (versionCode 901) - https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1
+
 ## Live voice model
 
 `AI connections` exposes a `Live voice model` field (default `gemini-3.8-live`). The value is

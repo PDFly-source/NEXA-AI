@@ -1,3 +1,23 @@
+## 2026-12-05 v0.9.1 signed production release — PUBLISHED
+
+Owner sent `DEPLOY-PRODUCTION`; the manual release workflow was dispatched on `main`
+(`b95db17`, code commit `5bb1bc9`) and finished green (run 47497099816).
+
+| Fact | Value |
+| --- | --- |
+| Release | https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1 |
+| Package | `ai.nexa.personal`, versionCode **901**, versionName **0.9.1** |
+| APK | 43,606,501 bytes, SHA-256 `03a789b6e98b40f41f67d42f7898aadc4f86fd4b0f1b4755454f89997f9230df` |
+| Signature | v2 true, v3 true, v1 false (minSdk 24) |
+| Certificate | SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` — the existing production key, unchanged |
+| zipalign | verification successful |
+| SDK | minSdk 24, targetSdk 35 |
+| AAB | built and attached to the workflow run (`NEXA-AI-release-aab`), not published to Play |
+
+The APK installs over v0.8.0 in place because the certificate is the same. Everything in
+this release is IMPLEMENTED and CI-verified; **physical-device testing is still PENDING
+DEVICE TEST** on the owner's Android 16 Infinix.
+
 ## 2026-12-05 v0.9.1 real-device traps — IMPLEMENTED, CI-verified, PENDING DEVICE TEST
 
 Three traps would have made the v0.9.0 live voice look broken on the phone. All three are

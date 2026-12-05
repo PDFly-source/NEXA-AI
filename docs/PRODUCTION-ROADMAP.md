@@ -1,3 +1,12 @@
+## Update 2026-12-05 — signed v0.9.1 published
+
+Release workflow dispatched by the owner's `DEPLOY-PRODUCTION` and green (run 47497099816):
+signed APK + AAB built, v2/v3 verified, zipalign passed, certificate unchanged, APK published
+at https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1.
+
+Still open: the whole PENDING DEVICE TEST list (wake word cold background, AEC attach, which
+Live model negotiates, barge-in feel, bubble, upgrade over v0.8.0 on the Infinix).
+
 ## Update 2026-12-05 (v0.9.1) — Live model, key sync, barge-in
 
 - Live endpoint and model chain: IMPLEMENTED, PENDING DEVICE TEST. Confirm in logcat which
