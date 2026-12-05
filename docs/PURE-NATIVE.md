@@ -109,3 +109,33 @@ socket, so NEXA talks like a person on a call.
 Deliberate limits, stated plainly: the live session has not been heard on a device, so latency
 and voice quality are unverified; the native-audio preview model can be retired (that is what
 the fallback model is for); and the 4 s follow-up counts mic energy, not recognised words.
+
+---
+
+## v1.0.3 — wake engine and endpointing
+
+| Item | v1.0.2 | v1.0.3 |
+| --- | --- | --- |
+| `com.alphacephei:vosk-android` | 0.3.47 | **0.3.75** (`libvosk.so`, NDK r28c, 10,042,800 B for arm64-v8a) |
+| `net.java.dev.jna:jna` | 5.13.0 | **5.19.1** (`libjnidispatch.so`, 176,520 B for arm64-v8a) |
+| Wake grammar | `["hey nexa", "hey nexa ai", "nexa", "[unk]"]` | unchanged |
+| Endpointing | none exposed by 0.3.47 | `setEndpointerMode(1)` (eager) + `setEndpointerDelays(0.8, 0.35, 8.0)` |
+| Follow-up silence | fixed `RMS >= 0.14` | `NexaVad`: adaptive noise floor, 3x threshold, 6-frame hangover |
+
+Two corrections to the upgrade brief, stated plainly because they change what was built:
+
+1. **JNA has no 7.0.4.** The newest published release on Maven Central is **5.19.1**, so that is
+   what this build uses. Nothing in the project referenced 6.1.6 either; 1.0.2 was on 5.13.0.
+2. **`vosk-android` 0.3.47 has no endpointer API.** 0.3.75 does, which is why the upgrade matters:
+   `setEndpointerMode` and `setEndpointerDelays` exist in the wrapper and in `libvosk.so`
+   (`vosk_recognizer_set_endpointer_mode` / `..._delays`). Both calls are wrapped, so a library
+   without them cannot take down the wake service.
+
+The follow-up window no longer trusts raw energy. `NexaVad` learns the room floor and only
+counts speech at three times that floor, so a fan or a road no longer holds `FOLLOWUP_4S` open.
+The server's `turnComplete` still starts the 4 s clock.
+
+Binary proof in the built APK: `lib/arm64-v8a/libvosk.so` and `lib/arm64-v8a/libjnidispatch.so`
+are both packaged, and Gradle resolves `vosk-android:0.3.75` and `jna:5.19.1`. What CI cannot
+prove is a real `UnsatisfiedLinkError`-free load on Android 16 hardware; `NexaWakeWord.load()`
+catches that case and reports it instead of crashing.

@@ -168,7 +168,7 @@ Voice Pack v3 remains 111 lines / 444 clips (English + Hindi, male + female; abo
 
 # NEXA
 
-**v1.0.2 — pure native, live neural voice.** Kotlin + Jetpack Compose, no WebView. Voice is
+**v1.0.3 — pure native, live neural voice, newer wake engine.** Kotlin + Jetpack Compose, no WebView. Voice is
 Gemini Live speech-to-speech (16 kHz up, 24 kHz down) with true barge-in. See
 [docs/PURE-NATIVE.md](docs/PURE-NATIVE.md).
  AI
