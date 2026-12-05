@@ -1,14 +1,9 @@
 name: Build NEXA Release
 
-# Signed release APK + AAB. Needs four repository secrets (one-time setup):
-#   KEYSTORE_BASE64     base64 of the .keystore / .p12 file
-#   KEYSTORE_PASSWORD   store password
-#   KEY_ALIAS           key alias inside the keystore
-#   KEY_PASSWORD        key password
-# Signed releases are owner-gated: the owner's standing rule is that a production signed
-# release is never published without their exact confirmation "DEPLOY-PRODUCTION".
-# Until 0.5.3 this workflow also fired on every push to main, which published signed
-# builds nobody approved (0.5.4 went out that way). Manual dispatch only.
+# Signed release APK + AAB for the pure-native app. Four repository secrets:
+#   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+# Owner-gated: a production signed release is never dispatched without the owner's exact
+# phrase DEPLOY-PRODUCTION. Manual dispatch only.
 on:
   workflow_dispatch:
 
@@ -19,13 +14,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: actions/checkout@v4
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -33,146 +22,69 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Install dependencies and build web app
-        run: |
-          npm install
-          npm run build
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
-      - name: Generate Android project and install the NEXA native layer
-        run: |
-          npx cap add android
-          npx cap sync android
-          node scripts/apply-android-native.mjs
-
-      - name: Check signing secrets
-        id: signing
+      - name: Decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::error::Signing secrets are missing. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD to run a signed release build."
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "::error::KEYSTORE_BASE64 is missing; a signed release cannot be built."
+            exit 1
           fi
-
-      - name: Decode keystore
-        if: steps.signing.outputs.present == 'true'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/nexa-release.keystore
-          ls -l android/app/nexa-release.keystore
-
-      - name: Add signing config
-        if: steps.signing.outputs.present == 'true'
-        run: |
-          cat >> android/app/build.gradle <<'EOF'
-
-          android {
-              signingConfigs {
-                  nexaRelease {
-                      storeFile file("nexa-release.keystore")
-                      storePassword System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("KEY_ALIAS")
-                      keyPassword System.getenv("KEY_PASSWORD")
-                      // Sign with every scheme Android 7+ verifies. The 0.3.0 release
-                      // shipped v2 only; v3 is now explicit so a future key rotation is
-                      // possible and OEM installers get a scheme they understand.
-                      // v1 (JAR) is only needed below API 24 and AGP drops it at
-                      // minSdk 24 anyway, so it is off rather than half-applied.
-                      enableV1Signing false
-                      enableV2Signing true
-                      enableV3Signing true
-                      enableV4Signing false
-                  }
-              }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.nexaRelease
-                      minifyEnabled false
-                  }
-              }
-          }
-          EOF
-
-      # AGP's optimizeReleaseResources renames every res/ file (res/BW.xml, res/EJ.xml) and
-      # rewrites resources.arsc. That renaming is the only structural difference between the
-      # debug APK and the release APK, and the release one is what makes the phone's package
-      # installer crash while it loads the label/icon for the install dialog. Keep the plain
-      # resource table in release builds until the install path is proven on a device.
-      - name: Keep release resources unobfuscated
-        if: steps.signing.outputs.present == 'true'
-        run: |
-          echo "android.enableResourceOptimizations=false" >> android/gradle.properties
-          tail -3 android/gradle.properties
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexa-release.keystore"
+          ls -l "$RUNNER_TEMP/nexa-release.keystore"
 
       - name: Build signed APK and AAB
-        if: steps.signing.outputs.present == 'true'
-        working-directory: android
+        working-directory: android-native
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease
+          NEXA_KEYSTORE_PATH: ${{ runner.temp }}/nexa-release.keystore
+          NEXA_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          NEXA_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          NEXA_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
 
-      # A green Gradle build is not proof that the APK is installable. These checks are
-      # the gate: signature schemes, alignment and manifest facts are recorded and any
-      # failure fails the run.
       - name: Verify release APK
-        if: steps.signing.outputs.present == 'true'
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          echo "build-tools: $BUILD_TOOLS"
-          APK=android/app/build/outputs/apk/release/app-release.apk
+          APK=android-native/app/build/outputs/apk/release/app-release.apk
           mkdir -p artifacts
           echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)" | tee artifacts/verification.txt
           ls -l "$APK" | tee -a artifacts/verification.txt
-
           echo "--- apksigner verify ---" | tee -a artifacts/verification.txt
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee -a artifacts/verification.txt
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" > artifacts/apksigner.txt 2>&1
-
-          echo "--- zipalign check ---" | tee -a artifacts/verification.txt
+          echo "--- zipalign ---" | tee -a artifacts/verification.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" > artifacts/zipalign.txt 2>&1
           tail -2 artifacts/zipalign.txt | tee -a artifacts/verification.txt
-
           echo "--- badging ---" | tee -a artifacts/verification.txt
           "$BUILD_TOOLS/aapt2" dump badging "$APK" > artifacts/badging.txt 2>&1
           head -3 artifacts/badging.txt | tee -a artifacts/verification.txt
-
-          # Fail loudly if a required scheme or the alignment check regressed.
-          # v2 and v3 are what Android 7+ actually verifies; v1 (JAR) is only needed for
-          # API < 24 and AGP drops it once minSdk >= 24, so it is recorded, not required.
-          grep -q "Verifies" artifacts/apksigner.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" artifacts/apksigner.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" artifacts/apksigner.txt
           grep -qiE "verification succes+sful" artifacts/zipalign.txt
-          echo "v1 (JAR, API<24 only): $(grep 'v1 scheme' artifacts/apksigner.txt)" | tee -a artifacts/verification.txt
 
       - name: Upload signed APK
-        if: steps.signing.outputs.present == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: NEXA-AI-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android-native/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload signed AAB
-        if: steps.signing.outputs.present == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: NEXA-AI-release-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          path: android-native/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 90
 
-      - name: Upload APK verification report
-        if: steps.signing.outputs.present == 'true'
+      - name: Upload verification report
         uses: actions/upload-artifact@v4
         with:
           name: NEXA-AI-apk-verification

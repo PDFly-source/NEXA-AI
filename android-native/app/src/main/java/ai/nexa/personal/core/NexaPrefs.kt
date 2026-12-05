@@ -1,0 +1,93 @@
+package ai.nexa.personal.core
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+
+/**
+ * Everything the owner chose, in one encrypted file: the Gemini key, voice gender, orb colour,
+ * language and the OS-bound toggles. A device that refuses the encrypted file falls back to a
+ * plain preferences file rather than losing the app.
+ */
+object NexaPrefs {
+    private const val TAG = "NexaPrefs"
+    private const val FILE = "nexa_secure"
+
+    @Volatile private var prefs: SharedPreferences? = null
+
+    fun init(ctx: Context) {
+        if (prefs != null) return
+        synchronized(this) {
+            if (prefs != null) return
+            val app = ctx.applicationContext
+            prefs = try {
+                val master = MasterKey.Builder(app)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+                EncryptedSharedPreferences.create(
+                    app,
+                    FILE,
+                    master,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "encrypted store unavailable, using plain prefs", e)
+                app.getSharedPreferences("${FILE}_plain", Context.MODE_PRIVATE)
+            }
+        }
+    }
+
+    private fun p(): SharedPreferences =
+        prefs ?: throw IllegalStateException("NexaPrefs.init was never called")
+
+    var geminiKey: String
+        get() = p().getString("gemini_key", "").orEmpty()
+        set(value) = p().edit().putString("gemini_key", value.trim()).apply()
+
+    var voiceGender: String
+        get() = p().getString("voice_gender", "female").orEmpty()
+        set(value) = p().edit().putString("voice_gender", value).apply()
+
+    var language: String
+        get() = p().getString("language", "en-IN").orEmpty()
+        set(value) = p().edit().putString("language", value).apply()
+
+    var orbColor: Long
+        get() = p().getLong("orb_color", 0xFFA855F7L)
+        set(value) = p().edit().putLong("orb_color", value).apply()
+
+    var heyNexa: Boolean
+        get() = p().getBoolean("hey_nexa", false)
+        set(value) = p().edit().putBoolean("hey_nexa", value).apply()
+
+    var bubbleOnHey: Boolean
+        get() = p().getBoolean("bubble_on_hey", true)
+        set(value) = p().edit().putBoolean("bubble_on_hey", value).apply()
+
+    var screenReading: Boolean
+        get() = p().getBoolean("screen_reading", false)
+        set(value) = p().edit().putBoolean("screen_reading", value).apply()
+
+    var screenControl: Boolean
+        get() = p().getBoolean("screen_control", false)
+        set(value) = p().edit().putBoolean("screen_control", value).apply()
+
+    var callAssistant: Boolean
+        get() = p().getBoolean("call_assistant", false)
+        set(value) = p().edit().putBoolean("call_assistant", value).apply()
+
+    var silentTypeMode: Boolean
+        get() = p().getBoolean("silent_type_mode", false)
+        set(value) = p().edit().putBoolean("silent_type_mode", value).apply()
+
+    var wakeModelReady: Boolean
+        get() = p().getBoolean("wake_model_ready", false)
+        set(value) = p().edit().putBoolean("wake_model_ready", value).apply()
+
+    fun clearKey() {
+        p().edit().remove("gemini_key").apply()
+    }
+}

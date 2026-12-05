@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEXA</string>
+    <string name="nexa_accessibility_description">NEXA uses this to read the screen when you ask, and to tap Send in WhatsApp or start a YouTube result you asked for. Nothing is collected in the background.</string>
+    <string name="channel_wake">Hey NEXA listener</string>
+    <string name="channel_call">NEXA voice session</string>
+</resources>

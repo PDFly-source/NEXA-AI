@@ -1,0 +1,519 @@
+package ai.nexa.personal.ai
+
+import android.app.SearchManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.util.Log
+import android.view.KeyEvent
+import ai.nexa.personal.a11y.NexaAccessibilityService
+import ai.nexa.personal.core.NexaMemory
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The native tool layer: the only place a model's decision becomes a real phone action.
+ *
+ * The model never touches Android directly. It returns a function call, this object runs the
+ * matching intent, accessibility gesture or system manager call, and the model gets a plain
+ * result string back to speak. A refusal from Android is spoken as a refusal, never as success.
+ */
+object NexaTools {
+    private const val TAG = "NexaTools"
+
+    const val OPEN_APP = "open_app"
+    const val TORCH = "torch"
+    const val SET_VOLUME = "set_volume"
+    const val SEND_WHATSAPP = "send_whatsapp"
+    const val PLAY_YOUTUBE = "play_youtube"
+    const val CALL_CONTACT = "call_contact"
+    const val SET_ALARM = "set_alarm"
+    const val SET_TIMER = "set_timer"
+    const val OPEN_SETTINGS = "open_settings"
+    const val MEDIA_CONTROL = "media_control"
+    const val DEVICE_STATUS = "device_status"
+    const val SCREEN_ACTION = "screen_action"
+    const val REMEMBER = "remember"
+    const val RECALL = "recall"
+    const val SAVE_CONTACT = "save_contact"
+
+    fun names(): List<String> = listOf(
+        OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, SET_ALARM,
+        SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
+        RECALL, SAVE_CONTACT
+    )
+
+    /** Gemini function declarations for every action NEXA can really perform. */
+    fun schema(): JSONArray {
+        val tools = JSONArray()
+        tools.put(fn(OPEN_APP, "Opens an installed app by name on this phone.", obj("app_name" to str("App name as the owner said it"), ), listOf("app_name")))
+        tools.put(fn(TORCH, "Turns the phone flashlight on or off.", obj("state" to str("on or off")), listOf("state")))
+        tools.put(fn(SET_VOLUME, "Sets the media volume, or steps it up, down or mute.", obj("level" to num("Target media volume 0-100"), "direction" to str("up, down or mute")), listOf()))
+        tools.put(fn(SEND_WHATSAPP, "Sends a WhatsApp message to a contact on this phone.", obj("contact" to str("Contact name or number"), "message" to str("Exact message text")), listOf("contact", "message")))
+        tools.put(fn(PLAY_YOUTUBE, "Searches YouTube and starts the first result.", obj("query" to str("What to play")), listOf("query")))
+        tools.put(fn(CALL_CONTACT, "Places a phone call to a contact.", obj("contact" to str("Contact name or number")), listOf("contact")))
+        tools.put(fn(SET_ALARM, "Sets an alarm at a clock time.", obj("hour" to num("24-hour hour"), "minute" to num("Minute 0-59")), listOf("hour", "minute")))
+        tools.put(fn(SET_TIMER, "Starts a countdown timer.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
+        tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, date, language")), listOf("panel")))
+        tools.put(fn(MEDIA_CONTROL, "Controls media playback.", obj("action" to str("play, pause, next, previous, stop")), listOf("action")))
+        tools.put(fn(DEVICE_STATUS, "Reports battery, charging state, time and screen state.", JSONObject(), listOf()))
+        tools.put(fn(SCREEN_ACTION, "Controls the screen through accessibility.", obj("action" to str("back, home, recents, screenshot, notifications, scroll_down, scroll_up")), listOf("action")))
+        tools.put(fn(REMEMBER, "Saves a durable fact about the owner on this phone.", obj("name" to str("Short label"), "value" to str("The fact")), listOf("name", "value")))
+        tools.put(fn(RECALL, "Reads back a fact saved on this phone.", obj("name" to str("Short label")), listOf("name")))
+        tools.put(fn(SAVE_CONTACT, "Saves a contact name to a phone number.", obj("name" to str("Name the owner uses"), "number" to str("Phone number")), listOf("name", "number")))
+        return tools
+    }
+
+    private fun str(description: String) = JSONObject().put("type", "STRING").put("description", description)
+    private fun num(description: String) = JSONObject().put("type", "NUMBER").put("description", description)
+
+    private fun obj(vararg pairs: Pair<String, JSONObject>): JSONObject {
+        val properties = JSONObject()
+        for ((key, value) in pairs) properties.put(key, value)
+        return JSONObject().put("type", "OBJECT").put("properties", properties)
+    }
+
+    private fun fn(name: String, description: String, parameters: JSONObject, required: List<String>): JSONObject {
+        if (required.isNotEmpty()) {
+            val list = JSONArray()
+            required.forEach { list.put(it) }
+            parameters.put("required", list)
+        }
+        return JSONObject().put("name", name).put("description", description).put("parameters", parameters)
+    }
+
+    fun execute(ctx: Context, name: String, args: JSONObject?): String {
+        val a = args ?: JSONObject()
+        val app = ctx.applicationContext
+        return try {
+            when (name) {
+                OPEN_APP -> openApp(app, a.optString("app_name"))
+                TORCH -> torch(app, a.optString("state"))
+                SET_VOLUME -> volume(app, a)
+                SEND_WHATSAPP -> whatsapp(app, a.optString("contact"), a.optString("message"))
+                PLAY_YOUTUBE -> youtube(app, a.optString("query"))
+                CALL_CONTACT -> call(app, a.optString("contact"))
+                SET_ALARM -> alarm(app, a.optInt("hour", -1), a.optInt("minute", 0))
+                SET_TIMER -> timer(app, a.optInt("seconds", 0))
+                OPEN_SETTINGS -> settings(app, a.optString("panel"))
+                MEDIA_CONTROL -> media(app, a.optString("action"))
+                DEVICE_STATUS -> status(app)
+                SCREEN_ACTION -> screen(a.optString("action"))
+                REMEMBER -> remember(app, a.optString("name"), a.optString("value"))
+                RECALL -> recall(app, a.optString("name"))
+                SAVE_CONTACT -> saveContact(app, a.optString("name"), a.optString("number"))
+                else -> "Woh kaam main nahi kar sakti."
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "execute $name failed", e)
+            "Woh kaam nahi ho paya."
+        }
+    }
+
+    // ------------------------------------------------------------------ apps
+
+    private val knownApps = listOf(
+        "youtube" to "com.google.android.youtube",
+        "youtube music" to "com.google.android.apps.youtube.music",
+        "instagram" to "com.instagram.android",
+        "whatsapp" to "com.whatsapp",
+        "facebook" to "com.facebook.katana",
+        "messenger" to "com.facebook.orca",
+        "telegram" to "org.telegram.messenger",
+        "snapchat" to "com.snapchat.android",
+        "x" to "com.twitter.android",
+        "twitter" to "com.twitter.android",
+        "gmail" to "com.google.android.gm",
+        "maps" to "com.google.android.apps.maps",
+        "google maps" to "com.google.android.apps.maps",
+        "play store" to "com.android.vending",
+        "spotify" to "com.spotify.music",
+        "netflix" to "com.netflix.mediaclient",
+        "linkedin" to "com.linkedin.android",
+        "chrome" to "com.android.chrome",
+        "phonepe" to "com.phonepe.app",
+        "google pay" to "com.google.android.apps.nbu.paisa.user"
+    )
+
+    private val filler = setOf(
+        "app", "apps", "application", "the", "a", "an", "my", "please", "pls", "now", "for",
+        "me", "open", "launch", "start", "run", "khol", "kholo", "kholu", "khulo", "kholi",
+        "karo", "koro", "kardo", "kore", "dao", "de", "na", "hey", "nexa"
+    )
+
+    fun cleanAppName(query: String?): String {
+        if (query.isNullOrBlank()) return ""
+        val value = query.lowercase(Locale.US)
+            .replace(Regex("[^\\p{L}\\p{N}\\s.]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        val kept = value.split(" ").filter { it.isNotEmpty() && it !in filler }
+        val cleaned = kept.joinToString(" ").trim()
+        return cleaned.ifEmpty { value }
+    }
+
+    fun openApp(ctx: Context, query: String?): String {
+        val needle = cleanAppName(query)
+        if (needle.isEmpty()) return "Kaunsa app kholna hai?"
+        val pm = ctx.packageManager
+        var pkg: String? = null
+        var label: String? = null
+        knownApps.firstOrNull { it.first == needle && pm.getLaunchIntentForPackage(it.second) != null }
+            ?.let { pkg = it.second }
+        if (pkg == null) {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            var best = 0
+            for (info in pm.queryIntentActivities(launcher, 0)) {
+                val activity = info.activityInfo ?: continue
+                val appLabel = info.loadLabel(pm).toString()
+                val score = scoreApp(needle, appLabel, activity.packageName)
+                if (score > best) {
+                    best = score
+                    pkg = activity.packageName
+                    label = appLabel
+                }
+            }
+            if (best < 55) pkg = null
+        }
+        if (pkg == null) {
+            val store = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=" + URLEncoder.encode(needle, "UTF-8")))
+            store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(store)
+            return "$needle phone me installed nahi hai. Play Store me search khol diya."
+        }
+        val open = pm.getLaunchIntentForPackage(pkg!!) ?: return "$needle khol nahi payi."
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(open)
+        return "${label ?: needle} khol diya."
+    }
+
+    private fun scoreApp(needle: String, label: String?, pkg: String?): Int {
+        val name = label?.lowercase(Locale.US)?.trim().orEmpty()
+        val id = pkg?.lowercase(Locale.US).orEmpty()
+        if (name == needle || id == needle) return 100
+        if (name.replace(" ", "") == needle.replace(" ", "")) return 95
+        if (id.endsWith(".$needle")) return 90
+        if (name.startsWith(needle)) return 80
+        if (name.contains(needle)) return 70
+        var best = 0
+        for (word in needle.split(" ")) {
+            if (word.length < 3) continue
+            if (name == word || name.startsWith("$word ")) best = maxOf(best, 75)
+            else if (name.contains(word)) best = maxOf(best, 65)
+            else if (id.contains(word)) best = maxOf(best, 55)
+        }
+        return best
+    }
+
+    // ------------------------------------------------------------------ hardware
+
+    private fun torch(ctx: Context, state: String): String {
+        val on = !state.equals("off", true) && !state.equals("band", true)
+        return try {
+            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = cm.cameraIdList.firstOrNull() ?: return "Is phone par torch control nahi mila."
+            cm.setTorchMode(id, on)
+            if (on) "Torch on." else "Torch off."
+        } catch (e: Exception) {
+            "Is phone par torch control nahi mila."
+        }
+    }
+
+    private fun volume(ctx: Context, args: JSONObject): String {
+        return try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (args.has("level")) {
+                val percent = args.optInt("level", 50).coerceIn(0, 100)
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * percent / 100f), 0)
+                "Volume $percent percent."
+            } else {
+                val direction = args.optString("direction").lowercase(Locale.US)
+                if (direction.contains("mute") || direction.contains("band")) {
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+                    "Mute kar diya."
+                } else {
+                    val now = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    val step = if (direction.contains("down") || direction.contains("kam")) -1 else 1
+                    val target = (now + step * maxOf(1, max / 10)).coerceIn(0, max)
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                    "Volume ${Math.round(target * 100f / max)} percent."
+                }
+            }
+        } catch (e: Exception) {
+            "Volume set nahi ho paya."
+        }
+    }
+
+    private fun media(ctx: Context, action: String): String {
+        return try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val what = action.lowercase(Locale.US)
+            val code = when {
+                what.contains("next") -> KeyEvent.KEYCODE_MEDIA_NEXT
+                what.contains("prev") -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                what.contains("stop") -> KeyEvent.KEYCODE_MEDIA_STOP
+                what.contains("pause") || what.contains("band") -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                else -> KeyEvent.KEYCODE_MEDIA_PLAY
+            }
+            val now = android.os.SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
+            "Media ${what.ifEmpty { "play" }}."
+        } catch (e: Exception) {
+            "Media control nahi chala."
+        }
+    }
+
+    private fun status(ctx: Context): String {
+        return try {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val level = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+            val charging = bm?.isCharging ?: false
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val time = SimpleDateFormat("h:mm a", Locale.US).format(Date())
+            buildString {
+                append("Battery ")
+                append(if (level < 0) "unknown" else "$level percent")
+                if (charging) append(" (charging)")
+                append(", time ").append(time)
+                if (pm != null) append(if (pm.isInteractive) ", screen on" else ", screen off")
+                append('.')
+            }
+        } catch (e: Exception) {
+            "Phone status nahi padh payi."
+        }
+    }
+
+    // ------------------------------------------------------------------ communication
+
+    fun resolveNumber(ctx: Context, contact: String?): String {
+        val raw = contact?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        val digitsOnly = raw.replace(Regex("[^0-9+]"), "")
+        if (digitsOnly.replace("+", "").length >= 7) return digitsOnly
+        val memory = NexaMemory.get(ctx)
+        val saved = memory.aliasFor(raw)
+        if (saved.isNotEmpty()) return saved
+        try {
+            ctx.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+                ),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$raw%"),
+                null
+            )?.use { cursor ->
+                var best: String? = null
+                var bestName: String? = null
+                while (cursor.moveToNext()) {
+                    val number = cursor.getString(0)?.replace(Regex("[^0-9+]"), "") ?: continue
+                    if (number.length < 7) continue
+                    val name = cursor.getString(1)
+                    if (name != null && name.equals(raw, true)) {
+                        best = number
+                        bestName = name
+                        break
+                    }
+                    if (best == null) {
+                        best = number
+                        bestName = name
+                    }
+                }
+                if (best != null) {
+                    bestName?.let { memory.rememberAlias(raw, best!!) }
+                    return best
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "contact lookup failed", e)
+        }
+        return ""
+    }
+
+    private fun call(ctx: Context, contact: String): String {
+        val number = resolveNumber(ctx, contact)
+        if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
+        return try {
+            val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number"))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+            "$contact ko call kar rahi hoon."
+        } catch (e: Exception) {
+            try {
+                val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+                dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(dial)
+                "Call permission nahi hai, dialer khol diya."
+            } catch (_: Exception) {
+                "Call nahi kar payi."
+            }
+        }
+    }
+
+    private fun whatsapp(ctx: Context, contact: String, message: String): String {
+        if (message.isBlank()) return "Kya message bhejna hai?"
+        val number = resolveNumber(ctx, contact)
+        if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
+        val digits = number.replace(Regex("[^0-9]"), "")
+        try {
+            val url = "https://api.whatsapp.com/send?phone=$digits&text=" + URLEncoder.encode(message, "UTF-8")
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val opened = try {
+                ctx.startActivity(Intent(intent).setPackage("com.whatsapp")); true
+            } catch (e: Exception) {
+                try {
+                    ctx.startActivity(Intent(intent).setPackage("com.whatsapp.w4b")); true
+                } catch (e2: Exception) {
+                    ctx.startActivity(intent); true
+                }
+            }
+            if (!opened) return "WhatsApp nahi khul paya."
+        } catch (e: Exception) {
+            return "WhatsApp nahi khul paya."
+        }
+        val service = NexaAccessibilityService.instance
+        if (service == null) return "WhatsApp khol diya, message typed hai. Send tap karna hai (accessibility off hai)."
+        repeat(10) {
+            Thread.sleep(450)
+            if (service.clickSendButton()) return "$contact ko WhatsApp message bhej diya."
+        }
+        return "WhatsApp khol diya, message typed hai. Send tap nahi kar payi."
+    }
+
+    private fun youtube(ctx: Context, query: String): String {
+        if (query.isBlank()) return "YouTube par kya chalana hai?"
+        try {
+            val search = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube")
+            search.putExtra(SearchManager.QUERY, query)
+            search.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                ctx.startActivity(search)
+            } catch (e: Exception) {
+                val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(query, "UTF-8")))
+                web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(web)
+            }
+        } catch (e: Exception) {
+            return "YouTube nahi khul paya."
+        }
+        val service = NexaAccessibilityService.instance ?: return "YouTube par $query search khol diya. Play tap karna hai."
+        repeat(8) {
+            Thread.sleep(500)
+            if (service.clickFirstVideoResult()) return "YouTube par $query chala rahi hoon."
+        }
+        return "YouTube par $query search khol diya. Play tap nahi kar payi."
+    }
+
+    private fun alarm(ctx: Context, hour: Int, minute: Int): String {
+        if (hour < 0) return "Kitne baje ka alarm?"
+        return try {
+            val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            intent.putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+            intent.putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+            String.format(Locale.US, "Alarm set %02d:%02d.", hour, minute)
+        } catch (e: Exception) {
+            "Alarm set nahi ho paya."
+        }
+    }
+
+    private fun timer(ctx: Context, seconds: Int): String {
+        if (seconds <= 0) return "Kitne der ka timer?"
+        return try {
+            val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+            intent.putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+            "Timer $seconds second ka set kar diya."
+        } catch (e: Exception) {
+            "Timer set nahi ho paya."
+        }
+    }
+
+    private fun settings(ctx: Context, panel: String): String {
+        val key = panel.lowercase(Locale.US)
+        val action = when {
+            key.contains("wifi") -> Settings.ACTION_WIFI_SETTINGS
+            key.contains("blue") -> Settings.ACTION_BLUETOOTH_SETTINGS
+            key.contains("battery") -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+            key.contains("display") -> Settings.ACTION_DISPLAY_SETTINGS
+            key.contains("sound") -> Settings.ACTION_SOUND_SETTINGS
+            key.contains("app") -> Settings.ACTION_APPLICATION_SETTINGS
+            key.contains("location") -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+            key.contains("accessib") -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+            key.contains("overlay") -> Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+            key.contains("data") -> Settings.ACTION_DATA_USAGE_SETTINGS
+            key.contains("date") || key.contains("time") -> Settings.ACTION_DATE_SETTINGS
+            key.contains("language") -> Settings.ACTION_LOCALE_SETTINGS
+            key.contains("notif") -> "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+            else -> Settings.ACTION_SETTINGS
+        }
+        return try {
+            val intent = Intent(action)
+            if (action == Settings.ACTION_MANAGE_OVERLAY_PERMISSION) {
+                intent.data = Uri.parse("package:${ctx.packageName}")
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+            "Settings khol diya."
+        } catch (e: Exception) {
+            "Woh settings panel nahi khul paya."
+        }
+    }
+
+    // ------------------------------------------------------------------ screen
+
+    private fun screen(action: String): String {
+        val service = NexaAccessibilityService.instance ?: return "Screen control ke liye accessibility on karo."
+        val what = action.lowercase(Locale.US)
+        val ok = when {
+            what.contains("back") -> service.back()
+            what.contains("home") -> service.home()
+            what.contains("recent") -> service.recents()
+            what.contains("shot") -> service.screenshot()
+            what.contains("notif") -> service.notifications()
+            what.contains("down") -> service.scroll(true)
+            what.contains("up") -> service.scroll(false)
+            else -> false
+        }
+        return if (ok) "Ho gaya." else "Woh screen action nahi chala."
+    }
+
+    // ------------------------------------------------------------------ memory
+
+    private fun remember(ctx: Context, name: String, value: String): String {
+        if (name.isBlank()) return "Kya yaad rakhna hai?"
+        NexaMemory.get(ctx).rememberFact(name, value)
+        return "Yaad rakh liya."
+    }
+
+    private fun recall(ctx: Context, name: String): String {
+        val value = NexaMemory.get(ctx).fact(name)
+        return value.ifEmpty { "Yeh maine save nahi kiya." }
+    }
+
+    private fun saveContact(ctx: Context, name: String, number: String): String {
+        if (name.isBlank()) return "Kis naam se save karna hai?"
+        val digits = number.replace(Regex("[^0-9+]"), "")
+        if (digits.replace("+", "").length < 7) return "Number theek nahi lag raha."
+        NexaMemory.get(ctx).rememberAlias(name, digits)
+        return "$name ko yaad rakh liya."
+    }
+}

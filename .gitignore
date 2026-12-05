@@ -1,13 +1,12 @@
-node_modules/
-dist/
-*.log
-.DS_Store
-tsconfig.tsbuildinfo
-/android/
+# NEXA v1.0.1 — pure native Android. Nothing generated is committed.
+android-native/.gradle/
+android-native/build/
+android-native/app/build/
+android-native/local.properties
+android-native/.idea/
+*.iml
+*.apk
+*.aab
 *.keystore
 *.jks
-*.p12
-smoke.png
-smoke-report/
-dist-test/
-build/
+.DS_Store

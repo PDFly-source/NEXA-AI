@@ -1,0 +1,192 @@
+package ai.nexa.personal.audio
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import java.util.Locale
+
+/**
+ * Sentence-chunked speech with barge-in.
+ *
+ * The first sentence is spoken the moment it exists, the rest follow without a gap, and any
+ * new turn or stop() invalidates the queue so a stale sentence can never talk over the owner.
+ */
+class NexaTts(context: Context) {
+
+    private val app = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var queue: List<String> = emptyList()
+    private var index = 0
+    private var generation = 0
+    private var onAllDone: (() -> Unit)? = null
+    private var lang = "en-IN"
+    private var gender = "female"
+
+    val isSpeaking: Boolean get() = queue.isNotEmpty()
+
+    fun prepare() {
+        if (tts != null) return
+        tts = TextToSpeech(app) { status ->
+            ready = status == TextToSpeech.SUCCESS
+            if (ready) applyVoice(lang, gender)
+        }
+    }
+
+    fun speak(text: String, lang: String, gender: String, onDone: (() -> Unit)? = null) {
+        val parts = chunk(text)
+        if (parts.isEmpty()) {
+            onDone?.invoke()
+            return
+        }
+        stopQueueOnly()
+        this.lang = lang
+        this.gender = gender
+        queue = parts
+        index = 0
+        onAllDone = onDone
+        prepare()
+        if (tts == null) return
+        speakNext()
+    }
+
+    private fun speakNext() {
+        val engine = tts ?: return
+        if (!ready) {
+            // The engine reports readiness on the main thread; retry once it is up.
+            main.postDelayed({ if (index < queue.size) speakNext() }, 200)
+            return
+        }
+        if (index >= queue.size) {
+            finish(true)
+            return
+        }
+        applyVoice(lang, gender)
+        val line = queue[index]
+        val id = "nexa-${generation}-${index}"
+        index++
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) = speakNext()
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) = finish(false)
+        })
+        engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, id)
+    }
+
+    private fun applyVoice(lang: String, gender: String) {
+        val engine = tts ?: return
+        val locale = localeOf(lang)
+        val result = engine.setLanguage(locale)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.setLanguage(Locale.getDefault())
+        }
+        try {
+            val wantFemale = gender != "male"
+            val voices = engine.voices ?: return
+            val match = voices.firstOrNull { voice ->
+                val name = voice.name.lowercase(Locale.US)
+                voice.locale.language == locale.language &&
+                    (if (wantFemale) name.contains("female") || name.contains("f") && !name.contains("male")
+                    else name.contains("male") && !name.contains("female"))
+            }
+            if (match != null) engine.voice = match
+        } catch (e: Exception) {
+            Log.w(TAG, "voice selection failed", e)
+        }
+    }
+
+    private fun finish(spoken: Boolean) {
+        queue = emptyList()
+        index = 0
+        val done = onAllDone
+        onAllDone = null
+        done?.invoke()
+    }
+
+    /** Barge-in: nothing queued may speak. */
+    fun stop() {
+        generation++
+        queue = emptyList()
+        index = 0
+        onAllDone = null
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopQueueOnly() {
+        generation++
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun shutdown() {
+        stop()
+        try {
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
+        ready = false
+    }
+
+    companion object {
+        private const val TAG = "NexaTts"
+        private const val MAX_CHUNK = 160
+
+        fun localeOf(lang: String): Locale {
+            if (lang.isBlank()) return Locale.getDefault()
+            val parts = lang.replace('_', '-').split('-')
+            return if (parts.size >= 2) Locale(parts[0], parts[1]) else Locale(parts[0])
+        }
+
+        /** Splits on English and Indic sentence enders, then bounds very long sentences. */
+        fun chunk(text: String): List<String> {
+            val clean = text.replace("\r", " ").replace("\n", " ")
+                .replace(Regex("\\s+"), " ").trim()
+            if (clean.isEmpty()) return emptyList()
+            val sentences = ArrayList<String>()
+            val current = StringBuilder()
+            for (i in clean.indices) {
+                val c = clean[i]
+                current.append(c)
+                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965'
+                if (!end) continue
+                if (c == '.' && i + 1 < clean.length && clean[i + 1] != ' ') continue
+                val sentence = current.toString().trim()
+                if (sentence.isNotEmpty()) sentences.add(sentence)
+                current.setLength(0)
+            }
+            val tail = current.toString().trim()
+            if (tail.isNotEmpty()) sentences.add(tail)
+
+            val bounded = ArrayList<String>()
+            for (sentence in sentences) {
+                if (sentence.length <= MAX_CHUNK) {
+                    bounded.add(sentence)
+                    continue
+                }
+                var start = 0
+                while (start < sentence.length) {
+                    var end = minOf(sentence.length, start + MAX_CHUNK)
+                    if (end < sentence.length) {
+                        val space = sentence.lastIndexOf(' ', end)
+                        if (space > start + 40) end = space
+                    }
+                    val piece = sentence.substring(start, end).trim()
+                    if (piece.isNotEmpty()) bounded.add(piece)
+                    start = end
+                }
+            }
+            return bounded
+        }
+    }
+}

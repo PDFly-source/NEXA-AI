@@ -1,52 +1,48 @@
 name: Build NEXA Android APK
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "src/**"
-      - "public/**"
-      - "native/**"
-      - "scripts/**"
-      - "package.json"
-      - "capacitor.config.ts"
+      - "android-native/**"
       - ".github/workflows/android-apk.yml"
+
 permissions:
   contents: read
+
 jobs:
-  android-debug:
+  debug:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: actions/checkout@v4
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - name: Install dependencies and build web app
-        run: |
-          npm install
-          npm run build
-      - name: Generate Android project
-        run: |
-          npx cap add android
-          npx cap sync android
-      - name: Install NEXA native permission bridge
-        run: node scripts/apply-android-native.mjs
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
       - name: Build debug APK
-        working-directory: android
+        working-directory: android-native
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Report build facts
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          APK=android-native/app/build/outputs/apk/debug/app-debug.apk
+          ls -l "$APK"
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" | head -3
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: NEXA-AI-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

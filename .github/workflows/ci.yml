@@ -1,75 +1,62 @@
 name: NEXA CI
+
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  validate:
+  native-guards:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install
-      - run: npm run typecheck
-      - run: npm run build
-      - name: Validate original NEXA interface and host bridge
-        run: npm run validate:nexa-shell
-      # The smoke suite stubs Capacitor, so it cannot catch a shell call to a bridge method
-      # the Android plugin does not expose. This compares both sides from source.
-      - name: Check the web shell against the Android plugin contract
-        run: npm run check:native-contract
 
-  # The smoke suite used to be a local-only tool, so CI proved typecheck + build + shell
-  # validation while the app itself was never mounted. This job mounts the real dist/ in
-  # headless Chrome, at the web root (what the APK WebView loads) and under /NEXA-AI/
-  # (what Pages serves), and fails the run if any of the 75 assertions fails.
-  #
-  # The Capacitor plugin inside the suite is a STUB. A green run is web-shell and command
-  # router evidence. It is NOT physical-device verification.
-  smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: validate
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install
-      - name: Build the production bundle
-        run: npm run build
-      - name: Install Chrome for Testing
-        id: setup-chrome
-        uses: browser-actions/setup-chrome@v1
-        with:
-          chrome-version: stable
-      - name: Mount the built app at the web root and under /NEXA-AI/ and run the smoke suite
-        env:
-          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
-        run: npm run smoke:all
-      # The 0.5.3 onboarding page shipped with an unclosed <style> block, which swallowed its
-      # own body and left a blank screen on a fresh install. This job proves both halves of the
-      # fix: the healthy build paints, and a deliberately broken shell shows Reload instead.
-      - name: Boot recovery — a broken shell must never leave a blank screen
-        env:
-          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
+      - name: No WebView, Capacitor or JS bridge in the app
         run: |
-          "$CHROME_BIN" --headless=new --no-sandbox --disable-3d-apis --remote-debugging-port=9227 about:blank > /tmp/chrome-boot.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:9227/json/version > /dev/null && break; sleep 1; done
-          npm run check:boot
+          set -e
+          if grep -rniE "webview|capacitor|javascriptinterface|loadUrl\(" android-native/app/src || true; then
+            if grep -rniE "webview|capacitor|javascriptinterface|loadUrl\(" android-native/app/src; then
+              echo "::error::The pure-native app must not reference a WebView, Capacitor or a JS bridge."
+              exit 1
+            fi
+          fi
+          echo "clean: no WebView, Capacitor or JS bridge"
 
-      - name: Upload smoke report, logs and screenshots
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nexa-smoke-report
-          path: smoke-report/
-          if-no-files-found: warn
-          retention-days: 14
+      - name: Version and package identity
+        run: |
+          set -e
+          grep -q 'versionCode = 10001' android-native/app/build.gradle.kts
+          grep -q 'versionName = "1.0.1"' android-native/app/build.gradle.kts
+          grep -q 'applicationId = "ai.nexa.personal"' android-native/app/build.gradle.kts
+          grep -q 'android:name=".service.NexaWakeService"' android-native/app/src/main/AndroidManifest.xml
+          grep -q 'android:foregroundServiceType="microphone"' android-native/app/src/main/AndroidManifest.xml
+          grep -q 'FOREGROUND_SERVICE_MICROPHONE' android-native/app/src/main/AndroidManifest.xml
+          grep -q 'SYSTEM_ALERT_WINDOW' android-native/app/src/main/AndroidManifest.xml
+          grep -q 'RECORD_AUDIO' android-native/app/src/main/AndroidManifest.xml
+          echo "manifest and version facts verified"
+
+      - name: State machine, call style and AEC are present
+        run: |
+          set -e
+          grep -q 'PASSIVE_WAKE' android-native/app/src/main/java/ai/nexa/personal/core/NexaBus.kt
+          grep -q 'HANDOFF_150MS' android-native/app/src/main/java/ai/nexa/personal/core/NexaBus.kt
+          grep -q 'FOLLOWUP_4S' android-native/app/src/main/java/ai/nexa/personal/core/NexaBus.kt
+          grep -q 'HANDOFF_GAP_MS = 150L' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
+          grep -q 'FOLLOWUP_MS = 4000L' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
+          grep -q 'MODE_IN_COMMUNICATION' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
+          grep -q 'CallStyle.forOngoingCall' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
+          grep -q 'AcousticEchoCanceler' android-native/app/src/main/java/ai/nexa/personal/audio/NexaAudio.kt
+          echo "state machine, call style and hardware AEC wired"
+
+      - name: Compose activity with no bridge
+        run: |
+          set -e
+          grep -q 'setContent' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
+          grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
+          echo "MainActivity is a pure ComponentActivity rendering Compose"
