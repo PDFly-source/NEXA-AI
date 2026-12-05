@@ -1,3 +1,30 @@
+## Update 2026-12-05 — wake word and voice
+
+Closed on `main` (compile-verified by the APK workflow, device test still required):
+
+- Offline wake word runs in `NexaWakeService` (foreground, microphone type, Stop action).
+- Phonetic wake matching, partial-result triggering, 2.5 s cooldown, bare "nexa" rule.
+- Recursive Vosk model folder lookup, so a nested unzip loads.
+- Mic handoff: engine pauses for the acknowledgement and resumes after it.
+- Voice pack: stub clips rejected, `USAGE_ASSISTANT` playback, `saySmart` clip-to-device-voice
+  fallback, and a **Test voice** button that reports the path it used.
+- Call-style live session notification with Hang up and Mute; audio focus ducking.
+- Floating bubble (`NexaBubble`) with orb-accent ring, live bars, drag with edge snap and a
+  Mute / Stop / Open NEXA card.
+
+Still open, in priority order:
+
+1. **PENDING DEVICE TEST** — every item above on the owner's Android 16 Infinix: wake from a
+   cold background, wake with the screen off, voice pack audibility in both genders, session
+   timer, bubble drag/snap and menu, and return to listening after a command.
+2. **NOT IMPLEMENTED** — Gemini Live WebSocket speech-to-speech with barge-in. Needs a real
+   `bidiGenerateContent` session, an audio track writer, and interruption handling; until then
+   free-form replies stay on Gemini text plus device TTS.
+3. **NOT IMPLEMENTED** — wake-triggered command capture from a cold background. Today the
+   service acknowledges, resumes listening, and the command runs when the app opens.
+4. **Assamese neural TTS** — still no model, runtime or licence on disk; device TTS covers
+   `as-IN` only where the phone ships it. Do not claim neural Assamese.
+
 # NEXA AI — Current production status (v0.8.0)
 
 > **Authoritative snapshot — 2026-12-05.** This section reflects the latest inspected `main`

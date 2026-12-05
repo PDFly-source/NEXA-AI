@@ -1,3 +1,33 @@
+## 2026-12-05 wake word and voice repair — implemented, CI-verified, device testing pending
+
+Owner report: the offline wake model showed `✓ Ready` but "Hey NEXA" never triggered, the
+voice pack showed `✓ Ready · 444 clips` but played nothing, and the listener stopped as soon
+as the app left the screen. Source audit found one cause per symptom.
+
+| Symptom | Real cause found in source | Fix on `main` |
+| --- | --- | --- |
+| Wake word never fires | grammar-only expectation of "hey nexa"; "nexa" is not in the small Vosk vocabulary, so the phrase could never match | phonetic pattern (`hey next`, `hey nexus`, `hey neck`, `a next`, `ok nexa`) plus a bare "nexa" rule; partial results trigger, 2.5 s cooldown |
+| Listener dies in the background | the Vosk engine ran inside the WebView process, which Android pauses off-screen | new `NexaWakeService` foreground service, `FOREGROUND_SERVICE_TYPE_MICROPHONE`, low-importance notification "NEXA is listening for “Hey NEXA”" with a Stop action, `START_STICKY`, survives task removal |
+| Model "downloaded" but never loads | model folder lookup assumed exactly one nested level | `voskModelDir` walks down to depth 4 to find `am/final.mdl` |
+| Voice pack silent | a clip was trusted on file existence alone, and a missing clip produced silence instead of a fallback | clips under 2 KB are treated as broken; playback uses `USAGE_ASSISTANT` speech attributes with an error listener; `saySmart` falls back to the device voice |
+| NEXA hears its own "Yes?" | mic stayed open while TTS spoke | `NexaWakeWord.pauseEngine()` before the acknowledgement, `resumeEngine()` in the speech-completion callback |
+| No way to prove the pack works | nothing played a sample | `testVoice` bridge method plus **Test voice** in the Hey NEXA sheet and the 3-dot menu; it reports clip vs device voice vs failure |
+
+Also landed in the same pass (Prompt 1 items that are real, not configuration):
+
+| Item | State |
+| --- | --- |
+| Call-style live session notification with timer, Hang up and Mute | implemented (`NexaVoiceService.buildSessionNotification`, `CallStyle.forOngoingCall` on Android 12+, same actions on an ongoing notification below 12) |
+| Audio focus handoff | implemented (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, `MODE_IN_COMMUNICATION`, released on hang up) |
+| Floating bubble with orb-accent ring, 5 live bars, drag + snap to edge | implemented (`native/android/NexaBubble.java`), bars driven by real `onRmsChanged` amplitude |
+| Bubble quick menu Mute / Stop / Open NEXA | implemented |
+| Bubble ring follows the theme colour with the WebView closed | implemented (`setTheme` stores the accent, `NexaBridge.themeAccent`) |
+| Gemini Live WebSocket speech-to-speech | NOT IMPLEMENTED — there is no `bidiGenerateContent` socket in the shell. Free-form replies use Gemini text + device TTS; do not describe this as neural real-time voice |
+
+Evidence: CI green, GitHub Pages green, `Build NEXA Android APK` green for `d6959fd`
+(compile proof for every Java change above), `npm run smoke` 112/112 on both mount styles.
+Physical-device acceptance for all of it is still PENDING DEVICE TEST.
+
 ## v0.8.0 phase 1 — implemented, CI-verified, device testing pending
 
 These phase features were delivered before the v0.8.0 version bump. The signed v0.8.0 release is now built; the phase feature tables below remain source/CI evidence, not proof of physical-device acceptance.
