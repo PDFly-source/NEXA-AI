@@ -23,6 +23,14 @@ The device screenshot showed the assistant answering "मैं सीधे आ
 सकता" — the command had reached the model instead of Android. The typed path in particular
 never touched the local router, and only the wake service used `NexaLocalRouter`.
 
+### Verified build
+
+Release run 47516656710 on commit `1147f1e` produced versionName 0.9.8 / versionCode 908:
+APK SHA-256 `598e053ea0bcc465ab7d03dd437d01fe5585b6a001e3d6e4afc58c689acbfa5f`, v2 + v3
+signatures verified, zipalign OK, signer cert SHA-256
+`36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` (unchanged production
+identity). No GitHub Release was published; that still needs the owner's `DEPLOY-PRODUCTION`.
+
 ### Still open
 
 Device verification of every command on the Infinix Android 16 phone; crash containment is
