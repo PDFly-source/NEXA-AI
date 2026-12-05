@@ -139,3 +139,21 @@ Binary proof in the built APK: `lib/arm64-v8a/libvosk.so` and `lib/arm64-v8a/lib
 are both packaged, and Gradle resolves `vosk-android:0.3.75` and `jna:5.19.1`. What CI cannot
 prove is a real `UnsatisfiedLinkError`-free load on Android 16 hardware; `NexaWakeWord.load()`
 catches that case and reports it instead of crashing.
+
+---
+
+## Release record — v1.0.3 (versionCode 10003), 2026-12-06
+
+Dispatched after the owner's `DEPLOY-PRODUCTION`. Actions run 47569656824, commit `f7128b0`.
+
+| Fact | Value |
+| --- | --- |
+| APK | `NEXA-1.0.3-release-signed.apk`, 48,308,568 B |
+| AAB | `NEXA-1.0.3-release.aab`, 21,233,275 B |
+| sha256 (APK) | `9f65e45dcf13bd6021030e251ba0599fc0ae3dd4cdba433a780dc2295ad52e42` |
+| Signature | APK Signature Scheme v2 **true**, v3 **true**; zipalign verified |
+| Certificate | `OU=Android release, O=PDFly-source, CN=NEXA AI`, SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` |
+| badging | `ai.nexa.personal`, versionCode 10003, versionName 1.0.3, minSdk 24, targetSdk 35 |
+| Wake libs in APK | `lib/arm64-v8a/libvosk.so` 10,042,800 B, `lib/arm64-v8a/libjnidispatch.so` 176,520 B |
+
+GitHub release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.3
