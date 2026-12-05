@@ -70,6 +70,11 @@ public class NexaWakeWord implements RecognitionListener {
         return instance != null && instance.running;
     }
 
+    /** True only while the Vosk engine is actually open on the microphone. */
+    public static synchronized boolean isListening() {
+        return instance != null && instance.running && instance.speech != null;
+    }
+
     public static synchronized String lastError() {
         return instance == null ? "" : instance.lastError;
     }

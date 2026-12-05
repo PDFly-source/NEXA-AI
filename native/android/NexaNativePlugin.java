@@ -415,6 +415,7 @@ public class NexaNativePlugin extends Plugin {
         result.put("listenerService", NexaNotificationListener.isConnected());
         result.put("wakeService", NexaVoiceService.running);
         result.put("offlineWake", NexaWakeService.isRunning());
+        result.put("wakeLive", NexaWakeService.isActivelyListening());
         result.put("microphone", hasMic());
         result.put("callScreening", callScreeningHeld());
         result.put("camera", granted(Manifest.permission.CAMERA));
@@ -1267,6 +1268,7 @@ public class NexaNativePlugin extends Plugin {
         out.put("key", key != null && !key.isEmpty());
         out.put("online", NexaBridge.isOnline(ctx));
         out.put("wakeService", NexaWakeService.isRunning());
+        out.put("listening", NexaWakeService.isActivelyListening());
         out.put("state", NexaWakeService.state);
         call.resolve(out);
     }

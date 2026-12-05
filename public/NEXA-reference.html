@@ -104,7 +104,11 @@ textarea::placeholder{color:var(--mute)}
 .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:600;background:linear-gradient(135deg,rgb(var(--br)),rgb(var(--cr)));flex:none}
 .me b{display:block;font-size:15px;font-weight:600}.me small{font-size:12px;color:var(--mute)}
 .me .st{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;padding:8px}.me .st svg{width:22px;height:22px}
-.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:rgba(30,30,40,.94);border:1px solid var(--line);backdrop-filter:blur(18px);padding:12px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .35s;z-index:70;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:rgba(30,30,40,.94);border:1px solid var(--line);backdrop-filter:blur(18px);padding:12px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .35s;z-index:70;max-width:calc(100vw - 32px);white-space:normal;text-align:center;box-sizing:border-box;word-break:break-word}
+.hlive{display:none;margin:6px 0 2px 2px;font-size:12.5px;color:var(--mute)}
+.hlive.on{display:block;color:#4ade80}
+#menuBtn{position:relative}
+#menuBtn.live::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .pcard{display:flex;align-items:center;gap:16px;padding:4px 0}.pcard .av{width:62px;height:62px;font-size:25px}
 .pcard input{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:600 16px 'Sora',sans-serif;padding:11px 13px;width:100%;outline:0}
@@ -618,7 +622,7 @@ function pickVoice(){if(!('speechSynthesis' in window))return null;const vs=spee
   const fem=/female|woman|zira|samantha|aria|heera|priya|neerja|swara|kalpana|veena|hazel|susan|karen/i,mal=/(^|[^a-z])male|david|mark|ravi|hemant|prabhat|madhur|daniel|james|rishi/i;return L.find(v=>(prefs.voice==='female'?fem:mal).test(v.name))||null}
 
 /* popover menu */
-const TG=[['sr','Screen reading','NEXA can see what is on your screen'],['sc','Screen control','NEXA can tap, type and scroll for you'],['hey','Hey NEXA','Say “Hey NEXA” to wake NEXA while this page is open (beta)'],['bub','Bubble on Hey NEXA','NEXA listens in a small bubble and does not open the app'],['call','Call assistant','NEXA tells you who is calling and can answer or end calls by voice'],['notif','Notification access','NEXA can read your notifications and control music, only when you ask']];
+const TG=[['sr','Screen reading','NEXA can see what is on your screen'],['sc','Screen control','NEXA can tap, type and scroll for you'],['hey','Hey NEXA','Say “Hey NEXA” to open NEXA from anywhere'],['bub','Bubble on Hey NEXA','NEXA listens in a small bubble and does not open the app'],['call','Call assistant','NEXA tells you who is calling and can answer or end calls by voice'],['notif','Notification access','NEXA can read your notifications and control music, only when you ask']];
 document.body.insertAdjacentHTML('beforeend','<div class="pop" id="pop"><div class="pr" id="prc">'+ico(PAL)+'<span>Colour</span><i class="dt"></i>'+ico(pa('M9 6l6 6-6 6'))+'</div><div class="pl"></div><div class="vrow"><span>Voice: <b class="vl"></b></span><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div></div><div class="pl"></div>'+TG.map(t=>'<div class="tg" data-k="'+t[0]+'"><div><b>'+t[1]+'</b><small>'+t[2]+'</small></div><i class="tsw"></i></div>').join('')+'</div>');
 $('menuBtn').innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
 const pop=$('pop');

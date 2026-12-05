@@ -53,6 +53,8 @@ public class NexaWakeService extends Service
     private static final int ID_SESSION = 4214;
     private static final long CAPTURE_LIMIT_MS = 7000L;
     private static final long FOLLOW_UP_MS = 4000L;
+    /** Time the passive engine gets to release the AudioRecord before the active stream opens. */
+    private static final long HANDOFF_GAP_MS = 150L;
     private static final long LIVE_TAIL_MS = 1400L;
 
     public static volatile boolean running = false;
@@ -89,6 +91,15 @@ public class NexaWakeService extends Service
     }
 
     public static boolean isRunning() { return running; }
+
+    /**
+     * True only when the wake microphone is genuinely open: the foreground service is running
+     * and the Vosk engine holds the microphone. The UI binds to this and nothing else, so a
+     * green "Hey NEXA is on" can never appear while audio is not moving.
+     */
+    public static boolean isActivelyListening() {
+        return running && NexaWakeWord.isListening();
+    }
 
     @Override
     public void onCreate() {
@@ -269,14 +280,22 @@ public class NexaWakeService extends Service
             handler.postDelayed(new Runnable() { public void run() { endSession("muted"); } }, 1200);
             return;
         }
-        String key = NexaBridge.recall(this, NexaBridge.KEY_GEMINI_KEY);
-        liveMode = "1".equals(NexaBridge.recall(this, NexaBridge.KEY_LIVE_VOICE))
-            && NexaBridge.hasGeminiKey(this) && NexaBridge.isOnline(this);
-        if (liveMode) {
-            startLive(key);
-            return;
-        }
-        startRecognizer();
+        final String key = NexaBridge.recall(this, NexaBridge.KEY_GEMINI_KEY);
+        // One native audio owner: pauseEngine() has just asked Vosk to let go of the mic. If the
+        // active stream opens in the same tick it loses the race and the first words are lost,
+        // so the hardware gets HANDOFF_GAP_MS to release before anyone else records.
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (!"capture".equals(state)) return;
+                liveMode = "1".equals(NexaBridge.recall(NexaWakeService.this, NexaBridge.KEY_LIVE_VOICE))
+                    && NexaBridge.hasGeminiKey(NexaWakeService.this) && NexaBridge.isOnline(NexaWakeService.this);
+                if (liveMode) {
+                    startLive(key);
+                    return;
+                }
+                startRecognizer();
+            }
+        }, HANDOFF_GAP_MS);
     }
 
     private void startLive(String key) {

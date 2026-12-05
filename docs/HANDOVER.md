@@ -1,9 +1,18 @@
-## Latest source audit — 2026-12-05 09:47 UTC (main, v0.9.5)
+## Latest source audit — 2026-12-05 (main, v0.9.6)
 
-- Main source commit: [3d2149a](https://github.com/PDFly-source/NEXA-AI/commit/3d2149a35a3f249235b5375fbc242e49d57b66b8); package version 0.9.5. This is **not** a signed production release; do not infer versionCode or release artifacts from package.json.
+- Package version is now **0.9.6** (blueprint pass: single native mic owner, real wake state in
+  the UI, 150 ms audio handoff, spoken-first live prompt, silent TTS fallback, toast CSS).
+  This is a **source version**, not a signed release; do not infer versionCode or artifacts from
+  package.json.
+- Previous audited source: [3d2149a](https://github.com/PDFly-source/NEXA-AI/commit/3d2149a35a3f249235b5375fbc242e49d57b66b8) (v0.9.5).
 - v0.9.3 fixed wake activation/fallback reporting; v0.9.4 removed the competing second recogniser while NexaWakeService owns the microphone; v0.9.5 moved Battery unrestricted into the visible permission rows and clarified device-TTS fallback messaging.
 - CI #47506067744, Pages #47506067730 and Android debug APK #47506067803 all completed successfully.
-- Latest signed release remains [v0.9.1](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1). No signed v0.9.5 APK/AAB was verified.
+- **Corrected:** [v0.9.5](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.5) *is*
+  published and signed (APK 43,608,909 B, AAB 18,481,423 B, `NEXA-0.9.5-signature-verification.txt`),
+  and so is v0.9.3. Independently re-verified with build-tools 34: `apksigner` v2+v3 true,
+  `zipalign -c 4` OK, `versionCode 905`, SHA-256 `2e49511c…03c9`, certificate
+  `36fa115f…22de` identical to v0.9.1 (901), so signing continuity holds. The earlier
+  "only v0.9.1 is signed" line in this file was stale.
 - Physical Android 16 / Infinix acceptance for v0.9.5 remains **PENDING OWNER DEVICE TEST**. CI and debug compilation are not device-runtime evidence.
 - Seven open PRs: #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX knowledge imports, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resolution. PRs #13 and #6 overlap; reconcile before merging.
 

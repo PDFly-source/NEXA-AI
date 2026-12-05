@@ -97,12 +97,23 @@ public final class NexaLiveSocket {
         return "Charon";
     }
 
+    /**
+     * Spoken-first prompt. This is a live voice call, not a chat window: the answer is heard,
+     * not read, so markdown, URLs, emoji and long paragraphs are all wrong here.
+     */
     public static String systemPrompt(String lang) {
         String locale = lang == null ? "en-IN" : lang;
-        return "You are NEXA, a warm, quick, premium personal assistant on the owner's phone. "
-            + "Reply in the language the owner speaks (" + locale + "), including Assamese, Hindi, "
-            + "Hinglish and Indian English. Keep replies to one or two short spoken sentences, "
-            + "never read out markdown, and never invent an action you did not perform.";
+        return "You are NEXA, a warm, natural, human-like voice assistant speaking directly to the "
+            + "owner in a live voice conversation on their phone. Speak like a real friend or "
+            + "assistant, not a textbook or a chatbot. Keep replies to one or two short, natural "
+            + "spoken sentences unless the owner explicitly asks for detail. Never output markdown, "
+            + "bullet points, asterisks, URLs, hashtags or emojis in a spoken reply. Match the "
+            + "owner's language and code-switching naturally (" + locale + ", Assamese, Hindi, "
+            + "Hinglish or Indian English). Use warm natural openings such as \"Sure!\", "
+            + "\"Haan, bilkul\" or \"Hoy, koisu\". If the owner asks a follow-up, answer it "
+            + "directly without repeating the previous context. If the owner says thank you, "
+            + "that is all, stop or bye, give a brief warm closing such as \"Anytime!\" or "
+            + "\"Thik ase!\" and stop. Never invent an action you did not perform.";
     }
 
     public void start(Context ctx, String apiKey, String lang, String gender, String model) {

@@ -502,3 +502,38 @@ exposed `startWakeWord`, so a phone without the offline model downloaded called
   everything is allowed, "Turn on Bubble" label, and no Settings redirect when overlay is on.
 
 Smoke: 116 checks, 0 failures. Version 0.9.3 (versionCode 903).
+
+---
+
+## 2026-12-05 — v0.9.6 blueprint pass (Rox architecture mapping)
+
+Implemented from the Rox A-to-Z blueprint, all in source, none of it device-verified yet.
+
+1. **Single native mic owner.** The shipped shell already prefers `NexaNative.startListening`
+   and only falls back to `webkitSpeechRecognition` when the bridge is absent (web/PWA). The
+   in-APK fallback is now inert rather than a competing recogniser.
+2. **150 ms hardware handoff.** `NexaWakeService.startCapture()` no longer opens the active
+   stream in the same tick as `NexaWakeWord.pauseEngine()`. `HANDOFF_GAP_MS = 150` lets the
+   AudioRecord be released first, which is the usual cause of a dropped first word.
+3. **Truthful wake state.** `NexaWakeWord.isListening()` (engine open on the mic) feeds
+   `NexaWakeService.isActivelyListening()`, which is exposed as `wakeLive` /
+   `listening` on the bridge. The shell's green "Hey NEXA is on" line and the dot on the
+   settings button are bound to that value only, polled every 2.5 s. A tap on the toggle can
+   never paint the green state.
+4. **Spoken-first live prompt.** `NexaLiveSocket.systemPrompt()` now carries the Rox rules:
+   warm, 1-2 short spoken sentences, no markdown/URLs/emoji, natural Assamese/Hindi/Hinglish
+   code-switching, warm closings, never invent an action.
+5. **Silent TTS fallback + toast fix.** The voice-test path no longer prints "Voice pack not
+   downloaded — using the device voice"; fallback is silent. `.toast` now wraps
+   (`max-width: calc(100vw - 32px)`, `white-space: normal`, `word-break`) instead of clipping.
+6. **Menu copy.** "while this page is open (beta)" became "Say 'Hey NEXA' to open NEXA from
+   anywhere".
+
+Already present before this pass and unchanged: `NexaBubble` with 5-bar equalizer, drag +
+edge snap, Mute / Stop / Open NEXA card, `CallStyle` ongoing notification, `MODE_IN_COMMUNICATION`
+with AEC, and the 4 s `FOLLOW_UP_MS` window.
+
+Local evidence on this tree: `npm run build` PASS, `validate:nexa-shell` PASS, native contract
+PASS (32 calls, 63 exposed, all matched), both shells syntax-checked. **Not** run: `npm run
+smoke` (needs a Chrome with remote debugging) and every physical-device item. Version is 0.9.6;
+no release was dispatched.

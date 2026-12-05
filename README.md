@@ -1,4 +1,4 @@
-**Latest source:** v0.9.5 (`3d2149a`) — CI, Pages and Android debug build passed. **Latest signed release:** v0.9.1 (versionCode 901) - https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.1
+**Latest source:** v0.9.6 (working tree; blueprint pass) — CI, Pages and Android debug build must be green before it is quoted. **Latest signed release:** v0.9.5 (versionCode 905) - https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.5
 
 ## Live voice model
 
@@ -10,7 +10,7 @@ browser keeps its own copy.
 
 ## Current signed release — 2026-12-05
 
-Published signed release remains **v0.9.1**, Android versionCode **901**, source commit `5bb1bc963b56fd26d5e2a5cd3983ffa7bd0a3470` (`5bb1bc9`). Signed APK/AAB, checksum, signature, certificate and artifact facts below refer to that release only.
+Latest published signed release is **v0.9.5**, Android versionCode **905** (v0.9.1, versionCode 901, remains the earlier baseline and shares the same certificate). APK/AAB, checksum and signature facts below were re-verified for v0.9.5 on 2026-12-05 with build-tools 34.
 
 ## Latest source status — 2026-12-05 09:47 UTC (main, v0.9.5)
 

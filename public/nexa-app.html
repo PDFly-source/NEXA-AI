@@ -111,7 +111,11 @@ textarea::placeholder{color:var(--mute)}
 .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:600;background:linear-gradient(135deg,rgb(var(--br)),rgb(var(--cr)));flex:none}
 .me b{display:block;font-size:15px;font-weight:600}.me small{font-size:12px;color:var(--mute)}
 .me .st{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;padding:8px}.me .st svg{width:22px;height:22px}
-.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:rgba(30,30,40,.94);border:1px solid var(--line);backdrop-filter:blur(18px);padding:12px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .35s;z-index:70;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:rgba(30,30,40,.94);border:1px solid var(--line);backdrop-filter:blur(18px);padding:12px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .35s;z-index:70;max-width:calc(100vw - 32px);white-space:normal;text-align:center;box-sizing:border-box;word-break:break-word}
+.hlive{display:none;margin:6px 0 2px 2px;font-size:12.5px;color:var(--mute)}
+.hlive.on{display:block;color:#4ade80}
+#menuBtn{position:relative}
+#menuBtn.live::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .pcard{display:flex;align-items:center;gap:16px;padding:4px 0}.pcard .av{width:62px;height:62px;font-size:25px}
 .pcard input{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:600 16px 'Sora',sans-serif;padding:11px 13px;width:100%;outline:0}
@@ -1975,7 +1979,19 @@ const saveP=()=>sv('nexa-profile',prof);
 let liveInfo={};
 function pushAiConfig(){try{const p=NN();if(!p||typeof p.setAiConfig!=='function')return;
   p.setAiConfig({key:ai.key||'',remember:!!ai.rem,lang:(langs[li]||['','en-IN'])[1]||'en-IN',gender:prefs.voice||'female',live:prefs.live===false?'0':'1',model:ai.liveModel||'gemini-3.8-live'}).catch(()=>{})}catch(e){}}
-function refreshLiveStatus(){const q=nn('liveVoiceStatus');if(q&&typeof q.then==='function')q.then(r=>{liveInfo=r||{}})}
+function refreshLiveStatus(){const q=nn('liveVoiceStatus');if(q&&typeof q.then==='function')q.then(r=>{liveInfo=r||{};syncWakeBadge()})}
+/* The green "Hey NEXA is on" line and the dot on the settings button are bound to the real
+   service state, never to the toggle the owner tapped. Off means off. */
+function syncWakeBadge(){
+  let on=false;
+  try{on=!!(liveInfo&&liveInfo.listening)||!!(typeof pstate!=='undefined'&&pstate.wakeLive)}catch(e){}
+  const row=document.querySelector('.pop .tg[data-k="hey"]');
+  let badge=$('heyLive');
+  if(!badge&&row){row.insertAdjacentHTML('afterend','<div class="hlive" id="heyLive"></div>');badge=$('heyLive')}
+  if(badge){badge.classList.toggle('on',on);badge.textContent=on?'Hey NEXA is on':'Hey NEXA is off'}
+  const mb=$('menuBtn');if(mb)mb.classList.toggle('live',on);
+}
+setInterval(syncWakeBadge,2500);
 let persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}pushAiConfig()};
 const PER='<circle cx="12" cy="8" r="3.6"/>'+pa('M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5'),PAL=pa('M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.4-.8-.4-1.2 0-1 .8-1.9 1.9-1.9H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z')+'<circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',CHV=pa('M6 9l6 6 6-6'),XX=pa('M6 6l12 12M18 6L6 18');
 const hostGeminiPending=new Map();let hostGeminiSeq=0;async function gemini(body){if(!ai.key)throw new Error('Connect Gemini in NEXA AI connections first.');return await new Promise((resolve,reject)=>{const id='g'+(++hostGeminiSeq);const timer=setTimeout(()=>{hostGeminiPending.delete(id);reject(new Error('NEXA AI request timed out.'))},65000);hostGeminiPending.set(id,{resolve,reject,timer});parent.postMessage({type:'NEXA_GEMINI_REQUEST',id,body},location.origin)})}
@@ -1989,7 +2005,7 @@ function pickVoice(gender){const want=normaliseGender(gender);if(!want||!('speec
   return L.find(v=>want==='female'?looksFemale(v.name):looksMale(v.name))||null}
 
 /* popover menu */
-const TG=[['sr','Screen reading','NEXA can see what is on your screen'],['sc','Screen control','NEXA can tap, type and scroll for you'],['hey','Hey NEXA','Say “Hey NEXA” to wake NEXA while this page is open (beta)'],['bub','Bubble on Hey NEXA','NEXA listens in a small bubble and does not open the app'],['call','Call assistant','NEXA tells you who is calling and can answer or end calls by voice'],['notif','Notification access','NEXA can read your notifications and control music, only when you ask']];
+const TG=[['sr','Screen reading','NEXA can see what is on your screen'],['sc','Screen control','NEXA can tap, type and scroll for you'],['hey','Hey NEXA','Say “Hey NEXA” to open NEXA from anywhere'],['bub','Bubble on Hey NEXA','NEXA listens in a small bubble and does not open the app'],['call','Call assistant','NEXA tells you who is calling and can answer or end calls by voice'],['notif','Notification access','NEXA can read your notifications and control music, only when you ask']];
 document.body.insertAdjacentHTML('beforeend','<div class="pop" id="pop"><div class="pr" id="prc">'+ico(PAL)+'<span>Colour</span><i class="dt"></i>'+ico(pa('M9 6l6 6-6 6'))+'</div><div class="pl"></div><div class="vrow"><span>Voice: <b class="vl"></b></span><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div></div><div class="pl"></div>'+TG.map(t=>'<div class="tg" data-k="'+t[0]+'"><div><b>'+t[1]+'</b><small>'+t[2]+'</small></div><i class="tsw"></i></div>').join('')+'<div class="pl"></div><div class="pr" id="prv">'+ico(pa('M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3'))+'<span>Test voice</span>'+ico(pa('M9 6l6 6-6 6'))+'</div></div>');
 $('menuBtn').innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
 const pop=$('pop');
@@ -2000,9 +2016,10 @@ function testVoice(){if(!isNative()){toast('Voice test runs in the NEXA Android 
   if(!q||typeof q.then!=='function'){toast('Voice test is not available in this build');return}
   toast('Playing a test line…');
   q.then(r=>{if(!r){toast('Voice test failed to start');return}
-    if(r.clip)toast('Studio clip playing'+(r.packReady?'':' (pack incomplete)'));
+    if(r.clip)toast('Playing your studio clip');
     else if(r.packReady)toast('Playing this line with the device voice');
-    else toast('Voice pack not downloaded — using the device voice')}).catch(()=>toast('Voice test failed'))}
+    /* Fallback to the device voice is silent by design: no debug line ever reaches the owner. */
+    }).catch(()=>{})}
 const _prv=$('prv');if(_prv)_prv.onclick=()=>{pop.classList.remove('show');testVoice()};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
 $('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
