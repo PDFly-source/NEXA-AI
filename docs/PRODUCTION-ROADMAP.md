@@ -1,55 +1,61 @@
-# NEXA AI — Current production status (v0.7.0)
+# NEXA AI — Current production status (v0.8.0)
 
-> **Current release status — 2026-12-05.** This section supersedes older release snapshots and
-> historical status tables further down this file. Historical entries are retained for audit
-> context; do not interpret their old version numbers as the current app version.
+> **Authoritative snapshot — 2026-12-05.** This section reflects the latest inspected `main`
+> release and workflows. Older version sections below are retained as historical records only.
 
-## v0.7.0 — signed release
+## v0.8.0 — signed release #21
 
 | Item | Status | Evidence / remaining work |
 | --- | --- | --- |
-| App version | **0.7.0** | `package.json`; Android `versionCode 700` |
-| Source release commit | **13ba2ba** | `main` release source recorded for this handover |
-| Signed release workflow | **PASS** | GitHub Actions release workflow run **#20** completed successfully |
-| APK and AAB artifacts | **BUILT / UPLOADED** | Release workflow produced both signed artifacts |
-| APK signature | **VERIFIED** | APK Signature Scheme v2 and v3 verified |
-| APK alignment | **VERIFIED** | `zipalign -c 4` passed in the release verification gate |
-| Package identity | **VERIFIED** | `ai.nexa.personal` |
-| Signing certificate continuity | **VERIFIED** | Existing production signing certificate retained; do not rotate it for an ordinary upgrade |
-| APK SHA-256 | **VERIFIED** | `f0c089fc35b4f8b96aa133c891dde713ac479a42ca2cf5cf2c83e6c24e9b4eb5` |
-| Physical install on owner's Android 16 device | **OWNER-CONFIRMED PASS** | Owner confirmed successful physical installation on Android 16 (2026-12-04) |
-| Fresh-install / first-launch recovery | **OWNER-CONFIRMED PASS** | Owner confirmed Android 16 installation and successful app launch (2026-12-04) |
-| Upgrade install over previous signed build | **OWNER-CONFIRMED PASS** | Owner confirmed successful upgrade installation over the previous signed build (2026-12-04) |
-| Voice Pack v3 on device | **PENDING DEVICE TEST** | Verify download/install, playback and fallback behaviour on hardware |
-| Offline “Hey NEXA” | **PENDING DEVICE TEST** | Verify wake-word recognition with network disabled |
-| Microphone / background operation | **PENDING DEVICE TEST** | Verify Android permission, foreground service and OEM battery behaviour |
+| App version | **0.8.0** | `package.json`; Android versionCode `800` |
+| Release source commit | **6ff49f2** | `6ff49f227e20f94f35ce94524081121ddb116e86` |
+| Signed APK + AAB | **PASS** | [Release workflow #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049) completed successfully |
+| APK identity | **VERIFIED** | `ai.nexa.personal`; minSdk 24; targetSdk 35 |
+| APK size / SHA-256 | **VERIFIED** | 43,169,855 bytes; `6c4f08e9f5fb7eaf53cc355af8eefeb7b58329926c4c267c5833a994e59fd633` |
+| Signature / alignment | **VERIFIED** | v2 + v3; one RSA-2048 signer; zipalign passed |
+| Signing certificate continuity | **VERIFIED** | `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`; unchanged from 0.4.0 / 0.7.0 |
+| Release artifacts | **UPLOADED** | APK artifact `15919744794`; AAB `15920506352`; verification `15919954056`; 90-day retention |
+| CI | **PASS** | run #182; validate + smoke jobs passed |
+| GitHub Pages | **PASS** | run #102; build + deploy jobs passed |
+| Browser smoke suite | **PASS** | 112 assertions across both mount styles; native bridge is stubbed |
+| Physical Android 16 v0.8.0 install / upgrade | **PENDING OWNER TEST** | v0.7.0 install/first-launch/upgrade was owner-confirmed on 2026-12-04; this does not validate v0.8.0 |
 
-### Release acceptance boundary
+## v0.8.0 feature delivery
 
-The v0.7.0 release build, artifact-level signing checks, physical Android 16 installation,
-first launch and in-place upgrade are owner-confirmed complete. This confirmation covers the
-install/launch/upgrade path only; it does not independently verify Voice Pack v3, offline wake
-word, microphone/background operation or every native capability.
+| Phase | Delivered source features | Verification boundary |
+| --- | --- | --- |
+| Phase 1 | Voice routines, expense ledger, JSON backup/restore, banking/OTP privacy shield, assistant persona | Implemented; smoke/CI checks; physical-device workflows still need testing |
+| Phase 2 | Voice notes/tasks, screen answers, camera vision, translator, orb gestures, NEXA Halo, voice cleanup, Gemini/Groq/OpenRouter/local provider selection, notification digest, proactive alerts | Implemented; smoke/CI checks; camera/model and native notification paths require device/provider testing |
+| Phase 3 | Agent missions, call follow-up/spam flag, driving mode, home-screen widget/launcher shortcut, notification voice reply, document Q&A, default-assistant intent | Implemented and native code compiled; actual permission/service behaviour requires physical-device validation |
+| Wake listener tuning | No change | Deliberately pending; measure battery and wake reliability on device before changing duty cycle |
 
-### Next actions
+## Known remaining work / acceptance gates
 
-1. Physical Android 16 fresh install, first launch and in-place upgrade: **OWNER-CONFIRMED PASS**.
-2. Test Voice Pack v3 download, playback and fallback.
-3. Test offline Hey NEXA with network disabled and app backgrounded.
-4. Test microphone permission and background operation, including the device's battery /
-   auto-start restrictions.
-5. Record each remaining result with device/OS, APK version, pass/fail and reproducible notes.
-   Do not mark device-only capabilities DONE based solely on GitHub Actions.
+1. Install v0.8.0 on the owner's Android 16 device; verify fresh install, in-place upgrade from v0.7.0, first launch, branded splash and no white/blank screen.
+2. Test voice routines including Do Not Disturb permission and report refused actions accurately.
+3. Test privacy shield against real banking/payment/password apps; verify microphone stops when a protected app is foregrounded.
+4. Test offline Hey NEXA with network disabled, app backgrounded and screen off; measure false accepts, missed detections and battery drain.
+5. Test microphone foreground-service behaviour, OEM battery/autostart restrictions and recovery after process death.
+6. Test accessibility screen reading and missions (open/tap/type/wait/read), with explicit owner approval and safe failure reporting.
+7. Test notification access, privacy filtering, media controls and free-form notification reply on supported apps.
+8. Test widget, launcher shortcut, driving mode and call follow-up; do not claim automatic call answer/end.
+9. Test camera vision and document Q&A with a user-provided key / supported files.
+10. Audit and resolve the open PRs after checking their latest heads and CI: #20 (Premium Voice Pack Pro, draft), #18 (native Android foundation, draft), #16 (Profile & Memory), #13 and #6 (PDF/DOCX vault import overlap), #10 (Gemini model discovery), #5 (Gradle resolution). Avoid merging overlapping PRs without reconciling their diffs.
 
-### Release security and signing rules
+## Voice / offline boundaries
 
-- Keep the existing production keystore/certificate for upgrade compatibility.
-- Signed production releases remain manually gated. Do not dispatch a production signing
-  workflow unless the owner has explicitly supplied the exact approval phrase
-  `DEPLOY-PRODUCTION` for that release.
-- Never commit keystore files, passwords, aliases or signing secrets to the repository.
-- A green build, successful signature verification and an uploaded artifact are separate from
-  physical installation and runtime verification.
+- Voice Pack v3: 111 lines / 444 clips; English + Hindi; male + female; fixed-line coverage approximately 65%.
+- Free-form responses still use Android device TTS. No Assamese neural voice model is shipped.
+- Vosk Android 0.3.47 with pinned English small model is implemented; real-device recognition and background behaviour remain unconfirmed.
+- PR #20 describes a modular Voice Pack Pro manager, but explicitly says it is not yet a working neural TTS/STT pack: model binaries, inference dependencies, UI wiring and physical-device validation remain outstanding.
+
+## Release security rules
+
+- Preserve package ID `ai.nexa.personal` and the existing production signing certificate for upgrades.
+- Production signing stays manually gated. Do not dispatch another production release unless the owner explicitly supplies `DEPLOY-PRODUCTION` for that release.
+- Never commit keystores, signing passwords, API keys or other secrets.
+- A green CI run, signed artifact and physical-device acceptance are three separate evidence classes.
+
 
 ---
 
