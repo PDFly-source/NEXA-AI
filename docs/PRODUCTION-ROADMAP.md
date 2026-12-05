@@ -452,3 +452,27 @@ tested before the next starts. Version bump and signed APK happen only after the
 
 Rules for this programme: no new mandatory permission without a visible reason, no claim of
 completion without a test, and the production signing gate stays manual (`DEPLOY-PRODUCTION`).
+
+### 2026-12-05, 0.9.2 (versionCode 902): Rox-parity for the wake toggle, the bubble CTA and minimize-to-bubble
+
+Three defects seen in the real-device recording are fixed in source:
+
+1. **Turn on Hey NEXA never bounced to a fake error.** The permission modal's primary button
+   ignored the live state and always ran the settings flow and the toast
+   "Finish the steps, then come back to NEXA". It now re-reads `getPermissionStates()` on
+   every tap: when the required rows are already granted it turns the feature on immediately,
+   closes the modal, shows "NEXA is listening for Hey NEXA" and starts the wake service
+   (on-device engine when the model is installed, online listener otherwise). The settings
+   screen only opens for a row that is really missing.
+2. **Bubble on Hey NEXA CTA follows the real overlay state.** With overlay allowed the button
+   reads "Turn on Bubble" and enables the bubble without opening Android Settings; it reads
+   "Allow overlay" only when overlay is actually denied.
+3. **Minimize during a live session shows the floating bubble.** The shell reports the live
+   session through `setSessionActive`; `MainActivity.onUserLeaveHint()` then shows
+   `NexaBubble` (Mute / Unmute / Stop / Open NEXA) when the bubble switch is on and overlay is
+   allowed, and `onResume()` hides it again. The bubble menu drives the real session through
+   `window.NexaBubbleAction`, and Mute turns the ring amber.
+
+Status: IMPLEMENTED, BUILD VERIFIED (CI + signed build), CI VERIFIED (112 smoke checks).
+DEVICE VERIFIED: pending - the three acceptance cases must be repeated on the Infinix
+Android 16 phone with the 0.9.2 APK.

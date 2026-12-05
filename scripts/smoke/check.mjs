@@ -156,6 +156,7 @@ const native = await js(`(async () => {
   const allow = document.querySelector('#pmRows [data-ask="acc"]');
   if (allow) allow.click();
   document.getElementById("pmGo").click();
+  await new Promise(r => setTimeout(r, 250)); // the CTA re-reads permissions before acting
   const afterOpen = { calls: window.__calls.slice(), on: !!prefs.sr };
   window.__states.accessibility = false;
   document.dispatchEvent(new Event("visibilitychange"));
@@ -171,7 +172,10 @@ const native = await js(`(async () => {
 check("native rows show Allowed / Allow from real state",
   native.rows.some((r) => r.includes("Allowed")) && native.rows.some((r) => r.endsWith("Allow")), native.rows);
 check("row Allow fires the settings intent", native.afterOpen.calls.includes("openAccessibilitySettings"));
-check("primary action opens settings and enables", native.afterOpen.calls.filter((c) => c === "openAccessibilitySettings").length >= 2 && native.afterOpen.on);
+/* The primary button only opens the one screen that is really missing, and the switch must
+   stay off until the permission actually lands (v0.9.2 contract). */
+check("primary action opens the missing setting and keeps the switch off",
+  native.afterOpen.calls.filter((c) => c === "openAccessibilitySettings").length >= 2 && native.afterOpen.on === false);
 check("toggle reverts when permission is still missing", native.afterReturn.on === false && native.afterReturn.tg === false);
 check("toggle stays on once granted", native.afterGrant.on === true);
 

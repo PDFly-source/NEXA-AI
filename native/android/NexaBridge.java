@@ -52,6 +52,35 @@ public final class NexaBridge {
     public static final String KEY_WIDGET_STATUS = "widgetStatus";
     public static final String KEY_WAKE_AT = "lastWakeAt";
     public static final String KEY_THEME_ACCENT = "themeAccent";
+    /** Live voice session in the app, and the owner's bubble preference, both readable
+     *  from the activity so leaving the app can hand the session to the floating bubble. */
+    public static final String KEY_SESSION_ACTIVE = "sessionActive";
+    public static final String KEY_BUBBLE_ON = "bubbleOnHey";
+    private static volatile boolean sessionActive = false;
+    private static volatile boolean sessionMuted = false;
+
+    public static void setSessionActive(Context ctx, boolean active) {
+        sessionActive = active;
+        if (!active) sessionMuted = false;
+        try { remember(ctx, KEY_SESSION_ACTIVE, active ? "1" : "0"); } catch (Exception ignored) {}
+    }
+
+    /** True while the shell is listening/thinking/speaking, including right after a restart. */
+    public static boolean sessionActive(Context ctx) {
+        if (sessionActive) return true;
+        try { return "1".equals(recall(ctx, KEY_SESSION_ACTIVE)); } catch (Exception e) { return false; }
+    }
+
+    public static void setSessionMuted(boolean muted) { sessionMuted = muted; }
+    public static boolean sessionMuted() { return sessionMuted; }
+
+    public static void setBubbleEnabled(Context ctx, boolean on) {
+        try { remember(ctx, KEY_BUBBLE_ON, on ? "1" : "0"); } catch (Exception ignored) {}
+    }
+
+    public static boolean bubbleEnabled(Context ctx) {
+        try { return "1".equals(recall(ctx, KEY_BUBBLE_ON)); } catch (Exception e) { return false; }
+    }
     public static final String KEY_GEMINI_KEY = "geminiKey";
     public static final String KEY_AI_REMEMBER = "aiRemember";
     public static final String KEY_LIVE_VOICE = "liveVoice";

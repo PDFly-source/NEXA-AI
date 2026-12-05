@@ -1726,4 +1726,29 @@ public class NexaNativePlugin extends Plugin {
         }
         call.resolve(result);
     }
+
+    // ------------------------------------------------------------------ session & bubble
+
+    /** The shell reports when a live session starts and ends, so leaving the app can show
+     *  the floating bubble exactly like Rox does. */
+    @PluginMethod
+    public void setSessionActive(PluginCall call) {
+        boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        NexaBridge.setSessionActive(getContext(), active);
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        result.put("active", active);
+        call.resolve(result);
+    }
+
+    /** Mirrors the "Bubble on Hey NEXA" switch into native prefs for the activity and service. */
+    @PluginMethod
+    public void setBubblePref(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        NexaBridge.setBubbleEnabled(getContext(), on);
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        result.put("on", on);
+        call.resolve(result);
+    }
 }

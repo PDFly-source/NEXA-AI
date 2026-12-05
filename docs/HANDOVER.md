@@ -1074,3 +1074,22 @@ Check CI runs with the GitHub connector, or:
 curl -s -H "Authorization: Bearer $GITHUB_ACCESS_TOKEN" \
   "https://api.github.com/repos/PDFly-source/NEXA-AI/actions/runs?per_page=5"
 ```
+
+---
+
+## 0.9.2 — the three recording bugs (read before touching the wake/bubble flow)
+
+- **The permission modal's primary button is the only place that decides to activate a
+  feature.** `$('pmGo').onclick` in `public/nexa-app.html` re-reads `getPermissionStates()`
+  first and only opens a settings screen for a row that is genuinely missing. Do not
+  reintroduce an unconditional settings redirect or the "Finish the steps, then come back to
+  NEXA" toast: it made a fully-granted device look broken.
+- **The CTA label is computed in `renderPerm()`** from `pstate` (`Turn on Bubble` vs
+  `Allow overlay`, `Turn on Hey NEXA` vs the settings label). Keep it state-driven.
+- **Minimize-to-bubble needs both halves.** The shell calls `setSessionActive` from
+  `setState()`; `MainActivity.onUserLeaveHint()` shows `NexaBubble` when
+  `NexaBridge.sessionActive()` + `bubbleEnabled()` + `overlayAllowed()` are true, and
+  `onResume()` hides it. The bubble's Mute/Stop reach the live session through
+  `window.NexaBubbleAction('mute'|'unmute'|'stop')` evaluated in the WebView.
+- Smoke contract change: the primary CTA no longer flips a toggle on when a permission is
+  missing, so `scripts/smoke/check.mjs` asserts the switch stays off until the grant lands.

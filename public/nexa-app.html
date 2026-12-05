@@ -518,7 +518,10 @@ function loop(ms){const t=ms/1000;
 
 /* voice */
 function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000);if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}}st=s;const ob=$('orb');ob.classList.remove('tap');void ob.offsetWidth;ob.classList.add('tap');app.classList.remove('nx-listening','thinking','speaking','act');if(s!=='idle')app.classList.add(s==='listening'?'nx-listening':s,'act');
-  $('state').textContent=label||({idle:'Tap the mic to start',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…'})[s]}
+  $('state').textContent=label||({idle:'Tap the mic to start',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…'})[s];
+  /* The floating bubble takes over when the app is minimized mid-session, so the native
+     side has to know a session is live. */
+  if(isNative())nn('setSessionActive',{active:s!=='idle'})}
 async function initMic(){if(analyser)return;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});const c=new (window.AudioContext||window.webkitAudioContext)();const src=c.createMediaStreamSource(s);analyser=c.createAnalyser();analyser.fftSize=128;src.connect(analyser);buf=new Uint8Array(analyser.frequencyBinCount)}catch(e){analyser=null}}
 async function reply(text){const t=text.toLowerCase();
   if(NEXA_ENDPOINT){try{const r=await fetch(NEXA_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,lang:langs[li][1]})});return (await r.json()).reply}catch(e){return"I couldn’t reach my AI service. Check the connection and try again."}}
@@ -1734,6 +1737,31 @@ async function commandAction(text){
 
   return null;
 }
+/* The floating bubble's menu runs the live session that lives in this page, so the native
+   side calls back here for Mute / Unmute / Stop. */
+let bubbleMuted=false;
+window.NexaBubbleAction=function(action){
+  try{
+    if(action==='stop'){
+      if(active){try{toggle()}catch(e){}}
+      setState('idle');
+      try{speechSynthesis.cancel()}catch(e){}
+      nn('stopSpeaking');bubbleMuted=false;return 'stopped'}
+    if(action==='mute'){
+      bubbleMuted=true;
+      try{if(rec&&rec.abort)rec.abort()}catch(e){}
+      try{speechSynthesis.cancel()}catch(e){}
+      nn('stopSpeaking');
+      if(active)setState('listening','Muted');
+      return 'muted'}
+    if(action==='unmute'){
+      bubbleMuted=false;
+      if(active)setState('listening');
+      else if(prefs.hey)wakeStart();
+      return 'unmuted'}
+  }catch(e){}
+  return '';
+};
 window.NexaShell={run:commandAction,parseWhen:parseWhen,whenDate:whenDate,mathAnswer:mathAnswer,
   backup:nexaBackup,restore:nexaRestore,backupData:nexaBackupData,spendParse:spendParse,spendTotals:spendTotals,spendAdd:spendAdd,
   routine:runRoutine,shieldState:shieldState,persona:()=>({name:nxName(),tone:(prof.persona&&prof.persona.tone)||'friendly'})};
@@ -2180,7 +2208,11 @@ function renderPerm(){const m=PM[pmKey];if(!m)return;const nat=isNative();
   if(pmKey==='call')live.push('Call screening role '+(pstate.call?'on':'off'));
   $('pmNote').textContent=(m.note||'')+(live.length?(m.note?'  ·  ':'')+live.join(' · '):'');
   $('pmSec').innerHTML=(m.extra||[]).map(e=>'<button data-nn="'+e[1]+'">'+e[0]+'</button>').join('');
-  $('pmGo').textContent=m.go;
+  /* The primary button must never say "Allow overlay" when overlay is already allowed:
+     it turns the feature on instead of sending the owner to Android Settings again. */
+  const needNow=(m.require||m.rows.filter(r=>!r.optional&&!r.pack).map(r=>r.k));
+  const readyNow=nat&&needNow.every(key=>!!pstate[key]);
+  $('pmGo').textContent=readyNow?(pmKey==='bub'?'Turn on Bubble':pmKey==='hey'?'Turn on Hey NEXA':m.go):m.go;
   if(!nat)$('pmWhy').innerHTML='<b>Browser preview.</b> '+m.why.replace(/<\/?b>/g,'')+' OS permissions can only be granted in the NEXA Android app.'}
 function openPerm(k){pmKey=k;pending=null;renderPerm();refreshPerm();pop.classList.remove('show');$('permModal').classList.add('show');$('permModal').setAttribute('aria-hidden','false')}
 function closePerm(){$('permModal').classList.remove('show');$('permModal').setAttribute('aria-hidden','true');pmKey=null}
@@ -2193,7 +2225,8 @@ async function refreshPerm(){
   if(pmKey==='hey'&&isNative()){pollPack();pollWake();}
   if(pmKey)renderPerm()}
 function setToggle(k,v){prefs[k]=v;sv('nexa-prefs',prefs);syncUI();gest=true;
-  if(k==='hey'){if(v){toast('Hey NEXA is on. Say “Hey NEXA”');wakeStart();if(isNative())nn('startWakeService')}else{stopWake();if(isNative())nn('stopWakeService')}}
+  if(k==='bub'&&isNative())nn('setBubblePref',{on:!!v});
+  if(k==='hey'){if(v){toast('Hey NEXA is on. Say “Hey NEXA”');wakeStart();if(isNative()){/* on-device engine when its model is installed, online listener otherwise */if(!wakeNativeStart())nn('startWakeService')}}else{stopWake();if(isNative())nn('stopWakeService')}}
   else if(v)toast(isNative()?'On':'Saved. This needs the NEXA Android app and has no effect in the browser')}
 document.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;
   if(prefs[k]){setToggle(k,false);return}
@@ -2221,9 +2254,23 @@ $('pmRows').onclick=e=>{
   if(row&&row.open)nn(row.open);
   toast(row&&row.optional?'Open the settings and allow it, then come back':'Turn it on in the settings screen, then come back')};
 $('pmSec').onclick=e=>{const b=e.target.closest('[data-nn]');if(!b)return;if(!isNative()){toast('Available in the NEXA Android app');return}nn(b.dataset.nn)};
-$('pmGo').onclick=()=>{const m=PM[pmKey],k=pmKey;if(!m)return;
-  if(isNative()){if(k==='hey')nn('requestMicrophone');if(k==='call')nn('requestCallPermissions');if(m.open)nn(m.open);pending=k;setToggle(k,true);closePerm();toast('Finish the steps, then come back to NEXA')}
-  else{setToggle(k,true);closePerm()}};
+$('pmGo').onclick=async()=>{const m=PM[pmKey],k=pmKey;if(!m)return;
+  if(!isNative()){setToggle(k,true);closePerm();return}
+  /* Read the permissions again: the modal may have been opened before a grant landed. */
+  await refreshPerm();
+  const need=m.require||m.rows.filter(r=>!r.optional&&!r.pack).map(r=>r.k);
+  const missing=need.filter(key=>!pstate[key]);
+  if(!missing.length){
+    setToggle(k,true);closePerm();
+    toast(k==='hey'?'NEXA is listening for “Hey NEXA”':k==='bub'?'Bubble is on. Say “Hey NEXA” to see it':'Turned on');
+    return}
+  /* Only a really missing permission opens a screen, and it opens that one screen. */
+  if(k==='hey'&&missing.indexOf('mic')>=0)nn('requestMicrophone');
+  else if(k==='call')nn('requestCallPermissions');
+  else if(m.open)nn(m.open);
+  else{const row=m.rows.find(r=>r.k===missing[0]);if(row&&row.open)nn(row.open)}
+  pending=k;
+  toast('Allow '+missing.length+' more step'+(missing.length>1?'s':'')+', then come back to NEXA')};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
   refreshPerm().then(()=>{if(!pending)return;const m=PM[pending],k=pending;pending=null;
     /* Only required rows gate a toggle. Battery unrestricted is a recommendation, and the
