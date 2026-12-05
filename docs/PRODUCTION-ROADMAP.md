@@ -1,7 +1,30 @@
+## Owner-confirmed v0.9.7 status — 2026-12-05 11:24 UTC
+
+- Owner supplied an Android App info screenshot showing **NEXA AI 0.9.7 installed** and explicitly confirmed **signing verification is complete**.
+- Signing status is **OWNER-CONFIRMED**. The screenshot proves the installed version display only; it does not expose versionCode, APK SHA-256, signature scheme, signer certificate fingerprint or verification workflow. Do not invent those values; attach the actual verification report/artifact metadata when available.
+- Main source/package version: v0.9.7; audited code commit [b6ab0aa](https://github.com/PDFly-source/NEXA-AI/commit/b6ab0aa9c6b1313aa23b62e063c696533f466873). Documentation commits follow this code commit.
+- Source CI #47512239763, Pages #47512239715 and Android debug APK #47512239758 passed for b6ab0aa.
+- Screenshot confirms app installation/version display, not wake-word, background service, microphone, Gemini Live, permissions, voice, battery or other feature runtime. Feature-level device acceptance remains pending unless separately demonstrated.
+- Seven open PRs: #20 Voice Pack Pro (draft), #18 native Android foundation (draft), #16 Profile & Memory, #13 PDF/DOCX imports, #10 Gemini model discovery, #6 encrypted vault import, #5 Gradle dependency resilience. #13/#6 overlap and need reconciliation.
+- Voice Pack Pro neural runtime/model integration remains incomplete; device TTS is the free-form fallback. Assamese neural TTS is not shipped.
+- Never dispatch another production release without exact owner approval `DEPLOY-PRODUCTION`. Preserve package `ai.nexa.personal` and production signing identity.
+
+## Immediate production priorities
+
+1. Capture and archive v0.9.7 signing verification report: APK asset URL, versionCode, SHA-256, v2/v3 signature results, signer certificate SHA-256, zipalign result and workflow run ID. Compare signer fingerprint against established production identity.
+2. Complete Android 16 / Infinix acceptance: fresh install and upgrade; splash/first launch; foreground-service claim and failed-start rollback; offline, screen-off and cold-background wake; microphone handoff; command capture; Gemini Live negotiation/fallback; AEC/barge-in; bubble; battery restrictions; permission denial/recovery; data preservation.
+3. Diagnose device failures with logcat and reproduce them in source tests.
+4. Complete Voice Pack Pro licensed neural inference runtime, secure model download/checksum/install/uninstall, offline inference, language/voice selection and resource benchmarks. Assamese neural TTS remains unshipped until verified model/runtime evidence exists.
+5. Reconcile overlapping PRs #13 and #6. Review #16, #10, #5, #18 and #20 individually; merge only after current checks and conflict review.
+6. Keep README, roadmap, handover and command reference synchronized.
+7. Never dispatch another production release without exact owner approval: `DEPLOY-PRODUCTION`.
+
+---
+
 ## Latest source audit — 2026-12-05 11:00 UTC
 
 - **Main source:** v0.9.7, commit [b6ab0aa](https://github.com/PDFly-source/NEXA-AI/commit/b6ab0aa9c6b1313aa23b62e063c696533f466873). Package version confirmed from `package.json`.
-- **Latest signed release verified in repository docs:** [v0.9.5](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.5), Android versionCode 905. v0.9.7 is source-only in this audit; no signed v0.9.7 release is verified.
+- **Latest signed release verified in repository docs:** [v0.9.5](https://github.com/PDFly-source/NEXA-AI/releases/tag/v0.9.5), Android versionCode 905. Owner confirms v0.9.7 signing verification; supplied screenshot confirms installed version 0.9.7, but does not expose signature metadata.
 - **Latest commit workflows all PASS:** [Pages #47512239715](https://github.com/PDFly-source/NEXA-AI/actions/runs/47512239715), [Android debug APK #47512239758](https://github.com/PDFly-source/NEXA-AI/actions/runs/47512239758), [CI #47512239763](https://github.com/PDFly-source/NEXA-AI/actions/runs/47512239763). Jobs: Pages build/deploy, Android debug, CI validate/smoke — all completed successfully.
 - **v0.9.7 changes:** wake service only reports active after Android accepts its foreground claim; the Hey NEXA switch reverts to OFF and stops partial startup when activation fails; generated service manifest explicitly enables `NexaWakeService`. The banking-shield audit found the null/empty/system UI/HOME/self-package handling already present in the prior source.
 - **Physical Android 16 / Infinix validation:** PENDING OWNER DEVICE TEST. No CI result proves wake reliability, microphone ownership, background survival, audio quality, permission flow or OEM battery behaviour.
