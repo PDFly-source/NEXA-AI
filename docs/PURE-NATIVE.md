@@ -86,3 +86,26 @@ error strings.
    "Wake model missing" until it lands.
 4. **Legacy hybrid kept in `legacy/`** for reference. It is not part of the app and no workflow
    builds it.
+
+---
+
+## v1.0.2 — live neural voice (speech-to-speech)
+
+The voice path is no longer "record, transcribe, answer, read aloud". It is one duplex
+socket, so NEXA talks like a person on a call.
+
+| Piece | What it is |
+| --- | --- |
+| Endpoint | `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=…` |
+| Model | `models/gemini-2.5-flash-native-audio-preview-09-2025`, one retry on `models/gemini-2.0-flash-live-001` |
+| Mic up | 16 kHz mono PCM, 320-sample (20 ms) frames, `realtimeInput.mediaChunks` as `audio/pcm;rate=16000`, `AudioSource.VOICE_COMMUNICATION` |
+| Voice down | 24 kHz mono PCM from `serverContent.modelTurn.parts[].inlineData`, played by `NexaPlayback` (`USAGE_VOICE_COMMUNICATION`, `CONTENT_TYPE_SPEECH`, `MODE_STREAM`) |
+| Voices | `Female` → **Aoede**, `Male` → **Fenrir**, sent as `setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName` |
+| Tools | All 15 `NexaTools` in `setup.tools[0].functionDeclarations`; `toolCall` → EXECUTING → `NexaTools.execute` → `toolResponse` on the same socket |
+| Barge-in | `serverContent.interrupted` **and** local mic RMS both call `NexaPlayback.flushNow()` (pause, flush, play) |
+| Fallback | If the socket cannot set up within 4 s, or drops, the service silently uses `SpeechRecognizer` + `NexaTts`. No error text is ever spoken. |
+| Follow-up | `FOLLOWUP_4S` unchanged: 4 s after `turnComplete` with no mic energy, the session closes and the wake listener resumes |
+
+Deliberate limits, stated plainly: the live session has not been heard on a device, so latency
+and voice quality are unverified; the native-audio preview model can be retired (that is what
+the fallback model is for); and the 4 s follow-up counts mic energy, not recognised words.
