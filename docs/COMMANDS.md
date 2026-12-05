@@ -7,7 +7,7 @@ adb logcat -s NexaLive NexaWakeVoice
 # expected when a model is retired: "live model models/gemini-4-live after: ..."
 ```
 
-> **Release note (2026-12-05):** This command reference describes routed commands and their expected bridge calls; it is not proof of physical-device behaviour. Current signed Android release is v0.8.0 (versionCode 800), source commit `6ff49f2`, release workflow #21. Native permission/service behaviour still needs testing on the target phone. The latest release verification is recorded in [HANDOVER](HANDOVER.md).
+> **Release note (2026-12-05):** This command reference describes routed commands and their expected bridge calls; it is not proof of physical-device behaviour. Current signed Android release is v0.9.1 (versionCode 901), source commit `5bb1bc9`, [release workflow #47497099816](https://github.com/PDFly-source/NEXA-AI/actions/runs/47497099816). Native permission/service behaviour still needs testing on the target phone. The latest release verification is recorded in [HANDOVER](HANDOVER.md).
 
 # NEXA command reference
 
