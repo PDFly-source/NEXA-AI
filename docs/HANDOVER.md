@@ -1,3 +1,56 @@
+## 2026-12-05 v0.9.0 cold-background session, Gemini Live and local actions — IMPLEMENTED, CI-verified, PENDING DEVICE TEST
+
+Owner report: saying "Hey NEXA" in the background played "Yes?" and then went back to passive
+listening, so a command could only be given with the app open. That gap is closed in source.
+
+State machine in `NexaWakeService` (one class owns the whole session):
+
+| State | What actually happens |
+| --- | --- |
+| PASSIVE_WAKE | Vosk offline engine, low-importance notification with Stop |
+| ACK_SPEAKING | wake engine paused, wake lock taken, audio focus ducked, bubble + CallStyle shown, "Haan, boliye?" spoken |
+| CAPTURING | Gemini Live socket if a key + network exist, else the device SpeechRecognizer; 7 s ceiling, live level into the bubble |
+| EXECUTING | `NexaLocalRouter` first (apps, alarm, timer, torch, volume, dial, settings) then Gemini REST |
+| REPLY_SPEAKING | device voice in the owner's male/female profile |
+| FOLLOW_UP | 4 s window for "aur batao", then session ends and the wake engine resumes |
+
+Files: `NexaWakeService.java` (rewritten), `NexaLocalRouter.java` (new), `NexaLiveSocket.java`
+(new, OkHttp WebSocket + 16 kHz up / 24 kHz down + barge-in flush), `NexaBubble.java`,
+`NexaBridge.java` (key mirroring, wakelock-free helpers, `isOnline`, Assamese voice fallback,
+0.88/0.96 male and 1.06/0.99 female prosody), `NexaNativePlugin.java` (`setAiConfig`,
+`liveVoiceStatus`), `public/nexa-app.html` (mirrors key/language/gender/live into native prefs),
+`scripts/apply-android-native.mjs` (okhttp dependency, NexaWakeService manifest entry).
+
+Evidence: `npm run validate:nexa-shell` PASS, `check-native-contract` PASS (61 methods exposed,
+every call matched), `npm run build` PASS, smoke 112/112 on both mounts, GitHub CI PASS, Pages
+PASS, **Build NEXA Android APK PASS** on `17f844d` (attempt 2; attempt 1 died on a Maven Central
+429, not on code). Version is 0.9.0 / versionCode 900 from `package.json`.
+
+Honest limits:
+
+- Nothing here is device evidence. The whole session path is PENDING DEVICE TEST.
+- Gemini Live uses `models/gemini-2.0-flash-exp`; if Google retires that model the socket fails
+  and the fallback path (recogniser + device voice) runs, so the feature degrades instead of
+  breaking, but the model name in `NexaLiveSocket.DEFAULT_MODEL` must be updated.
+- Barge-in uses an RMS threshold (0.34) on the mic while the track is playing. It is a heuristic,
+  not echo-cancelled double talk, and needs a real-device tuning pass.
+- The Gemini key is mirrored into native preferences only when "remember" is ticked; when it is
+  not, the cold-background session falls back to the recogniser + device voice.
+- `NexaLocalRouter` deliberately refuses what the phone will not allow (no WRITE_SETTINGS
+  brightness, no DND without policy access) and says so instead of pretending.
+
+### v0.9.0 device checklist (record PASS / FAIL / NOT TESTED, never assume PASS)
+
+1. Fresh install, first launch, splash until the shell is ready, no white screen.
+2. Turn on Hey NEXA, close the app, lock the screen, say "Hey NEXA" -> ack, then "YouTube open kardo" -> app opens and NEXA confirms.
+3. Same with mobile data off and the Vosk model installed -> offline wake still triggers.
+4. Live voice: with a remembered key, "Hey NEXA" then "weather bolo" -> neural reply, then speak over it mid-sentence -> playback stops.
+5. Assamese: language as-IN, ask a question -> audible reply (bn-IN or hi-IN voice), male and female both checked.
+6. Bubble: drag to both edges, tap -> Mute/Stop/Open NEXA all work, ring colour matches the orb theme.
+7. Follow-up: after a reply say "aur batao" within 4 s -> it answers; stay silent -> back to passive within ~4 s.
+8. Battery: 30 min passive wake, check Android battery usage and that the notification survives swipe-away.
+9. Hang up from the CallStyle notification -> session ends, wake engine resumes.
+
 ## 2026-12-05 wake word and voice repair — implemented, CI-verified, device testing pending
 
 Owner report: the offline wake model showed `✓ Ready` but "Hey NEXA" never triggered, the

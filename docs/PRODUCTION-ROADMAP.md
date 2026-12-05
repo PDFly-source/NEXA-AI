@@ -1,3 +1,10 @@
+## Update 2026-12-05 — v0.9.0 cold background session
+
+Implemented on `main` (`17f844d`), APK workflow PASS: cold-background command capture, native
+local action router, Gemini Live WebSocket with device fallback, Assamese -> Bengali -> Hindi
+voice fallback, wake lock and prefs mirroring. Still PENDING DEVICE TEST, and the Live model name
+needs re-checking against Google's current Live model list before the next release.
+
 ## Update 2026-12-05 — wake word and voice
 
 Closed on `main` (compile-verified by the APK workflow, device test still required):
