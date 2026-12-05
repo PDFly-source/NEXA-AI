@@ -1766,7 +1766,7 @@ window.NexaBubbleAction=function(action){
   }catch(e){}
   return '';
 };
-window.NexaShell={run:commandAction,parseWhen:parseWhen,whenDate:whenDate,mathAnswer:mathAnswer,
+window.NexaShell={run:commandAction,deviceIntent:deviceIntent,deviceRetry:deviceRetry,looksLikeRefusal:looksLikeRefusal,hasActionVerb:hasActionVerb,parseWhen:parseWhen,whenDate:whenDate,mathAnswer:mathAnswer,
   backup:nexaBackup,restore:nexaRestore,backupData:nexaBackupData,spendParse:spendParse,spendTotals:spendTotals,spendAdd:spendAdd,
   routine:runRoutine,shieldState:shieldState,persona:()=>({name:nxName(),tone:(prof.persona&&prof.persona.tone)||'friendly'})};
 
@@ -1799,6 +1799,40 @@ function localAction(text){
   })();
 }
 
+/* ===== deterministic device gate =====
+   Every input (typed, in-app voice, wake/bubble, live) passes through here before any
+   model call. English, Hinglish, Hindi, Bengali and Assamese imperatives all count. */
+const OPEN_VERB_ANY='open|launch|start|run|khol\\w*|kardo|kar\\s*do|karo|koro|kore\\s*dao|khuli\\s*dao|chalu\\s*(?:karo|koro|kar\\s*do)?|चालू|खोल\\w*|कर\\s*दो|খোল\\w*|খুলে\\s*দাও|ওপেন|ओपन';
+const ACTION_VERB_ANY=new RegExp('(^|\\s)(?:'+OPEN_VERB_ANY+')(\\s|$)','i');
+function hasActionVerb(text){return ACTION_VERB_ANY.test(String(text||''))}
+/* A model that answers "I cannot open apps" is wrong by definition: the phone can. */
+const REFUSAL_ANY=/(cannot|can't|can not|unable to|not able to|don't have (?:the )?(?:ability|access)|नहीं खोल|नहीं कर सकता|खोल नहीं|नहीं खुल|मैं सीधे|खुद नहीं|সরাসরি|পারি না|খুলতে পারি না)/i;
+function looksLikeRefusal(value){return REFUSAL_ANY.test(String(value||''))}
+/* Last resort when a model refused: open the app the owner named, if it is installed. */
+async function deviceRetry(text){
+  const nv=NV();
+  if(!nv||!nv.openApp)return null;
+  const target=APP_ALIAS[cleanAppTarget(text)]||cleanAppTarget(text);
+  if(!target||target.split(/\s+/).length>3)return null;
+  const r=await nv.openApp({name:target}).catch(()=>null);
+  if(r&&r.ok)return 'Opening '+(r.app||target)+'.';
+  return null;
+}
+async function deviceIntent(text){
+  const raw=String(text||'').trim();
+  if(!raw)return null;
+  try{const handled=await commandAction(raw);if(handled)return handled}catch(e){console.warn('NEXA command failed',e)}
+  try{const act=localAction(raw);if(act)return await act}catch(e){console.warn('NEXA app open failed',e)}
+  if(!hasActionVerb(raw))return null;
+  const nv=NV();
+  if(!nv||!nv.openApp)return null;
+  const target=APP_ALIAS[cleanAppTarget(raw)]||cleanAppTarget(raw);
+  if(!target||target.split(/\s+/).length>3)return null;
+  const r=await nv.openApp({name:target}).catch(()=>null);
+  if(r&&r.ok)return 'Opening '+(r.app||target)+'.';
+  return null;
+}
+
 async function handle(text){setState('thinking');$('say').textContent=text;
   let r=null;
   /* Translation mode: everything the owner says is translated instead of executed, except
@@ -1807,9 +1841,9 @@ async function handle(text){setState('thinking');$('say').textContent=text;
     try{r=await translateSpeak(text)}catch(e){r='Translation failed.'}
     if(!active)return;setState('speaking');$('say').textContent=r;await speak(r,transTo);if(active)setTimeout(()=>{if(active)listen()},300);return;
   }
-  try{r=await commandAction(text)}catch(e){console.warn('NEXA command failed',e)}
-  if(!r){const act=localAction(text);if(act){try{r=await act}catch(e){r='I could not run that on this phone.'}}}
-  if(!r)r=await reply(text);
+  /* One deterministic gate inside reply() runs every phone action before the model can
+     answer, so a command is never answered with "I cannot open ..." again. */
+  r=await reply(text);
   if(!active)return;setState('speaking');$('say').textContent=r;
   try{const nv=NV();if(nv&&nv.widgetStatus&&r!==lastWidgetLine){lastWidgetLine=r;nv.widgetStatus({text:r}).catch(()=>{})}}catch(e){}
   await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
@@ -1923,6 +1957,20 @@ reply=async function(t){const l=t.toLowerCase();
     return await gemini({systemInstruction:{parts:[{text:sys}]},contents:hist.concat({role:'user',parts:[{text:t}]})})}catch(e){return'Gemini error: '+e.message}}
   return _base(t)};
 const _reply=reply;reply=async function(t){const r=await _reply(t);const c=curC();if(!c.m.length)c.title=t.slice(0,30);c.m.push(['u',t],['a',r]);saveC();renderConvs();return r};
+/* Outermost wrap: phone actions are executed before any AI call, and a model refusal for
+   a device command is replaced by the real action. This is the permanent fix for
+   "मैं सीधे आपके फोन में फेसबुक नहीं खोल सकता". */
+const _gated=reply;reply=async function(t){
+  let action=null;
+  try{action=await deviceIntent(t)}catch(e){console.warn('NEXA device gate failed',e)}
+  if(action)return action;
+  const answer=await _gated(t);
+  if(typeof answer==='string'&&hasActionVerb(t)&&looksLikeRefusal(answer)){
+    const retry=await deviceRetry(t).catch(()=>null);
+    if(retry)return retry;
+  }
+  return answer;
+};
 function renderConvs(){const q=$('srch').value.toLowerCase(),l=convs.filter(c=>c.m.length&&c.title.toLowerCase().includes(q)),cv=$('cv');cv.innerHTML=l.length?'':'<div class="none">No conversations yet</div>';
   l.forEach(c=>{const b=document.createElement('button');b.className='ci'+(c.id===cid?' on':'');b.textContent=c.title;b.onclick=()=>loadConv(c.id);cv.appendChild(b)})}
 function loadConv(id){const c=convs.find(x=>x.id===id);if(!c)return;cid=id;msgs.innerHTML='';c.m.forEach(m=>{add(m[0],'').textContent=m[1]});setMode('type');closeNav()}

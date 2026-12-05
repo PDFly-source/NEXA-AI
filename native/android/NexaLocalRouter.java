@@ -4,6 +4,8 @@ import android.app.AlarmManager;
 import android.app.SearchManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -221,6 +223,11 @@ public final class NexaLocalRouter {
         else if (matches(text, "bluetooth")) { action = Settings.ACTION_BLUETOOTH_SETTINGS; said = "Bluetooth"; }
         else if (matches(text, "battery")) { action = Settings.ACTION_BATTERY_SAVER_SETTINGS; said = "Battery"; }
         else if (matches(text, "location", "gps")) { action = Settings.ACTION_LOCATION_SOURCE_SETTINGS; said = "Location"; }
+        else if (matches(text, "display", "brightness", "screen brightness")) { action = Settings.ACTION_DISPLAY_SETTINGS; said = "Display"; }
+        else if (matches(text, "sound", "volume setting")) { action = Settings.ACTION_SOUND_SETTINGS; said = "Sound"; }
+        else if (matches(text, "accessibility")) { action = Settings.ACTION_ACCESSIBILITY_SETTINGS; said = "Accessibility"; }
+        else if (matches(text, "apps", "app list", "installed apps")) { action = Settings.ACTION_APPLICATION_SETTINGS; said = "Apps"; }
+        else if (matches(text, "data", "mobile data")) { action = Settings.ACTION_DATA_ROAMING_SETTINGS; said = "Mobile data"; }
         else if (matches(text, "settings", "setting")) { action = Settings.ACTION_SETTINGS; said = "Settings"; }
         if (action == null) return null;
         if (!matches(text, "kholo", "open", "jaao", "dikhao", "launch")) return null;
@@ -237,45 +244,200 @@ public final class NexaLocalRouter {
     // ------------------------------------------------------------------ apps
     private static final String[][] APPS = {
         {"youtube", "com.google.android.youtube"},
+        {"yt music", "com.google.android.apps.youtube.music"},
+        {"youtube music", "com.google.android.apps.youtube.music"},
         {"instagram", "com.instagram.android"},
         {"whatsapp", "com.whatsapp"},
         {"telegram", "org.telegram.messenger"},
         {"facebook", "com.facebook.katana"},
+        {"messenger", "com.facebook.orca"},
+        {"snapchat", "com.snapchat.android"},
         {"spotify", "com.spotify.music"},
+        {"netflix", "com.netflix.mediaclient"},
         {"chrome", "com.android.chrome"},
+        {"browser", "com.android.chrome"},
         {"gmail", "com.google.android.gm"},
         {"maps", "com.google.android.apps.maps"},
+        {"google maps", "com.google.android.apps.maps"},
         {"camera", "com.android.camera"},
+        {"gallery", "com.google.android.apps.photos"},
+        {"photos", "com.google.android.apps.photos"},
         {"play store", "com.android.vending"},
         {"settings", "com.android.settings"},
+        {"phone", "com.android.dialer"},
+        {"dialer", "com.android.dialer"},
+        {"messages", "com.google.android.apps.messaging"},
+        {"sms", "com.google.android.apps.messaging"},
+        {"clock", "com.google.android.deskclock"},
+        {"alarm", "com.google.android.deskclock"},
+        {"calculator", "com.google.android.calculator"},
+        {"calendar", "com.google.android.calendar"},
+        {"files", "com.google.android.documentsui"},
+        {"contacts", "com.google.android.contacts"},
+        {"notes", "com.google.android.keep"},
+        {"keep", "com.google.android.keep"},
+        {"drive", "com.google.android.apps.docs"},
+        {"zoom", "us.zoom.videomeetings"},
+        {"meet", "com.google.android.apps.meetings"},
+        {"x", "com.twitter.android"},
+        {"twitter", "com.twitter.android"},
+        {"linkedin", "com.linkedin.android"},
+        {"paytm", "net.one97.paytm"},
+        {"phonepe", "com.phonepe.app"},
     };
 
-    private static Result app(Context ctx, String text) {
-        if (!matches(text, "kholo", "open", "launch", "chalu karo", "start")) return null;
+    /** Real "open" verbs only. A filler word must never trigger an app launch. */
+    private static final String[] OPEN_VERBS = {
+        "open", "launch", "khol", "kholo", "kholu", "khulo", "kholi", "khuli", "kholde",
+        "kardo", "karo", "koro", "chalu", "chalao", "kholo de", "khol de", "khol do",
+        "खोल", "खोलो", "खोलदो", "चालू", "ओपन", "खोल दो", "चालू करो", "चालू कर दो",
+        "খোল", "খোলো", "খুলে", "ওপেন", "খুলে দাও", "চালু"
+    };
+
+    /** Tokens removed from the app name before it is matched against installed apps. */
+    private static final String[] STRIP_TOKENS = {
+        "open", "launch", "start", "run", "khol", "kholo", "kholu", "khulo", "khul", "kholde",
+        "kardo", "karo", "koro", "kore", "dao", "de", "do", "diyo", "please", "pls", "kindly",
+        "hey", "nexa", "the", "my", "app", "application", "na", "yaar", "abhi", "now", "chalu",
+        "chalao", "chala", "kro", "kar", "kholi", "khuli", "phir", "se", "zara", "thoda",
+        "खोल", "खोलो", "खोलदो", "कर", "करो", "दो", "चालू", "चला", "ओपन", "अभी", "मेरा", "मेरी", "ज़रा",
+        "খোল", "খোলো", "খুলে", "খুলো", "দাও", "কর", "করো", "চালু", "ওপেন", "একটু", "মোৰ"
+    };
+
+    private static boolean hasOpenVerb(String text) {
+        for (String token : OPEN_VERBS) {
+            if (text.contains(token)) return true;
+        }
+        return false;
+    }
+
+    /** A question is never an app launch, whatever words it contains. */
+    private static boolean looksLikeQuestion(String text) {
+        if (text.contains("?")) return true;
+        return matches(text, "what ", "why ", "how ", "who ", "when ", "where ", "which ",
+            "kya ", "kyun ", "kaise ", "kemon ", "keno ", "kano ",
+            "क्या ", "कैसे ", "क्यों ", "कौन ", "কি ", "কিয় ", "কেন ", "কেনে ");
+    }
+
+    /** True when the sentence starts with an open verb: "open YouTube", "kholo camera". */
+    private static boolean startsWithOpenVerb(String text) {
+        String head = text.trim();
+        for (String verb : OPEN_VERBS) {
+            if (head.startsWith(verb)) return true;
+        }
+        return false;
+    }
+
+    /** "facebook kholo de" -> "facebook"; "कृपया यूट्यूब खोलो" -> "यूट्यूब". */
+    private static String appQuery(String text) {
+        String cleaned = text.replaceAll("[^\\p{L}\\p{N}\\s]", " ").toLowerCase(Locale.US);
+        StringBuilder out = new StringBuilder();
+        for (String word : cleaned.split("\\s+")) {
+            if (word.isEmpty()) continue;
+            boolean drop = false;
+            for (String token : STRIP_TOKENS) {
+                if (word.equals(token)) { drop = true; break; }
+            }
+            if (drop) continue;
+            if (out.length() > 0) out.append(' ');
+            out.append(word);
+        }
+        return out.toString().trim();
+    }
+
+    private static String knownPackage(String query) {
         for (String[] entry : APPS) {
-            if (!text.contains(entry[0])) continue;
-            Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(entry[1]);
-            if (launch == null) {
-                // Not installed: search the store instead of claiming it opened.
-                try {
-                    Intent store = new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("market://search?q=" + Uri.encode(entry[0])));
-                    store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(store);
-                    return Result.fail(cap(entry[0]) + " install nahi hai, Play Store khol diya.");
-                } catch (Exception e) {
-                    return Result.fail(cap(entry[0]) + " is phone par nahi hai.");
-                }
-            }
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                ctx.startActivity(launch);
-                return Result.ok(cap(entry[0]) + " open kar diya.");
-            } catch (Exception e) {
-                return Result.fail(cap(entry[0]) + " open nahi ho paya.");
-            }
+            if (entry[0].equals(query)) return entry[1];
+        }
+        for (String[] entry : APPS) {
+            if (entry[0].contains(query) || query.contains(entry[0])) return entry[1];
         }
         return null;
+    }
+
+    private static int score(String query, String label, String pkg) {
+        String q = query.replace(" ", "");
+        String l = label.replace(" ", "");
+        if (l.equals(q)) return 8;
+        if (l.startsWith(q)) return 6;
+        if (l.contains(q)) return 5;
+        if (pkg.contains(q)) return 4;
+        // "whats app" -> "whatsapp"
+        if (q.length() >= 4 && l.contains(q.substring(0, q.length() - 1))) return 3;
+        return 0;
+    }
+
+    private static String labelFor(Context ctx, String pkg, String fallback) {
+        try {
+            return String.valueOf(ctx.getPackageManager().getApplicationLabel(
+                ctx.getPackageManager().getApplicationInfo(pkg, 0)));
+        } catch (Exception e) {
+            return cap(fallback);
+        }
+    }
+
+    private static Result startApp(Context ctx, Intent launch, String label) {
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(launch);
+            return Result.ok((label == null || label.isEmpty() ? "App" : label) + " open kar diya.");
+        } catch (Exception e) {
+            return Result.fail((label == null ? "App" : label) + " open nahi ho paya.");
+        }
+    }
+
+    /**
+     * Any installed app, not only the alias list: the launcher activities are scanned and the
+     * best label match wins, so "open MyJio", "fusion kholo" or "कैमरा खोलो" all work on the
+     * owner's own phone. Only a genuine miss falls back to the Play Store.
+     */
+    private static Result app(Context ctx, String text) {
+        if (!hasOpenVerb(text)) return null;
+        if (looksLikeQuestion(text)) return null;
+        String query = appQuery(text);
+        if (query.isEmpty() || query.split(" ").length > 3) return null;
+        PackageManager pm = ctx.getPackageManager();
+        boolean explicit = startsWithOpenVerb(text);
+
+        String known = knownPackage(query);
+        if (known != null) {
+            Intent launch = pm.getLaunchIntentForPackage(known);
+            if (launch != null) return startApp(ctx, launch, labelFor(ctx, known, query));
+        }
+
+        try {
+            Intent main = new Intent(Intent.ACTION_MAIN);
+            main.addCategory(Intent.CATEGORY_LAUNCHER);
+            java.util.List<ResolveInfo> activities = pm.queryIntentActivities(main, 0);
+            ResolveInfo best = null;
+            int bestScore = 0;
+            for (ResolveInfo info : activities) {
+                String label = String.valueOf(info.loadLabel(pm)).toLowerCase(Locale.US);
+                String pkg = info.activityInfo.packageName.toLowerCase(Locale.US);
+                int value = score(query, label, pkg);
+                if (value > bestScore) { bestScore = value; best = info; }
+            }
+            if (best != null && bestScore >= 4) {
+                Intent launch = pm.getLaunchIntentForPackage(best.activityInfo.packageName);
+                if (launch != null) {
+                    return startApp(ctx, launch, String.valueOf(best.loadLabel(pm)));
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "launcher scan failed", e);
+        }
+
+        // Only an explicit "open <name>" earns a store search; a vague sentence goes to the AI.
+        if (!explicit) return null;
+        try {
+            Intent store = new Intent(Intent.ACTION_VIEW,
+                Uri.parse("market://search?q=" + Uri.encode(query)));
+            store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(store);
+            return Result.fail(cap(query) + " install nahi hai, Play Store khol diya.");
+        } catch (Exception e) {
+            return Result.fail(cap(query) + " is phone par nahi hai.");
+        }
     }
 
     // ------------------------------------------------------------------ helpers

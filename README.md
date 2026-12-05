@@ -1,3 +1,24 @@
+## v0.9.8 — device command execution and crash containment — 2026-12-05
+
+- **Issue #1 (command execution).** Every input now passes a deterministic device gate inside
+  `reply()` before any model call: typed chat, in-app voice, wake/bubble and the shell bridge.
+  `open <app>` works in English, Hinglish, Hindi, Bengali and Assamese through
+  `NexaNative.openApp`, which resolves the alias list first and then scans installed launcher
+  activities, so any app on the phone can be opened. Settings panels, torch, volume, alarms,
+  timers, dial, camera and screen actions run through the same gate. If a model still answers
+  with a refusal ("I cannot open ..."), the reply is detected and replaced by the real action.
+  `NexaLocalRouter` gained the same installed-app resolution so cold-background wake behaves
+  identically with the WebView closed.
+- **Issue #2 (crash).** `NexaCrashGuard` installs a process-wide uncaught-exception handler from
+  `MainActivity.onCreate`: it logs every failure with the `NexaCrash` tag, records the last one
+  for diagnostics, and contains background-thread failures (audio, overlay, socket, recogniser)
+  so they no longer kill the process. Main-thread failures still reach the platform handler.
+- **Verified in source:** `typecheck`, `validate:nexa-shell`, `check:native-contract`, `build`,
+  and `smoke:all` 122/122 on both mounts (stubbed bridge — not device evidence).
+- **Not verified:** on-device behaviour of each command and of the crash fix. That needs the
+  owner's Infinix Android 16 run.
+- **Release safety:** no production dispatch without the owner's exact `DEPLOY-PRODUCTION`.
+
 ## Owner-confirmed v0.9.7 status — 2026-12-05 11:24 UTC
 
 - Owner supplied an Android App info screenshot showing **NEXA AI 0.9.7 installed** and explicitly confirmed that **signing verification is complete**.

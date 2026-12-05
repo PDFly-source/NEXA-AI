@@ -1,3 +1,33 @@
+## v0.9.8 — command gate and crash guard — 2026-12-05
+
+### What changed
+
+- `public/nexa-app.html`: `deviceIntent()` is the single pre-model gate (called from the
+  outermost `reply()` wrap), with `hasActionVerb()`, `looksLikeRefusal()` and `deviceRetry()`
+  helpers. `handle()` no longer calls `commandAction`/`localAction` directly, so an action can
+  never run twice. `window.NexaShell` exposes `deviceIntent`, `deviceRetry`,
+  `looksLikeRefusal`, `hasActionVerb` for the smoke suite.
+- `native/android/NexaLocalRouter.java`: installed-app resolution through `PackageManager`
+  (`queryIntentActivities` + label scoring), strict verb detection (`OPEN_VERBS`), question
+  rejection, and Play Store fallback only for an explicit "open <name>". Extra settings screens:
+  display, sound, accessibility, apps, mobile data.
+- `native/android/NexaCrashGuard.java` (new) + `MainActivity`: process-wide handler, `NexaCrash`
+  log tag, background containment, `last` failure recorded.
+- `scripts/smoke/check.mjs`: six new assertions for the gate (English, Hindi, question not
+  hijacked, refusal detection, refusal replacement, typed chat) and the briefing assertion now
+  ignores the host's `getPendingCommand` poller.
+
+### Why
+
+The device screenshot showed the assistant answering "मैं सीधे आपके फोन में फेसबुक नहीं खोल
+सकता" — the command had reached the model instead of Android. The typed path in particular
+never touched the local router, and only the wake service used `NexaLocalRouter`.
+
+### Still open
+
+Device verification of every command on the Infinix Android 16 phone; crash containment is
+source-level until a long session on the device proves it.
+
 # NEXA AI — Current maintainer handover
 
 - Repository: https://github.com/PDFly-source/NEXA-AI

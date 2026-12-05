@@ -1,3 +1,12 @@
+## v0.9.8 status — 2026-12-05
+
+- **Command execution [done in source]**: deterministic gate before every model call, installed
+  app resolution, refusal replacement. Device PASS still pending.
+- **Crash containment [done in source]**: `NexaCrashGuard` + background containment. Device PASS
+  still pending.
+- **Voice Pack Pro [scaffold]**: unchanged.
+- **Physical-device matrix**: unchanged, still NOT TESTED for v0.9.8.
+
 ## Owner-confirmed v0.9.7 status — 2026-12-05 11:24 UTC
 
 - Owner supplied an Android App info screenshot showing **NEXA AI 0.9.7 installed** and explicitly confirmed **signing verification is complete**.

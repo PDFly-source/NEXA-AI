@@ -159,6 +159,34 @@ await js(`(() => {
     camera: (args) => { window.__calls.push("camera:" + (args && args.mode)); return Promise.resolve({ ok: true, mode: args && args.mode }); }
   } } };
 })();`);
+/* Issue #1: a phone command must execute natively before any model call, in every
+   language, and a model refusal must be replaced by the real action. */
+const gate = await js(`(async () => {
+  const shell = window.NexaShell;
+  if (!shell || !shell.deviceIntent) return { missing: true };
+  window.__apps = [];
+  const open = await shell.deviceIntent('facebook kholo');
+  const hindi = await shell.deviceIntent('यूट्यूब खोलो');
+  const question = await shell.deviceIntent('explain quantum entanglement');
+  const refusal = shell.looksLikeRefusal('मैं सीधे आपके फोन में फेसबुक नहीं खोल सकता');
+  const retry = await shell.deviceRetry('facebook kholo');
+  const typed = await (async () => {
+    const input = document.getElementById('inp');
+    input.value = 'instagram kholo';
+    document.getElementById('send').click();
+    await new Promise(r => setTimeout(r, 1200));
+    const bubbles = [...document.querySelectorAll('.m.a')];
+    return bubbles.length ? bubbles[bubbles.length - 1].innerText : '';
+  })();
+  return { open, hindi, question, refusal, retry, typed, apps: window.__apps.slice() };
+})()`);
+check("open-app command executes natively before the model", /Opening/i.test(gate.open || "") && (gate.apps || []).includes("facebook"), gate);
+check("Hindi imperative also executes natively", /Opening/i.test(gate.hindi || ""), gate.hindi);
+check("an ordinary question is not hijacked by the action gate", gate.question === null, gate.question);
+check("a model refusal is recognised", gate.refusal === true, gate.refusal);
+check("refusal guard replaces the answer with the real action", /Opening/i.test(gate.retry || ""), gate.retry);
+check("typed command in the chat box opens the app", /Opening/i.test(gate.typed || "") && (gate.apps || []).includes("instagram"), gate);
+
 const native = await js(`(async () => {
   const tg = document.querySelector('.tg[data-k="sr"]');
   if (tg.classList.contains("on")) tg.click();
@@ -547,8 +575,11 @@ check("'type hello' types into the focused field",
   (v.typing?.calls || []).some((c) => c.startsWith("screenAction:") && c.includes("type")), v.typing);
 check("'home' uses the accessibility home action",
   (v.home?.calls || []).some((c) => c.startsWith("screenAction:") && c.includes("home")), v.home);
+/* The host polls the wake-service queue in the background (getPendingCommand), so "no device
+   action ran" must count device calls only, not the poller. */
+const deviceCalls = (list) => (list || []).filter((c) => !/^(getPendingCommand|getPermissionStates|getDiagnostics|widgetStatus|liveVoiceStatus|voicePackStatus|wakeModelStatus)/.test(c));
 check("'good morning' gives a local briefing with the time",
-  (v.briefing?.calls || []).length === 0 && /It is /.test(v.briefing?.speech?.[0]?.text || ""), v.briefing);
+  deviceCalls(v.briefing?.calls).length === 0 && /It is /.test(v.briefing?.speech?.[0]?.text || ""), v.briefing);
 check("'daily 8 pm medicine reminder' saves a daily reminder",
   (v.daily?.saved || []).some((x) => /medicine/i.test(x.n || "")) && /Daily reminder saved/.test(v.daily?.speech?.[0]?.text || ""), v.daily);
 check("'alarm ৭ am' parses Assamese digits into a 07:00 alarm",

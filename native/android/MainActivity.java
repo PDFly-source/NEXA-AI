@@ -10,6 +10,9 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // First line of the process we own: one bad background callback must never become
+        // "NEXA AI has stopped" on the owner's phone.
+        NexaCrashGuard.install();
         registerPlugin(NexaNativePlugin.class);
         super.onCreate(savedInstanceState);
         keepHeaderBelowSystemBars();
