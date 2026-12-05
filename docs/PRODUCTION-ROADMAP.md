@@ -562,3 +562,24 @@ as HOME; only a configured banking / UPI / payment / password package is blocked
 Verification status: `npm run build`, `validate:nexa-shell` and `check:native-contract` pass;
 CI/Pages/Android debug builds are the source evidence. Both defects are **NOT TESTED on a physical
 Android 16 device** until the owner installs the signed build.
+
+## 2026-12-05 — v0.9.7 honesty pass (three-item audit)
+
+Audited the three v0.9.5 complaints against the real source, not the report.
+
+1. Foreground-service crash: the manifest permissions and the `NexaWakeService` declaration were
+   already correct (`foregroundServiceType="microphone"`, channel built inside
+   `buildPassiveNotification()` before `startForeground`, typed call on Q+). Two gaps closed:
+   `isActivelyListening()` now also requires `foregroundClaimed` (a real accepted foreground
+   claim, not just a flag), and `running` is set only after the claim succeeds. `android:enabled`
+   is now explicit in the generated manifest.
+2. Banking shield: `NexaBridge.isBlockedPackage(Context, String)` already ignored null, empty,
+   system UI, the resolved HOME launcher and `ai.nexa.personal` since `d6324bf`; all four callers
+   pass a Context. No further change was needed.
+3. Hey NEXA honesty: the subtitle was already fixed and the badge already binds to real state.
+   The switch itself did NOT revert: `setToggle('hey', true)` wrote `prefs.hey = true` before the
+   service was asked, so a refused start left a green toggle. `heyOff()` now reverts the switch,
+   stops anything half-started and reports the real reason.
+
+Evidence: `npm run build`, `validate:nexa-shell` and `check:native-contract` pass locally on 0.9.7.
+Device behaviour is still **NOT TESTED**: no phone in this environment.

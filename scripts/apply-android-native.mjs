@@ -219,6 +219,7 @@ const services = `
 
         <service
             android:name=".NexaWakeService"
+            android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 

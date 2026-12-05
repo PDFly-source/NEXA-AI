@@ -2254,17 +2254,22 @@ async function wakeActivate(){
   if(s&&s.ok!==false)return {ok:true,engine:'online'};
   return {ok:false,reason:(s&&s.message)||''};
 }
+/* Reverts the Hey NEXA switch and stops anything half-started. Used whenever activation fails. */
+function heyOff(msg){prefs.hey=false;sv('nexa-prefs',prefs);syncUI();try{stopWake()}catch(e){}try{if(isNative())nn('stopWakeService')}catch(e){}try{syncWakeBadge()}catch(e){}toast(msg)}
 function setToggle(k,v){prefs[k]=v;sv('nexa-prefs',prefs);syncUI();gest=true;
   if(k==='bub'&&isNative())nn('setBubblePref',{on:!!v});
   if(k==='hey'){
     if(!v){stopWake();if(isNative())nn('stopWakeService');return}
-    if(!isNative()){wakeStart();toast('Hey NEXA is on. Say “Hey NEXA”');return}
-    /* Native owns the microphone; starting the in-page recogniser as well makes the two
-       engines fight for it, so it is only the fallback when the service cannot run. */
+    if(!isNative()){
+      if(!SR){heyOff('Wake word needs the NEXA Android app.');return}
+      wakeStart();toast('Hey NEXA is on. Say “Hey NEXA”');return}
+    /* Native owns the microphone. The switch only stays ON when the service really started:
+       a refusal, a missing model or a dead service flips it back to OFF, so a green toggle can
+       never be a lie. */
     wakeActivate().then(r=>{
-      if(r.ok)toast(r.engine==='offline'?'Hey NEXA is on — listening on this phone':'Hey NEXA is on — phone listener running');
-      else{wakeStart();toast('Wake service is not running — NEXA listens while this screen is open')}
-      refreshPerm()});
+      if(r.ok){toast(r.engine==='offline'?'Hey NEXA is on — listening on this phone':'Hey NEXA is on — phone listener running');refreshPerm();return}
+      heyOff('Hey NEXA could not start: '+(r.reason||'Android refused the microphone service'));
+    }).catch(e=>{heyOff('Hey NEXA could not start: '+((e&&e.message)||'unknown error'))});
     return}
   else if(v)toast(isNative()?'On':'Saved. This needs the NEXA Android app and has no effect in the browser')}
 document.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;

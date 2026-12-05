@@ -60,6 +60,8 @@ public class NexaWakeService extends Service
     private static final long LIVE_TAIL_MS = 1400L;
 
     public static volatile boolean running = false;
+    /** True only while Android has accepted the foreground claim for this service. */
+    private static volatile boolean foregroundClaimed = false;
     public static volatile String state = "stopped";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -102,7 +104,7 @@ public class NexaWakeService extends Service
      * green "Hey NEXA is on" can never appear while audio is not moving.
      */
     public static boolean isActivelyListening() {
-        return running && NexaWakeWord.isListening();
+        return running && foregroundClaimed && NexaWakeWord.isListening();
     }
 
     @Override
@@ -161,6 +163,7 @@ public class NexaWakeService extends Service
         state = "stopped";
         running = false;
         foregroundUp = false;
+        foregroundClaimed = false;
         handler.removeCallbacksAndMessages(null);
         try { NexaWakeWord.pauseEngine(); } catch (Exception ignored) {}
         try { NexaWakeWord.stop(); } catch (Exception ignored) {}
@@ -179,8 +182,9 @@ public class NexaWakeService extends Service
     // ------------------------------------------------------------------ passive wake
     private void startPassive() {
         state = "passive";
-        running = true;
+        // running only becomes true once the foreground slot is really ours.
         if (!ensureForeground(PASSIVE_TEXT)) return;
+        running = true;
         NexaBridge.emitWakeState(true, "listening");
         if (!NexaWakeWord.isRunning()) {
             NexaWakeWord.setListener(this);
@@ -205,6 +209,7 @@ public class NexaWakeService extends Service
                 startForeground(ID_PASSIVE, notification);
             }
             foregroundUp = true;
+            foregroundClaimed = true;
             return true;
         } catch (Exception typed) {
             Log.w(TAG, "startForeground with microphone type failed, retrying without it", typed);
@@ -212,11 +217,13 @@ public class NexaWakeService extends Service
         try {
             startForeground(ID_PASSIVE, notification);
             foregroundUp = true;
+            foregroundClaimed = true;
             return true;
         } catch (Exception plain) {
             Log.e(TAG, "startForeground failed, stopping instead of running blind", plain);
             state = "error";
             running = false;
+            foregroundClaimed = false;
             NexaBridge.emitWakeError("Android refused the microphone service: " + plain.getClass().getSimpleName());
             updatePassive("Wake listener could not start: " + plain.getClass().getSimpleName());
             stopSelf();
@@ -293,6 +300,7 @@ public class NexaWakeService extends Service
         updatePassive("Wake listener stopped: " + message);
         NexaBridge.emitWakeError(message);
         running = false;
+        foregroundClaimed = false;
         try { stopForeground(true); } catch (Exception ignored) {}
         stopSelf();
     }
