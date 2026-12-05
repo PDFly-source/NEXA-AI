@@ -271,7 +271,7 @@ public class NexaWakeService extends Service
         }
         String key = NexaBridge.recall(this, NexaBridge.KEY_GEMINI_KEY);
         liveMode = "1".equals(NexaBridge.recall(this, NexaBridge.KEY_LIVE_VOICE))
-            && key != null && !key.isEmpty() && NexaBridge.isOnline(this);
+            && NexaBridge.hasGeminiKey(this) && NexaBridge.isOnline(this);
         if (liveMode) {
             startLive(key);
             return;
@@ -284,7 +284,7 @@ public class NexaWakeService extends Service
         live = new NexaLiveSocket(this);
         live.start(this, key, NexaBridge.recall(this, NexaBridge.KEY_AI_LANG),
             NexaBridge.recall(this, NexaBridge.KEY_TTS_GENDER),
-            NexaBridge.recall(this, NexaBridge.KEY_LIVE_MODEL));
+            NexaBridge.liveModel(this));
         handler.postDelayed(new Runnable() {
             public void run() {
                 if (live != null && !live.isOpen() && "capture".equals(state)) {

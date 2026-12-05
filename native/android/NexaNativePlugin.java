@@ -1226,8 +1226,16 @@ public class NexaNativePlugin extends Plugin {
         String gender = call.getString("gender", null);
         String live = call.getString("live", null);
         String model = call.getString("model", null);
-        if (remember && key != null) NexaBridge.remember(ctx, NexaBridge.KEY_GEMINI_KEY, key.trim());
-        if (!remember) NexaBridge.remember(ctx, NexaBridge.KEY_GEMINI_KEY, "");
+        boolean clearKey = Boolean.TRUE.equals(call.getBoolean("clearKey", false));
+        if (clearKey) {
+            NexaBridge.remember(ctx, NexaBridge.KEY_GEMINI_KEY, "");
+        } else if (key != null && !key.trim().isEmpty()) {
+            // Always mirrored: cold-background commands and Gemini Live run without the WebView.
+            NexaBridge.remember(ctx, NexaBridge.KEY_GEMINI_KEY, key.trim());
+        } else if (!remember) {
+            NexaBridge.remember(ctx, NexaBridge.KEY_GEMINI_KEY, "");
+        }
+        NexaBridge.remember(ctx, NexaBridge.KEY_AI_REMEMBER, remember ? "1" : "0");
         if (lang != null && !lang.isEmpty()) NexaBridge.remember(ctx, NexaBridge.KEY_AI_LANG, lang);
         if (gender != null && !gender.isEmpty()) {
             NexaBridge.remember(ctx, NexaBridge.KEY_TTS_GENDER, NexaBridge.normaliseGender(gender));
@@ -1236,10 +1244,16 @@ public class NexaNativePlugin extends Plugin {
             NexaBridge.remember(ctx, NexaBridge.KEY_LIVE_VOICE,
                 ("1".equals(live) || "true".equals(live)) ? "1" : "0");
         }
-        if (model != null && !model.isEmpty()) NexaBridge.remember(ctx, NexaBridge.KEY_LIVE_MODEL, model);
+        if (model != null && !model.trim().isEmpty()) {
+            String clean = model.trim();
+            if (!clean.startsWith("models/")) clean = "models/" + clean;
+            NexaBridge.remember(ctx, NexaBridge.KEY_LIVE_MODEL, clean);
+        }
         JSObject out = new JSObject();
         out.put("ok", true);
         out.put("remembered", remember);
+        out.put("keySynced", NexaBridge.hasGeminiKey(ctx));
+        out.put("model", NexaBridge.liveModel(ctx));
         out.put("live", "1".equals(NexaBridge.recall(ctx, NexaBridge.KEY_LIVE_VOICE)));
         call.resolve(out);
     }

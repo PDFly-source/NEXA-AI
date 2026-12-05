@@ -53,6 +53,7 @@ public final class NexaBridge {
     public static final String KEY_WAKE_AT = "lastWakeAt";
     public static final String KEY_THEME_ACCENT = "themeAccent";
     public static final String KEY_GEMINI_KEY = "geminiKey";
+    public static final String KEY_AI_REMEMBER = "aiRemember";
     public static final String KEY_LIVE_VOICE = "liveVoice";
     public static final String KEY_LIVE_MODEL = "liveModel";
     public static final String KEY_AI_LANG = "aiLang";
@@ -413,6 +414,20 @@ public final class NexaBridge {
         } catch (Exception e) {
             return 0xFFA855F7;
         }
+    }
+
+    /** True when the phone holds a Gemini key, which is what the background service needs. */
+    public static boolean hasGeminiKey(Context ctx) {
+        String key = recall(ctx, KEY_GEMINI_KEY);
+        return key != null && !key.trim().isEmpty();
+    }
+
+    /** The Live model the owner picked, always in the models/... form the API expects. */
+    public static String liveModel(Context ctx) {
+        String model = recall(ctx, KEY_LIVE_MODEL);
+        if (model == null || model.trim().isEmpty()) return "models/gemini-3.8-live";
+        String clean = model.trim();
+        return clean.startsWith("models/") ? clean : "models/" + clean;
     }
 
     public static void stopSpeaking() {

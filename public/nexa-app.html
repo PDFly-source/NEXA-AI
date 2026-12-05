@@ -1938,7 +1938,7 @@ function voiceLang(){const cap=readCapabilities(),id=String(cap.language||'');if
   if(typeof cap.language==='string'&&LANG_IDS.indexOf(cap.language)>-1)li=langIndex(cap.language==='en-IN-hinglish'?'en-IN':cap.language);
   sv('nexa-prefs',prefs);
 })();
-const ai={key:'',rem:false,model:ld('nexa-model','gemini-2.5-flash'),models:ld('nexa-models',['gemini-3.5-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.5-pro'])};
+const ai={key:'',rem:ld('nexa-rem',true),model:ld('nexa-model','gemini-2.5-flash'),liveModel:ld('nexa-live-model','gemini-3.8-live'),models:ld('nexa-models',['gemini-3.5-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.5-pro'])};
 try{const k=localStorage.getItem('nexa-key');if(k){ai.key=k;ai.rem=true}}catch(e){}
 setTimeout(()=>{try{pushAiConfig();refreshLiveStatus()}catch(e){}},1200);
 const saveP=()=>sv('nexa-profile',prof);
@@ -1946,7 +1946,7 @@ const saveP=()=>sv('nexa-profile',prof);
    mirrored into native preferences. The key is only mirrored when "remember" is ticked. */
 let liveInfo={};
 function pushAiConfig(){try{const p=NN();if(!p||typeof p.setAiConfig!=='function')return;
-  p.setAiConfig({key:ai.key||'',remember:!!ai.rem,lang:(langs[li]||['','en-IN'])[1]||'en-IN',gender:prefs.voice||'female',live:prefs.live===false?'0':'1'}).catch(()=>{})}catch(e){}}
+  p.setAiConfig({key:ai.key||'',remember:!!ai.rem,lang:(langs[li]||['','en-IN'])[1]||'en-IN',gender:prefs.voice||'female',live:prefs.live===false?'0':'1',model:ai.liveModel||'gemini-3.8-live'}).catch(()=>{})}catch(e){}}
 function refreshLiveStatus(){const q=nn('liveVoiceStatus');if(q&&typeof q.then==='function')q.then(r=>{liveInfo=r||{}})}
 let persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}pushAiConfig()};
 const PER='<circle cx="12" cy="8" r="3.6"/>'+pa('M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5'),PAL=pa('M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.4-.8-.4-1.2 0-1 .8-1.9 1.9-1.9H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z')+'<circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',CHV=pa('M6 9l6 6 6-6'),XX=pa('M6 6l12 12M18 6L6 18');
@@ -2176,7 +2176,7 @@ function renderPerm(){const m=PM[pmKey];if(!m)return;const nat=isNative();
   const live=[];
   if(pmKey==='sr'||pmKey==='sc')live.push('Screen service '+(pstate.accSvc?'running':'not connected'));
   if(pmKey==='notif'||pmKey==='call')live.push('Notification listener '+(pstate.lisSvc?'running':'not connected'));
-  if(pmKey==='hey')live.push('Wake listener '+((pstate.wake||pstate.offlineWake)?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'),'Voice pack '+(packInfo.ready?'ready ('+packInfo.clips+' clips)':packInfo.downloading?'downloading '+Math.max(0,packInfo.percent)+'%':'not downloaded'),'Offline wake '+(wakeInfo.ready?(wakeInfo.engine?'listening on-device':'ready'):wakeInfo.downloading?'downloading '+Math.max(0,wakeInfo.percent)+'%':'model not downloaded'));
+  if(pmKey==='hey')live.push('Wake listener '+((pstate.wake||pstate.offlineWake)?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'),'Voice pack '+(packInfo.ready?'ready ('+packInfo.clips+' clips)':packInfo.downloading?'downloading '+Math.max(0,packInfo.percent)+'%':'not downloaded'),(liveInfo&&liveInfo.key?'AI key synced':'AI key missing - background AI limited to offline actions'),'Offline wake '+(wakeInfo.ready?(wakeInfo.engine?'listening on-device':'ready'):wakeInfo.downloading?'downloading '+Math.max(0,wakeInfo.percent)+'%':'model not downloaded'));
   if(pmKey==='call')live.push('Call screening role '+(pstate.call?'on':'off'));
   $('pmNote').textContent=(m.note||'')+(live.length?(m.note?'  ·  ':'')+live.join(' · '):'');
   $('pmSec').innerHTML=(m.extra||[]).map(e=>'<button data-nn="'+e[1]+'">'+e[0]+'</button>').join('');
@@ -2278,6 +2278,7 @@ document.body.insertAdjacentHTML('beforeend','<div class="ov2" id="pfw"><div cla
 +'</div></div></div>'
 +'<div class="ov2" id="aiw"><div class="bk" id="abk"></div><div class="aic"><div style="display:flex;justify-content:space-between;align-items:center"><div class="rb" style="pointer-events:none;color:rgb(var(--ar))">'+ico(I.chip)+'</div><button class="rb" id="aix" aria-label="Close">'+ico(XX)+'</button></div><h2>AI connections</h2><p>Connect Google Gemini using a key from Google AI Studio. Sending a prompt transmits that conversation to Google.</p>'
 +'<div class="fl">Provider</div><div class="fi">Google Gemini API</div><label class="fl" for="amod">Gemini model</label><select class="fi" id="amod"></select><label class="fl" for="akey">Google AI Studio API key</label><input class="fi" id="akey" type="password" autocomplete="off" placeholder="Paste your API key"><label class="ck2"><input type="checkbox" id="arem"> Remember my API key on this device</label>'
++'<label class="fl" for="alive">Live voice model (Gemini Live)</label><input class="fi" id="alive" type="text" autocomplete="off" placeholder="gemini-3.8-live">'
 +'<div class="nt">'+ico(I.vault)+'<span>If remembered, your key is stored only in this browser profile on this device. It is never sent to NEXA servers; prompts go straight from this page to Google.</span></div><div class="msg" id="amsg"></div>'
 +'<div class="brow"><button class="sb" id="aref">Refresh available Gemini models</button><button class="sb" id="atest">Test Gemini connection</button></div><div class="brow" style="margin-top:12px;align-items:center"><button class="sb" id="aclr">Clear saved key</button><button class="pbtn" id="asave" style="padding:13px 22px">Save settings</button></div></div></div>');
 const showOv=(id,on)=>$(id).classList.toggle('show',on),am=(t,c)=>{const e=$('amsg');e.textContent=t;e.style.color=c||''};
@@ -2285,14 +2286,15 @@ function applyPhoto(){const p=prof.photo;['ph','av','av2'].forEach(id=>{const e=
 function renderLists(){[['saved',prof.saved],['rem',prof.rem],['rout',prof.rout]].forEach(a=>{const k=a[0],arr=a[1],el=$('ab-'+k);el.innerHTML=arr.length?'':'<div class="empty">'+EMPTY[k]+'</div>';arr.forEach((x,i)=>{const d=document.createElement('div');d.className='it';const s=document.createElement('span');s.textContent=typeof x==='string'?x:x.n+' · '+x.d;d.appendChild(s);if(k!=='rout'){const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Delete');b.onclick=()=>{arr.splice(i,1);saveP();renderLists()};d.appendChild(b)}el.appendChild(d)});$('c-'+k).textContent='('+arr.length+')'})}
 function fillModels(){$('amod').innerHTML=Array.from(new Set([ai.model].concat(ai.models))).map(m=>'<option'+(m===ai.model?' selected':'')+'>'+m+'</option>').join('')}
 function openProfile(){$('pfn').value=prof.first;$('pln').value=prof.last;$('pmem').value=prof.mem;$('pkey').value=ai.key;$('pacc').textContent=(prof.first+' '+prof.last).trim()||'Personal workspace';renderLists();applyPhoto();syncUI();showOv('pfw',true)}
-function openAI(){refreshLiveStatus();fillModels();$('akey').value=ai.key;$('arem').checked=!!ai.rem;am('');showOv('aiw',true)}
+function openAI(){refreshLiveStatus();fillModels();$('akey').value=ai.key;$('arem').checked=!!ai.rem;$('alive').value=ai.liveModel||'gemini-3.8-live';am('');showOv('aiw',true)}
 $('profBtn').onclick=openProfile;$('pai').onclick=()=>openAI();$('pfx').onclick=$('pbk').onclick=()=>showOv('pfw',false);$('aix').onclick=$('abk').onclick=()=>showOv('aiw',false);
 document.querySelector('.ni[data-n="AI connections"]').onclick=()=>{closeNav();openAI()};
 document.querySelectorAll('.ah').forEach(b=>b.onclick=()=>b.parentElement.classList.toggle('open'));
 $('pshow').onclick=()=>{const t=$('pkey').type==='password';$('pkey').type=t?'text':'password';$('pshow').textContent=t?'Hide':'Show'};
 $('pkey').oninput=e=>{ai.key=e.target.value.trim();$('akey').value=ai.key;persistKey()};
 $('akey').oninput=e=>{ai.key=e.target.value.trim();$('pkey').value=ai.key;persistKey()};
-$('arem').onchange=e=>{ai.rem=e.target.checked;if(ai.rem)persistKey();else try{localStorage.removeItem('nexa-key')}catch(x){}};
+$('arem').onchange=e=>{ai.rem=e.target.checked;sv('nexa-rem',ai.rem);if(ai.rem)persistKey();else try{localStorage.removeItem('nexa-key')}catch(x){}};
+$('alive').oninput=e=>{ai.liveModel=(e.target.value||'').trim()||'gemini-3.8-live';sv('nexa-live-model',ai.liveModel);pushAiConfig()};
 $('amod').onchange=e=>{ai.model=e.target.value;sv('nexa-model',ai.model)};
 $('pfile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=192;const g=c.getContext('2d'),s=Math.min(im.width,im.height);g.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,192,192);prof.photo=c.toDataURL('image/jpeg',.82);saveP();applyPhoto()};im.src=r.result};r.readAsDataURL(f)};
 $('psave').onclick=()=>{prof.first=$('pfn').value.trim();prof.last=$('pln').value.trim();prof.mem=$('pmem').value;saveP();persistKey();setName((prof.first+' '+prof.last).trim());applyPhoto();showOv('pfw',false);toast('Profile saved')};
@@ -2301,7 +2303,7 @@ let dc=0;$('pdel').onclick=()=>{if(!dc){dc=1;$('pdel').textContent='Tap again to
 $('pself').onclick=$('ptr').onclick=()=>{let ok=true;try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){ok=false}const rows=[['Voice recognition',!!(SR||NV())],['Voice output',('speechSynthesis' in window)||!!NV()],['Microphone API',!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],['3D orb (WebGL)',!!gl],['Saved settings (storage)',ok],['Secure page (HTTPS)',isSecureContext],['Gemini key added',!!ai.key]];$('stl').innerHTML=rows.map(r=>'<div class="'+(r[1]?'ok':'no')+'">'+(r[1]?'✓ ':'✕ ')+r[0]+'</div>').join('')};
 $('aref').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Loading models…');try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':ai.key}}),j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));const l=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).indexOf('generateContent')>-1).map(m=>m.name.replace('models/','')).filter(n=>/gemini/.test(n));if(l.length){ai.models=l;sv('nexa-models',l)}fillModels();am(l.length+' models found.','#4ade80')}catch(e){am('Failed: '+e.message,'#fb7185')}};
 $('atest').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Testing…');try{const r=await gemini({contents:[{role:'user',parts:[{text:'Reply with the single word: OK'}]}]});am('Connected ✓ Gemini replied: '+r.slice(0,40),'#4ade80')}catch(e){am('Failed: '+e.message+(/fetch/i.test(e.message)?' (this preview may block outside requests; try it on your own site)':''),'#fb7185')}};
-$('aclr').onclick=()=>{ai.key='';ai.rem=false;$('akey').value=$('pkey').value='';$('arem').checked=false;try{localStorage.removeItem('nexa-key')}catch(e){}am('Saved key cleared.')};
+$('aclr').onclick=()=>{ai.key='';ai.rem=false;try{NN()&&NN().setAiConfig&&NN().setAiConfig({clearKey:true}).catch(()=>{})}catch(e){}$('akey').value=$('pkey').value='';$('arem').checked=false;try{localStorage.removeItem('nexa-key')}catch(e){}am('Saved key cleared.')};
 $('asave').onclick=()=>{persistKey();sv('nexa-model',ai.model);showOv('aiw',false);toast(ai.key?'AI connection saved':'No key added yet')};
 syncUI();renderLists();applyPhoto();if(prof.first||prof.last)setName((prof.first+' '+prof.last).trim());
 let prevSay='';const sayEl=$('say');

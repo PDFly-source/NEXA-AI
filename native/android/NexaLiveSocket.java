@@ -38,9 +38,22 @@ public final class NexaLiveSocket {
 
     private static final String TAG = "NexaLive";
     private static final String URL_TEMPLATE =
-        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.BidiGenerateContent?key=";
-    private static final String DEFAULT_MODEL = "models/gemini-2.0-flash-exp";
+        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
+    /** Default Live model. The owner can override it in AI connections, so a retirement
+     *  never needs an APK rebuild. */
+    public static final String DEFAULT_MODEL = "models/gemini-3.8-live";
+    /** Tried in order when the handshake is rejected for a model reason. */
+    private static final String[] MODEL_CHAIN = {
+        "models/gemini-3.8-live",
+        "models/gemini-4-live",
+        "models/gemini-2.0-flash-exp"
+    };
     private static final int MIC_RATE = 16000;
+    /** Ignore barge-in for the first 350 ms of a turn (speaker buffer filling). */
+    private static final long BARGE_GRACE_MS = 350L;
+    /** Sustained speech needed before the reply is cut: 5 x 20 ms frames. */
+    private static final int BARGE_FRAMES = 5;
+    private static final float BARGE_RMS = 0.42f;
     private static final int SPEAKER_RATE = 24000;
 
     public interface Events {
@@ -58,6 +71,16 @@ public final class NexaLiveSocket {
     private volatile boolean stopping;
     private AudioRecord record;
     private AudioTrack track;
+    private android.media.audiofx.AcousticEchoCanceler aec;
+    private android.media.audiofx.NoiseSuppressor ns;
+    private volatile int modelIndex;
+    private volatile String pendingModel;
+    private volatile String pendingKey;
+    private volatile String pendingLang;
+    private volatile String pendingGender;
+    private volatile long playbackStartedAt;
+    private volatile long lastWriteAt;
+    private int loudFrames;
     private Thread pump;
     private final StringBuilder spoken = new StringBuilder();
 
@@ -90,16 +113,33 @@ public final class NexaLiveSocket {
             return;
         }
         String useModel = (model == null || model.isEmpty()) ? DEFAULT_MODEL : model;
+        modelIndex = 0;
+        pendingModel = useModel;
+        pendingKey = apiKey.trim();
+        pendingLang = lang;
+        pendingGender = gender;
         try {
-            client = new OkHttpClient.Builder()
-                .pingInterval(20, TimeUnit.SECONDS)
-                .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(0, TimeUnit.MILLISECONDS)
-                .build();
-            Request request = new Request.Builder().url(URL_TEMPLATE + apiKey.trim()).build();
+            connectOnly(pendingKey, pendingModel, pendingLang, pendingGender);
+            startAudio(ctx);
+        } catch (Exception e) {
+            fail(String.valueOf(e.getMessage()));
+        }
+    }
+
+    /** Opens the socket for one model. Reused by the fallback chain, which keeps the mic. */
+    private void connectOnly(final String key, final String model, final String lang, final String gender) {
+        try {
+            if (client == null) {
+                client = new OkHttpClient.Builder()
+                    .pingInterval(20, TimeUnit.SECONDS)
+                    .connectTimeout(12, TimeUnit.SECONDS)
+                    .readTimeout(0, TimeUnit.MILLISECONDS)
+                    .build();
+            }
+            Request request = new Request.Builder().url(URL_TEMPLATE + key).build();
             socket = client.newWebSocket(request, new WebSocketListener() {
                 @Override public void onOpen(WebSocket webSocket, Response response) {
-                    sendSetup(webSocket, useModel, lang, gender);
+                    sendSetup(webSocket, model, lang, gender);
                 }
 
                 @Override public void onMessage(WebSocket webSocket, String text) {
@@ -108,14 +148,20 @@ public final class NexaLiveSocket {
 
                 @Override public void onFailure(WebSocket webSocket, Throwable t, Response response) {
                     open = false;
-                    if (!stopping) fail(t == null ? "live connection failed" : String.valueOf(t.getMessage()));
+                    if (stopping) return;
+                    String reason = t == null ? "live connection failed" : String.valueOf(t.getMessage());
+                    if (retryNextModel(reason)) return;
+                    fail(reason);
                 }
 
                 @Override public void onClosed(WebSocket webSocket, int code, String reason) {
                     open = false;
+                    if (stopping) return;
+                    // 1008 = policy/model rejection, 1007 = bad payload. Both mean this model
+                    // will not work, so try the next one instead of dying silently.
+                    if ((code == 1008 || code == 1007 || code == 1003) && retryNextModel(reason)) return;
                 }
             });
-            startAudio(ctx);
         } catch (Exception e) {
             fail(String.valueOf(e.getMessage()));
         }
@@ -181,8 +227,11 @@ public final class NexaLiveSocket {
         try {
             int micBuffer = Math.max(AudioRecord.getMinBufferSize(MIC_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), MIC_RATE / 5 * 2);
-            record = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, MIC_RATE,
+            // VOICE_COMMUNICATION is the source Android tunes for echo cancellation, which is
+            // what stops NEXA's own speaker output from being heard as the owner interrupting.
+            record = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MIC_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, micBuffer);
+            attachAudioEffects();
             int outBuffer = Math.max(AudioTrack.getMinBufferSize(SPEAKER_RATE,
                 AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), SPEAKER_RATE / 5 * 2);
             track = new AudioTrack.Builder()
@@ -208,15 +257,7 @@ public final class NexaLiveSocket {
                         if (read <= 0) continue;
                         float level = level(buffer, read);
                         events.onLevel(level);
-                        // Barge-in: loud speech while NEXA talks drops the queued audio so the
-                        // owner can interrupt instead of talking over a delayed reply.
-                        if (level > 0.34f && track != null) {
-                            try {
-                                track.pause();
-                                track.flush();
-                                track.play();
-                            } catch (Exception ignored) {}
-                        }
+                        maybeBargeIn(level);
                         if (!open) continue;
                         try {
                             String chunk = Base64.encodeToString(buffer, 0, read, Base64.NO_WRAP);
@@ -237,6 +278,66 @@ public final class NexaLiveSocket {
         }
     }
 
+    /**
+     * Barge-in that does not cut NEXA off with its own voice: ignore the first 350 ms of a
+     * turn (the speaker is still filling its buffer) and require about 100 ms of sustained
+     * speech, not one noisy frame.
+     */
+    private void maybeBargeIn(float level) {
+        AudioTrack out = track;
+        if (out == null || stopping) return;
+        if (playbackStartedAt == 0L) return;
+        if (System.currentTimeMillis() - playbackStartedAt < BARGE_GRACE_MS) {
+            loudFrames = 0;
+            return;
+        }
+        if (level >= BARGE_RMS) {
+            loudFrames++;
+        } else {
+            loudFrames = 0;
+            return;
+        }
+        if (loudFrames < BARGE_FRAMES) return;
+        loudFrames = 0;
+        try {
+            out.pause();
+            out.flush();
+            out.play();
+            playbackStartedAt = System.currentTimeMillis();
+        } catch (Exception ignored) {}
+    }
+
+    private void attachAudioEffects() {
+        try {
+            int session = record.getAudioSessionId();
+            if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+                aec = android.media.audiofx.AcousticEchoCanceler.create(session);
+                if (aec != null) aec.setEnabled(true);
+            }
+            if (android.media.audiofx.NoiseSuppressor.isAvailable()) {
+                ns = android.media.audiofx.NoiseSuppressor.create(session);
+                if (ns != null) ns.setEnabled(true);
+            }
+            Log.i(TAG, "echo canceller " + (aec == null ? "unavailable" : "enabled"));
+        } catch (Throwable t) {
+            Log.w(TAG, "audio effects: " + t);
+        }
+    }
+
+    /** One retry per model in the chain, then give up and let the caller fall back. */
+    private boolean retryNextModel(String reason) {
+        int next = modelIndex + 1;
+        if (next >= MODEL_CHAIN.length) return false;
+        modelIndex = next;
+        pendingModel = MODEL_CHAIN[next];
+        Log.w(TAG, "live model " + pendingModel + " after: " + reason);
+        try {
+            if (socket != null) socket.cancel();
+        } catch (Exception ignored) {}
+        connectOnly(pendingKey, pendingModel, pendingLang, pendingGender);
+        return true;
+    }
+
     private static float level(byte[] pcm, int length) {
         long sum = 0;
         int samples = length / 2;
@@ -253,6 +354,12 @@ public final class NexaLiveSocket {
         AudioTrack out = track;
         if (out == null) return;
         try {
+            long now = System.currentTimeMillis();
+            if (playbackStartedAt == 0L || now - lastWriteAt > 600L) {
+                playbackStartedAt = now;
+                loudFrames = 0;
+            }
+            lastWriteAt = now;
             out.write(pcm, 0, pcm.length);
         } catch (Exception ignored) {}
     }
@@ -277,6 +384,13 @@ public final class NexaLiveSocket {
         socket = null;
         try { if (pump != null) pump.interrupt(); } catch (Exception ignored) {}
         pump = null;
+        try { if (aec != null) { aec.setEnabled(false); aec.release(); } } catch (Exception ignored) {}
+        aec = null;
+        try { if (ns != null) { ns.setEnabled(false); ns.release(); } } catch (Exception ignored) {}
+        ns = null;
+        playbackStartedAt = 0L;
+        lastWriteAt = 0L;
+        loudFrames = 0;
         try { if (record != null) { record.stop(); record.release(); } } catch (Exception ignored) {}
         record = null;
         try { if (track != null) { track.stop(); track.release(); } } catch (Exception ignored) {}
