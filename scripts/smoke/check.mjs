@@ -104,6 +104,10 @@ await js(`(() => {
     requestNotifications: rec("requestNotifications"),
     setTheme: rec("setTheme"),
     getPermissionStates: () => { window.__calls.push("getPermissionStates"); return Promise.resolve(window.__states); },
+    widgetStatus: (args) => { window.__calls.push("widgetStatus:" + (args && args.text)); return Promise.resolve({ ok: true, text: args && args.text }); },
+    replyNotification: (args) => { window.__calls.push("replyNotification:" + (args && args.text)); return Promise.resolve({ ok: true, app: "Messages" }); },
+    lastCall: () => { window.__calls.push("lastCall"); return Promise.resolve({ ok: true, who: "+919876543210", known: false, spam: true }); },
+    openDefaultAppsSettings: () => { window.__calls.push("openDefaultAppsSettings"); return Promise.resolve({ ok: true }); },
     readScreen: () => {
       window.__calls.push("readScreen");
       if (window.__shieldBlocked === true) return Promise.resolve({ ok: false, blocked: true, package: "com.phonepe.app", reason: "blocked_package" });
@@ -407,6 +411,31 @@ const voice = await js(`(async () => {
   window.__calls.length = 0; window.__speech = [];
   await type("alert off");
   out.alertsOff = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = []; window.__apps = [];
+  await type("mission: open youtube, tap search, type lofi");
+  out.mission = { calls: window.__calls.slice(), speech: window.__speech.slice(), apps: (window.__apps || []).slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("driving mode on");
+  out.drive = { calls: window.__calls.slice(), speech: window.__speech.slice(), open: !!document.getElementById("drive")?.classList.contains("on") };
+  window.__calls.length = 0; window.__speech = [];
+  await type("driving mode off");
+  out.driveOff = { calls: window.__calls.slice(), speech: window.__speech.slice(), open: !!document.getElementById("drive")?.classList.contains("on") };
+  window.__calls.length = 0; window.__speech = [];
+  try { localStorage.setItem("nexa-ai.docs.v1", JSON.stringify([{ id: "d1", name: "invoice.txt", text: "Invoice 42. Total 1,250 taka. Paid on 3 December. Thank you for your business.", at: Date.now() }])); } catch (e) {}
+  await type("document bujai diya");
+  out.docQa = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("reply kora On my way, ten minutes");
+  out.reply = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("last call");
+  out.lastCall = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("default assistant");
+  out.assistant = { calls: window.__calls.slice(), speech: window.__speech.slice() };
+  window.__calls.length = 0; window.__speech = [];
+  await type("widget update Ready to help");
+  out.widget = { calls: window.__calls.slice(), speech: window.__speech.slice() };
 
   return { ready: true, out };
 })()`);
@@ -645,6 +674,46 @@ check("'alert on' enables the proactive watcher",
   /Proactive alerts on/.test(v.alertsOn?.speech?.[0]?.text || ""), v.alertsOn?.speech?.[0]?.text);
 check("'alert off' disables it",
   /Proactive alerts off/.test(v.alertsOff?.speech?.[0]?.text || ""), v.alertsOff?.speech?.[0]?.text);
+
+// --- 3.1 agent mission --------------------------------------------------------
+const ms = v.mission || {};
+check("a mission opens the app, taps and types in order",
+  (ms.apps || []).includes("youtube") &&
+  (ms.calls || []).some((c) => c.startsWith("screenAction:") && /click/.test(c)) &&
+  (ms.calls || []).some((c) => c.startsWith("screenAction:") && /type/.test(c)), ms.calls);
+check("the mission reply counts the steps it really completed",
+  /Mission: 3 of 3 steps done/.test(ms.speech?.[0]?.text || ""), ms.speech?.[0]?.text);
+
+// --- 3.4 driving mode ---------------------------------------------------------
+const dv = v.drive || {};
+check("driving mode shows its panel and raises the volume",
+  dv.open === true && (dv.calls || []).includes("ringerMode:normal") && (dv.calls || []).some((c) => c === "volume:set"), dv);
+check("driving mode turns off again", (v.driveOff || {}).open === false, v.driveOff);
+
+// --- 5.5 document Q&A ---------------------------------------------------------
+const dq = v.docQa || {};
+check("a saved document is read and answered from the device",
+  /invoice\.txt/.test(dq.speech?.[0]?.text || ""), dq.speech?.[0]?.text);
+
+// --- 5.4 voice reply ----------------------------------------------------------
+const rp = v.reply || {};
+check("a spoken reply goes through the notification reply action",
+  (rp.calls || []).some((c) => c.startsWith("replyNotification:On my way")) && /Reply sent/.test(rp.speech?.[0]?.text || ""), rp);
+
+// --- 3.3 call follow-up -------------------------------------------------------
+const lc = v.lastCall || {};
+check("the last call is reported as an unsaved, possible spam number",
+  /unsaved number/.test(lc.speech?.[0]?.text || "") && /spam/.test(lc.speech?.[0]?.text || ""), lc.speech?.[0]?.text);
+
+// --- 6.4 default assistant ----------------------------------------------------
+const da = v.assistant || {};
+check("NEXA can open the default-apps screen to become the assistant",
+  (da.calls || []).includes("openDefaultAppsSettings") && /Choose NEXA/.test(da.speech?.[0]?.text || ""), da);
+
+// --- 3.7 widget ---------------------------------------------------------------
+const wg = v.widget || {};
+check("the widget line can be set from voice",
+  (wg.calls || []).some((c) => c === "widgetStatus:Ready to help") && /Widget now shows/.test(wg.speech?.[0]?.text || ""), wg);
 
 const summary = {
   url,

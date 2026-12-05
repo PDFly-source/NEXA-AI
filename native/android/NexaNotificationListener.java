@@ -6,6 +6,7 @@ import android.content.Context;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.app.RemoteInput;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -26,6 +27,34 @@ public class NexaNotificationListener extends NotificationListenerService {
     private static final int MAX_ITEMS = 40;
 
     private static volatile NexaNotificationListener instance;
+    /* The last notification that offers a free-form reply. Keeping the Action here is what
+       lets a spoken reply go out through the app's own RemoteInput instead of guessing. */
+    private static volatile Notification.Action lastReplyAction;
+    private static volatile String lastReplyApp = "";
+
+    public static boolean hasReplyTarget() { return lastReplyAction != null; }
+
+    public static String lastReplyApp() { return lastReplyApp; }
+
+    /** Sends the owner's words through the app's own reply action. False means nothing was sent. */
+    public static boolean sendReply(String text) {
+        Notification.Action action = lastReplyAction;
+        NexaNotificationListener service = instance;
+        if (action == null || service == null || text == null || text.trim().isEmpty()) return false;
+        RemoteInput[] inputs = action.getRemoteInputs();
+        if (inputs == null || inputs.length == 0) return false;
+        try {
+            android.content.Intent intent = new android.content.Intent();
+            Bundle results = new Bundle();
+            for (RemoteInput input : inputs) results.putCharSequence(input.getResultKey(), text.trim());
+            RemoteInput.addResultsToIntent(inputs, intent, results);
+            action.actionIntent.send(service, 0, intent);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "sendReply", e);
+            return false;
+        }
+    }
     private static final ArrayDeque<Item> ITEMS = new ArrayDeque<Item>();
 
     public static class Item {
@@ -86,6 +115,23 @@ public class NexaNotificationListener extends NotificationListenerService {
             item.title = NexaBridge.stripSecrets(title);
             item.text = NexaBridge.stripSecrets(body);
             item.time = sbn.getPostTime();
+
+            Notification.Action reply = null;
+            if (notification.actions != null) {
+                for (Notification.Action action : notification.actions) {
+                    if (action == null) continue;
+                    RemoteInput[] inputs = action.getRemoteInputs();
+                    if (inputs == null || inputs.length == 0) continue;
+                    for (RemoteInput input : inputs) {
+                        if (input != null && input.getAllowFreeFormInput()) { reply = action; break; }
+                    }
+                    if (reply != null) break;
+                }
+            }
+            if (reply != null) {
+                lastReplyAction = reply;
+                lastReplyApp = item.app;
+            }
 
             synchronized (ITEMS) {
                 for (Item existing : ITEMS) {

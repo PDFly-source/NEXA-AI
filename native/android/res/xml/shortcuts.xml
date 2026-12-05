@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="talk"
+        android:shortcutLongLabel="@string/nexa_shortcut_long"
+        android:shortcutShortLabel="@string/nexa_shortcut_short">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="ai.nexa.personal.MainActivity"
+            android:targetPackage="ai.nexa.personal" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

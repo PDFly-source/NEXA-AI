@@ -45,6 +45,7 @@ public final class NexaBridge {
     public static final String PREFS = "nexa-native";
     public static final String KEY_LAST_WEB_ERROR = "lastWebError";
     public static final String KEY_LAST_CALL = "lastCall";
+    public static final String KEY_WIDGET_STATUS = "widgetStatus";
     public static final String KEY_WAKE_AT = "lastWakeAt";
     public static final String KEY_TTS_LANG = "ttsLang";
     public static final String KEY_TTS_GENDER = "ttsGender";

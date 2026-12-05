@@ -144,8 +144,51 @@ if (!manifest.includes("<queries>")) {
   );
 }
 
+// 6.4: NEXA can be chosen as the phone's default assistant (long-press home / corner
+// swipe). The intent filters make the app a candidate; the owner still picks it in Settings.
+if (!manifest.includes("android.intent.action.ASSIST")) {
+  manifest = manifest.replace(
+    "</activity>",
+    `    <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>`
+  );
+}
+
+// 3.7 launcher shortcut: long-pressing the NEXA icon offers "Talk to NEXA". Lock-screen
+// shortcuts are drawn by the launcher, so this is the part an app can actually provide.
+if (!manifest.includes("android.app.shortcuts")) {
+  manifest = manifest.replace(
+    "</activity>",
+    `    <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>`
+  );
+}
+
 const services = `
         <!-- NEXA native services behind the six feature toggles -->
+        <!-- 3.7 home-screen widget: last spoken line, one tap to the assistant -->
+        <receiver
+            android:name=".NexaWidgetProvider"
+            android:exported="true"
+            android:label="NEXA orb">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="ai.nexa.personal.WIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nexa_widget_info" />
+        </receiver>
+
         <service
             android:name=".NexaAccessibilityService"
             android:exported="true"

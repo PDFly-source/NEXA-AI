@@ -51,6 +51,24 @@ Still open from the owner's list: cross-app agent missions (3.1), call summary a
 half), home-screen widget and lock-screen shortcut (3.7), voice inbox reply (5.4), PDF Q&A
 over the vault (5.5), default-assistant launch (6.4), battery-friendly wake tuning (4.3).
 
+## 0.8.0 phase 3 — implemented, CI-verified, device testing pending
+
+Version still **0.7.0**. Eight more items from the owner's list, with the native side compiled
+by the debug-APK workflow:
+
+| Item | What is real now |
+|---|---|
+| 3.1 Agent missions | `runMission()` parses "mission: open youtube, tap search, type lofi" into steps and runs openApp / screenAction click / type / wait / read screen through the accessibility service, then reports how many steps actually completed and names the failures. |
+| 3.3 Call follow-up | `lastCall` bridge method returns who rang and flags an unsaved number as possible spam; the shell keeps the name for a note. |
+| 3.4 Driving mode | Full-screen panel with three thumb-sized buttons (talk, read notifications, maps), ringer normal + volume 85 on entry, new notifications spoken every 60 s. |
+| 3.7 Widget + shortcut | `NexaWidgetProvider` shows the last spoken line and opens the assistant on tap; a launcher long-press shortcut offers "Talk to NEXA". Lock-screen shortcuts are drawn by the launcher, not the app, so that part is documented, not claimed. |
+| 5.4 Voice reply | The notification listener keeps the free-form `RemoteInput` action of the latest message and `replyNotification` sends the owner's words through the app's own reply path. |
+| 5.5 Document Q&A | Text/markdown documents are read on the device, stored locally (last 3) and answered by keyword match, or by the connected model when one is set. PDFs are extracted in the Knowledge Vault, not in the shell. |
+| 6.4 Default assistant | The manifest declares `android.intent.action.ASSIST` and `VOICE_COMMAND`; `openDefaultAppsSettings` opens the screen where the owner picks NEXA. |
+| 4.3 Battery-friendly wake | **Not changed.** Tuning the wake listener needs on-device battery measurement; shipping an unverified duty cycle would risk the wake word that is already owner-confirmed. Documented as pending with a measurement plan. |
+
+Smoke is now **112 assertions**, green on both mounts.
+
 ## Current authoritative status — v0.7.0 (owner-confirmed Android 16 install + upgrade)
 
 This section supersedes older release snapshots and historical audit notes later in this file. Treat older version-specific sections as records of those releases, not as the current state.

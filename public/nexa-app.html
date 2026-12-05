@@ -246,9 +246,27 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgb(var(--ar));out
 #halo.on{display:flex}
 #haloStop{all:unset;cursor:pointer;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.28);font:600 11.5px Sora,system-ui,sans-serif;color:#fff}
 #haloStop:hover{background:rgba(255,255,255,.12)}
+
+/* Driving mode: three thumb-sized targets, nothing small to hit at speed. */
+#drive{position:fixed;inset:0;z-index:70;display:none;flex-direction:column;justify-content:center;gap:18px;
+ padding:26px;background:radial-gradient(120% 90% at 50% 0%,#0b1230,#04060f 70%);color:#eaf6ff}
+#drive.on{display:flex}
+#drive h3{font:700 15px Sora,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8fd7ff;text-align:center;margin:0}
+#drive button{all:unset;display:flex;align-items:center;justify-content:center;height:86px;border-radius:22px;
+ font:700 21px Sora,system-ui,sans-serif;cursor:pointer;border:1px solid rgba(120,200,255,.32);
+ background:linear-gradient(160deg,rgba(34,211,238,.16),rgba(79,107,255,.16));color:#eaf6ff}
+#drive button:active{transform:scale(.985)}
+#drive .close{height:52px;font-size:15px;opacity:.85}
 </style>
 </head>
 <body>
+<div id="drive" role="dialog" aria-label="Driving mode">
+ <h3>Driving mode</h3>
+ <button id="driveTalk" type="button">Talk to NEXA</button>
+ <button id="driveRead" type="button">Read my notifications</button>
+ <button id="driveMaps" type="button">Open maps</button>
+ <button class="close" id="driveClose" type="button">Exit driving mode</button>
+</div>
 <div id="halo" role="status" aria-live="polite"><span id="haloTxt"></span><button id="haloStop" hidden type="button">Stop</button></div>
 <div class="bg"></div>
 <div class="app" id="app">
@@ -915,7 +933,7 @@ function localSearch(q){
 }
 
 /* ---- 3.2 NEXA Halo: one visible line while NEXA is working, with a real Stop ---- */
-let haloDepth=0,haloAbort=false;
+let haloDepth=0,haloAbort=false,lastWidgetLine='';
 function halo(text){
   const el=document.getElementById('halo');if(!el)return;
   haloDepth++;haloAbort=false;const t=document.getElementById('haloTxt');if(t)t.textContent=text;el.classList.add('on');
@@ -1116,6 +1134,143 @@ async function cameraVision(question){
     try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
     haloOff();
   }
+}
+
+/* ===== phase 3: driving mode, missions, document Q&A, call follow-up, voice replies ===== */
+
+/* ---- 3.4 driving / bike mode: big targets, spoken notifications, no tiny taps ---- */
+let drivingOn=false,drivingTimer=null;
+function drivingRender(){
+  const el=document.getElementById('drive');if(!el)return;
+  el.classList.toggle('on',drivingOn);
+  if(drivingOn)setTimeout(()=>{const b=document.getElementById('driveTalk');if(b)b.focus()},120);
+}
+async function drivingToggle(on){
+  const nv=NV();
+  drivingOn=typeof on==='boolean'?on:!drivingOn;
+  if(drivingTimer){clearInterval(drivingTimer);drivingTimer=null}
+  if(drivingOn){
+    if(nv&&nv.ringerMode)await nv.ringerMode({mode:'normal'}).catch(()=>null);
+    if(nv&&nv.volume)await nv.volume({action:'set',percent:85}).catch(()=>null);
+    drivingTimer=setInterval(async()=>{
+      if(!drivingOn)return;
+      try{
+        const r=await nv.readNotifications().catch(()=>null);
+        if(!r||!r.ok)return;
+        const items=(r.items||[]).filter(x=>Date.now()-(x.time||0)<120000).slice(0,3);
+        if(items.length)speak(items.map(x=>(x.app||'Message')+': '+(x.title||'')+' '+(x.text||'')).join('. '));
+      }catch(e){}
+    },60000);
+  }
+  drivingRender();
+  return drivingOn?'Driving mode on. Big buttons, notifications read aloud, maps one tap away.':'Driving mode off.';
+}
+
+/* ---- 3.1 agent missions: real multi-step runs through the accessibility service ---- */
+const MISSION_STEP_SEP=/\s*(?:,|;|then|aru|and)\s+/i;
+async function runMission(text){
+  const nv=NV();
+  const steps=String(text||'').split(MISSION_STEP_SEP).map(s=>s.trim()).filter(Boolean);
+  if(!steps.length)return 'Say what to do, like: mission: open youtube, tap search, type lofi.';
+  const done=[],failed=[];
+  for(const step of steps){
+    let m;
+    if((m=step.match(/^(?:open|khul|খোল|खोलो)\s+(.+)$/i))){
+      const name=m[1].trim();
+      const r=nv&&nv.openApp?await nv.openApp({name}).catch(()=>null):null;
+      (r&&r.ok)?done.push('opened '+name):failed.push('open '+name);
+      await new Promise(res=>setTimeout(res,1200));
+      continue;
+    }
+    if((m=step.match(/^(?:tap|click|klik)\s+(.+)$/i))){
+      const target=m[1].trim();
+      const r=nv&&nv.screenAction?await nv.screenAction({action:'click',text:target}).catch(()=>null):null;
+      (r&&r.ok)?done.push('tapped '+target):failed.push('tap '+target);
+      continue;
+    }
+    if((m=step.match(/^(?:type|write|likh|likha)\s+(.+)$/i))){
+      const value=m[1].trim();
+      const r=nv&&nv.screenAction?await nv.screenAction({action:'type',text:value}).catch(()=>null):null;
+      (r&&r.ok)?done.push('typed '+value):failed.push('type '+value);
+      continue;
+    }
+    if((m=step.match(/^(?:wait|ruh|ruk)\s*(\d+)?$/i))){
+      await new Promise(res=>setTimeout(res,Math.min(15000,Number(m[1]||2)*1000)));
+      done.push('waited '+(m[1]||2)+'s');
+      continue;
+    }
+    if(/^(?:read screen|screen pora|screen padh)$/i.test(step)){
+      const r=nv&&nv.readScreen?await nv.readScreen().catch(()=>null):null;
+      if(r&&r.ok&&String(r.text||'').trim())done.push('read the screen');else failed.push('read screen');
+      continue;
+    }
+    failed.push('unknown step "'+step.slice(0,24)+'"');
+  }
+  const head='Mission: '+done.length+' of '+steps.length+' steps done.';
+  const okPart=done.length?' '+done.join(', ')+'.':'';
+  const badPart=failed.length?' Could not: '+failed.join(', ')+'.':'';
+  return head+okPart+badPart;
+}
+
+/* ---- 5.5 document Q&A: text the owner brings in stays on the device ---- */
+const DOC_KEY='nexa-ai.docs.v1';
+function docList(){return rdArr(DOC_KEY)}
+function docSave(name,text){
+  const arr=docList();
+  arr.unshift({id:uid(),name:String(name||'document').slice(0,80),text:String(text||'').slice(0,200000),at:Date.now()});
+  wrArr(DOC_KEY,arr.slice(0,3));
+  return arr[0];
+}
+function docPick(){
+  return new Promise(res=>{
+    const input=document.createElement('input');
+    input.type='file';input.accept='.txt,.md,.markdown,.csv,.json,.log,text/*';
+    input.style.display='none';
+    input.onchange=()=>{
+      const f=input.files&&input.files[0];
+      if(!f){res(null);return}
+      const fr=new FileReader();
+      fr.onload=()=>{const d=docSave(f.name,String(fr.result||''));res(d)};
+      fr.onerror=()=>res(null);
+      fr.readAsText(f);
+    };
+    document.body.appendChild(input);input.click();
+    setTimeout(()=>{try{input.remove()}catch(e){}},60000);
+  });
+}
+async function docAnswer(question){
+  const docs=docList();
+  if(!docs.length)return 'No document yet. Say “document add kora” and pick a text or markdown file.';
+  const doc=docs[0];
+  const q=String(question||'').trim();
+  if(!q||/^(?:document|doc|pdf)$/i.test(q))return '“'+doc.name+'” has '+doc.text.split(/\s+/).filter(Boolean).length+' words. '+localSummary(doc.text,2);
+  const ai=await askModel('Answer the question using only this document. If the answer is not in it, say so.\n\nDOCUMENT:\n'+doc.text.slice(0,12000)+'\n\nQUESTION: '+q);
+  if(ai)return ai;
+  const sentences=doc.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const words=q.toLowerCase().split(/\s+/).filter(w=>w.length>3);
+  const hit=sentences.filter(s=>words.some(w=>s.toLowerCase().includes(w)));
+  if(hit.length)return 'From “'+doc.name+'”: '+hit.slice(0,3).join(' ');
+  return 'I could not find that in “'+doc.name+'”. Connect a model for a deeper answer.';
+}
+
+/* ---- 5.4 voice replies through the notification's own reply action ---- */
+async function replyLast(text){
+  const nv=NV();
+  if(!nv||!nv.replyNotification)return 'Replies work in the NEXA Android app with notification access on.';
+  const r=await nv.replyNotification({text:String(text||'').trim()}).catch(()=>null);
+  if(r&&r.ok)return 'Reply sent'+(r.app?' to '+r.app:'')+'.';
+  return 'There is no message open for a reply right now.';
+}
+
+/* ---- 3.3 call follow-up: who rang, and a note in one line ---- */
+async function lastCallInfo(){
+  const nv=NV();
+  if(!nv||!nv.lastCall)return 'Call announcements work in the NEXA Android app with the call screening role.';
+  const r=await nv.lastCall().catch(()=>null);
+  if(!r||!r.ok)return 'I could not read the last call.';
+  if(!r.who)return 'No call has come in since NEXA started screening.';
+  if(r.spam)return 'Last call was from '+r.who+', an unsaved number. Treat it as possible spam.';
+  return 'Last call was from '+r.who+'.';
 }
 
 async function commandAction(text){
@@ -1415,6 +1570,51 @@ async function commandAction(text){
     return 'Proactive alerts off.';
   }
 
+  /* ---- phase 3: missions, driving mode, documents, replies, calls ---- */
+  const missionM=raw.match(/^(?:mission|agent mission|multi step|mission kora)\s*[:\-]?\s*(.+)$/i);
+  if(missionM)return await runMission(missionM[1]);
+
+  if(hit(t,['driving mode','bike mode','gaari mode','driving on','driving off','গাড়ী মোড','ड्राइविंग मोड'])){
+    const off=hit(t,['off','bondho','band','বন্ধ']);
+    return await drivingToggle(off?false:true);
+  }
+
+  if(/^(?:document add|doc add|pdf add|document kora|document likha|ফাইল লো|फाइल जोड़ो)$/i.test(t)){
+    const d=await docPick();
+    return d?('Saved “'+d.name+'” for questions. Ask me anything about it.'):'No file was chosen.';
+  }
+  const docAsk=raw.match(/^(?:document|doc|pdf)\s*(?:bujai|pora|padh|summary|summarise|summarize|bhitort)\s*(?:diya)?\s*(.*)$/i);
+  if(docAsk)return await docAnswer(docAsk[1]||'');
+  if(/^(?:documents|my documents|document list)$/i.test(t)){
+    const docs=docList();
+    return docs.length?('Documents: '+docs.map(d=>d.name).join(', ')+'.'):'No documents saved yet. Say “document add kora”.';
+  }
+
+  const replyM=raw.match(/^(?:reply|uttor diya|uttor|jawab|জবাব)\s*(?:kora|koro|dia|diyo|pathao|পঠিয়া)?\s*[:\-]?\s*(.+)$/i);
+  if(replyM)return await replyLast(replyM[1]);
+
+  if(hit(t,['last call','ses call','kon call','who called','শেষ কল'])){
+    const info=await lastCallInfo();
+    if(/Last call was from/.test(info)){prof.lastCall=info.replace(/^Last call was from /,'').replace(/\.$/,'');saveP()}
+    return info;
+  }
+
+  const widgetM=raw.match(/^widget(?:\s+update)?\s*[:\-]?\s*(.*)$/i);
+  if(widgetM){
+    const nv=NV();
+    if(!nv||!nv.widgetStatus)return 'The home-screen widget needs the NEXA Android app.';
+    const text=(widgetM[1]||'').trim()||'Tap to talk';
+    const r=await nv.widgetStatus({text}).catch(()=>null);
+    return r&&r.ok?('Widget now shows: '+text):'I could not update the widget.';
+  }
+
+  if(hit(t,['default assistant','assistant hisape','assistant set','ডিফল্ট সহায়ক'])){
+    const nv=NV();
+    if(!nv||!nv.openDefaultAppsSettings)return 'Setting NEXA as the default assistant needs the Android app.';
+    const r=await nv.openDefaultAppsSettings().catch(()=>null);
+    return r&&r.ok?'Opened default apps. Choose NEXA as the digital assistant there.':'I could not open the default apps screen.';
+  }
+
   /* ---- notes, memory, lists ---- */
   const remember=/^(please )?/.test(t)&&hit(t,['remember','note','মনে ৰাখ','লিখি ৰাখ','याद रख']);
   const listAdd=t.match(/(?<![a-z0-9])(shopping list|bazar list|list|notes?)(?![a-z]).*(?<![a-z0-9])(add|lagao|kora|লগাও|जोड़ो)(?![a-z])/)||/(?<![a-z0-9])(add|lagao)(?![a-z]).*(?<![a-z0-9])(to )?(shopping list|list|notes?)(?![a-z])/.test(t);
@@ -1578,7 +1778,9 @@ async function handle(text){setState('thinking');$('say').textContent=text;
   try{r=await commandAction(text)}catch(e){console.warn('NEXA command failed',e)}
   if(!r){const act=localAction(text);if(act){try{r=await act}catch(e){r='I could not run that on this phone.'}}}
   if(!r)r=await reply(text);
-  if(!active)return;setState('speaking');$('say').textContent=r;await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
+  if(!active)return;setState('speaking');$('say').textContent=r;
+  try{const nv=NV();if(nv&&nv.widgetStatus&&r!==lastWidgetLine){lastWidgetLine=r;nv.widgetStatus({text:r}).catch(()=>{})}}catch(e){}
+  await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
 function listen(){const nv=NV();if(nv){nativeListen(nv);return}
   if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
   rec=new SR();rec.lang=voiceLang();rec.interimResults=true;rec.continuous=false;let done=false,last='';
@@ -1657,6 +1859,17 @@ $('nav').innerHTML='<div class="nb" id="nb"></div><aside class="dr"><div class="
  +'<div class="me"><div class="av" id="av">N</div><div><b id="wsn">Personal workspace</b><small>Local mode</small></div><button class="st" id="nst" aria-label="Settings">'+ico(I.sliders)+'</button></div></aside>';
 document.body.insertAdjacentHTML('beforeend','<div class="toast" id="toast"></div>');
 try{const hs=document.getElementById('haloStop');if(hs)hs.onclick=haloStop}catch(e){}
+/* Driving mode buttons: the panel is the only thing on screen, so each one is a real action. */
+try{
+  const dt=document.getElementById('driveTalk'),dr=document.getElementById('driveRead'),
+        dm=document.getElementById('driveMaps'),dc=document.getElementById('driveClose');
+  if(dt)dt.onclick=()=>{drivingRender();toggle()};
+  if(dr)dr.onclick=async()=>{const nv=NV();const r=nv&&nv.readNotifications?await nv.readNotifications().catch(()=>null):null;
+    const items=(r&&r.ok&&r.items)||[];
+    await speak(items.length?items.slice(0,4).map(x=>(x.app||'Message')+': '+(x.title||'')+' '+(x.text||'')).join('. '):'No notifications right now.')};
+  if(dm)dm.onclick=async()=>{const nv=NV();if(nv&&nv.map)await nv.map({query:'current location',mode:'navigate'}).catch(()=>null)};
+  if(dc)dc.onclick=async()=>{drivingOn=false;drivingRender();await speak('Driving mode off.')};
+}catch(e){}
 try{startAlerts()}catch(e){}
 let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1900)}
 const nav=$('nav'),closeNav=()=>nav.classList.remove('open'),HELLO='<div class="hello" id="hello"><b>Hi, I’m NEXA</b>Ask me anything or tell me what to do.</div>';

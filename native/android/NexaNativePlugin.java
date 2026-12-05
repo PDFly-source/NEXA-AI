@@ -441,6 +441,72 @@ public class NexaNativePlugin extends Plugin {
 
     // ------------------------------------------------------------------ screen
 
+    /** Pushes one short line into the home-screen widget. */
+    @PluginMethod
+    public void widgetStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        String text = call.getString("text", "");
+        try {
+            NexaWidgetProvider.push(getContext(), text);
+            result.put("ok", true);
+        } catch (Exception e) {
+            result.put("ok", false);
+            result.put("error", "widget");
+        }
+        result.put("text", text);
+        call.resolve(result);
+    }
+
+    /** Sends a spoken reply through the notification's own RemoteInput action. */
+    @PluginMethod
+    public void replyNotification(PluginCall call) {
+        JSObject result = new JSObject();
+        String text = call.getString("text", "");
+        boolean sent = NexaNotificationListener.sendReply(text);
+        result.put("ok", sent);
+        result.put("app", NexaNotificationListener.lastReplyApp());
+        if (!sent) result.put("error", "no-reply-target");
+        call.resolve(result);
+    }
+
+    /** Who called last, and whether that was a saved name or a bare number. */
+    @PluginMethod
+    public void lastCall(PluginCall call) {
+        JSObject result = new JSObject();
+        String who = NexaBridge.recall(getContext(), NexaBridge.KEY_LAST_CALL);
+        String name = who == null ? "" : who.trim();
+        boolean known = !name.isEmpty() && !name.matches("^[+0-9][0-9\\s\\-()]{4,}$");
+        result.put("ok", true);
+        result.put("who", name);
+        result.put("known", known);
+        result.put("spam", !name.isEmpty() && !known);
+        call.resolve(result);
+    }
+
+    /** Opens the system screen where NEXA can be chosen as the default assistant. */
+    @PluginMethod
+    public void openDefaultAppsSettings(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            result.put("ok", true);
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+                result.put("ok", true);
+                result.put("fallback", true);
+            } catch (Exception e2) {
+                result.put("ok", false);
+                result.put("error", "no-handler");
+            }
+        }
+        call.resolve(result);
+    }
+
     /**
      * Reports the app currently in front and whether NEXA must stay out of it. The shell asks
      * this before it starts listening or reading the screen, so the banking/OTP shield is a
