@@ -1,3 +1,12 @@
+## Checking the live voice path on a device
+
+```sh
+# which model the socket negotiated, and whether echo cancellation attached
+adb logcat -s NexaLive NexaWakeVoice
+# expected on a good run: "echo canceller enabled" then no "live model ... after:" lines
+# expected when a model is retired: "live model models/gemini-4-live after: ..."
+```
+
 > **Release note (2026-12-05):** This command reference describes routed commands and their expected bridge calls; it is not proof of physical-device behaviour. Current signed Android release is v0.8.0 (versionCode 800), source commit `6ff49f2`, release workflow #21. Native permission/service behaviour still needs testing on the target phone. The latest release verification is recorded in [HANDOVER](HANDOVER.md).
 
 # NEXA command reference

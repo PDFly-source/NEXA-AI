@@ -1,3 +1,14 @@
+## Update 2026-12-05 (v0.9.1) — Live model, key sync, barge-in
+
+- Live endpoint and model chain: IMPLEMENTED, PENDING DEVICE TEST. Confirm in logcat which
+  model the socket negotiates and that a rejected model retries instead of going silent.
+- Gemini key mirroring: IMPLEMENTED. Cold-background AI now has the key even with Remember
+  off; verify `AI key synced` in the Hey NEXA footer after saving a key.
+- Echo-safe barge-in: IMPLEMENTED. Tune `BARGE_RMS` (0.42) and `BARGE_GRACE_MS` (350) only
+  after a real speaker test on the Infinix device.
+- Still open from earlier phases: physical-device acceptance of v0.8.0/v0.9.x, real Assamese
+  voice quality, and the open PR reconciliation (#20, #18, #16, #13, #10, #6, #5).
+
 ## Update 2026-12-05 — v0.9.0 cold background session
 
 Implemented on `main` (`17f844d`), APK workflow PASS: cold-background command capture, native

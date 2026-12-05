@@ -1,3 +1,25 @@
+## 2026-12-05 v0.9.1 real-device traps — IMPLEMENTED, CI-verified, PENDING DEVICE TEST
+
+Three traps would have made the v0.9.0 live voice look broken on the phone. All three are
+fixed on `main` and compile-verified by the APK workflow; none is device-verified yet.
+
+| Trap | What actually happened | Fix |
+| --- | --- | --- |
+| Retired Live model | the socket opened on `gemini-2.0-flash-exp` and was rejected, so every turn silently dropped to device TTS | endpoint moved to `v1beta` `GenerativeService.BidiGenerateContent`; default `models/gemini-3.8-live`; a rejected handshake retries `gemini-4-live` then `gemini-2.0-flash-exp` before the recogniser fallback |
+| Key never reached the phone | `setAiConfig` only stored the key when Remember was ticked, so cold-background AI had no key | the active key is always mirrored; Remember defaults to on; only an explicit clear, or Remember off on save, wipes it; the Hey NEXA footer says `AI key synced` or `AI key missing` |
+| NEXA interrupted itself | speaker output crossed the 0.34 RMS barge-in gate | mic uses `VOICE_COMMUNICATION` with `AcousticEchoCanceler` + `NoiseSuppressor`; 350 ms grace after a turn starts; 5 consecutive 20 ms frames above 0.42 RMS required; `MODE_IN_COMMUNICATION` kept for the whole session |
+
+New owner-facing control: `Live voice model (Gemini Live)` in AI connections, default
+`gemini-3.8-live`, stored in native preferences, so a model retirement no longer needs an APK
+rebuild. Version is now 0.9.1 (versionCode 901).
+
+Verification on this commit: `validate:nexa-shell` PASS, native contract PASS (every bridge
+call matched), build PASS, smoke 112/112 on both mount styles, GitHub CI PASS, Pages PASS,
+Build NEXA Android APK PASS. `AcousticEchoCanceler` attachment, the model the socket actually
+negotiates, and barge-in feel are all **PENDING DEVICE TEST**; check logcat for
+`NexaLive: echo canceller enabled` and `live model models/... after: ...` when a model is
+rejected.
+
 ## 2026-12-05 v0.9.0 cold-background session, Gemini Live and local actions — IMPLEMENTED, CI-verified, PENDING DEVICE TEST
 
 Owner report: saying "Hey NEXA" in the background played "Yes?" and then went back to passive

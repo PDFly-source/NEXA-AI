@@ -1,3 +1,11 @@
+## Live voice model
+
+`AI connections` exposes a `Live voice model` field (default `gemini-3.8-live`). The value is
+mirrored to Android preferences and used by the cold-background wake service, so a Gemini Live
+model retirement is a settings change, not an APK rebuild. The active Gemini key is mirrored to
+the phone as soon as it is saved; `Remember my API key on this device` only controls whether the
+browser keeps its own copy.
+
 ## Current release — 2026-12-05
 
 **v0.8.0**, Android versionCode **800**, source commit `6ff49f227e20f94f35ce94524081121ddb116e86` (`6ff49f2`). Signed APK and AAB built in [release workflow #21](https://github.com/PDFly-source/NEXA-AI/actions/runs/47490434049). APK: `ai.nexa.personal`, minSdk 24, targetSdk 35, **43,169,855 bytes**, SHA-256 `6c4f08e9f5fb7eaf53cc355af8eefeb7b58329926c4c267c5833a994e59fd633`. Signature v2 and v3 verified, one RSA-2048 signer, zipalign verification successful, and the **same certificate** as 0.4.0 and 0.7.0 (SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`), so upgrade installs continue to work.
