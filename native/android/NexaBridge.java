@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -50,6 +51,7 @@ public final class NexaBridge {
     public static final String KEY_LAST_CALL = "lastCall";
     public static final String KEY_WIDGET_STATUS = "widgetStatus";
     public static final String KEY_WAKE_AT = "lastWakeAt";
+    public static final String KEY_THEME_ACCENT = "themeAccent";
     public static final String KEY_TTS_LANG = "ttsLang";
     public static final String KEY_TTS_GENDER = "ttsGender";
 
@@ -362,6 +364,17 @@ public final class NexaBridge {
             });
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
         } catch (Exception ignored) {}
+    }
+
+    /** The orb accent the shell last applied, so the bubble ring matches the theme. */
+    public static int themeAccent(Context ctx) {
+        String stored = recall(ctx, KEY_THEME_ACCENT);
+        if (stored == null || stored.isEmpty()) return 0xFFA855F7;
+        try {
+            return Color.parseColor(stored.startsWith("#") ? stored : "#" + stored);
+        } catch (Exception e) {
+            return 0xFFA855F7;
+        }
     }
 
     public static void stopSpeaking() {

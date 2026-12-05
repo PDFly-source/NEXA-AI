@@ -13,6 +13,10 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
+import android.app.Person;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -55,9 +59,16 @@ public class NexaVoiceService extends Service implements RecognitionListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean awaitingCommand = false;
     private long commandDeadline = 0L;
-    private WindowManager windowManager;
-    private View bubble;
-    private boolean bubbleShown = false;
+    /* live session: the call-style notification the user can hang up from anywhere */
+    private static final int SESSION_NOTIFICATION_ID = 4214;
+    private static final String SESSION_CHANNEL_ID = "nexa-live-session";
+    private boolean sessionActive = false;
+    private boolean muted = false;
+    private long sessionStartedAt = 0L;
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
+    public static final String ACTION_HANGUP = "ai.nexa.personal.action.HANGUP";
+    public static final String ACTION_MUTE = "ai.nexa.personal.action.MUTE";
 
     private static final String[] WAKE_PHRASES = new String[] {
         "hey nexa", "hey nex", "hey next", "hey nexus", "ok nexa", "okay nexa", "hi nexa", "hey nixa"
@@ -77,10 +88,18 @@ public class NexaVoiceService extends Service implements RecognitionListener {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (ACTION_HANGUP.equals(action)) {
+            endSession();
+            startListening(400);
+            return START_STICKY;
+        }
+        if (ACTION_MUTE.equals(action)) {
+            toggleMute();
+            return START_STICKY;
+        }
         startInForeground();
         running = true;
         stopped = false;
-        if (NexaBridge.overlayAllowed(this)) showBubble(false);
         startListening(0);
         return START_STICKY;
     }
@@ -103,6 +122,21 @@ public class NexaVoiceService extends Service implements RecognitionListener {
     }
 
     // ------------------------------------------------------------------ foreground
+
+    private void createSessionChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            NotificationChannel channel = new NotificationChannel(
+                SESSION_CHANNEL_ID, "NEXA live session", NotificationManager.IMPORTANCE_HIGH
+            );
+            channel.setDescription("Shows the active NEXA voice session with hang up and mute.");
+            channel.setShowBadge(false);
+            channel.setSound(null, null);
+            manager.createNotificationChannel(channel);
+        } catch (Exception ignored) {}
+    }
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
@@ -143,6 +177,147 @@ public class NexaVoiceService extends Service implements RecognitionListener {
         return builder.build();
     }
 
+    /**
+     * The active session as a call: timer, Hang up in red, Mute in grey. CallStyle is what
+     * Android keeps alive when the screen is off and other apps are in front, which is the
+     * difference between "the bubble sometimes works" and a session that stays connected.
+     */
+    private Notification buildSessionNotification() {
+        Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent openIntent = PendingIntent.getActivity(this, 10, open, flags);
+
+        Intent hang = new Intent(this, NexaVoiceService.class).setAction(ACTION_HANGUP);
+        PendingIntent hangIntent = PendingIntent.getService(this, 11, hang, flags);
+        Intent mute = new Intent(this, NexaVoiceService.class).setAction(ACTION_MUTE);
+        PendingIntent muteIntent = PendingIntent.getService(this, 12, mute, flags);
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(this, SESSION_CHANNEL_ID)
+            : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setWhen(sessionStartedAt)
+            .setUsesChronometer(true)
+            .setShowWhen(true)
+            .addAction(new Notification.Action.Builder(null, muted ? "Unmute" : "Mute", muteIntent).build())
+            .addAction(new Notification.Action.Builder(null, "Hang up", hangIntent).build());
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Person me = new Person.Builder().setName("NEXA Assistant").setImportant(true).build();
+            return new Notification.Builder(this, SESSION_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentIntent(openIntent)
+                .setOngoing(true)
+                .setWhen(sessionStartedAt)
+                .setUsesChronometer(true)
+                .setShowWhen(true)
+                .setStyle(Notification.CallStyle.forOngoingCall(me, hangIntent))
+                .addAction(new Notification.Action.Builder(null, muted ? "Unmute" : "Mute", muteIntent).build())
+                .build();
+        }
+        return builder.setContentTitle("NEXA Assistant")
+            .setContentText(muted ? "Muted" : "Listening")
+            .build();
+    }
+
+    private void startSession() {
+        if (sessionActive) return;
+        sessionActive = true;
+        sessionStartedAt = System.currentTimeMillis();
+        createSessionChannel();
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.notify(SESSION_NOTIFICATION_ID, buildSessionNotification());
+        } catch (Exception e) {
+            Log.w(TAG, "session notification failed", e);
+        }
+        requestFocus();
+        NexaBubble.setAccent(NexaBridge.themeAccent(this));
+        NexaBubble.show(this, bubbleActions());
+    }
+
+    private void endSession() {
+        sessionActive = false;
+        muted = false;
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(SESSION_NOTIFICATION_ID);
+        } catch (Exception ignored) {}
+        abandonFocus();
+        NexaBubble.hide(this);
+    }
+
+    private void toggleMute() {
+        muted = !muted;
+        if (muted) {
+            try { if (recognizer != null) recognizer.cancel(); } catch (Exception ignored) {}
+            listening = false;
+        } else {
+            startListening(250);
+        }
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null && sessionActive) manager.notify(SESSION_NOTIFICATION_ID, buildSessionNotification());
+        } catch (Exception ignored) {}
+    }
+
+    private NexaBubble.Actions bubbleActions() {
+        return new NexaBubble.Actions() {
+            @Override public void onMuteToggle() { toggleMute(); }
+            @Override public boolean isMuted() { return muted; }
+            @Override public void onStop() {
+                endSession();
+                stopEverything();
+                stopSelf();
+            }
+            @Override public void onOpen() {
+                try {
+                    startActivity(NexaBubble.openApp(NexaVoiceService.this));
+                } catch (Exception ignored) {}
+            }
+        };
+    }
+
+    private void requestFocus() {
+        try {
+            if (audioManager == null) audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build())
+                    .build();
+                audioManager.requestAudioFocus(focusRequest);
+            } else {
+                audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+            }
+            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        } catch (Exception e) {
+            Log.w(TAG, "audio focus: " + e);
+        }
+    }
+
+    private void abandonFocus() {
+        try {
+            if (audioManager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest);
+            } else {
+                audioManager.abandonAudioFocus(null);
+            }
+            audioManager.setMode(AudioManager.MODE_NORMAL);
+        } catch (Exception ignored) {}
+    }
+
     private void startInForeground() {
         try {
             Notification notification = buildNotification();
@@ -157,6 +332,7 @@ public class NexaVoiceService extends Service implements RecognitionListener {
     }
 
     private void stopEverything() {
+        endSession();
         stopped = true;
         running = false;
         listening = false;
@@ -168,7 +344,7 @@ public class NexaVoiceService extends Service implements RecognitionListener {
             }
         } catch (Exception ignored) {}
         recognizer = null;
-        hideBubble();
+        NexaBubble.hide(this);
         try {
             stopForeground(true);
         } catch (Exception ignored) {}
@@ -227,7 +403,7 @@ public class NexaVoiceService extends Service implements RecognitionListener {
     private void onWakeWord() {
         NexaBridge.remember(this, NexaBridge.KEY_WAKE_AT, String.valueOf(System.currentTimeMillis()));
         NexaBridge.speak(this, "Yes?");
-        if (NexaBridge.overlayAllowed(this)) showBubble(true);
+        startSession();
         awaitingCommand = true;
         commandDeadline = System.currentTimeMillis() + 9000L;
         handler.postDelayed(new Runnable() {
@@ -252,7 +428,7 @@ public class NexaVoiceService extends Service implements RecognitionListener {
             command + "\n" + System.currentTimeMillis()
         );
         NexaBridge.notifyCommand(this, command);
-        hideBubble();
+        NexaBubble.hide(this);
         Log.i(TAG, "command captured: " + command);
     }
 
@@ -260,7 +436,6 @@ public class NexaVoiceService extends Service implements RecognitionListener {
 
     @Override public void onReadyForSpeech(Bundle params) {}
     @Override public void onBeginningOfSpeech() {}
-    @Override public void onRmsChanged(float rmsdB) {}
     @Override public void onBufferReceived(byte[] buffer) {}
     @Override public void onEndOfSpeech() {}
 
@@ -306,70 +481,9 @@ public class NexaVoiceService extends Service implements RecognitionListener {
 
     // ------------------------------------------------------------------ bubble
 
-    private void showBubble(boolean withHint) {
-        if (bubbleShown) return;
-        try {
-            windowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-            if (windowManager == null) return;
-            TextView view = new TextView(this);
-            view.setText(withHint ? "NEXA is here" : "NEXA");
-            view.setTextColor(Color.WHITE);
-            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            view.setGravity(Gravity.CENTER);
-            GradientDrawable background = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, new int[] { 0xFF22D3EE, 0xFFA855F7 }
-            );
-            background.setCornerRadius(64f);
-            view.setBackground(background);
-            int size = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, withHint ? 96 : 64, getResources().getDisplayMetrics());
-            int height = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 64, getResources().getDisplayMetrics());
-
-            int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-            WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                size, height, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT
-            );
-            params.gravity = Gravity.BOTTOM | Gravity.END;
-            params.x = 24;
-            params.y = 180;
-
-            view.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    try {
-                        Intent open = new Intent(NexaVoiceService.this, MainActivity.class);
-                        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                        startActivity(open);
-                    } catch (Exception ignored) {}
-                }
-            });
-            view.setOnTouchListener(new View.OnTouchListener() {
-                public boolean onTouch(View v, MotionEvent event) {
-                    if (event.getAction() == MotionEvent.ACTION_UP) v.performClick();
-                    return false;
-                }
-            });
-
-            windowManager.addView(view, params);
-            bubble = view;
-            bubbleShown = true;
-            handler.postDelayed(new Runnable() {
-                public void run() {
-                    hideBubble();
-                }
-            }, withHint ? 20000 : 6000);
-        } catch (Exception e) {
-            Log.w(TAG, "bubble failed", e);
-        }
-    }
-
-    private void hideBubble() {
-        try {
-            if (bubble != null && windowManager != null) windowManager.removeView(bubble);
-        } catch (Exception ignored) {}
-        bubble = null;
-        bubbleShown = false;
+    /** Live amplitude for the bubble bars, so they move with the voice instead of guessing. */
+    @Override
+    public void onRmsChanged(float rmsdB) {
+        NexaBubble.setLevel(Math.max(0f, Math.min(1f, (rmsdB + 2f) / 12f)));
     }
 }

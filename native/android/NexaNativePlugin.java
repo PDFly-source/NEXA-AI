@@ -1191,6 +1191,10 @@ public class NexaNativePlugin extends Plugin {
     public void setTheme(PluginCall call) {
         String primary = call.getString("primary", "#a855f7");
         String accent = call.getString("accent", primary);
+        // Remembered so the floating bubble ring and the live session use the same colour
+        // even when the WebView is not running.
+        NexaBridge.remember(getContext(), NexaBridge.KEY_THEME_ACCENT, primary);
+        NexaBubble.setAccent(NexaBridge.themeAccent(getContext()));
         try {
             final int statusColor = android.graphics.Color.parseColor(primary);
             final int navColor = android.graphics.Color.parseColor(accent);
