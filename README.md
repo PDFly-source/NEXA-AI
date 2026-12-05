@@ -1,7 +1,7 @@
 ## v1.0.0 — Rox-grade engine, signed build — 2026-12-05
 
 NEXA now runs the two-brain architecture the Rox blueprint asks for, while the orb and Type
-Mode stay exactly NEXA's own. Full blueprint-to-code map: [docs/ROX-PARITY.md](docs/ROX-PARITY.md).
+Mode stay exactly NEXA's own. Full blueprint-to-code map: [docs/ROX-PARITY.md](docs/ROX-PARITY.md). The full architecture reference is [docs/ROX-AI-A-TO-Z.md](docs/ROX-AI-A-TO-Z.md).
 
 - **Real function calling.** `NexaAi` sends the tool schema from the new `NexaTools` to
   Gemini, receives a `functionCall`, runs it on the phone, hands the real result back and only
