@@ -110,11 +110,30 @@ public class NexaWakeService extends Service
     @Override
     public void onCreate() {
         super.onCreate();
-        audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        try {
+            audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        } catch (Throwable e) {
+            Log.e("NexaCrash", "wake onCreate failed", e);
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            return handleStart(intent);
+        } catch (Throwable e) {
+            // A bad model load, socket or audio claim must not become "NEXA AI has stopped".
+            Log.e("NexaCrash", "wake onStartCommand failed", e);
+            NexaCrashGuard.last = "wake service: " + e.getClass().getSimpleName();
+            try { updatePassive("Wake listener stopped: " + e.getClass().getSimpleName()); } catch (Throwable ignored) {}
+            running = false;
+            foregroundClaimed = false;
+            try { stopSelf(); } catch (Throwable ignored) {}
+            return START_NOT_STICKY;
+        }
+    }
+
+    private int handleStart(Intent intent) {
         String action = intent == null ? ACTION_START : intent.getAction();
         if (ACTION_STOP.equals(action)) {
             shutdown();
@@ -155,7 +174,7 @@ public class NexaWakeService extends Service
 
     @Override
     public void onDestroy() {
-        shutdown();
+        try { shutdown(); } catch (Throwable e) { Log.e("NexaCrash", "wake shutdown failed", e); }
         super.onDestroy();
     }
 

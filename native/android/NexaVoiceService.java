@@ -84,6 +84,18 @@ public class NexaVoiceService extends Service implements RecognitionListener {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            return handleStart(intent);
+        } catch (Throwable e) {
+            Log.e("NexaCrash", "voice onStartCommand failed", e);
+            NexaCrashGuard.last = "voice service: " + e.getClass().getSimpleName();
+            running = false;
+            try { stopSelf(); } catch (Throwable ignored) {}
+            return START_NOT_STICKY;
+        }
+    }
+
+    private int handleStart(Intent intent) {
         String action = intent == null ? ACTION_START : intent.getAction();
         if (ACTION_STOP.equals(action)) {
             stopEverything();
