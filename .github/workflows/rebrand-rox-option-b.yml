@@ -63,6 +63,10 @@ jobs:
           # Authorities must be unique to the new package. Keep component class names
           # and compiled application classes intact to avoid breaking the original code.
           s = s.replace(old + ".", new + ".")
+          # Manifest component class names are resolved relative to the manifest package.
+          # Keep the original compiled DEX class namespace by expanding relative names.
+          s = re.sub(r'(android:(?:name|targetActivity)=")\\.([^"]+)"',
+                     lambda m: m.group(1) + old + "." + m.group(2) + '"', s)
           s = re.sub(r'android:label="[^"]+"', 'android:label="NEXA AI"', s, count=1)
           manifest.write_text(s, encoding="utf-8")
 
