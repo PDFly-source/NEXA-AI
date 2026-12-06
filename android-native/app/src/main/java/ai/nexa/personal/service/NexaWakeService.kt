@@ -406,7 +406,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun missingAnswer(): String {
-        if (NexaPrefs.geminiKey.isBlank()) return "Gemini key add karo AI connections me, phir main jawab dungi."
+        if (!NexaAiClient.ready()) return "Secure NEXA gateway is not configured yet. Please try again later."
         /* Show the real cause instead of blaming the owner's connection. */
         val why = NexaAiClient.lastError
         return if (why.isNullOrBlank()) "Abhi jawab nahi mila. Internet check karo." else "Abhi jawab nahi mila: $why"
@@ -535,7 +535,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     // ------------------------------------------------------------------ live speech-to-speech
 
     /**
-     * Opens the Gemini Live duplex session. Returns false when there is no key or no output
+     * Opens the Gemini Live duplex session. Returns false when the secure gateway is unavailable or there is no output
      * device, so the caller can drop to the offline recogniser without telling the owner
      * about a developer error.
      */
