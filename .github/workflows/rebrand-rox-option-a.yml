@@ -84,7 +84,7 @@ jobs:
               z.extractall("branding")
           b = Path("branding")
           for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
-              src = b / "NEXA-ANDROID-BRANDING-ASSETS" / "mipmap-" + Path(density) / "ic_launcher.png"
+              src = b / "NEXA-ANDROID-BRANDING-ASSETS" / f"mipmap-{density}" / "ic_launcher.png"
               if not src.exists():
                   src = b / f"mipmap-{density}" / "ic_launcher.png"
               if not src.exists():
