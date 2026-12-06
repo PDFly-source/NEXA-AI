@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaPrefs
-import ai.nexa.personal.BuildConfig
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -47,12 +46,15 @@ object NexaAiClient {
 
     private val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
 
-    fun ready(): Boolean = BuildConfig.NEXA_GATEWAY_BASE_URL.startsWith("https://")
+    fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
 
     /** Returns the spoken-sized answer, or null when there is no key or no answer. */
     fun ask(ctx: Context, prompt: String, lang: String): String? {
         val text = prompt.trim()
         if (text.isEmpty()) return null
+        val key = NexaPrefs.geminiKey
+        if (key.isBlank()) return null
+
         val memory = try {
             NexaMemory.get(ctx).contextBlock()
         } catch (e: Exception) {
@@ -65,7 +67,7 @@ object NexaAiClient {
         for (model in models) {
             lastModel = model
             try {
-                val answer = callWithTools(ctx, model, system, text)
+                val answer = callWithTools(ctx, key, model, system, text)
                 if (!answer.isNullOrBlank()) {
                     remember(ctx, text, answer)
                     return answer.trim()
@@ -126,7 +128,7 @@ object NexaAiClient {
         return config
     }
 
-    private fun callWithTools(ctx: Context, model: String, system: String, prompt: String): String? {
+    private fun callWithTools(ctx: Context, key: String, model: String, system: String, prompt: String): String? {
         val contents = JSONArray()
             .put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt))))
         val tools = JSONArray().put(JSONObject().put("functionDeclarations", NexaTools.schema()))
@@ -139,7 +141,7 @@ object NexaAiClient {
                 .put("tools", tools)
                 .put("generationConfig", generationConfig(model))
 
-            var (code, candidate) = post(model, body)
+            var (code, candidate) = post(key, model, body)
             if (candidate == null && code == 400) {
                 // A rejected tool schema must never cost the owner the answer: ask again
                 // without tools and let the text come back plain.
@@ -147,7 +149,7 @@ object NexaAiClient {
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                     .put("contents", contents)
                     .put("generationConfig", generationConfig(model))
-                val retry = post(model, plain)
+                val retry = post(key, model, plain)
                 code = retry.first
                 candidate = retry.second
             }
@@ -212,10 +214,11 @@ object NexaAiClient {
         return if (message.isNullOrBlank()) name else "$name: $message"
     }
 
-    private fun post(model: String, body: JSONObject): Pair<Int, JSONObject?> {
-        val url = BuildConfig.NEXA_GATEWAY_BASE_URL + "/v1beta/models/" + model + ":generateContent"
+    private fun post(key: String, model: String, body: JSONObject): Pair<Int, JSONObject?> {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val request = Request.Builder()
             .url(url)
+            .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody(JSON.toMediaType()))
             .build()
         return try {
@@ -237,16 +240,25 @@ object NexaAiClient {
         }
     }
 
+    /** Real diagnostic for Self Test: the exact reason, never an endless spinner. */
     fun diagnose(ctx: Context): String {
-        val request = Request.Builder().url(BuildConfig.NEXA_GATEWAY_BASE_URL + "/health").get().build()
+        val key = NexaPrefs.geminiKey.trim()
+        if (key.isEmpty()) return "No API key saved"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models"
+        val request = Request.Builder().url(url).header("x-goog-api-key", key).get().build()
         return try {
             client.newCall(request).execute().use { response ->
+                val reason = response.message.ifBlank { "request rejected" }
                 when {
-                    response.isSuccessful -> if (JSONObject(response.body?.string().orEmpty()).optBoolean("geminiConfigured", false)) "Connected" else "Worker secret missing"
-                    response.code == 429 -> "Rate limit reached; try again shortly"
-                    else -> "Gateway HTTP " + response.code
+                    response.isSuccessful -> "Connected"
+                    response.code == 400 -> "HTTP 400: invalid key or bad request"
+                    response.code == 403 -> "HTTP 403: API not enabled for this key"
+                    response.code == 429 -> "HTTP 429: quota exceeded"
+                    else -> "HTTP ${response.code}: $reason"
                 }
             }
-        } catch (t: Throwable) { describe(t) }
+        } catch (t: Throwable) {
+            describe(t)
+        }
     }
 }
