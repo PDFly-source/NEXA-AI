@@ -15,6 +15,7 @@ android {
         versionCode = 10009
         versionName = "1.0.9"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
+        buildConfigField("String", "NEXA_GATEWAY_BASE_URL", "\"https://nexa-gemini-proxy.sbn50088.workers.dev\"")
     }
 
     signingConfigs {
