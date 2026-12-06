@@ -32,6 +32,13 @@ jobs:
         working-directory: android-native
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
+      # The release variant differs from debug by the signing config and the ProGuard files, so
+      # compiling it here proves proguard-rules.pro parses and the release sources build without
+      # waiting for the production gate. No keystore is supplied, so this stays unsigned.
+      - name: Compile the release variant (unsigned)
+        working-directory: android-native
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
       - name: Report build facts
         run: |
           APK=android-native/app/build/outputs/apk/debug/app-debug.apk

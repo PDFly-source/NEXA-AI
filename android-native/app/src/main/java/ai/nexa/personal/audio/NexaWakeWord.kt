@@ -158,16 +158,40 @@ class NexaWakeWord(private val ctx: Context) {
 
     fun accept(buffer: ShortArray, read: Int): Boolean {
         val engine = recognizer ?: return false
-        return try {
+        val matched = try {
             engine.acceptWaveForm(buffer, read)
             val partial = engine.partialResult
             val text = JSONObject(partial).optString("partial", "").lowercase()
             val finalText = JSONObject(engine.finalResult).optString("text", "").lowercase()
             text.contains("nexa") || finalText.contains("nexa")
-        } catch (e: Exception) {
-            Log.w(TAG, "accept failed", e)
+        } catch (t: Throwable) {
+            Log.w(TAG, "accept failed", t)
             false
         }
+        if (!matched) return false
+        return allowDetection()
+    }
+
+    /**
+     * Rox-style trigger guard: more than MAX_DETECTIONS in a minute means the room is echoing
+     * NEXA back into its own microphone (speaker bleed, TV, another assistant), so the trigger
+     * goes quiet for COOLDOWN_MS instead of opening session after session.
+     */
+    private fun allowDetection(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now < mutedUntil) {
+            Log.i(TAG, "wake trigger suppressed until $mutedUntil")
+            return false
+        }
+        detections.addLast(now)
+        while (detections.isNotEmpty() && now - detections.first() > WINDOW_MS) detections.removeFirst()
+        if (detections.size > MAX_DETECTIONS) {
+            mutedUntil = now + COOLDOWN_MS
+            detections.clear()
+            Log.w(TAG, "too many wake detections, muting the trigger for ${COOLDOWN_MS / 1000}s")
+            return false
+        }
+        return true
     }
 
     fun reset() {
@@ -190,7 +214,15 @@ class NexaWakeWord(private val ctx: Context) {
         model = null
     }
 
+    private val detections = java.util.ArrayDeque<Long>()
+    @Volatile
+    private var mutedUntil = 0L
+
     companion object {
+        private const val WINDOW_MS = 60_000L
+        private const val MAX_DETECTIONS = 5
+        private const val COOLDOWN_MS = 60_000L
+
         private const val TAG = "NexaWakeWord"
         private const val GRAMMAR = """["hey nexa", "hey nexa ai", "nexa", "[unk]"]"""
         /** vosk_api.h: 0 = default, 1 = eager (shortest wait for a commit). */
