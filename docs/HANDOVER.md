@@ -1,3 +1,23 @@
+## v1.0.6 (versionCode 10006) — key field, lit orb, wake model download, opaque type mode
+
+- **API key:** `NexaField` sets text, cursor, placeholder and container colours explicitly, so
+  typed text is white on obsidian instead of invisible. The key field is always editable (masked
+  with `PasswordVisualTransformation`, never a value of bullets), with **Save Key**, a **Remember
+  API key** toggle backed by a session-only fallback, and a green `API key saved ✓ (AIza...xxxx)`
+  pill. Single source of truth: `NexaPrefs.geminiKey` (EncryptedSharedPreferences), which
+  `NexaAiClient`, the Live session, type mode and Self Test all read.
+- **Type mode:** opaque `#06060C` sheet, one tap = one send (1200 ms debounce), live key read, and
+  an `Add API Key` shortcut into Profile & Settings when the key is empty.
+- **Orb:** lit plasma sphere — accent bloom, magenta-to-violet body gradient, two drifting swirls,
+  specular highlight and rim light — under the existing rotating tick ring and counter-rotating
+  cyan dotted ring.
+- **Wake model:** `NexaWakeModel.download` reports real 0-100 progress. The main screen and the
+  Turn on Hey NEXA modal show a `Download Hey NEXA model` pill with a progress bar and start the
+  service themselves; the status line shows `Tap the mic to start` instead of claiming a listener
+  that cannot start.
+- **Verified:** NEXA CI and the Android debug APK build are green on `ea414a8`. No signed release
+  was built; that still needs `DEPLOY-PRODUCTION`. Nothing here is device-verified yet.
+
 ## Published production release v1.0.5 — 2026-12-06
 
 Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.5
