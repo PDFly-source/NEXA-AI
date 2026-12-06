@@ -1,3 +1,25 @@
+## v1.0.5 (versionCode 10005) — studio UI, settings popover, profile and self test
+
+- **UI:** ambient radial glow tinted by the orb colour, glass circular top bar (canvas glyphs,
+  no icon-font dependency), orb halo with rotating tick ring and counter-rotating cyan dotted
+  ring driven by real RMS, live status row, waveform pill and green call controls with side
+  mute and camera buttons.
+- **Settings popover:** Colour (12 swatches, live accent), Screen reading, Screen control,
+  Hey NEXA (starts the service and opens the Ready/Allowed modal), Bubble on Hey NEXA,
+  Call assistant, Notification access — all wired to NexaPrefs and the real services.
+- **Profile & Settings:** name, Male/Female voice, masked Gemini key with Show/Clear,
+  memory box, saved facts, reminders, routines (run sends the routine text to the session),
+  `Created by Prasanta (PKD) • NEXA Developer` footer and Self Test.
+- **Self Test:** live HTTPS check of the saved Gemini key, memory check and the 13 permission
+  rows with real OS state and working Fix buttons.
+- **Tools:** 27 declarations now, twelve added (read_screen, tap_text, type_text, open_url,
+  web_search, map_location, draft_sms, find_contact, vibrate, network_status, set_brightness,
+  set_dnd). Manifest gains call log, SMS, exact alarm, DND and write-settings permissions.
+- **Verified:** CI run 47633973831 and Android APK build run 47633973843 both green on d2f258a.
+  No signed production APK is published: that waits for the owner's `DEPLOY-PRODUCTION`.
+- **Not done:** full 128-tool parity (27 of them are real), neural TTS, per-fact memory editing
+  (the screen can clear memory, not edit one fact), and every device test is still NOT TESTED.
+
 ## v1.0.1 — pure native Kotlin + Compose, zero WebView — 2026-12-06
 
 The hybrid layer is gone. `android-native/` is a real Gradle project: `MainActivity` is a
