@@ -1,3 +1,23 @@
+## Published production release v1.0.7 — 2026-12-06
+
+Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.7
+(tag on `4bc06cf`).
+
+- Assets: `NEXA-1.0.7-release-signed.apk` (48,355,832 B), `NEXA-1.0.7-release.aab` (21,279,827 B),
+  `NEXA-1.0.7-signature-verification.txt`.
+- Build facts: package `ai.nexa.personal`, versionName 1.0.7, versionCode 10007, minSdk 24,
+  targetSdk 35, APK SHA-256 `8e0091bdae6887b3d5ebeafca764e23f239c32984e0240adde19acbb89b4ef58`,
+  AAB SHA-256 `76ce83e3a7c774eeb7c46954d02df5e694f349ed911c1b69df957362d3ddba6f`,
+  v2 + v3 verified, zipalign OK, signer certificate unchanged (`36fa115f…22de`), so it installs
+  over 1.0.6 and keeps user data. Workflow run 47645658362. The published APK was re-downloaded
+  and its SHA-256 matched.
+- Root cause fixed: a rejected Gemini request (invalid tool schema or wrong Live model) returned a
+  silent null, so chat said "Abhi jawab nahi mila" and Self Test stayed amber. Now the client
+  retries without tools on HTTP 400, reports the real HTTP reason in Self Test, and tries the
+  native-audio Live model before the 2.0 live fallback.
+- **Not device-tested.** Whether Google accepts the Live model names for this key, and every
+  wake/bubble/tool behaviour, still needs the Infinix run.
+
 ## Published production release v1.0.6 — 2026-12-06
 
 Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.6
