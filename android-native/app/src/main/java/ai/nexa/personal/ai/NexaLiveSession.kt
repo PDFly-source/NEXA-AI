@@ -289,8 +289,8 @@ class NexaLiveSession(
         const val ENDPOINT =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
 
-        const val MODEL_PRIMARY = "models/gemini-2.0-flash-live-001"
-        const val MODEL_FALLBACK = "models/gemini-2.5-flash-native-audio-preview-09-2025"
+        const val MODEL_PRIMARY = "models/gemini-2.5-flash-native-audio-preview-09-2025"
+        const val MODEL_FALLBACK = "models/gemini-2.0-flash-live-001"
         val MODELS = listOf(MODEL_PRIMARY, MODEL_FALLBACK)
 
         const val VOICE_FEMALE = "Aoede"
