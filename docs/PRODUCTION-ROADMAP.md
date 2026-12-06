@@ -1,3 +1,21 @@
+## Published production release v1.0.6 — 2026-12-06
+
+Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.6
+(tag on `89f52c6`).
+
+- Assets: `NEXA-1.0.6-release-signed.apk` (48,355,832 B), `NEXA-1.0.6-release.aab` (21,275,953 B),
+  `NEXA-1.0.6-signature-verification.txt`.
+- Build facts: package `ai.nexa.personal`, versionName 1.0.6, versionCode 10006, minSdk 24,
+  targetSdk 35, APK SHA-256 `e180c98fa9de7431cfc022f943917dca63bc216978f4bbbfe0624bf8ee9fe6a6`,
+  AAB SHA-256 `49c809220a3faa9ca4256dea48acc2978e13f886f7543a034a7d61455f4d3749`,
+  v2 + v3 signatures verified, zipalign OK, signer certificate SHA-256
+  `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de` (unchanged from 1.0.5, so it
+  installs over the existing app and keeps user data). Workflow run 47641248001.
+- The published asset was re-downloaded and its SHA-256 matched the build.
+- **Not device-tested.** Wake word, the 27 tools, the Self Test checklist, the key field and the
+  new orb are source- and CI-verified only. Full 128-tool parity, neural TTS and per-fact memory
+  editing remain open.
+
 ## v1.0.6 (versionCode 10006) — key field, lit orb, wake model download, opaque type mode
 
 - **API key:** `NexaField` sets text, cursor, placeholder and container colours explicitly, so
