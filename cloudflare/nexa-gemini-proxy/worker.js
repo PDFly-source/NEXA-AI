@@ -125,7 +125,7 @@ export default {
       upstreamHeaders.delete("Cookie");
       upstreamHeaders.delete("x-nexa-gemini-key");
       upstreamHeaders.set("x-goog-api-key", key);
-      const upstreamUrl = "https://generativelanguage.googleapis.com" + livePath;
+      const upstreamUrl = "https://generativelanguage.googleapis.com" + livePath + "?key=" + encodeURIComponent(key);
       try {
         return await fetch(new Request(upstreamUrl, { method: "GET", headers: upstreamHeaders }));
       } catch {
