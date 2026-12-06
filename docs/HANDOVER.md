@@ -1,3 +1,23 @@
+## Published production release v1.0.5 — 2026-12-06
+
+Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.5
+(tag `v1.0.5` -> commit `a9cfdac`).
+
+- Assets: `NEXA-1.0.5-release-signed.apk` (48,355,822 B, SHA-256
+  `c3edb23ed2c0b5ab1b9a77f47d3876f028a2941c697e5f8395b5e3dd8b6d2c90`),
+  `NEXA-1.0.5-release.aab` (21,266,407 B, SHA-256
+  `09c151982376c316cad3764c5e7a8e375adcc19c752a2f6d20d4ba5e3f209345`) and
+  `NEXA-1.0.5-signature-verification.txt`.
+- Build: signed release run 47638003106 on `a9cfdac`; versionName 1.0.5 / versionCode 10005,
+  package `ai.nexa.personal`, minSdk 24, targetSdk 35, v2 + v3 verified, zipalign OK,
+  certificate SHA-256 `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`
+  (unchanged production identity, installs over the existing app and keeps user data).
+- The published asset was downloaded again and hashed: it matches the verified build exactly.
+- Device status: NOT TESTED. CI and signing are proven; wake word, permissions, tools and the new
+  UI still need the on-device checklist on the Infinix Android 16 phone.
+- Known gaps: 27 native tools implemented (not the full 128), neural TTS not shipped, memory screen
+  can clear facts but not edit a single fact.
+
 ## v1.0.5 (versionCode 10005) — studio UI, settings popover, profile and self test
 
 - **UI:** ambient radial glow tinted by the orb colour, glass circular top bar (canvas glyphs,
