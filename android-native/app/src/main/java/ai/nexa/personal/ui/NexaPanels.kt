@@ -405,7 +405,7 @@ internal fun TypeModePanel(
                             .padding(14.dp)
                     ) {
                         Text(
-                            "Connect the secure NEXA gateway to enable live AI responses.",
+                            "Add your Gemini API key in Profile & Settings and I will answer here.",
                             color = NexaText,
                             fontSize = 13.sp
                         )
@@ -443,6 +443,10 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
+    var key by remember { mutableStateOf(NexaPrefs.geminiKey) }
+    var showKey by remember { mutableStateOf(false) }
+    var rememberKey by remember { mutableStateOf(true) }
+    var keyPill by remember { mutableStateOf("") }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
     var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
     var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
@@ -485,12 +489,76 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             }
 
             Spacer(Modifier.height(14.dp))
-            Label("AI connection")
-            Text(
-                "NEXA uses its secure cloud gateway. Gemini credentials are managed server-side and are never entered or stored in this app.",
-                color = NexaMuted,
-                fontSize = 12.sp
+            Label("Gemini API key")
+            NexaField(
+                value = key,
+                onValueChange = { key = it; keyPill = "" },
+                placeholder = "AIza...",
+                modifier = Modifier.fillMaxWidth(),
+                visual = if (showKey) {
+                    androidx.compose.ui.text.input.VisualTransformation.None
+                } else {
+                    androidx.compose.ui.text.input.PasswordVisualTransformation()
+                }
             )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Remember API key", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Switch(checked = rememberKey, onCheckedChange = { rememberKey = it })
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                /* The save is explicit: trim, persist to the same store every AI path reads, confirm. */
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFA855F7))
+                        .clickable {
+                            val clean = key.trim()
+                            if (clean.isEmpty()) {
+                                keyPill = "Enter a key first"
+                            } else {
+                                key = clean
+                                if (rememberKey) {
+                                    NexaPrefs.sessionKey = ""
+                                    NexaPrefs.geminiKey = clean
+                                } else {
+                                    NexaPrefs.clearKey()
+                                    NexaPrefs.sessionKey = clean
+                                }
+                                keyPill = "API key saved ✓ (${clean.take(4)}...${clean.takeLast(4)})"
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text("Save Key", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Choice(if (showKey) "Hide" else "Show", false) { showKey = !showKey }
+                Choice("Clear key", false) {
+                    key = ""
+                    keyPill = ""
+                    NexaPrefs.clearKey()
+                }
+            }
+            if (keyPill.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                val okPill = keyPill.startsWith("API key saved")
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (okPill) NexaGreen.copy(alpha = 0.16f) else NexaAmber.copy(alpha = 0.16f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        keyPill,
+                        color = if (okPill) NexaGreen else NexaAmber,
+                        fontSize = 12.sp
+                    )
+                }
+            }
 
             Spacer(Modifier.height(14.dp))
             Label("Memory")
