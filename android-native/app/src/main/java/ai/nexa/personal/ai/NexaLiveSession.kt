@@ -7,6 +7,7 @@ import android.util.Base64
 import android.util.Log
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.BuildConfig
+import ai.nexa.personal.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -88,6 +89,7 @@ class NexaLiveSession(
         val generation = JSONObject()
         generation.put("responseModalities", JSONArray().put("AUDIO"))
         generation.put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voiceName()))))
+        setup.put("model", model)
         setup.put("model", model)
         setup.put("generationConfig", generation)
 
