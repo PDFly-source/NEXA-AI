@@ -3,23 +3,14 @@ name: Rebrand ROX APK as NEXA AI (Option A)
 on:
   workflow_dispatch:
     inputs:
-      apk_url:
-        description: "Direct HTTPS download URL for roxassistant1.0.5.apk"
+      input_bundle_url:
+        description: "Direct HTTPS download URL for NEXA-ROX-OPTION-A-INPUTS.zip"
         required: true
         type: string
-      apk_sha256:
-        description: "Expected source APK SHA-256"
+      input_bundle_sha256:
+        description: "Expected input bundle SHA-256"
         required: true
-        default: "179ac6704be03d6d6d5ecebd8f97c3d01cee69a9f065d8c1fabb0085a06cbb7b"
-        type: string
-      branding_zip_url:
-        description: "Direct HTTPS download URL for NEXA-ANDROID-BRANDING-ASSETS.zip"
-        required: true
-        type: string
-      branding_zip_sha256:
-        description: "Expected NEXA branding ZIP SHA-256"
-        required: true
-        default: "34b0c69bdd1748714430902b0cee1c1ba9230fef794b6762921213b38552de19"
+        default: "34e8016b7463ee1a456857da17254376bfc642b8b30e5b730ebb06f08feeab1c"
         type: string
 
 permissions:
@@ -32,19 +23,19 @@ jobs:
       - name: Checkout NEXA repository
         uses: actions/checkout@v4
 
-      - name: Download source APK and NEXA branding
+      - name: Download and verify source bundle
         env:
-          APK_URL: ${{ inputs.apk_url }}
-          APK_SHA: ${{ inputs.apk_sha256 }}
-          BRAND_URL: ${{ inputs.branding_zip_url }}
-          BRAND_SHA: ${{ inputs.branding_zip_sha256 }}
+          BUNDLE_URL: ${{ inputs.input_bundle_url }}
+          BUNDLE_SHA: ${{ inputs.input_bundle_sha256 }}
         run: |
           set -euo pipefail
-          [[ "$APK_URL" == https://* && "$BRAND_URL" == https://* ]] || { echo "::error::HTTPS URLs required"; exit 1; }
-          curl --fail --location --retry 3 "$APK_URL" -o source.apk
-          curl --fail --location --retry 3 "$BRAND_URL" -o branding.zip
-          echo "$APK_SHA  source.apk" | sha256sum --check -
-          echo "$BRAND_SHA  branding.zip" | sha256sum --check -
+          [[ "$BUNDLE_URL" == https://* ]] || { echo "::error::HTTPS URL required"; exit 1; }
+          curl --fail --location --retry 3 "$BUNDLE_URL" -o inputs.zip
+          echo "$BUNDLE_SHA  inputs.zip" | sha256sum --check -
+          unzip -t inputs.zip
+          unzip -j inputs.zip "roxassistant1.0.5.apk" "NEXA-ANDROID-BRANDING-ASSETS.zip" -d .
+          mv roxassistant1.0.5.apk source.apk
+          mv NEXA-ANDROID-BRANDING-ASSETS.zip branding.zip
           unzip -t source.apk
           unzip -t branding.zip
 
