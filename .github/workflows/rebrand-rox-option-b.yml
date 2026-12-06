@@ -1,0 +1,140 @@
+name: Rebrand ROX APK as NEXA AI (Option B - new package)
+
+on:
+  workflow_dispatch:
+    inputs:
+      input_bundle_url:
+        description: "Direct HTTPS URL for NEXA-ROX-OPTION-A-INPUTS.zip"
+        required: true
+        type: string
+      input_bundle_sha256:
+        description: "Expected input bundle SHA-256"
+        required: true
+        default: "34e8016b7463ee1a456857da17254376bfc642b8b30e5b730ebb06f08feeab1c"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rebrand-and-sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify original APK plus NEXA assets
+        env:
+          BUNDLE_URL: ${{ inputs.input_bundle_url }}
+          BUNDLE_SHA: ${{ inputs.input_bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$BUNDLE_URL" == https://* ]] || { echo "::error::HTTPS URL required"; exit 1; }
+          curl --fail --location --retry 3 "$BUNDLE_URL" -o inputs.zip
+          echo "$BUNDLE_SHA  inputs.zip" | sha256sum --check -
+          unzip -t inputs.zip
+          unzip -j inputs.zip "roxassistant1.0.5.apk" "NEXA-ANDROID-BRANDING-ASSETS.zip" -d .
+          mv roxassistant1.0.5.apk source.apk
+          mv NEXA-ANDROID-BRANDING-ASSETS.zip branding.zip
+          unzip -t source.apk
+          unzip -t branding.zip
+
+      - name: Install Apktool
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o apktool.jar
+          printf '#!/usr/bin/env bash\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          sudo mv apktool /usr/local/bin/apktool
+          apktool --version
+
+      - name: Decode, change package identity and apply NEXA branding
+        run: |
+          set -euo pipefail
+          apktool d --force source.apk -o decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil, zipfile
+          root = Path("decoded")
+          old = "com.rox.aiassistant"
+          new = "ai.nexa.personal"
+          manifest = root / "AndroidManifest.xml"
+          s = manifest.read_text(encoding="utf-8")
+          if f'package="{old}"' not in s:
+              raise SystemExit("Unexpected source package; refusing to patch")
+          s = s.replace(f'package="{old}"', f'package="{new}"', 1)
+          # Authorities must be unique to the new package. Keep component class names
+          # and compiled application classes intact to avoid breaking the original code.
+          s = s.replace(old + ".", new + ".")
+          s = re.sub(r'android:label="[^"]+"', 'android:label="NEXA AI"', s, count=1)
+          manifest.write_text(s, encoding="utf-8")
+
+          # Update user-visible resource strings without renaming resource identifiers.
+          for p in (root / "res").rglob("*.xml"):
+              try: t = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError: continue
+              t = re.sub(r'(?i)\bROX Assistant\b', 'NEXA AI', t)
+              t = re.sub(r'(?i)\bRox Assistant\b', 'NEXA AI', t)
+              t = re.sub(r'(?i)\bROX\b', 'NEXA', t)
+              t = re.sub(r'(?i)\bRox\b', 'NEXA', t)
+              p.write_text(t, encoding="utf-8")
+
+          # Replace branding in bundled offline assets only. The remote ROX web app
+          # is not embedded in this APK and is intentionally not claimed as rebranded.
+          assets = root / "assets"
+          if assets.exists():
+              for p in assets.rglob("*"):
+                  if p.is_file() and p.suffix.lower() in {".html", ".css", ".js", ".json", ".txt"}:
+                      try: t = p.read_text(encoding="utf-8")
+                      except UnicodeDecodeError: continue
+                      t = re.sub(r'(?i)\bROX Assistant\b', 'NEXA AI', t)
+                      t = re.sub(r'(?i)\bROX\b', 'NEXA', t)
+                      p.write_text(t, encoding="utf-8")
+
+          with zipfile.ZipFile("branding.zip") as z:
+              z.extractall("branding")
+          b = Path("branding") / "NEXA-ANDROID-BRANDING-ASSETS"
+          for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+              src = b / f"mipmap-{density}" / "ic_launcher.png"
+              if not src.exists():
+                  raise SystemExit(f"Missing required NEXA launcher icon: {src}")
+              targets = list((root / "res").glob(f"mipmap-{density}*/ic_launcher*.png"))
+              for target in targets:
+                  shutil.copyfile(src, target)
+
+          final_manifest = manifest.read_text(encoding="utf-8")
+          assert f'package="{new}"' in final_manifest
+          assert old not in final_manifest, "Old package remains in manifest authority metadata"
+          print(f"Option B package identity set to {new}; original DEX/native class namespaces preserved")
+          PY
+          apktool b decoded -o unsigned-nexa.apk
+
+      - name: Sign with configured NEXA release signing identity
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [[ -n "${!v:-}" ]] || { echo "::error::$v secret is missing"; exit 1; }
+          done
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nexa-release.keystore"
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BUILD_TOOLS/zipalign" -f -v 4 unsigned-nexa.apk aligned-nexa.apk
+          "$BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/nexa-release.keystore" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out NEXA-AI-Option-B.apk aligned-nexa.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs NEXA-AI-Option-B.apk | tee signature-verification.txt
+          "$BUILD_TOOLS/aapt2" dump badging NEXA-AI-Option-B.apk | head -8 | tee -a signature-verification.txt
+          sha256sum NEXA-AI-Option-B.apk | tee apk-sha256.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" signature-verification.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" signature-verification.txt
+          grep -q "package: name='ai.nexa.personal'" signature-verification.txt
+
+      - name: Upload signed Option B APK and verification reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXA-AI-OPTION-B-NEW-PACKAGE
+          path: |
+            NEXA-AI-Option-B.apk
+            signature-verification.txt
+            apk-sha256.txt
+          if-no-files-found: error
+          retention-days: 90
