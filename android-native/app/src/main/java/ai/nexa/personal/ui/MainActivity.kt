@@ -18,6 +18,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NexaPrefs.init(this)
+        // Remove any Gemini API key persisted by legacy releases; the gateway owns provider credentials now.
+        NexaPrefs.clearKey()
         // The service is the session; the activity is only a window onto it.
         try {
             NexaWakeService.start(this)

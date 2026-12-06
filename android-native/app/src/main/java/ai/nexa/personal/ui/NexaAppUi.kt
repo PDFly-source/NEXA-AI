@@ -206,7 +206,7 @@ fun NexaApp() {
                 messages = messages,
                 typed = typed,
                 onTyped = { typed = it },
-                hasKey = NexaPrefs.geminiKey.isNotBlank(),
+                hasKey = NexaAiClient.ready(),
                 onOpenProfile = { showType = false; showProfile = true },
                 onSend = {
                     val text = typed.trim()

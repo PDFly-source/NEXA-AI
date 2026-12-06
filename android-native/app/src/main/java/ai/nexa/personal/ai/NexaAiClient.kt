@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.BuildConfig
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,15 +47,12 @@ object NexaAiClient {
 
     private val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
 
-    fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
+    fun ready(): Boolean = BuildConfig.NEXA_GATEWAY_BASE_URL.startsWith("https://")
 
     /** Returns the spoken-sized answer, or null when there is no key or no answer. */
     fun ask(ctx: Context, prompt: String, lang: String): String? {
         val text = prompt.trim()
         if (text.isEmpty()) return null
-        val key = NexaPrefs.geminiKey
-        if (key.isBlank()) return null
-
         val memory = try {
             NexaMemory.get(ctx).contextBlock()
         } catch (e: Exception) {
@@ -67,7 +65,7 @@ object NexaAiClient {
         for (model in models) {
             lastModel = model
             try {
-                val answer = callWithTools(ctx, key, model, system, text)
+                val answer = callWithTools(ctx, model, system, text)
                 if (!answer.isNullOrBlank()) {
                     remember(ctx, text, answer)
                     return answer.trim()
@@ -128,7 +126,7 @@ object NexaAiClient {
         return config
     }
 
-    private fun callWithTools(ctx: Context, key: String, model: String, system: String, prompt: String): String? {
+    private fun callWithTools(ctx: Context, model: String, system: String, prompt: String): String? {
         val contents = JSONArray()
             .put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt))))
         val tools = JSONArray().put(JSONObject().put("functionDeclarations", NexaTools.schema()))
@@ -141,7 +139,7 @@ object NexaAiClient {
                 .put("tools", tools)
                 .put("generationConfig", generationConfig(model))
 
-            var (code, candidate) = post(key, model, body)
+            var (code, candidate) = post(model, body)
             if (candidate == null && code == 400) {
                 // A rejected tool schema must never cost the owner the answer: ask again
                 // without tools and let the text come back plain.
@@ -149,7 +147,7 @@ object NexaAiClient {
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                     .put("contents", contents)
                     .put("generationConfig", generationConfig(model))
-                val retry = post(key, model, plain)
+                val retry = post(model, plain)
                 code = retry.first
                 candidate = retry.second
             }
@@ -214,8 +212,8 @@ object NexaAiClient {
         return if (message.isNullOrBlank()) name else "$name: $message"
     }
 
-    private fun post(key: String, model: String, body: JSONObject): Pair<Int, JSONObject?> {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
+    private fun post(model: String, body: JSONObject): Pair<Int, JSONObject?> {
+        val url = BuildConfig.NEXA_GATEWAY_BASE_URL + "/v1beta/models/" + model + ":generateContent"
         val request = Request.Builder()
             .url(url)
             .post(body.toString().toRequestBody(JSON.toMediaType()))
@@ -239,25 +237,16 @@ object NexaAiClient {
         }
     }
 
-    /** Real diagnostic for Self Test: the exact reason, never an endless spinner. */
     fun diagnose(ctx: Context): String {
-        val key = NexaPrefs.geminiKey.trim()
-        if (key.isEmpty()) return "No API key saved"
-        val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$key"
-        val request = Request.Builder().url(url).get().build()
+        val request = Request.Builder().url(BuildConfig.NEXA_GATEWAY_BASE_URL + "/health").get().build()
         return try {
             client.newCall(request).execute().use { response ->
-                val reason = response.message.ifBlank { "request rejected" }
                 when {
-                    response.isSuccessful -> "Connected"
-                    response.code == 400 -> "HTTP 400: invalid key or bad request"
-                    response.code == 403 -> "HTTP 403: API not enabled for this key"
-                    response.code == 429 -> "HTTP 429: quota exceeded"
-                    else -> "HTTP ${response.code}: $reason"
+                    response.isSuccessful -> if (JSONObject(response.body?.string().orEmpty()).optBoolean("geminiConfigured", false)) "Connected" else "Worker secret missing"
+                    response.code == 429 -> "Rate limit reached; try again shortly"
+                    else -> "Gateway HTTP " + response.code
                 }
             }
-        } catch (t: Throwable) {
-            describe(t)
-        }
+        } catch (t: Throwable) { describe(t) }
     }
 }
