@@ -113,6 +113,48 @@ jobs:
               raise SystemExit("Rohan identity remains in decoded text: " + ", ".join(remaining_rohan))
           print(f"Applied NEXA / PKD identity replacements to {len(changed_files)} decoded text files")
 
+          # Apply the complete visible identity replacement across decoded text,
+          # including Android resources, offline web content, and smali string literals.
+          # Do not rename Java classes or DEX namespaces.
+          text_suffixes = {
+              ".xml", ".html", ".htm", ".css", ".js", ".json", ".txt",
+              ".smali", ".properties", ".cfg", ".ini", ".yaml", ".yml", ".md"
+          }
+          identity_patterns = [
+              (re.compile(r'(?i)\\bROX Assistant\\b'), 'NEXA AI'),
+              (re.compile(r'(?i)\\bRox Assistant\\b'), 'NEXA AI'),
+              (re.compile(r'(?i)\\bROX\\b'), 'NEXA'),
+              (re.compile(r'(?i)\\bRox\\b'), 'NEXA'),
+              (re.compile(r'(?i)\\bRohan\\b'), 'PKD'),
+          ]
+          changed_files = []
+          for p in root.rglob("*"):
+              if not p.is_file() or p.suffix.lower() not in text_suffixes:
+                  continue
+              try:
+                  t = p.read_text(encoding="utf-8")
+              except (UnicodeDecodeError, OSError):
+                  continue
+              original = t
+              for pattern, value in identity_patterns:
+                  t = pattern.sub(value, t)
+              if t != original:
+                  p.write_text(t, encoding="utf-8")
+                  changed_files.append(str(p.relative_to(root)))
+
+          # Fail the build if Rohan remains in decoded text resources or smali strings.
+          remaining_rohan = []
+          for p in root.rglob("*"):
+              if p.is_file() and p.suffix.lower() in text_suffixes:
+                  try:
+                      if re.search(r'(?i)\\bRohan\\b', p.read_text(encoding="utf-8")):
+                          remaining_rohan.append(str(p.relative_to(root)))
+                  except (UnicodeDecodeError, OSError):
+                      pass
+          if remaining_rohan:
+              raise SystemExit("Rohan identity remains in decoded text: " + ", ".join(remaining_rohan))
+          print(f"Applied NEXA / PKD identity replacements to {len(changed_files)} decoded text files")
+
           # Update user-visible resource strings without renaming resource identifiers.
           for p in (root / "res").rglob("*.xml"):
               try: t = p.read_text(encoding="utf-8")
