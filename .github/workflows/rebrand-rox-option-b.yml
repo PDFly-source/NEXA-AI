@@ -60,13 +60,13 @@ jobs:
           if f'package="{old}"' not in s:
               raise SystemExit("Unexpected source package; refusing to patch")
           s = s.replace(f'package="{old}"', f'package="{new}"', 1)
-          # Authorities must be unique to the new package. Keep component class names
-          # and compiled application classes intact to avoid breaking the original code.
-          s = s.replace(old + ".", new + ".")
-          # Manifest component class names are resolved relative to the manifest package.
-          # Keep the original compiled DEX class namespace by expanding relative names.
+          # Keep compiled application class names intact. Expand relative component
+          # names against the original DEX namespace before changing the manifest package.
           s = re.sub(r'(android:(?:name|targetActivity)=")\\.([^"]+)"',
                      lambda m: m.group(1) + old + "." + m.group(2) + '"', s)
+          # Change only provider authorities, not component class names or Java packages.
+          s = re.sub(r'(android:authorities=")([^"]+)"',
+                     lambda m: m.group(1) + m.group(2).replace(old, new) + '"', s)
           s = re.sub(r'android:label="[^"]+"', 'android:label="NEXA AI"', s, count=1)
           manifest.write_text(s, encoding="utf-8")
 
@@ -100,8 +100,25 @@ jobs:
               if not src.exists():
                   raise SystemExit(f"Missing required NEXA launcher icon: {src}")
               targets = list((root / "res").glob(f"mipmap-{density}*/ic_launcher*.png"))
+              if not targets:
+                  raise SystemExit(f"No launcher raster targets found for {density}")
               for target in targets:
                   shutil.copyfile(src, target)
+
+          # Replace Android 8+ adaptive icon XMLs as well as legacy raster icons.
+          adaptive = root / "res" / "mipmap-anydpi-v26"
+          if adaptive.exists():
+              adaptive.mkdir(parents=True, exist_ok=True)
+              xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="#171326"/>
+              <foreground android:drawable="@mipmap/ic_launcher"/>
+          </adaptive-icon>
+          '''
+              for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+                  target = adaptive / name
+                  if target.exists():
+                      target.write_text(xml, encoding="utf-8")
 
           final_manifest = manifest.read_text(encoding="utf-8")
           assert f'package="{new}"' in final_manifest
