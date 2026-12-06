@@ -69,7 +69,7 @@ object NexaPerms {
         Item("dnd", "Do Not Disturb access", null)
     )
 
-    fun granted(ctx: Context, id: String): Boolean = when (id) {
+    fun allowed(ctx: Context, id: String): Boolean = when (id) {
         "overlay" -> overlay(ctx)
         "accessibility" -> accessibility(ctx)
         "mic" -> mic(ctx)
@@ -86,7 +86,7 @@ object NexaPerms {
         else -> false
     }
 
-    fun allowedCount(ctx: Context): Int = items().count { granted(ctx, it.id) }
+    fun allowedCount(ctx: Context): Int = items().count { allowed(ctx, it.id) }
 
     fun exactAlarms(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT < 31) return true

@@ -607,7 +607,7 @@ internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit, tick:
             Spacer(Modifier.height(8.dp))
 
             items.forEach { item ->
-                val ok = NexaPerms.granted(context, item.id)
+                val ok = NexaPerms.allowed(context, item.id)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically

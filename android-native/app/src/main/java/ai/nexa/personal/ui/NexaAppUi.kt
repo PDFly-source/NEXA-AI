@@ -61,6 +61,7 @@ import ai.nexa.personal.service.NexaWakeService
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.PI
 import kotlin.math.sin
 
 internal val NexaPalette = listOf(
@@ -376,7 +377,7 @@ private fun OrbHalo(accent: Color, amplitude: Float, state: NexaState) {
             val r = base * 0.995f
             for (i in 0 until dots) {
                 val angle = (i.toFloat() / dots) * 2f * Math.PI.toFloat()
-                val alpha = 0.18f + 0.55f * abs(sin((i.toFloat() / dots) * Math.PI * 3f))
+                val alpha = 0.18f + 0.55f * abs(sin((i.toFloat() / dots) * 3f * PI.toFloat()))
                 drawCircle(
                     color = Color(0xFF67E8F9).copy(alpha = alpha),
                     radius = size.minDimension * 0.006f,
