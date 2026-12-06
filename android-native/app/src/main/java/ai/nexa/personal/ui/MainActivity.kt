@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.ai.NexaRemoteConfig
 import ai.nexa.personal.service.NexaWakeService
 
 /**
@@ -18,8 +19,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NexaPrefs.init(this)
-        // Remove any Gemini API key persisted by legacy releases; the gateway owns provider credentials now.
-        NexaPrefs.clearKey()
+        // Load NEXA server-owned prompt/model config without blocking first paint.
+        Thread { NexaRemoteConfig.refreshGateway() }.start()
         // The service is the session; the activity is only a window onto it.
         try {
             NexaWakeService.start(this)
