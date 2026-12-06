@@ -45,6 +45,7 @@ class NexaLiveSession(
     private val main = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
+        .dns(NexaDns.ipv4First)
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
 

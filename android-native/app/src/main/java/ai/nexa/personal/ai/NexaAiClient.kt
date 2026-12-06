@@ -24,10 +24,15 @@ object NexaAiClient {
     private const val MAX_TOOL_ROUNDS = 3
     private const val JSON = "application/json; charset=utf-8"
 
+    // 2.5 Flash over a big tool schema needs room: a 15 s read timeout was the direct cause of
+    // "SocketTimeoutException: timeout" on live 5G. IPv4-first DNS removes the dual-stack stall.
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(35, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(40, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .dns(NexaDns.ipv4First)
         .build()
 
     /**
@@ -110,6 +115,19 @@ object NexaAiClient {
         else -> "English"
     }
 
+    /**
+     * Sampling config for one model. 2.5 Flash defaults to internal thinking, and with 37 tool
+     * declarations that spends 15 s or more before the first token, which is what tripped the
+     * read timeout. thinkingBudget = 0 keeps the answer inside the network budget.
+     */
+    private fun generationConfig(model: String): JSONObject {
+        val config = JSONObject().put("temperature", 0.65).put("maxOutputTokens", 400)
+        if (model.contains("2.5-flash")) {
+            config.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+        }
+        return config
+    }
+
     private fun callWithTools(ctx: Context, key: String, model: String, system: String, prompt: String): String? {
         val contents = JSONArray()
             .put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt))))
@@ -121,7 +139,7 @@ object NexaAiClient {
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                 .put("contents", contents)
                 .put("tools", tools)
-                .put("generationConfig", JSONObject().put("temperature", 0.65).put("maxOutputTokens", 400))
+                .put("generationConfig", generationConfig(model))
 
             var (code, candidate) = post(key, model, body)
             if (candidate == null && code == 400) {
@@ -130,7 +148,7 @@ object NexaAiClient {
                 val plain = JSONObject()
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                     .put("contents", contents)
-                    .put("generationConfig", JSONObject().put("temperature", 0.65).put("maxOutputTokens", 400))
+                    .put("generationConfig", generationConfig(model))
                 val retry = post(key, model, plain)
                 code = retry.first
                 candidate = retry.second
