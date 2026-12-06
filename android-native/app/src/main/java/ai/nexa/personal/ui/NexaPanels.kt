@@ -275,6 +275,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 }
             }
             Spacer(Modifier.height(8.dp))
+            WakeModelDownload(context)
+            Spacer(Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -291,7 +293,49 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     }
 }
 
+
+/**
+ * The one text field style in the app. Material's defaults are tuned for light surfaces, which
+ * is why typed text was invisible on this obsidian background: every colour is set explicitly.
+ */
+@Composable
+internal fun NexaField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    accent: Color = Color(0xFFA855F7),
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minHeight: Int = 0,
+    visual: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    keyboard: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = if (minHeight > 0) modifier.heightIn(min = minHeight.dp) else modifier,
+        placeholder = { Text(placeholder, color = Color(0xFF8A8A9E), fontSize = 13.sp) },
+        singleLine = singleLine,
+        shape = RoundedCornerShape(14.dp),
+        visualTransformation = visual,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboard),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            disabledTextColor = Color.White,
+            cursorColor = accent,
+            focusedBorderColor = accent,
+            unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+            focusedContainerColor = Color.White.copy(alpha = 0.05f),
+            unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
+            focusedPlaceholderColor = Color(0xFF8A8A9E),
+            unfocusedPlaceholderColor = Color(0xFF8A8A9E)
+        )
+    )
+}
+
 /* ------------------------------------------------------------------ type mode */
+
 
 @Composable
 internal fun TypeModePanel(
@@ -299,12 +343,24 @@ internal fun TypeModePanel(
     typed: String,
     onTyped: (String) -> Unit,
     onSend: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    hasKey: Boolean,
+    onOpenProfile: () -> Unit
 ) {
+    /* One tap is one message: a second tap inside the window is swallowed. */
+    var lastSend by remember { mutableStateOf(0L) }
+    val send = {
+        val now = System.currentTimeMillis()
+        if (now - lastSend > 1200L) {
+            lastSend = now
+            onSend()
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NexaBackground.copy(alpha = 0.97f))
+            /* Fully opaque: the orb and status text must never show through the chat. */
+            .background(Color(0xFF06060C))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -333,19 +389,36 @@ internal fun TypeModePanel(
                         }
                     }
                 }
+                if (!hasKey) {
+                    Spacer(Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            "Add your Gemini API key in Profile & Settings and I will answer here.",
+                            color = NexaText,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        NexaGlassButton(NexaGlyphKind.PROFILE, Color(0xFFA855F7), 44.dp, onClick = onOpenProfile)
+                    }
+                }
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                NexaField(
                     value = typed,
                     onValueChange = onTyped,
+                    placeholder = "Message NEXA",
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Message NEXA", color = NexaMuted, fontSize = 13.sp) },
-                    shape = RoundedCornerShape(20.dp),
-                    maxLines = 4
+                    singleLine = false
                 )
                 Spacer(Modifier.width(10.dp))
-                NexaGlassButton(NexaGlyphKind.SEND, Color(0xFFA855F7), 46.dp, onClick = onSend)
+                NexaGlassButton(NexaGlyphKind.SEND, Color(0xFFA855F7), 46.dp, onClick = send)
             }
         }
     }
@@ -360,6 +433,8 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
     var key by remember { mutableStateOf(NexaPrefs.geminiKey) }
     var showKey by remember { mutableStateOf(false) }
+    var rememberKey by remember { mutableStateOf(true) }
+    var keyPill by remember { mutableStateOf("") }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
     var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
     var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
@@ -379,12 +454,11 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             Spacer(Modifier.height(12.dp))
 
             Label("Your name")
-            OutlinedTextField(
+            NexaField(
                 value = name,
                 onValueChange = { name = it; NexaPrefs.userName = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp)
+                placeholder = "Your name",
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(14.dp))
@@ -402,18 +476,73 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
             Label("Gemini API key")
-            OutlinedTextField(
-                value = if (showKey) key else key.replace(Regex("."), "•"),
-                onValueChange = { if (showKey) { key = it; NexaPrefs.geminiKey = it } },
+            NexaField(
+                value = key,
+                onValueChange = { key = it; keyPill = "" },
+                placeholder = "AIza...",
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp)
+                visual = if (showKey) {
+                    androidx.compose.ui.text.input.VisualTransformation.None
+                } else {
+                    androidx.compose.ui.text.input.PasswordVisualTransformation()
+                }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Remember API key", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Switch(checked = rememberKey, onCheckedChange = { rememberKey = it })
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                /* The save is explicit: trim, persist to the same store every AI path reads, confirm. */
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFA855F7))
+                        .clickable {
+                            val clean = key.trim()
+                            if (clean.isEmpty()) {
+                                keyPill = "Enter a key first"
+                            } else {
+                                key = clean
+                                if (rememberKey) {
+                                    NexaPrefs.sessionKey = ""
+                                    NexaPrefs.geminiKey = clean
+                                } else {
+                                    NexaPrefs.clearKey()
+                                    NexaPrefs.sessionKey = clean
+                                }
+                                keyPill = "API key saved ✓ (${clean.take(4)}...${clean.takeLast(4)})"
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text("Save Key", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Choice(if (showKey) "Hide" else "Show", false) { showKey = !showKey }
                 Choice("Clear key", false) {
                     key = ""
+                    keyPill = ""
                     NexaPrefs.clearKey()
+                }
+            }
+            if (keyPill.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                val okPill = keyPill.startsWith("API key saved")
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (okPill) NexaGreen.copy(alpha = 0.16f) else NexaAmber.copy(alpha = 0.16f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        keyPill,
+                        color = if (okPill) NexaGreen else NexaAmber,
+                        fontSize = 12.sp
+                    )
                 }
             }
 
@@ -424,11 +553,13 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                 color = NexaMuted,
                 fontSize = 11.sp
             )
-            OutlinedTextField(
+            NexaField(
                 value = memory,
                 onValueChange = { memory = it; NexaPrefs.memoryText = it },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
-                shape = RoundedCornerShape(14.dp)
+                placeholder = "I live in Guwahati and I prefer Hindi replies",
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
+                minHeight = 90
             )
 
             Spacer(Modifier.height(14.dp))
@@ -458,13 +589,11 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                     })
                 }
             }
-            OutlinedTextField(
+            NexaField(
                 value = newReminder,
                 onValueChange = { newReminder = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Add a reminder", color = NexaMuted, fontSize = 12.sp) },
-                shape = RoundedCornerShape(14.dp),
-                singleLine = true
+                placeholder = "Add a reminder",
+                modifier = Modifier.fillMaxWidth()
             )
             Choice("Add reminder", false) {
                 if (newReminder.isNotBlank()) {
@@ -489,12 +618,12 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                     })
                 }
             }
-            OutlinedTextField(
+            NexaField(
                 value = newRoutine,
                 onValueChange = { newRoutine = it },
+                placeholder = "e.g. open youtube and play music",
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("e.g. open youtube and play music", color = NexaMuted, fontSize = 12.sp) },
-                shape = RoundedCornerShape(14.dp)
+                singleLine = false
             )
             Choice("Add routine", false) {
                 if (newRoutine.isNotBlank()) {
@@ -685,5 +814,74 @@ private fun pingGemini(key: String): Boolean {
         code == 200
     } catch (_: Exception) {
         false
+    }
+}
+
+/**
+ * One real download button: shows 0..100 while the Vosk archive streams, then starts the wake
+ * service itself. It is hidden once the model is on disk.
+ */
+@Composable
+internal fun WakeModelDownload(context: Context) {
+    var progress by remember { mutableStateOf(if (NexaWakeModel.ready(context)) 100 else -1) }
+    var failed by remember { mutableStateOf(false) }
+    if (progress >= 100) return
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFFA855F7).copy(alpha = 0.18f))
+                .border(1.dp, Color(0xFFA855F7).copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .clickable(enabled = progress < 0) {
+                    failed = false
+                    progress = 0
+                    NexaWakeModel.download(
+                        context,
+                        onProgress = { progress = it },
+                        onDone = { ok ->
+                            if (ok) {
+                                progress = 100
+                                NexaPrefs.wakeModelReady = true
+                                NexaWakeService.start(context)
+                            } else {
+                                progress = -1
+                                failed = true
+                            }
+                        }
+                    )
+                }
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = when {
+                    failed -> "Download failed - tap to retry"
+                    progress < 0 -> "Download Hey NEXA model"
+                    progress >= 100 -> "Model ready"
+                    else -> "Downloading $progress%"
+                },
+                color = NexaText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        if (progress in 0..99) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress / 100f)
+                        .height(6.dp)
+                        .background(Color(0xFFA855F7))
+                )
+            }
+        }
     }
 }

@@ -20,10 +20,11 @@ import ai.nexa.personal.core.NexaState
 import kotlin.math.min
 
 /**
- * NEXA's own orb: the one deliberate difference from Rox.
+ * NEXA's own orb: a lit plasma sphere, not a black disc.
  *
- * The colour comes from the owner's picker, the ring and the inner glow follow the real state,
- * and the scale is driven by real audio amplitude, not a decorative timer.
+ * Four layers build the depth: a wide accent bloom, a sphere whose own gradient runs bright
+ * magenta core to violet rim, two drifting plasma swirls and a small hard specular highlight.
+ * The colour comes from the owner's picker, the scale from real audio amplitude.
  */
 @Composable
 fun NexaOrb(
@@ -40,6 +41,12 @@ fun NexaOrb(
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
         label = "spin"
     )
+    val swirl by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse),
+        label = "swirl"
+    )
     val breathe by transition.animateFloat(
         initialValue = 0.985f,
         targetValue = 1.015f,
@@ -47,13 +54,7 @@ fun NexaOrb(
         label = "breathe"
     )
 
-    val ringColor = when {
-        muted -> NexaAmber
-        state == NexaState.SPEAKING_WITH_BARGE_IN -> accent
-        state == NexaState.THINKING_OR_EXECUTING -> NexaGreen
-        state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S -> accent
-        else -> Color(0xFF6366F1)
-    }
+    val ringColor = if (muted) NexaAmber else if (state == NexaState.THINKING_OR_EXECUTING) NexaGreen else accent
     val active = state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S
     val scale = when {
         active -> 1f + amplitude * 0.10f
@@ -64,42 +65,88 @@ fun NexaOrb(
     Canvas(modifier = modifier) {
         val radius = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
-        val core = radius * 0.72f * scale
+        val core = radius * 0.70f * scale
 
+        // 1. Wide bloom spilling past the sphere.
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accent.copy(alpha = 0.32f + amplitude * 0.25f),
-                    accent.copy(alpha = 0.10f),
+                    accent.copy(alpha = 0.42f + amplitude * 0.22f),
+                    accent.copy(alpha = 0.16f),
                     Color.Transparent
                 ),
                 center = center,
-                radius = radius
+                radius = radius * 1.05f
             ),
             radius = radius,
             center = center
         )
 
+        // 2. The sphere: bright core, violet body, deep rim.
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF2B2B3D),
-                    Color(0xFF12121C),
-                    Color(0xFF07070D)
+                    Color(0xFFF0ABFC),
+                    accent,
+                    Color(0xFF7C3AED),
+                    Color(0xFF3B0764),
+                    Color(0xFF1A0B2E)
                 ),
-                center = Offset(center.x - core * 0.3f, center.y - core * 0.35f),
-                radius = core * 1.7f
+                center = Offset(center.x - core * 0.18f, center.y - core * 0.22f),
+                radius = core * 1.25f
             ),
             radius = core,
             center = center
         )
 
-        // Listening: a live ring that grows with the voice. Thinking: a rotating arc.
+        // 3. Two drifting plasma swirls so the surface is never flat.
+        val swirlCenter = Offset(
+            center.x + core * (0.22f - swirl * 0.30f),
+            center.y + core * (0.18f - swirl * 0.26f)
+        )
         drawCircle(
-            color = ringColor.copy(alpha = 0.85f),
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFF5D0FE).copy(alpha = 0.55f), Color.Transparent),
+                center = swirlCenter,
+                radius = core * 0.72f
+            ),
+            radius = core * 0.72f,
+            center = swirlCenter
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF67E8F9).copy(alpha = 0.30f), Color.Transparent),
+                center = Offset(center.x + core * 0.30f, center.y + core * 0.34f),
+                radius = core * 0.60f
+            ),
+            radius = core * 0.60f,
+            center = Offset(center.x + core * 0.30f, center.y + core * 0.34f)
+        )
+
+        // 4. Specular highlight, top-left and small, so it reads as a lit sphere.
+        val spec = Offset(center.x - core * 0.34f, center.y - core * 0.40f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.10f), Color.Transparent),
+                center = spec,
+                radius = core * 0.34f
+            ),
+            radius = core * 0.34f,
+            center = spec
+        )
+
+        // 5. Rim light, live ring, thinking arc, listening halo, speaking bars.
+        drawCircle(
+            color = Color.White.copy(alpha = 0.18f),
             radius = core,
             center = center,
-            style = Stroke(width = radius * 0.016f)
+            style = Stroke(width = radius * 0.010f)
+        )
+        drawCircle(
+            color = ringColor.copy(alpha = 0.75f),
+            radius = core * 1.02f,
+            center = center,
+            style = Stroke(width = radius * 0.014f)
         )
         if (state == NexaState.THINKING_OR_EXECUTING) {
             rotate(spin, center) {
@@ -110,16 +157,16 @@ fun NexaOrb(
                     useCenter = false,
                     topLeft = Offset(center.x - core, center.y - core),
                     size = Size(core * 2, core * 2),
-                    style = Stroke(width = radius * 0.028f)
+                    style = Stroke(width = radius * 0.030f)
                 )
             }
         }
         if (active) {
             drawCircle(
-                color = ringColor.copy(alpha = 0.25f + amplitude * 0.5f),
-                radius = core * (1.06f + amplitude * 0.18f),
+                color = ringColor.copy(alpha = 0.22f + amplitude * 0.5f),
+                radius = core * (1.08f + amplitude * 0.18f),
                 center = center,
-                style = Stroke(width = radius * 0.01f)
+                style = Stroke(width = radius * 0.010f)
             )
         }
         if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
@@ -131,7 +178,7 @@ fun NexaOrb(
                 val envelope = 0.45f + 0.55f * kotlin.math.cos((i - 2) / 2f * 1.2f)
                 val half = radius * 0.10f * (0.25f + amplitude * envelope)
                 drawLine(
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = Color.White.copy(alpha = 0.92f),
                     start = Offset(startX + i * gap, center.y - half),
                     end = Offset(startX + i * gap, center.y + half),
                     strokeWidth = barWidth,

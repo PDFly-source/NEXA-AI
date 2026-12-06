@@ -26,6 +26,44 @@ object NexaWakeModel {
     fun modelDir(ctx: Context): File = File(root(ctx), MODEL_NAME)
     fun ready(ctx: Context): Boolean = File(modelDir(ctx), "am/final.mdl").exists()
 
+    /**
+     * Same download as ensure(), but reports 0..100 so the UI can show a real progress bar
+     * instead of a spinner that never explains itself.
+     */
+    fun download(ctx: Context, onProgress: (Int) -> Unit, onDone: (Boolean) -> Unit) {
+        Thread {
+            try {
+                if (ready(ctx)) { onProgress(100); onDone(true); return@Thread }
+                val target = File(ctx.cacheDir, "$MODEL_NAME.zip")
+                val request = Request.Builder().url(URL).build()
+                OkHttpClient().newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) { onDone(false); return@Thread }
+                    val total = response.body?.contentLength() ?: -1L
+                    response.body?.byteStream()?.use { input ->
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                copied += read
+                                if (total > 0) onProgress(((copied * 100) / total).toInt().coerceIn(0, 100))
+                            }
+                        }
+                    }
+                }
+                unzip(target, root(ctx))
+                val ok = ready(ctx)
+                onProgress(if (ok) 100 else 0)
+                onDone(ok)
+            } catch (e: Exception) {
+                Log.w(TAG, "wake model download failed", e)
+                onDone(false)
+            }
+        }.start()
+    }
+
     fun ensure(ctx: Context, onStatus: (String) -> Unit, onDone: (Boolean) -> Unit) {
         if (ready(ctx)) {
             onStatus("Wake model ready")

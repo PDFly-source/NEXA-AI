@@ -30,8 +30,8 @@ jobs:
       - name: Version and package identity
         run: |
           set -e
-          grep -q 'versionCode = 10005' android-native/app/build.gradle.kts
-          grep -q 'versionName = "1.0.5"' android-native/app/build.gradle.kts
+          grep -q 'versionCode = 10006' android-native/app/build.gradle.kts
+          grep -q 'versionName = "1.0.6"' android-native/app/build.gradle.kts
           grep -q 'applicationId = "ai.nexa.personal"' android-native/app/build.gradle.kts
           grep -q 'android:name=".service.NexaWakeService"' android-native/app/src/main/AndroidManifest.xml
           grep -q 'android:foregroundServiceType="microphone"' android-native/app/src/main/AndroidManifest.xml

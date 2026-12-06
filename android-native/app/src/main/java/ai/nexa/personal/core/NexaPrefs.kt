@@ -43,8 +43,11 @@ object NexaPrefs {
     private fun p(): SharedPreferences =
         prefs ?: throw IllegalStateException("NexaPrefs.init was never called")
 
+    /** A key the owner chose not to persist: lives only as long as the process. */
+    @Volatile var sessionKey: String = ""
+
     var geminiKey: String
-        get() = p().getString("gemini_key", "").orEmpty()
+        get() = p().getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
         set(value) = p().edit().putString("gemini_key", value.trim()).apply()
 
     var voiceGender: String
@@ -105,6 +108,7 @@ object NexaPrefs {
         set(value) = p().edit().putString("routines", value.joinToString("\n")).apply()
 
     fun clearKey() {
+        sessionKey = ""
         p().edit().remove("gemini_key").apply()
     }
 }

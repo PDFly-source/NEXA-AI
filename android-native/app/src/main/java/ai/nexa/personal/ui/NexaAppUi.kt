@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaPerms
+import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaState
 import ai.nexa.personal.service.NexaWakeService
@@ -183,12 +184,19 @@ fun NexaApp() {
                     text = when {
                         !micGranted -> "Microphone permission needed"
                         wakeRunning -> "Hey NEXA is on"
+                        NexaPrefs.heyNexa && !NexaWakeModel.ready(context) -> "Tap the mic to start"
                         NexaPrefs.heyNexa -> "Starting wake listener"
                         else -> "Hey NEXA is off"
                     },
                     color = if (wakeRunning) NexaGreen else NexaMuted,
                     fontSize = 12.sp
                 )
+            }
+            if (NexaPrefs.heyNexa && !NexaWakeModel.ready(context)) {
+                Spacer(Modifier.height(10.dp))
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 34.dp)) {
+                    WakeModelDownload(context)
+                }
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -198,6 +206,8 @@ fun NexaApp() {
                 messages = messages,
                 typed = typed,
                 onTyped = { typed = it },
+                hasKey = NexaPrefs.geminiKey.isNotBlank(),
+                onOpenProfile = { showType = false; showProfile = true },
                 onSend = {
                     val text = typed.trim()
                     if (text.isNotEmpty()) {
