@@ -95,6 +95,21 @@ object NexaPrefs {
         get() = p().getString("user_name", "").orEmpty()
         set(value) = p().edit().putString("user_name", value.trim()).apply()
 
+    /** Optional Rox-style remote config: a JSON URL with systemPrompt / liveModel / restModel. */
+    var remoteConfigUrl: String
+        get() = p().getString("remote_config_url", "").orEmpty()
+        set(value) = p().edit().putString("remote_config_url", value.trim()).apply()
+
+    /** Optional Live model override from the remote config. */
+    var remoteLiveModel: String
+        get() = p().getString("remote_live_model", "").orEmpty()
+        set(value) = p().edit().putString("remote_live_model", value.trim()).apply()
+
+    /** Cached system prompt from the remote config, empty when none was fetched. */
+    var remotePrompt: String
+        get() = p().getString("remote_prompt", "").orEmpty()
+        set(value) = p().edit().putString("remote_prompt", value).apply()
+
     var memoryText: String
         get() = p().getString("memory_text", "").orEmpty()
         set(value) = p().edit().putString("memory_text", value).apply()

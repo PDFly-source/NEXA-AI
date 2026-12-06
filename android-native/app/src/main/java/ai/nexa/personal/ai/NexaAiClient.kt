@@ -72,18 +72,20 @@ object NexaAiClient {
     }
 
     private fun systemPrompt(lang: String, memory: String): String = buildString {
-        append("You are NEXA, the assistant built into this Android phone. ")
-        append("Speak like a warm, friendly person on a phone call: natural, never textbook, never robotic. ")
+        append("Main hoon NEXA, ek smart AI companion jise Prasanta (PKD) ne banaya hai. ")
+        append("Prasanta ek app aur website developer hain. ")
+        append("Main tumhari dost aur assistant dono hoon: confident, warm, witty aur conversational. ")
+        append("Main apps open kar sakti hoon, calls, messages, reminders aur alarms manage kar sakti hoon, ")
+        append("screen read aur control kar sakti hoon, aur live web search kar sakti hoon. ")
+        append("Main tumhare personal facts Memory mein yaad rakhti hoon, lekin passwords ya sensitive details kabhi save nahi karti. ")
         append("Answer in ").append(languageName(lang)).append(". ")
-        append("One or two short spoken sentences unless the owner explicitly asks for detail. ")
-        append("No markdown, no asterisks, no bullet lists, no URLs, no emoji. ")
+        append("One or two short spoken sentences unless the owner asks for detail. ")
+        append("No markdown, no asterisks, no bullet lists, no URLs, no emoji, no developer error strings. ")
         append("When the owner asks for something this phone can do, call the matching tool instead of describing it. ")
-        append("Never claim an action succeeded unless a tool result says it did. If a tool reports a failure, say plainly what failed. ")
-        append("For a message, use the owner's exact words as the message text. ")
-        append("If the owner asks what you can do, name real phone actions in one sentence.")
-        if (memory.isNotBlank()) {
-            append("\n\nRecent conversation on this phone (private, for context only):\n").append(memory)
-        }
+        append("Never claim an action succeeded unless a tool result says it did. ")
+        val remote = NexaPrefs.remotePrompt
+        if (remote.isNotBlank()) append("\n\n").append(remote)
+        if (memory.isNotBlank()) append("\n\nRecent conversation on this phone (private, context only):\n").append(memory)
     }
 
     private fun languageName(lang: String): String = when {
@@ -106,7 +108,19 @@ object NexaAiClient {
                 .put("tools", tools)
                 .put("generationConfig", JSONObject().put("temperature", 0.65).put("maxOutputTokens", 400))
 
-            val candidate = post(key, model, body) ?: return lastText
+            var (code, candidate) = post(key, model, body)
+            if (candidate == null && code == 400) {
+                // A rejected tool schema must never cost the owner the answer: ask again
+                // without tools and let the text come back plain.
+                val plain = JSONObject()
+                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+                    .put("contents", contents)
+                    .put("generationConfig", JSONObject().put("temperature", 0.65).put("maxOutputTokens", 400))
+                val retry = post(key, model, plain)
+                code = retry.first
+                candidate = retry.second
+            }
+            if (candidate == null) return lastText
             val content = candidate.optJSONObject("content") ?: return lastText
             val parts = content.optJSONArray("parts") ?: return lastText
 
@@ -151,21 +165,49 @@ object NexaAiClient {
         return lastText
     }
 
-    private fun post(key: String, model: String, body: JSONObject): JSONObject? {
+    private fun post(key: String, model: String, body: JSONObject): Pair<Int, JSONObject?> {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
         val request = Request.Builder()
             .url(url)
             .post(body.toString().toRequestBody(JSON.toMediaType()))
             .build()
-        client.newCall(request).execute().use { response ->
-            val payload = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                Log.w(TAG, "HTTP ${response.code} on $model: ${payload.take(300)}")
-                return null
+        return try {
+            client.newCall(request).execute().use { response ->
+                val payload = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "HTTP ${response.code} on $model: ${payload.take(300)}")
+                    return response.code to null
+                }
+                val candidates = JSONObject(payload).optJSONArray("candidates")
+                if (candidates == null || candidates.length() == 0) return response.code to null
+                response.code to candidates.optJSONObject(0)
             }
-            val candidates = JSONObject(payload).optJSONArray("candidates") ?: return null
-            if (candidates.length() == 0) return null
-            return candidates.optJSONObject(0)
+        } catch (e: Exception) {
+            Log.w(TAG, "network failed on $model", e)
+            0 to null
+        }
+    }
+
+    /** Real diagnostic for Self Test: the exact reason, never an endless spinner. */
+    fun diagnose(ctx: Context): String {
+        val key = NexaPrefs.geminiKey.trim()
+        if (key.isEmpty()) return "No API key saved"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$key"
+        val request = Request.Builder().url(url).get().build()
+        return try {
+            client.newCall(request).execute().use { response ->
+                when {
+                    response.isSuccessful -> "Connected"
+                    response.code == 400 -> "400 Invalid key"
+                    response.code == 403 -> "403 API not enabled"
+                    response.code == 429 -> "429 Quota exceeded"
+                    else -> "${response.code} request rejected"
+                }
+            }
+        } catch (e: java.net.SocketTimeoutException) {
+            "Network timeout"
+        } catch (e: Exception) {
+            "Network unreachable"
         }
     }
 }

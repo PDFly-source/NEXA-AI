@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
+import ai.nexa.personal.ai.NexaRemoteConfig
 import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
@@ -350,10 +351,13 @@ internal fun TypeModePanel(
 ) {
     /* One tap is one message: a second tap inside the window is swallowed. */
     var lastSend by remember { mutableStateOf(0L) }
+    var sending by remember { mutableStateOf(false) }
+    LaunchedEffect(messages.size, typed) { sending = false }
     val send = {
         val now = System.currentTimeMillis()
         if (now - lastSend > 1200L) {
             lastSend = now
+            sending = true
             onSend()
         }
     }
@@ -419,7 +423,12 @@ internal fun TypeModePanel(
                     singleLine = false
                 )
                 Spacer(Modifier.width(10.dp))
-                NexaGlassButton(NexaGlyphKind.SEND, Color(0xFFA855F7), 46.dp, onClick = send)
+                NexaGlassButton(
+                    NexaGlyphKind.SEND,
+                    if (sending) NexaMuted else Color(0xFFA855F7),
+                    46.dp,
+                    onClick = { if (!sending) send() }
+                )
             }
         }
     }
@@ -430,6 +439,7 @@ internal fun TypeModePanel(
 @Composable
 internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
     var key by remember { mutableStateOf(NexaPrefs.geminiKey) }
@@ -438,6 +448,8 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     var keyPill by remember { mutableStateOf("") }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
     var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
+    var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
+    var remotePill by remember { mutableStateOf("") }
     var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
     var routines by remember { mutableStateOf(NexaPrefs.routineList) }
     var newReminder by remember { mutableStateOf("") }
@@ -563,6 +575,27 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                 minHeight = 90
             )
 
+            Spacer(Modifier.height(14.dp))
+            Label("Remote config (optional)")
+            NexaField(
+                value = remoteUrl,
+                onValueChange = { remoteUrl = it },
+                placeholder = "https://.../nexa-config.json",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Choice("Save & fetch", false) {
+                    NexaPrefs.remoteConfigUrl = remoteUrl
+                    remotePill = "Fetching..."
+                    scope.launch {
+                        remotePill = withContext(Dispatchers.IO) { NexaRemoteConfig.refresh(remoteUrl) }
+                    }
+                }
+                if (remotePill.isNotBlank()) {
+                    Text(remotePill, color = NexaMuted, fontSize = 11.sp)
+                }
+            }
             Spacer(Modifier.height(14.dp))
             Label("Saved by NEXA")
             if (savedFacts.isBlank()) {
@@ -697,13 +730,9 @@ internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit, tick:
         if (checking) return@LaunchedEffect
         checking = true
         keyState = "Verifying live connection..."
-        val result = withContext(Dispatchers.IO) { pingGemini(NexaPrefs.geminiKey) }
-        keyOk = result
-        keyState = when {
-            NexaPrefs.geminiKey.isBlank() -> "No API key saved"
-            result -> "Live connection verified"
-            else -> "Key saved, connection failed"
-        }
+        val verdict = withContext(Dispatchers.IO) { ai.nexa.personal.ai.NexaAiClient.diagnose(context) }
+        keyOk = verdict.startsWith("Connected")
+        keyState = if (keyOk) "Connected \u2713" else verdict
         checking = false
     }
 
