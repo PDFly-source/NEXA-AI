@@ -12,8 +12,8 @@ android {
         applicationId = "ai.nexa.personal"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10004
-        versionName = "1.0.4"
+        versionCode = 10005
+        versionName = "1.0.5"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
     }
 

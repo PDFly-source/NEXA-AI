@@ -87,6 +87,23 @@ object NexaPrefs {
         get() = p().getBoolean("wake_model_ready", false)
         set(value) = p().edit().putBoolean("wake_model_ready", value).apply()
 
+
+    var userName: String
+        get() = p().getString("user_name", "").orEmpty()
+        set(value) = p().edit().putString("user_name", value.trim()).apply()
+
+    var memoryText: String
+        get() = p().getString("memory_text", "").orEmpty()
+        set(value) = p().edit().putString("memory_text", value).apply()
+
+    var reminderList: List<String>
+        get() = (p().getString("reminders", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("reminders", value.joinToString("\n")).apply()
+
+    var routineList: List<String>
+        get() = (p().getString("routines", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("routines", value.joinToString("\n")).apply()
+
     fun clearKey() {
         p().edit().remove("gemini_key").apply()
     }

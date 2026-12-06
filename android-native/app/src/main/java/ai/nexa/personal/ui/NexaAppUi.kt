@@ -3,6 +3,13 @@ package ai.nexa.personal.ui
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,26 +26,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,9 +60,10 @@ import ai.nexa.personal.core.NexaState
 import ai.nexa.personal.service.NexaWakeService
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
-private val palette = listOf(
+internal val NexaPalette = listOf(
     0xFFA855F7L, 0xFF22D3EEL, 0xFF2563EBL, 0xFFEC4899L, 0xFF10B981L, 0xFFF59E0BL,
     0xFFEF4444L, 0xFFFB7185L, 0xFF34D399L, 0xFF0EA5E9L, 0xFF6366F1L, 0xFFA3E635L
 )
@@ -71,19 +81,22 @@ fun NexaApp() {
     var accentValue by remember { mutableLongStateOf(NexaPrefs.orbColor) }
     var showSettings by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
-    var showSetup by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
+    var showSelfTest by remember { mutableStateOf(false) }
+    var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
 
     val accent = Color(accentValue.toInt())
     val micGranted = NexaPerms.mic(context)
+    val live = state != NexaState.PASSIVE_WAKE
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { tick++ }
 
-    LaunchedEffect(showSetup, showSettings) {
-        while (showSetup || showSettings) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal) {
+        while (showSettings || showProfile || showSelfTest || showHeyModal) {
             tick++
             delay(900)
         }
@@ -100,86 +113,66 @@ fun NexaApp() {
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NexaBackground)
-            .systemBarsPadding()
-            .padding(horizontal = 16.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopBar(
+    Box(modifier = Modifier.fillMaxSize().background(NexaBackground)) {
+        AmbientGlow(accent = accent, state = state)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 18.dp)
+        ) {
+            NexaTopBar(
+                accent = accent,
+                wakeRunning = wakeRunning,
                 onHistory = { showType = true },
                 onType = { showType = !showType },
                 onSettings = { showSettings = !showSettings },
-                onProfile = { showSetup = true },
-                accent = accent
+                onProfile = { showProfile = true }
             )
-
-            Spacer(Modifier.height(8.dp))
 
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                NexaOrb(
-                    state = state,
-                    amplitude = amplitude,
-                    accent = accent,
-                    muted = muted,
-                    modifier = Modifier.size(280.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    OrbHalo(accent = accent, amplitude = amplitude, state = state)
+                    NexaOrb(
+                        state = state,
+                        amplitude = amplitude,
+                        accent = accent,
+                        muted = muted,
+                        modifier = Modifier.size(258.dp)
+                    )
+                }
             }
 
-            Text(
-                text = status,
-                color = NexaText,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .heightIn(min = 44.dp)
-            )
+            StatusRow(status = status, accent = accent, state = state)
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
             WaveformPill(amplitude = amplitude, state = state, accent = accent)
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (NexaBus.sessionActive) {
-                    PillButton(label = if (muted) "Unmute" else "Mute", tint = NexaAmber) {
-                        NexaWakeService.toggleMute(context)
+            BottomControls(
+                live = live,
+                muted = muted,
+                accent = accent,
+                onMic = {
+                    if (!micGranted) {
+                        askPermissions()
+                        showSelfTest = true
+                    } else {
+                        NexaWakeService.talk(context)
                     }
-                    Spacer(Modifier.width(10.dp))
-                    PillButton(label = "Hang up", tint = NexaRed) {
-                        NexaWakeService.hangUp(context)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                }
-                MicButton(
-                    active = NexaBus.sessionActive,
-                    accent = accent,
-                    onClick = {
-                        if (!micGranted) {
-                            askPermissions()
-                            showSetup = true
-                        } else {
-                            NexaWakeService.talk(context)
-                        }
-                    }
-                )
-            }
+                },
+                onMute = { NexaWakeService.toggleMute(context) },
+                onHangUp = { NexaWakeService.hangUp(context) },
+                onCamera = { NexaWakeService.sendText(context, "open camera") }
+            )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -196,7 +189,7 @@ fun NexaApp() {
                     fontSize = 12.sp
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
         }
 
         if (showType) {
@@ -216,21 +209,37 @@ fun NexaApp() {
         }
 
         if (showSettings) {
-            SettingsPanel(
+            SettingsPopover(
                 accent = accent,
                 accentValue = accentValue,
+                wakeRunning = wakeRunning,
                 onAccent = {
                     accentValue = it
                     NexaPrefs.orbColor = it
                 },
                 onClose = { showSettings = false },
+                onHeyModal = { showHeyModal = true },
                 tick = tick
             )
         }
 
-        if (showSetup) {
-            SetupPanel(
-                onClose = { showSetup = false },
+        if (showHeyModal) {
+            HeyNexaModal(onClose = { showHeyModal = false }, tick = tick)
+        }
+
+        if (showProfile) {
+            ProfileScreen(
+                onClose = { showProfile = false },
+                onSelfTest = {
+                    showProfile = false
+                    showSelfTest = true
+                }
+            )
+        }
+
+        if (showSelfTest) {
+            SelfTestScreen(
+                onClose = { showSelfTest = false },
                 onRequestMic = { askPermissions() },
                 tick = tick
             )
@@ -238,409 +247,294 @@ fun NexaApp() {
     }
 }
 
+/** The obsidian canvas with the accent bloom behind the orb, exactly where the orb sits. */
 @Composable
-private fun TopBar(
+private fun AmbientGlow(accent: Color, state: NexaState) {
+    val transition = rememberInfiniteTransition(label = "ambient")
+    val drift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "drift"
+    )
+    val boost = if (state == NexaState.SPEAKING_WITH_BARGE_IN || state == NexaState.ACTIVE_LISTENING) 1.18f else 1f
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val center = Offset(size.width * (0.5f + (drift - 0.5f) * 0.06f), size.height * 0.44f)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.30f * boost),
+                    accent.copy(alpha = 0.10f * boost),
+                    Color.Transparent
+                ),
+                center = center,
+                radius = size.minDimension * 0.85f
+            )
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF0A0616).copy(alpha = 0.55f), Color.Transparent, Color(0xFF06060C))
+            )
+        )
+    }
+}
+
+@Composable
+private fun NexaTopBar(
+    accent: Color,
+    wakeRunning: Boolean,
     onHistory: () -> Unit,
     onType: () -> Unit,
     onSettings: () -> Unit,
-    onProfile: () -> Unit,
-    accent: Color
+    onProfile: () -> Unit
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp),
+        modifier = Modifier.fillMaxWidth().height(58.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("History", color = NexaMuted, fontSize = 13.sp, modifier = Modifier.clickable { onHistory() })
-        Spacer(Modifier.width(14.dp))
-        Text("Type", color = NexaMuted, fontSize = 13.sp, modifier = Modifier.clickable { onType() })
+        NexaGlassButton(NexaGlyphKind.MENU, NexaText, onClick = onHistory)
+        Spacer(Modifier.width(10.dp))
+        NexaGlassButton(NexaGlyphKind.KEYBOARD, NexaText, onClick = onType)
         Spacer(Modifier.weight(1f))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(NexaSurfaceHigh)
-                .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(50))
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text("NEXA", color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        }
+        Text(
+            text = "N E X A",
+            color = NexaText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 4.sp
+        )
         Spacer(Modifier.weight(1f))
-        Text("Settings", color = NexaMuted, fontSize = 13.sp, modifier = Modifier.clickable { onSettings() })
-        Spacer(Modifier.width(12.dp))
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(NexaSurfaceHigh)
-                .border(1.dp, accent.copy(alpha = 0.6f), CircleShape)
-                .clickable { onProfile() },
-            contentAlignment = Alignment.Center
-        ) {
-            Text("N", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        NexaGlassButton(
+            kind = NexaGlyphKind.DOTS,
+            tint = NexaText,
+            badge = if (wakeRunning) NexaGreen else null,
+            onClick = onSettings
+        )
+        Spacer(Modifier.width(10.dp))
+        NexaGlassButton(NexaGlyphKind.PROFILE, NexaText, onClick = onProfile)
+    }
+}
+
+/** Inner tick ring plus the outer cyan dotted ring, both driven by real amplitude. */
+@Composable
+private fun OrbHalo(accent: Color, amplitude: Float, state: NexaState) {
+    val transition = rememberInfiniteTransition(label = "halo")
+    val spin by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
+        label = "haloSpin"
+    )
+    val counter by transition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(38000, easing = LinearEasing), RepeatMode.Restart),
+        label = "haloCounter"
+    )
+    val listening = state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S
+    Canvas(modifier = Modifier.size(360.dp)) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val base = size.minDimension / 2f
+        val ring = base * (0.86f + amplitude * 0.04f)
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.05f), Color.Transparent),
+                center = c,
+                radius = ring * 1.08f
+            ),
+            radius = ring * 1.08f,
+            center = c
+        )
+
+        drawCircle(
+            color = accent.copy(alpha = if (listening) 0.85f else 0.45f),
+            radius = ring,
+            center = c,
+            style = Stroke(width = size.minDimension * 0.006f)
+        )
+
+        rotate(spin, pivot = c) {
+            val ticks = 72
+            for (i in 0 until ticks) {
+                val angle = (i.toFloat() / ticks) * 2f * Math.PI.toFloat()
+                val long = i % 6 == 0
+                val inner = ring * (if (long) 0.90f else 0.93f)
+                val outer = ring * 0.965f
+                drawLine(
+                    color = accent.copy(alpha = if (long) 0.75f else 0.30f),
+                    start = Offset(c.x + cos(angle) * inner, c.y + sin(angle) * inner),
+                    end = Offset(c.x + cos(angle) * outer, c.y + sin(angle) * outer),
+                    strokeWidth = size.minDimension * (if (long) 0.0055f else 0.0035f),
+                    cap = StrokeCap.Round
+                )
+            }
         }
+
+        rotate(counter, pivot = c) {
+            val dots = 96
+            val r = base * 0.995f
+            for (i in 0 until dots) {
+                val angle = (i.toFloat() / dots) * 2f * Math.PI.toFloat()
+                val alpha = 0.18f + 0.55f * abs(sin((i.toFloat() / dots) * Math.PI * 3f))
+                drawCircle(
+                    color = Color(0xFF67E8F9).copy(alpha = alpha),
+                    radius = size.minDimension * 0.006f,
+                    center = Offset(c.x + cos(angle) * r, c.y + sin(angle) * r)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(status: String, accent: Color, state: NexaState) {
+    val dot = when (state) {
+        NexaState.SPEAKING_WITH_BARGE_IN -> accent
+        NexaState.THINKING_OR_EXECUTING -> NexaGreen
+        NexaState.PASSIVE_WAKE -> NexaMuted
+        else -> accent
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(9.dp))
+        Text(
+            text = status,
+            color = NexaText,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
 @Composable
 private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color) {
-    val live = state == NexaState.ACTIVE_LISTENING ||
-        state == NexaState.FOLLOWUP_4S ||
-        state == NexaState.SPEAKING_WITH_BARGE_IN
-    Row(
+    val transition = rememberInfiniteTransition(label = "wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        label = "phase"
+    )
+    val bars = 32
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(23.dp))
-            .background(NexaSurface)
-            .padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .height(64.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(26.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
     ) {
-        val bars = 26
-        for (i in 0 until bars) {
-            val envelope = 0.35f + 0.65f * abs(sin((i / bars.toFloat()) * Math.PI)).toFloat()
-            val level = if (live) (0.12f + amplitude * envelope).coerceIn(0.08f, 1f) else 0.10f
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height((34 * level).dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (live) accent.copy(alpha = 0.85f) else NexaMuted.copy(alpha = 0.35f))
-            )
+        Canvas(modifier = Modifier.fillMaxWidth().height(40.dp)) {
+            val gap = size.width / bars
+            val active = state != NexaState.PASSIVE_WAKE
+            val energy = if (active) 0.35f + amplitude * 0.9f else 0.18f
+            for (i in 0 until bars) {
+                val wave = abs(sin(phase + i * 0.55f)) * 0.6f + 0.25f
+                val h = (size.height * wave * energy).coerceIn(3f, size.height)
+                val x = gap * i + gap / 2f
+                drawLine(
+                    color = accent.copy(alpha = 0.35f + wave * 0.45f),
+                    start = Offset(x, (size.height - h) / 2f),
+                    end = Offset(x, (size.height + h) / 2f),
+                    strokeWidth = gap * 0.42f,
+                    cap = StrokeCap.Round
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun MicButton(active: Boolean, accent: Color, onClick: () -> Unit) {
+private fun BottomControls(
+    live: Boolean,
+    muted: Boolean,
+    accent: Color,
+    onMic: () -> Unit,
+    onMute: () -> Unit,
+    onHangUp: () -> Unit,
+    onCamera: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (live) {
+            CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 52.dp, onMute)
+            Spacer(Modifier.width(16.dp))
+        }
+        Box(
+            modifier = Modifier
+                .size(78.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = if (live)
+                            listOf(Color(0xFF34D399), Color(0xFF059669))
+                        else
+                            listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.55f))
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .clickable { if (live) onHangUp() else onMic() },
+            contentAlignment = Alignment.Center
+        ) {
+            NexaGlyph(
+                kind = when {
+                    live -> NexaGlyphKind.CALL
+                    muted -> NexaGlyphKind.MIC_OFF
+                    else -> NexaGlyphKind.MIC
+                },
+                tint = Color.White,
+                size = 30.dp
+            )
+        }
+        if (live) {
+            Spacer(Modifier.width(16.dp))
+            CircleAction(NexaGlyphKind.CAMERA, NexaText, 52.dp, onCamera)
+        }
+    }
+}
+
+@Composable
+private fun CircleAction(kind: NexaGlyphKind, tint: Color, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(74.dp)
+            .size(size)
             .clip(CircleShape)
-            .background(if (active) accent else NexaSurfaceHigh)
-            .border(2.dp, accent.copy(alpha = 0.7f), CircleShape)
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = if (active) "Live" else "Mic",
-            color = if (active) Color.White else accent,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp
-        )
+        NexaGlyph(kind = kind, tint = tint, size = size * 0.42f)
     }
 }
 
 @Composable
-private fun PillButton(label: String, tint: Color, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(tint.copy(alpha = 0.18f))
-            .border(1.dp, tint.copy(alpha = 0.6f), RoundedCornerShape(50))
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun TypeModePanel(
-    messages: List<ai.nexa.personal.core.NexaMessage>,
-    typed: String,
-    onTyped: (String) -> Unit,
-    onSend: () -> Unit,
-    onClose: () -> Unit
+internal fun GlassCard(
+    modifier: Modifier = Modifier,
+    accent: Color = Color(0xFFA855F7),
+    content: @Composable () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NexaBackground.copy(alpha = 0.97f))
-            .padding(top = 24.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Type Mode", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text("Close", color = NexaMuted, fontSize = 13.sp, modifier = Modifier.clickable { onClose() })
-        }
-        Spacer(Modifier.height(10.dp))
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-        ) {
-            if (messages.isEmpty()) {
-                Text(
-                    "Type any command: \"set alarm 6:30\", \"WhatsApp Rahul I'm coming\", \"torch on\".",
-                    color = NexaMuted,
-                    fontSize = 13.sp
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xF21A1626), Color(0xF20C0A14))
                 )
-            }
-            messages.forEach { message ->
-                val owner = message.from == "owner"
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    contentAlignment = if (owner) Alignment.CenterEnd else Alignment.CenterStart
-                ) {
-                    Text(
-                        text = message.text,
-                        color = if (owner) Color.White else NexaText,
-                        fontSize = 14.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (owner) NexaSurfaceHigh else NexaSurface)
-                            .padding(horizontal = 12.dp, vertical = 9.dp)
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = typed,
-                onValueChange = onTyped,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask NEXA", color = NexaMuted, fontSize = 14.sp) },
-                singleLine = true
             )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(NexaSurfaceHigh)
-                    .clickable { onSend() }
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
-            ) {
-                Text("Send", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun SettingsPanel(
-    accent: Color,
-    accentValue: Long,
-    onAccent: (Long) -> Unit,
-    onClose: () -> Unit,
-    tick: Int
-) {
-    val context = LocalContext.current
-    var heyNexa by remember { mutableStateOf(NexaPrefs.heyNexa) }
-    var bubble by remember { mutableStateOf(NexaPrefs.bubbleOnHey) }
-    var screenReading by remember { mutableStateOf(NexaPrefs.screenReading) }
-    var screenControl by remember { mutableStateOf(NexaPrefs.screenControl) }
-    var callAssistant by remember { mutableStateOf(NexaPrefs.callAssistant) }
-    var gender by remember { mutableStateOf(NexaPrefs.voiceGender) }
-    var silent by remember { mutableStateOf(NexaPrefs.silentTypeMode) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NexaBackground.copy(alpha = 0.97f))
-            .padding(top = 24.dp)
-            .verticalScroll(rememberScrollState())
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
+            .padding(18.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Settings", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text("Close", color = NexaMuted, fontSize = 13.sp, modifier = Modifier.clickable { onClose() })
-        }
-        Spacer(Modifier.height(14.dp))
-
-        Text("Orb colour", color = NexaMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            palette.take(6).forEach { value ->
-                ColourDot(value, value == accentValue) { onAccent(value) }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            palette.drop(6).forEach { value ->
-                ColourDot(value, value == accentValue) { onAccent(value) }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Text("Voice", color = NexaMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Male", if (gender == "male") accent else NexaMuted) {
-                gender = "male"
-                NexaPrefs.voiceGender = "male"
-            }
-            PillButton("Female", if (gender == "female") accent else NexaMuted) {
-                gender = "female"
-                NexaPrefs.voiceGender = "female"
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        ToggleRow(
-            title = "Hey NEXA",
-            subtitle = if (NexaBus.wakeRunning.value) "Hey NEXA is on" else "Offline wake word",
-            checked = heyNexa,
-            accent = accent
-        ) { on ->
-            heyNexa = on
-            NexaPrefs.heyNexa = on
-            if (on) {
-                if (NexaPerms.mic(context)) NexaWakeService.start(context)
-            } else {
-                NexaWakeService.stop(context)
-            }
-        }
-        ToggleRow("Bubble on Hey NEXA", "Floating controller over other apps", bubble, accent) { on ->
-            bubble = on
-            NexaPrefs.bubbleOnHey = on
-        }
-        ToggleRow("Screen reading", "Read the screen when asked", screenReading, accent) { on ->
-            screenReading = on
-            NexaPrefs.screenReading = on
-            if (on && !NexaPerms.accessibility(context)) NexaPerms.openAccessibility(context)
-        }
-        ToggleRow("Screen control", "Tap and type for you", screenControl, accent) { on ->
-            screenControl = on
-            NexaPrefs.screenControl = on
-            if (on && !NexaPerms.accessibility(context)) NexaPerms.openAccessibility(context)
-        }
-        ToggleRow("Call assistant", "Answer calls with NEXA", callAssistant, accent) { on ->
-            callAssistant = on
-            NexaPrefs.callAssistant = on
-        }
-        ToggleRow("Silent type mode", "Type mode answers without speaking", silent, accent) { on ->
-            silent = on
-            NexaPrefs.silentTypeMode = on
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (NexaPerms.notificationAccess(context)) "Notification access: on" else "Notification access: off",
-                color = if (NexaPerms.notificationAccess(context)) NexaGreen else NexaMuted,
-                fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                "Open",
-                color = accent,
-                fontSize = 12.sp,
-                modifier = Modifier.clickable { NexaPerms.openNotificationAccess(context) }
-            )
-        }
-        Spacer(Modifier.height(28.dp))
-    }
-}
-
-@Composable
-private fun ColourDot(value: Long, selected: Boolean, onClick: (Long) -> Unit) {
-    val color = Color(value.toInt())
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(color)
-            .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else NexaSurfaceHigh, CircleShape)
-            .clickable { onClick(value) }
-    )
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    accent: Color,
-    onChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = NexaMuted, fontSize = 11.sp)
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun SetupPanel(onClose: () -> Unit, onRequestMic: () -> Unit, tick: Int) {
-    val context = LocalContext.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NexaBackground.copy(alpha = 0.97f))
-            .padding(top = 24.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Setup", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text("Close", color = NexaMuted, fontSize = 13.sp, modifier = Modifier.clickable { onClose() })
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Every row is a real check. Green means the phone has granted it; the button opens exactly the screen that is still missing.",
-            color = NexaMuted,
-            fontSize = 12.sp
-        )
-        Spacer(Modifier.height(14.dp))
-        PermissionRow("Microphone", NexaPerms.mic(context), tick) { onRequestMic() }
-        PermissionRow("Overlay (floating bubble)", NexaPerms.overlay(context), tick) { NexaPerms.openOverlay(context) }
-        PermissionRow("Accessibility (screen + automation)", NexaPerms.accessibility(context), tick) { NexaPerms.openAccessibility(context) }
-        PermissionRow("Notification access", NexaPerms.notificationAccess(context), tick) { NexaPerms.openNotificationAccess(context) }
-        PermissionRow("Battery exemption", NexaPerms.batteryExempt(context), tick) { NexaPerms.openBattery(context) }
-        PermissionRow("Contacts", NexaPerms.contacts(context), tick) { onRequestMic() }
-        PermissionRow("Phone calls", NexaPerms.phone(context), tick) { onRequestMic() }
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "AI key: " + if (NexaPrefs.geminiKey.isBlank()) "not set" else "saved on this phone",
-            color = if (NexaPrefs.geminiKey.isBlank()) NexaAmber else NexaGreen,
-            fontSize = 12.sp
-        )
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun PermissionRow(title: String, granted: Boolean, tick: Int, onFix: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(9.dp)
-                .clip(CircleShape)
-                .background(if (granted) NexaGreen else NexaRed)
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(title, color = NexaText, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        if (!granted) {
-            Text("Fix", color = NexaAmber, fontSize = 12.sp, modifier = Modifier.clickable { onFix() })
-        } else {
-            Text("On", color = NexaGreen, fontSize = 12.sp)
-        }
+        content()
     }
 }
