@@ -48,11 +48,24 @@ object NexaTools {
     const val REMEMBER = "remember"
     const val RECALL = "recall"
     const val SAVE_CONTACT = "save_contact"
+    const val READ_SCREEN = "read_screen"
+    const val TAP_TEXT = "tap_text"
+    const val TYPE_TEXT = "type_text"
+    const val OPEN_URL = "open_url"
+    const val WEB_SEARCH = "web_search"
+    const val MAP_LOCATION = "map_location"
+    const val DRAFT_SMS = "draft_sms"
+    const val FIND_CONTACT = "find_contact"
+    const val VIBRATE = "vibrate"
+    const val NETWORK_STATUS = "network_status"
+    const val SET_BRIGHTNESS = "set_brightness"
+    const val SET_DND = "set_dnd"
 
     fun names(): List<String> = listOf(
         OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, SET_ALARM,
         SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
-        RECALL, SAVE_CONTACT
+        RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, OPEN_URL, WEB_SEARCH,
+        MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND
     )
 
     /** Gemini function declarations for every action NEXA can really perform. */
@@ -72,8 +85,165 @@ object NexaTools {
         tools.put(fn(SCREEN_ACTION, "Controls the screen through accessibility.", obj("action" to str("back, home, recents, screenshot, notifications, scroll_down, scroll_up")), listOf("action")))
         tools.put(fn(REMEMBER, "Saves a durable fact about the owner on this phone.", obj("name" to str("Short label"), "value" to str("The fact")), listOf("name", "value")))
         tools.put(fn(RECALL, "Reads back a fact saved on this phone.", obj("name" to str("Short label")), listOf("name")))
+        tools.put(fn(READ_SCREEN, "Reads the text currently on the screen through accessibility.", JSONObject(), listOf()))
+        tools.put(fn(TAP_TEXT, "Taps the on-screen control whose label matches.", obj("text" to str("Visible label to tap")), listOf("text")))
+        tools.put(fn(TYPE_TEXT, "Types into the focused text field on screen.", obj("text" to str("Text to type")), listOf("text")))
+        tools.put(fn(OPEN_URL, "Opens a web link in the browser.", obj("url" to str("Full https URL")), listOf("url")))
+        tools.put(fn(WEB_SEARCH, "Runs a live web search.", obj("query" to str("What to search for")), listOf("query")))
+        tools.put(fn(MAP_LOCATION, "Opens a place in the maps app.", obj("place" to str("Place or address")), listOf("place")))
+        tools.put(fn(DRAFT_SMS, "Opens the SMS composer with a number and text.", obj("number" to str("Phone number"), "message" to str("Message text")), listOf("number")))
+        tools.put(fn(FIND_CONTACT, "Looks up a saved contact and returns the number.", obj("name" to str("Contact name")), listOf("name")))
+        tools.put(fn(VIBRATE, "Vibrates the phone briefly.", obj("ms" to num("Duration in milliseconds, max 2000")), listOf()))
+        tools.put(fn(NETWORK_STATUS, "Reports connection type and signal state.", JSONObject(), listOf()))
+        tools.put(fn(SET_BRIGHTNESS, "Sets screen brightness 0-100.", obj("percent" to num("Brightness percent")), listOf("percent")))
+        tools.put(fn(SET_DND, "Turns Do Not Disturb on or off.", obj("state" to str("on or off")), listOf("state")))
         tools.put(fn(SAVE_CONTACT, "Saves a contact name to a phone number.", obj("name" to str("Name the owner uses"), "number" to str("Phone number")), listOf("name", "number")))
         return tools
+    }
+
+    // ------------------------------------------------------------------ screen, web, misc
+
+    private fun readScreen(): String {
+        val text = NexaAccessibilityService.instance?.readScreenText()
+        if (text.isNullOrBlank()) return "Screen reading is off or the screen is empty."
+        val short = text.replace(Regex("\\s+"), " ").trim()
+        return if (short.length > 600) short.take(600) + "..." else short
+    }
+
+    private fun tapText(query: String): String {
+        if (query.isBlank()) return "Which control should I tap?"
+        val ok = NexaAccessibilityService.instance?.clickText(query) == true
+        return if (ok) "Tapped $query." else "I could not find \"$query\" on this screen."
+    }
+
+    private fun typeText(text: String): String {
+        if (text.isBlank()) return "What should I type?"
+        val ok = NexaAccessibilityService.instance?.typeText(text) == true
+        return if (ok) "Typed it." else "No text field is focused on this screen."
+    }
+
+    private fun openUrl(app: Context, url: String): String {
+        val fixed = if (url.startsWith("http")) url else "https://$url"
+        return try {
+            app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opened $fixed."
+        } catch (e: Exception) {
+            "I could not open that link."
+        }
+    }
+
+    private fun webSearch(app: Context, query: String): String {
+        if (query.isBlank()) return "What should I search for?"
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        return try {
+            app.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            "Searching for $query."
+        } catch (e: Exception) {
+            "Search failed to open."
+        }
+    }
+
+    private fun mapLocation(app: Context, place: String): String {
+        if (place.isBlank()) return "Where should I go?"
+        val encoded = URLEncoder.encode(place, "UTF-8")
+        return try {
+            app.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            "Showing $place on the map."
+        } catch (e: Exception) {
+            "No maps app answered."
+        }
+    }
+
+    private fun draftSms(app: Context, number: String, message: String): String {
+        val to = number.trim()
+        if (to.isEmpty()) return "Which number?"
+        return try {
+            val uri = Uri.parse("smsto:$to")
+            val intent = Intent(Intent.ACTION_SENDTO, uri).putExtra("sms_body", message)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            app.startActivity(intent)
+            "SMS draft ready."
+        } catch (e: Exception) {
+            "No SMS app answered."
+        }
+    }
+
+    private fun findContact(app: Context, name: String): String {
+        if (name.isBlank()) return "Whose number?"
+        return try {
+            val uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(name))
+            app.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val number = c.getString(0) ?: ""
+                    if (number.isNotBlank()) return "$name: $number"
+                }
+            }
+            "No contact called $name."
+        } catch (e: Exception) {
+            "Contact lookup failed."
+        }
+    }
+
+    private fun vibrate(app: Context, ms: Int): String {
+        return try {
+            val v = app.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            if (v == null || !v.hasVibrator()) return "This phone has no vibrator."
+            v.vibrate(ms.coerceIn(40, 2000).toLong())
+            "Vibrating."
+        } catch (e: Exception) {
+            "Vibration refused."
+        }
+    }
+
+    private fun networkStatus(app: Context): String {
+        return try {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val net = cm?.activeNetwork
+            val caps = cm?.getNetworkCapabilities(net)
+            val type = when {
+                caps == null -> "offline"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                else -> "connected"
+            }
+            "Network: $type."
+        } catch (e: Exception) {
+            "Network state unavailable."
+        }
+    }
+
+    private fun setBrightness(app: Context, percent: Int): String {
+        val value = (percent.coerceIn(0, 100) * 255) / 100
+        return try {
+            if (!Settings.System.canWrite(app)) return "Allow NEXA to change system settings first."
+            Settings.System.putInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
+            "Brightness set to ${percent.coerceIn(0, 100)} percent."
+        } catch (e: Exception) {
+            "Brightness change was refused."
+        }
+    }
+
+    private fun setDnd(app: Context, state: String): String {
+        return try {
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                ?: return "Do Not Disturb is unavailable."
+            if (!nm.isNotificationPolicyAccessGranted) return "Allow Do Not Disturb access for NEXA first."
+            val on = state.equals("on", true) || state.equals("true", true)
+            nm.setInterruptionFilter(
+                if (on) android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                else android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+            )
+            if (on) "Do Not Disturb is on." else "Do Not Disturb is off."
+        } catch (e: Exception) {
+            "Do Not Disturb change was refused."
+        }
     }
 
     private fun str(description: String) = JSONObject().put("type", "STRING").put("description", description)
@@ -114,6 +284,18 @@ object NexaTools {
                 REMEMBER -> remember(app, a.optString("name"), a.optString("value"))
                 RECALL -> recall(app, a.optString("name"))
                 SAVE_CONTACT -> saveContact(app, a.optString("name"), a.optString("number"))
+                READ_SCREEN -> readScreen()
+                TAP_TEXT -> tapText(a.optString("text"))
+                TYPE_TEXT -> typeText(a.optString("text"))
+                OPEN_URL -> openUrl(app, a.optString("url"))
+                WEB_SEARCH -> webSearch(app, a.optString("query"))
+                MAP_LOCATION -> mapLocation(app, a.optString("place"))
+                DRAFT_SMS -> draftSms(app, a.optString("number"), a.optString("message"))
+                FIND_CONTACT -> findContact(app, a.optString("name"))
+                VIBRATE -> vibrate(app, a.optInt("ms", 220))
+                NETWORK_STATUS -> networkStatus(app)
+                SET_BRIGHTNESS -> setBrightness(app, a.optInt("percent", 50))
+                SET_DND -> setDnd(app, a.optString("state"))
                 else -> "Woh kaam main nahi kar sakti."
             }
         } catch (e: Exception) {
