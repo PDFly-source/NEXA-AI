@@ -215,9 +215,10 @@ object NexaAiClient {
     }
 
     private fun post(key: String, model: String, body: JSONObject): Pair<Int, JSONObject?> {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val request = Request.Builder()
             .url(url)
+            .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody(JSON.toMediaType()))
             .build()
         return try {
@@ -243,8 +244,12 @@ object NexaAiClient {
     fun diagnose(ctx: Context): String {
         val key = NexaPrefs.geminiKey.trim()
         if (key.isEmpty()) return "No API key saved"
-        val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$key"
-        val request = Request.Builder().url(url).get().build()
+        val url = "https://generativelanguage.googleapis.com/v1beta/models"
+        val request = Request.Builder()
+            .url(url)
+            .header("x-goog-api-key", key)
+            .get()
+            .build()
         return try {
             client.newCall(request).execute().use { response ->
                 val reason = response.message.ifBlank { "request rejected" }
