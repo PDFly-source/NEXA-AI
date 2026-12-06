@@ -104,15 +104,25 @@ jobs:
                   raise SystemExit(f"No launcher raster targets found for {density}")
               for target in targets:
                   shutil.copyfile(src, target)
+              # Give the adaptive icon foreground a separate resource name to avoid
+              # a self-reference through mipmap/ic_launcher.
+              foreground = src.with_name("nexa_launcher_foreground.png")
+              shutil.copyfile(src, foreground)
 
-          # Replace Android 8+ adaptive icon XMLs as well as legacy raster icons.
+          # Replace Android 8+ adaptive icons using distinct foreground/background resources.
           adaptive = root / "res" / "mipmap-anydpi-v26"
           if adaptive.exists():
-              adaptive.mkdir(parents=True, exist_ok=True)
+              (root / "res" / "drawable").mkdir(parents=True, exist_ok=True)
+              (root / "res" / "drawable" / "nexa_launcher_background.xml").write_text(
+                  '''<?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#171326"/>
+          </shape>
+          ''', encoding="utf-8")
               xml = '''<?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="#171326"/>
-              <foreground android:drawable="@mipmap/ic_launcher"/>
+              <background android:drawable="@drawable/nexa_launcher_background"/>
+              <foreground android:drawable="@mipmap/nexa_launcher_foreground"/>
           </adaptive-icon>
           '''
               for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
