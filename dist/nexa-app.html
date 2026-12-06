@@ -1,0 +1,2446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NEXA</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ar:34,211,238;--br:99,102,241;--cr:168,85,247;--ink:#f3f3f8;--mute:rgba(243,243,248,.55);--line:rgba(255,255,255,.1);--glass:rgba(255,255,255,.06);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#04040a;color:var(--ink);font-family:'Sora',system-ui,-apple-system,'Segoe UI',sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#04040a;z-index:30}
+body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.42;background-image:radial-gradient(1px 1px at 8% 17%,rgba(188,239,255,.9) 0,transparent 1.6px),radial-gradient(1px 1px at 22% 68%,rgba(128,194,255,.7) 0,transparent 1.7px),radial-gradient(1.2px 1.2px at 81% 23%,rgba(193,184,255,.8) 0,transparent 1.8px),radial-gradient(1px 1px at 91% 73%,rgba(134,222,255,.65) 0,transparent 1.6px),radial-gradient(1px 1px at 64% 84%,rgba(173,190,255,.7) 0,transparent 1.6px);background-size:100% 100%}
+.bg{z-index:0}
+
+.bg{position:fixed;inset:0;overflow:hidden;background:radial-gradient(70% 48% at 50% 44%,rgba(var(--ar),.30),transparent 70%),radial-gradient(80% 40% at 50% 105%,rgba(var(--cr),.30),transparent 70%),radial-gradient(50% 30% at 0% 0%,rgba(var(--br),.18),transparent 70%)}
+.bg::before,.bg::after{content:"";position:absolute;width:75vmax;height:75vmax;border-radius:50%}
+.bg::before{left:-30vmax;top:5%;background:radial-gradient(closest-side,rgba(var(--br),.3),transparent);animation:d1 20s ease-in-out infinite alternate}
+.bg::after{right:-35vmax;bottom:-10%;background:radial-gradient(closest-side,rgba(var(--cr),.28),transparent);animation:d2 24s ease-in-out infinite alternate}
+@keyframes d1{to{transform:translate(40vmax,20vmax) scale(1.2)}}
+@keyframes d2{to{transform:translate(-45vmax,-25vmax) scale(.85)}}
+@keyframes bi{from{letter-spacing:1.1em;opacity:0;filter:blur(8px)}}
+@keyframes tp{35%{transform:scale(.9)}70%{transform:scale(1.045)}}
+.orbwrap.tap{animation:tp .55s cubic-bezier(.3,1.4,.5,1)}
+.w{display:inline-block}
+.w.n{animation:wi .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes wi{from{opacity:0;transform:translateY(10px);filter:blur(7px)}}
+.app{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 14px;z-index:5}
+.rb{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(18px);transition:transform .2s,background .3s}
+.rb:active{transform:scale(.9)}.rb svg{width:21px;height:21px}
+/* Header, composer and voice state use an nx- prefix: this shell is mounted inside the
+   React workspace, whose own stylesheet also ships .brand, .send and .listening rules. */
+.nx-brand{display:block;height:44px;line-height:44px;white-space:nowrap;font-weight:600;font-size:15px;letter-spacing:.42em;padding-left:.42em;animation:bi 1.9s cubic-bezier(.2,.8,.2,1) both;background:linear-gradient(90deg,rgb(var(--ar)),#fff 50%,rgb(var(--cr)));-webkit-background-clip:text;background-clip:text;color:transparent}
+#voice{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;min-height:0;width:100%;padding-bottom:20px;overflow:visible}
+.stage{flex:1 1 auto;width:100%;position:relative;min-height:clamp(230px,36vh,340px);display:grid;place-items:center;isolation:isolate}.stage::before{content:"";position:absolute;width:min(96vw,470px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(28,220,255,.17) 0,rgba(34,132,255,.09) 38%,rgba(87,48,190,.055) 58%,transparent 73%);pointer-events:none;z-index:0}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.orbwrap{position:relative;z-index:2;width:min(70vw,320px);min-width:min(220px,70vw);min-height:min(220px,70vw);aspect-ratio:1;cursor:pointer;border-radius:50%;filter:drop-shadow(0 0 34px rgba(168,85,247,.34))}
+.orbwrap::before{content:"";position:absolute;inset:-13%;z-index:4;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(from -90deg,rgba(105,238,255,.9) 0deg 1deg,transparent 1deg 5deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));filter:drop-shadow(0 0 5px rgba(50,222,255,.55));opacity:.88}
+.orbwrap::after{content:"";position:absolute;inset:0;z-index:3;border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at 30% 21%,rgba(255,255,255,.82) 0,rgba(194,250,255,.34) 5%,rgba(100,220,255,.12) 14%,transparent 29%),radial-gradient(circle at 50% 50%,transparent 58%,rgba(47,218,255,.12) 74%,transparent 82%);mix-blend-mode:screen}
+#gl{position:relative;z-index:2;width:100%;height:100%;display:block;border-radius:50%;background:transparent}
+.fb{position:absolute;inset:8%;z-index:1;display:block;border-radius:50%;opacity:.88;background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.95),rgb(var(--ar)) 20%,rgb(var(--br)) 58%,rgb(var(--cr)) 88%);box-shadow:inset -18px -20px 42px rgba(22,8,48,.45),0 0 38px rgb(var(--ar)/.42)}
+.say{width:100%;padding:0 30px;text-align:center;font-size:20px;font-weight:300;line-height:1.45;min-height:88px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;letter-spacing:.005em}
+.state{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);height:30px;margin-bottom:4px}
+#eq{flex:0 0 68px;width:min(90%,360px);min-height:68px;height:68px;display:block;margin:0 0 16px;background:none;border:0;border-radius:34px;filter:drop-shadow(0 10px 26px rgba(0,0,0,.42))}
+.state i{width:8px;height:8px;border-radius:50%;background:rgb(var(--ar));box-shadow:0 0 12px rgb(var(--ar));animation:bl 1.6s ease-in-out infinite}
+@keyframes bl{50%{opacity:.3;transform:scale(.7)}}
+.mic{position:relative;width:84px;height:84px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(18px);transition:transform .2s,background .4s,color .4s}
+.mic:active{transform:scale(.92)}.mic svg{width:31px;height:31px;position:relative}
+.mic .on{display:none}.act .mic .on{display:block}.act .mic .off{display:none}
+.mic::before,.mic::after{content:"";position:absolute;inset:-9px;border-radius:50%;opacity:0;transition:opacity .4s}
+.mic::before{background:conic-gradient(from 0deg,transparent,rgb(var(--ar)),rgb(var(--cr)),transparent 70%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
+.mic::after{inset:-2px;border:2px solid rgb(var(--ar))}
+.act .mic{background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));color:#fff;border-color:transparent;box-shadow:0 14px 50px rgba(var(--ar),.55)}
+.act .mic::before{opacity:1;animation:sp 2.2s linear infinite}
+.nx-listening .mic::after{opacity:1;animation:rp 1.8s ease-out infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@keyframes rp{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.6);opacity:0}}
+
+#type{display:none;flex:1;flex-direction:column;min-height:0}
+.typing #type{display:flex}.typing #voice{display:none}
+#msgs{flex:1;overflow-y:auto;padding:8px 18px;display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
+.hello{margin:auto;text-align:center;color:var(--mute);font-size:14px;line-height:1.6}
+.hello b{display:block;font-size:28px;font-weight:300;color:var(--ink);margin-bottom:8px}
+.m{max-width:84%;padding:12px 16px;border-radius:22px;font-size:15px;line-height:1.5;white-space:pre-wrap;animation:pop .3s ease}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
+.m.u{align-self:flex-end;background:linear-gradient(135deg,rgb(var(--br)),rgb(var(--cr)));border-bottom-right-radius:6px}
+.m.a{align-self:flex-start;background:var(--glass);border:1px solid var(--line);border-bottom-left-radius:6px;backdrop-filter:blur(14px)}
+.dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--mute);animation:dt 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes dt{50%{transform:translateY(-5px);background:rgb(var(--ar))}}
+.bar{margin:10px 14px 14px;display:flex;gap:10px;align-items:flex-end;background:var(--glass);border:1px solid var(--line);border-radius:28px;padding:8px 8px 8px 18px;backdrop-filter:blur(18px)}
+.bar:focus-within{border-color:rgb(var(--ar))}
+textarea{flex:1;background:none;border:0;outline:0;color:var(--ink);font:400 15px/1.5 'Sora',sans-serif;resize:none;max-height:120px;padding:8px 0}
+textarea::placeholder{color:var(--mute)}
+.nx-send{width:44px;height:44px;border-radius:50%;border:0;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.nx-send svg{width:20px;height:20px}
+
+.cl{display:flex;gap:8px}
+#nav{position:fixed;inset:0;z-index:50;pointer-events:none}
+#nav .nb{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(3px);opacity:0;transition:opacity .35s}
+#nav .dr{position:absolute;left:0;top:0;bottom:0;width:min(84vw,340px);background:rgba(10,10,18,.92);backdrop-filter:blur(30px) saturate(1.4);border-right:1px solid var(--line);transform:translateX(-102%);transition:transform .5s cubic-bezier(.2,.9,.2,1);display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));overflow-y:auto;scrollbar-width:none}
+#nav.open{pointer-events:auto}#nav.open .nb{opacity:1}#nav.open .dr{transform:none}
+.dr::before{content:"";position:fixed;left:0;top:0;bottom:0;width:min(84vw,340px);background:radial-gradient(90% 40% at 0% 0%,rgba(var(--br),.28),transparent 70%),radial-gradient(70% 30% at 100% 100%,rgba(var(--ar),.14),transparent 70%);pointer-events:none}
+.dr>*{position:relative}
+.dh{display:flex;align-items:center;gap:14px;padding:0 6px 16px}
+.logo{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(var(--br),.6),rgba(var(--cr),.35));border:1px solid rgba(255,255,255,.18);box-shadow:0 8px 24px rgba(var(--br),.4);color:#fff}
+.logo svg{width:24px;height:24px}
+.dh b{display:block;font-weight:600;letter-spacing:.38em;font-size:18px}
+.dh small{display:block;font-size:10px;letter-spacing:.2em;color:var(--mute);margin-top:4px}
+.dh .x{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;padding:8px}.dh .x svg{width:22px;height:22px}
+.newc{display:flex;align-items:center;gap:12px;width:100%;padding:15px 18px;border-radius:16px;border:1px solid rgba(var(--ar),.35);background:linear-gradient(135deg,rgba(var(--br),.3),rgba(var(--cr),.12));color:var(--ink);font:600 15px 'Sora',sans-serif;cursor:pointer;flex:none}
+.newc svg{width:20px;height:20px}
+.sec{font-size:11px;letter-spacing:.22em;color:var(--mute);margin:20px 8px 8px}
+.ni{display:flex;align-items:center;gap:16px;width:100%;padding:12px 14px;border:0;background:none;color:rgba(243,243,248,.72);font:400 15.5px 'Sora',sans-serif;border-radius:14px;cursor:pointer;text-align:left;flex:none}
+.ni svg{width:22px;height:22px;flex:none;color:rgb(var(--ar))}
+.ni:active,.ni.on{background:rgba(255,255,255,.07);color:var(--ink)}
+.ni em{margin-left:auto;font-style:normal;font-size:13px;color:var(--mute)}
+.ni .ac{margin-left:auto;width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 10px #4ade80}
+.srch{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);font:400 14px 'Sora',sans-serif;outline:0;flex:none}
+.srch:focus{border-color:rgb(var(--ar))}
+.cv{flex:1;overflow:auto;margin:8px 0;min-height:90px;scrollbar-width:none}
+.ci{display:block;width:100%;text-align:left;padding:10px 12px;border:0;background:none;color:rgba(243,243,248,.7);font:400 14px 'Sora',sans-serif;border-radius:10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci:active,.ci.on{background:rgba(255,255,255,.08);color:var(--ink)}
+.none{color:var(--mute);font-size:13px;padding:10px 12px}
+.priv{display:flex;align-items:center;gap:14px;padding:13px 14px;border-radius:16px;border:1px solid rgba(74,222,128,.25);background:rgba(74,222,128,.07);margin-bottom:12px;flex:none}
+.priv svg{width:22px;height:22px;color:#4ade80;flex:none}.priv svg:last-child{margin-left:auto;width:20px;height:20px}
+.priv b{display:block;font-size:14px;color:#4ade80;font-weight:600}.priv small{font-size:12px;color:var(--mute)}
+.me{display:flex;align-items:center;gap:14px;padding:6px;flex:none}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:600;background:linear-gradient(135deg,rgb(var(--br)),rgb(var(--cr)));flex:none}
+.me b{display:block;font-size:15px;font-weight:600}.me small{font-size:12px;color:var(--mute)}
+.me .st{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;padding:8px}.me .st svg{width:22px;height:22px}
+.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:rgba(30,30,40,.94);border:1px solid var(--line);backdrop-filter:blur(18px);padding:12px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .35s;z-index:70;max-width:calc(100vw - 32px);white-space:normal;text-align:center;box-sizing:border-box;word-break:break-word}
+.hlive{display:none;margin:6px 0 2px 2px;font-size:12.5px;color:var(--mute)}
+.hlive.on{display:block;color:#4ade80}
+#menuBtn{position:relative}
+#menuBtn.live::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.pcard{display:flex;align-items:center;gap:16px;padding:4px 0}.pcard .av{width:62px;height:62px;font-size:25px}
+.pcard input{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:600 16px 'Sora',sans-serif;padding:11px 13px;width:100%;outline:0}
+.pcard input:focus{border-color:rgb(var(--ar))}
+.prof #sec-set{display:none}.set #sec-prof{display:none}
+#sec-prof{display:none!important}
+.pop{position:fixed;right:14px;top:calc(68px + env(safe-area-inset-top,0px));width:min(84vw,330px);border-radius:26px;border:1px solid var(--line);background:rgba(28,30,38,.8);backdrop-filter:blur(30px) saturate(1.5);padding:8px 8px 10px;z-index:35;opacity:0;transform:scale(.92) translateY(-8px);transform-origin:top right;pointer-events:none;transition:all .3s cubic-bezier(.3,1.3,.5,1);box-shadow:0 24px 60px rgba(0,0,0,.55);max-height:calc(100vh - 110px);overflow:auto;scrollbar-width:none}
+.pop.show{opacity:1;transform:none;pointer-events:auto}
+.pr{display:flex;align-items:center;gap:14px;padding:14px;border-radius:18px;cursor:pointer;font-size:16px}
+.pr:active{background:rgba(255,255,255,.07)}.pr svg{width:22px;height:22px;flex:none}
+.pr .dt{margin-left:auto;width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));box-shadow:0 0 10px rgba(var(--ar),.6)}
+.pr .dt+svg{width:18px;height:18px;color:var(--mute)}
+.pl{height:1px;background:var(--line);margin:2px 12px}
+.tg{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;cursor:pointer}
+.tg div{flex:1}.tg b{display:block;font-weight:400;font-size:15.5px}.tg small{display:block;font-size:12.5px;color:var(--mute);line-height:1.4;margin-top:3px}
+.tsw{width:52px;height:30px;border-radius:15px;background:rgba(255,255,255,.14);border:1px solid var(--line);position:relative;flex:none;transition:background .3s}
+.tsw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
+.tg.on .tsw{background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));border-color:transparent}.tg.on .tsw::after{transform:translateX(22px)}
+.vrow{padding:12px 14px}.vrow>span{display:block;font-size:15.5px;margin-bottom:10px}
+.vseg{display:flex;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
+.vseg button{flex:1;border:0;background:none;color:var(--mute);font:600 14px 'Sora',sans-serif;padding:11px;border-radius:10px;cursor:pointer;transition:all .3s}
+.vseg button.on{background:rgba(255,255,255,.18);color:#fff;box-shadow:0 2px 12px rgba(0,0,0,.3)}
+.ov2{position:fixed;inset:0;z-index:60;pointer-events:none}
+.ov2 .bk{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);opacity:0;transition:opacity .35s}
+.ov2.show{pointer-events:auto}.ov2.show .bk{opacity:1}
+.pfs{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;height:92%;background:rgba(14,16,22,.95);backdrop-filter:blur(30px);border:1px solid var(--line);border-bottom:0;border-radius:32px 32px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .55s cubic-bezier(.2,.9,.2,1);padding:18px 18px 0;overflow:hidden}
+.pfs::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 30% at 50% 35%,rgba(var(--ar),.2),transparent 70%);pointer-events:none}
+.ov2.show .pfs{transform:none}
+.pfh{display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--line);position:relative}
+.pfh b{display:block;font-size:19px;font-weight:600}.pfh small{color:var(--mute);font-size:13px}.pfh .rb:last-child{margin-left:auto}
+.pfc{flex:1;overflow-y:auto;padding:18px 2px calc(24px + env(safe-area-inset-bottom,0px));scrollbar-width:none;position:relative}
+.ph{width:112px;height:112px;border-radius:50%;margin:4px auto 10px;display:grid;place-items:center;background:rgba(var(--ar),.18);border:1px solid rgba(var(--ar),.5);cursor:pointer;overflow:hidden;background-size:cover;background-position:center;box-shadow:0 0 40px rgba(var(--ar),.25)}
+.ph svg{width:44px;height:44px}
+.cap{text-align:center;color:var(--mute);font-size:14px;margin-bottom:22px}
+.fl{font-size:15px;margin:16px 0 8px;display:flex;justify-content:space-between;align-items:center}.fl em{font-style:normal;font:400 12px ui-monospace,Menlo,monospace;color:var(--mute)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fi{width:100%;display:block;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:16px;color:var(--ink);font:400 15.5px 'Sora',sans-serif;padding:15px 16px;outline:0;color-scheme:dark}
+.fi:focus{border-color:rgb(var(--ar))}textarea.fi{min-height:120px;resize:vertical}
+.hint{font-size:13px;color:var(--mute);margin-top:8px}.hint a{color:rgb(var(--ar));cursor:pointer}
+.kw{position:relative}.kw button{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--mute);font:400 13.5px 'Sora',sans-serif;cursor:pointer}
+.acc{border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.04);margin-top:14px;overflow:hidden}
+.ah{display:flex;align-items:center;gap:8px;width:100%;padding:18px;border:0;background:none;color:var(--ink);font:600 15.5px 'Sora',sans-serif;cursor:pointer;text-align:left}
+.ah em{font-style:normal;font-weight:400;color:var(--mute);font-size:14px}.ah svg{width:20px;height:20px;margin-left:auto;transition:transform .3s}
+.acc.open .ah svg{transform:rotate(180deg)}
+.ab{display:none;padding:0 18px 16px;font-size:14px;color:rgba(243,243,248,.75)}.acc.open .ab{display:block}
+.it{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}.it span{flex:1;line-height:1.45}.it button{background:none;border:0;color:var(--mute);cursor:pointer;font-size:20px;line-height:1}
+.empty{color:var(--mute);font-size:13.5px}
+.sv{display:flex;align-items:center;justify-content:space-between;margin:22px 0 4px;color:var(--mute);font-size:14px}
+.pbtn{border:0;border-radius:16px;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));color:#fff;font:600 16px 'Sora',sans-serif;padding:14px 32px;cursor:pointer;box-shadow:0 8px 28px rgba(var(--ar),.4)}
+.card2{border:1px solid var(--line);border-radius:20px;background:rgba(255,255,255,.04);padding:18px;margin-top:18px}
+.card2::after{content:"";display:block;clear:both}
+.card2 .r{display:flex;justify-content:space-between;color:var(--mute);font-size:14px}.card2 p{font-size:17px;margin:12px 0 16px}
+.sb{border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);font:400 15px 'Sora',sans-serif;border-radius:16px;padding:12px 18px;cursor:pointer}
+.sb.red{background:none;border:0;color:#fb7185;float:right;margin-top:6px}
+.ft{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;color:var(--mute);font-size:15px}.ft svg{width:18px;height:18px;vertical-align:-3px}
+.ft a{color:var(--ink);text-decoration:underline;cursor:pointer}
+.stl{margin-top:12px;font-size:14px;line-height:1.9}.stl .ok{color:#4ade80}.stl .no{color:#fb7185}
+.aic{position:absolute;left:14px;right:14px;top:50%;max-width:520px;margin:0 auto;max-height:90%;overflow-y:auto;transform:translateY(-46%) scale(.95);opacity:0;transition:all .4s cubic-bezier(.2,.9,.2,1);background:rgba(18,19,30,.97);border:1px solid var(--line);border-radius:28px;padding:22px;scrollbar-width:none}
+.ov2.show .aic{opacity:1;transform:translateY(-50%)}
+.aic h2{font-size:28px;font-weight:600;margin:16px 0 12px}.aic>p{color:var(--mute);line-height:1.6;font-size:15px}
+.aic .nt{display:flex;gap:12px;padding:16px;border-radius:14px;border:1px solid rgba(74,222,128,.25);background:rgba(74,222,128,.07);color:#86efac;font-size:13px;line-height:1.55;margin-top:16px}
+.aic .nt svg{width:20px;height:20px;flex:none}
+.ck2{display:flex;align-items:center;gap:12px;margin:14px 0;font-size:14.5px}.ck2 input{width:22px;height:22px;accent-color:rgb(var(--br))}
+.msg{min-height:22px;font-size:14px;margin:12px 0;color:var(--mute)}
+.brow{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;margin-top:6px}
+.back{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .35s;z-index:40}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;max-height:78vh;overflow:auto;background:rgba(22,22,30,.82);backdrop-filter:blur(30px) saturate(1.5);border:1px solid var(--line);border-bottom:0;border-radius:30px 30px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .5s cubic-bezier(.2,.9,.2,1);z-index:41;scrollbar-width:none}
+.show .back{opacity:1;pointer-events:auto}.show .sheet{transform:none}
+.grab{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin:0 auto 16px}
+.sheet h3{font-size:13px;font-weight:400;color:var(--mute);margin:14px 0 12px;letter-spacing:.04em}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px}
+.sw{background:none;border:0;color:var(--mute);font:400 11px 'Sora',sans-serif;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;text-align:center}
+.sw i{width:58px;height:58px;border-radius:50%;position:relative;box-shadow:inset 0 -8px 14px rgba(0,0,0,.35),inset 0 5px 8px rgba(255,255,255,.35);transition:transform .25s cubic-bezier(.3,1.5,.5,1),box-shadow .3s}
+.sw i::after{content:"";position:absolute;left:18%;top:10%;width:38%;height:24%;border-radius:50%;background:radial-gradient(#fffc,transparent 75%)}
+.sw:active i{transform:scale(.88)}
+.sw.on{color:var(--ink)}.sw.on i{transform:scale(1.08);box-shadow:0 0 0 3px #04040a,0 0 0 5px #fff,0 8px 24px var(--g)}
+.chips{display:flex;gap:10px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--glass);color:var(--ink);font:400 14px 'Sora',sans-serif;padding:11px 18px;border-radius:999px;cursor:pointer}
+.chip.on{background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));border-color:transparent;color:#fff}
+button:focus-visible,textarea:focus-visible{outline:2px solid rgb(var(--ar));outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
+/* ---- permission & setup modal styles ---- */
+.pm{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:0 10px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(2,2,8,.64);backdrop-filter:blur(16px) saturate(1.2);opacity:0;pointer-events:none;transition:opacity .3s ease}
+.pm.show{opacity:1;pointer-events:auto}
+.pmb{position:relative;display:flex;flex-direction:column;width:min(100%,420px);max-height:min(86vh,720px);overflow:hidden;border-radius:28px;border:1px solid rgba(255,255,255,.13);background:linear-gradient(170deg,rgba(30,32,44,.97),rgba(11,12,19,.985));box-shadow:0 30px 80px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.09);transform:translateY(28px) scale(.97);opacity:0;transition:transform .44s cubic-bezier(.2,1.08,.3,1),opacity .3s}
+.pmbody{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:20px 18px 4px}
+.pm.show .pmb{transform:none;opacity:1}
+.pmg{position:absolute;left:8%;right:8%;top:-70px;height:190px;background:radial-gradient(closest-side,rgba(var(--cr),.42),transparent 78%);filter:blur(26px);pointer-events:none}
+.pmx{position:absolute;right:12px;top:12px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--mute);display:grid;place-items:center;cursor:pointer;z-index:2}
+.pmx svg{width:16px;height:16px}
+.pmh{display:flex;gap:12px;align-items:flex-start;position:relative;z-index:1;padding-right:34px}
+.pmi{width:46px;height:46px;border-radius:15px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,rgba(var(--ar),.34),rgba(var(--cr),.22));border:1px solid rgba(255,255,255,.15);color:#fff;box-shadow:0 8px 22px rgba(var(--cr),.28)}
+.pmi svg{width:22px;height:22px}
+.pmh h3{margin:0 0 4px;font-size:17.5px;font-weight:600;letter-spacing:-.01em}
+.pmh p{margin:0;font-size:12.5px;line-height:1.5;color:var(--mute)}
+.pmw{margin-top:14px;font-size:12.5px;line-height:1.62;color:rgba(243,243,248,.74);padding:12px 13px;border-radius:15px;border:1px solid var(--line);background:rgba(255,255,255,.035)}
+.pmw b{color:rgba(243,243,248,.92);font-weight:600}
+.pmr{margin-top:11px;display:flex;flex-direction:column;gap:8px}
+.pkbar{height:4px;margin:2px 0 10px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.pkbar>i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#6ee7ff,#8b7bff);transition:width .3s}
+.pmrow{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:15px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.pmrow .txt{min-width:0;flex:1}
+.pmrow b{display:block;font-size:13px;font-weight:600}
+.pmrow small{display:block;font-size:11.5px;line-height:1.42;color:var(--mute);margin-top:2px}
+.pill{flex:none;font-size:11px;font-weight:600;padding:7px 12px;border-radius:999px;border:1px solid transparent;white-space:nowrap;font-family:'Sora',sans-serif}
+.pill.ok{color:#4ade80;background:rgba(74,222,128,.13);border-color:rgba(74,222,128,.32)}
+.pill.go{color:#0b0b12;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));border:0;cursor:pointer;box-shadow:0 6px 18px rgba(var(--cr),.34)}
+.pill.wait{color:var(--mute);background:rgba(255,255,255,.05);border-color:var(--line);cursor:default}
+.pill.opt{color:#fbbf24;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.3);cursor:default}
+.pill.soon{color:var(--mute);background:rgba(255,255,255,.05);border-color:var(--line);cursor:default}
+.pmbatch{width:100%;margin:0 0 9px;padding:12px;border-radius:14px;border:1px solid rgba(var(--cr),.4);background:linear-gradient(135deg,rgba(var(--ar),.22),rgba(var(--cr),.22));color:var(--ink);font:600 12.5px 'Sora',sans-serif;cursor:pointer}
+.pmbar{height:4px;margin-top:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.pmbar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,rgb(var(--ar)),rgb(var(--cr)));transition:width .3s ease}
+.pms{margin-top:12px;padding:13px;border-radius:17px;border:1px solid var(--line);background:rgba(255,255,255,.028)}
+.pms h4{margin:0 0 9px;font-size:10.5px;letter-spacing:.2em;color:var(--mute);font-weight:600}
+.pms ol{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:7px}
+.pms li{font-size:12.5px;line-height:1.56;color:rgba(243,243,248,.82)}
+.pmn{margin-top:11px;font-size:11.5px;line-height:1.56;color:var(--mute);padding-left:2px}
+.pmsec{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.pmsec button{flex:1;min-width:132px;padding:11px;border-radius:14px;font:600 12.5px 'Sora',sans-serif;border:1px dashed rgba(255,255,255,.17);background:rgba(255,255,255,.03);color:rgba(243,243,248,.8);cursor:pointer}
+.pmf{flex:none;display:flex;gap:9px;padding:13px 18px calc(15px + env(safe-area-inset-bottom,0px));border-top:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,rgba(11,12,19,.2),rgba(11,12,19,.86))}
+.pmf button{flex:1;padding:14px;border-radius:16px;font:600 14px 'Sora',sans-serif;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);transition:transform .18s}
+.pmf button:active{transform:scale(.97)}
+.pmf .prim{flex:1.45;border:0;color:#0a0a12;background:linear-gradient(135deg,rgb(var(--ar)),rgb(var(--cr)));box-shadow:0 12px 30px rgba(var(--cr),.34)}
+.pmf .prim:disabled{opacity:.5;box-shadow:none}
+
+/* NEXA Halo: one line at the top while NEXA is working, with a real Stop. */
+#halo{position:fixed;top:0;left:0;right:0;z-index:60;display:none;align-items:center;justify-content:center;gap:10px;
+ padding:8px 14px;font:600 12.5px/1.3 Sora,system-ui,sans-serif;letter-spacing:.01em;color:#dff6ff;
+ background:linear-gradient(90deg,rgba(34,211,238,.22),rgba(79,107,255,.22),rgba(217,70,239,.22));
+ border-bottom:1px solid rgba(120,200,255,.28);backdrop-filter:blur(10px)}
+#halo.on{display:flex}
+#haloStop{all:unset;cursor:pointer;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.28);font:600 11.5px Sora,system-ui,sans-serif;color:#fff}
+#haloStop:hover{background:rgba(255,255,255,.12)}
+
+/* Driving mode: three thumb-sized targets, nothing small to hit at speed. */
+#drive{position:fixed;inset:0;z-index:70;display:none;flex-direction:column;justify-content:center;gap:18px;
+ padding:26px;background:radial-gradient(120% 90% at 50% 0%,#0b1230,#04060f 70%);color:#eaf6ff}
+#drive.on{display:flex}
+#drive h3{font:700 15px Sora,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8fd7ff;text-align:center;margin:0}
+#drive button{all:unset;display:flex;align-items:center;justify-content:center;height:86px;border-radius:22px;
+ font:700 21px Sora,system-ui,sans-serif;cursor:pointer;border:1px solid rgba(120,200,255,.32);
+ background:linear-gradient(160deg,rgba(34,211,238,.16),rgba(79,107,255,.16));color:#eaf6ff}
+#drive button:active{transform:scale(.985)}
+#drive .close{height:52px;font-size:15px;opacity:.85}
+</style>
+</head>
+<body>
+<div id="drive" role="dialog" aria-label="Driving mode">
+ <h3>Driving mode</h3>
+ <button id="driveTalk" type="button">Talk to NEXA</button>
+ <button id="driveRead" type="button">Read my notifications</button>
+ <button id="driveMaps" type="button">Open maps</button>
+ <button class="close" id="driveClose" type="button">Exit driving mode</button>
+</div>
+<div id="halo" role="status" aria-live="polite"><span id="haloTxt"></span><button id="haloStop" hidden type="button">Stop</button></div>
+<div class="bg"></div>
+<div class="app" id="app">
+  <header>
+    <div class="cl"><button class="rb" id="navBtn" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><button class="rb" id="modeBtn" aria-label="Switch voice or type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/></svg></button>
+    </div><div class="nx-brand">NEXA</div>
+    <div class="cl"><button class="rb" id="menuBtn" aria-label="Colours and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button class="rb" id="profBtn" aria-label="Profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></button></div>
+  </header>
+
+  <section id="voice">
+    <div class="stage">
+      <canvas id="ov"></canvas>
+      <div class="orbwrap" id="orb"><canvas id="gl"></canvas><div class="fb" id="fb"></div></div>
+    </div>
+    <div class="say" id="say"></div>
+    <div class="state"><i></i><span id="state">Tap the mic to start</span></div>
+    <canvas id="eq"></canvas>
+    <button class="mic" id="mic" aria-label="Start or stop listening">
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 11.5 5.3M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18"/></svg>
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+  </section>
+
+  <section id="type">
+    <div id="msgs"><div class="hello" id="hello"><b>Hi, I’m NEXA</b>Ask me anything or tell me what to do.</div></div>
+    <div class="bar"><textarea id="inp" rows="1" placeholder="Message NEXA"></textarea>
+      <button class="nx-send" id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+  </section>
+</div>
+
+<div id="nav"></div>
+<div id="panel"><div class="back" id="back"></div>
+  <div class="sheet"><div class="grab"></div>
+    <div id="sec-prof"><h3>Profile</h3><div class="pcard"><div class="av" id="av2">N</div><div style="flex:1"><input id="pname" maxlength="24" value="Personal workspace" aria-label="Workspace name"><small style="color:var(--mute);font-size:12px;display:block;margin-top:7px">Local mode · stored on this device</small></div></div><h3>Data</h3><div class="chips"><button class="chip" id="pclr">Clear all chats</button></div></div>
+    <div id="sec-set"><h3>Colour theme</h3><div class="grid" id="grid"></div>
+    <h3>Language</h3><div class="chips" id="chips"></div></div>
+  </div>
+</div>
+
+<script>
+// ===== Put your AI backend URL here (POST {message,lang} -> {reply}) =====
+const NEXA_ENDPOINT = "";
+
+const THEMES=[
+['Cyber Neon','#22d3ee','#2563eb','#7c3aed'],['Ultra Violet','#a855f7','#6d28d9','#ec4899'],['Crimson Fire','#ef4444','#f97316','#be123c'],
+['Emerald Pulse','#10b981','#14b8a6','#65a30d'],['Sunset Gold','#f59e0b','#fb923c','#facc15'],['Stealth Ice','#bfdbfe','#94a3b8','#67e8f9'],
+['Rose Quartz','#fb7185','#f9a8d4','#e879f9'],['Aurora','#34d399','#22d3ee','#a78bfa'],['Ocean Deep','#0ea5e9','#1d4ed8','#06b6d4'],
+['Lava Flow','#f97316','#dc2626','#fbbf24'],['Magenta Pop','#ec4899','#c026d3','#fb7185'],['Mint Fresh','#6ee7b7','#2dd4bf','#a7f3d0'],
+['Royal Blue','#3b82f6','#4338ca','#818cf8'],['Peach Glow','#fdba74','#fb7185','#fde68a'],['Toxic Lime','#a3e635','#22c55e','#facc15'],
+['Midnight','#6366f1','#312e81','#8b5cf6'],['Copper Rush','#d97706','#9a3412','#fcd34d'],['Orchid Dream','#d946ef','#8b5cf6','#f0abfc'],
+['Arctic Teal','#2dd4bf','#0891b2','#e0f2fe'],['Cosmic Dusk','#f472b6','#7c3aed','#38bdf8']];
+const AUTO=-1;
+const $=id=>document.getElementById(id),app=$('app'),root=document.documentElement;
+/* --- render resilience: the voice stage must always animate, even if a later init step throws --- */
+let __nexaLoopOn=false;
+function __nexaStartLoop(){if(__nexaLoopOn)return;__nexaLoopOn=true;try{if(typeof setState==='function')setState('idle')}catch(e){}try{requestAnimationFrame(loop)}catch(e){}}
+try{addEventListener('error',()=>setTimeout(__nexaStartLoop,0));addEventListener('unhandledrejection',()=>setTimeout(__nexaStartLoop,0));}catch(e){}
+setTimeout(__nexaStartLoop,0);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+/* Android WebView has no Web Speech API, so the APK talks to the native recogniser instead. */
+const NV=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;/* the native shell is detected by any real capability, not only speech */return p&&(p.startListening||p.openApp||p.speak||p.speakWait)?p:null}catch(e){return null}};
+let nativeToken=0,onlineOffer=false;
+const langs=[['English','en-IN'],['हिन्दी','hi-IN'],['অসমীয়া','as-IN']];
+let li=0,ti=1,auto=false,autoT=null,mode='voice',active=false,st='idle',rec=null,level=0,spin=.5,analyser=null,buf=null;
+let t0=0,burst=0,lx=-.55,ly=.62,px=-.55,py=.62,lastBeat=0,lastNativeThemeKey='',lastVarKey='',frameNo=0;const waves=[];
+const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
+let cur=THEMES[1].slice(1).map(hex),tgt=cur.map(c=>c.slice());
+
+function applyTheme(i){ti=i;tgt=THEMES[i].slice(1).map(hex);try{localStorage.setItem('nexa-theme',i)}catch(e){}buildSheet()}
+function setAuto(on){auto=on;clearInterval(autoT);if(on)autoT=setInterval(()=>{ti=(ti+1)%THEMES.length;tgt=THEMES[ti].slice(1).map(hex)},4500);try{localStorage.setItem('nexa-auto',on?1:0)}catch(e){}buildSheet()}
+
+/* colour sheet */
+function buildSheet(){
+  const g=$('grid');g.innerHTML='';
+  const sw=(name,bg,glow,on,f)=>{const b=document.createElement('button');b.className='sw'+(on?' on':'');b.innerHTML='<i style="background:'+bg+';--g:'+glow+'"></i>'+name;b.onclick=f;g.appendChild(b)};
+  sw('Auto shift','conic-gradient(#22d3ee,#a855f7,#f59e0b,#10b981,#22d3ee)','#a855f7',auto,()=>setAuto(!auto));
+  THEMES.forEach((t,i)=>sw(t[0],'linear-gradient(135deg,'+t[1]+','+t[2]+' 55%,'+t[3]+')',t[1]+'aa',!auto&&i===ti,()=>{if(auto){clearInterval(autoT);auto=false}applyTheme(i)}));
+  const c=$('chips');c.innerHTML='';langs.forEach((l,i)=>{const b=document.createElement('button');b.className='chip'+(i===li?' on':'');b.textContent=l[0];b.onclick=()=>{li=i;writeCapabilities({language:langs[i][1]});if(active){try{rec.abort()}catch(e){}}buildSheet()};c.appendChild(b)})}
+$('menuBtn').onclick=()=>{buildSheet();$('panel').classList.add('show')};
+$('back').onclick=()=>$('panel').classList.remove('show');
+
+/* WebGL liquid orb */
+const gc=$('gl');let gl=null,U={};
+const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 R,LD;uniform float T,L,S,K,E;uniform vec3 A,B,C;
+float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p=p*2.03+1.7;a*=.5;}return v;}
+void main(){
+ vec2 uv=(gl_FragCoord.xy*2.-R)/R.y;float r=length(uv);
+ float rad=(.74+.035*L)*E;
+ float zz=sqrt(max(1.-(r/rad)*(r/rad),0.));
+ vec3 N=normalize(vec3(uv/rad,zz+.0001));
+ float t=T*.18*S;
+ vec3 p=N*1.5+vec3(0.,t*.6,t*.3);
+ vec3 q=vec3(fbm(p+t),fbm(p+vec3(5.2,1.3,2.8)-t*.7),fbm(p+vec3(9.1,3.7,6.2)+t*.5));
+ float f=fbm(p+2.2*q+L*.9);
+ vec3 col=mix(B*.55,A,smoothstep(.25,.75,f));
+ col=mix(col,C,smoothstep(.35,.85,q.x)*.85);
+ col+=A*pow(q.y,3.)*.5*(.6+L);
+ vec3 ld=normalize(vec3(LD,.7));
+ float diff=max(dot(N,ld),0.);
+ col*=.5+.75*diff+.25*L;
+ float fr=pow(1.-zz,2.4);
+ col+=mix(A,vec3(1.),.55)*fr*(.8+.6*L);
+ col+=fr*.12*vec3(sin(fr*8.+T*.6),sin(fr*8.+2.1+T*.6),sin(fr*8.+4.2+T*.6));
+ col+=pow(fbm(p*2.6-t*1.6+q),5.)*1.4*mix(A,vec3(1.),.4)*zz;
+ col+=mix(A,vec3(1.),.5)*exp(-pow(r/rad-K*1.15,2.)*70.)*(1.-K)*.7;
+ col=mix(col,col*.35,smoothstep(.2,1.,-N.y*.6-N.x*.4+.2)*.7);
+ float sp=pow(max(dot(reflect(-ld,N),vec3(0.,0.,1.)),0.),70.);
+ float sp2=pow(max(dot(N,ld),0.),9.);
+ col+=vec3(1.)*(sp*1.1+sp2*.18);
+ col+=C*pow(max(-N.y,0.),3.)*.25*zz;
+ float a=1.-smoothstep(rad-.008,rad+.008,r);
+ float g=exp(-max(r-rad,0.)*3.2)*(.5+.35*L)*E;
+ gl_FragColor=vec4(col*a+A*g*(1.-a),a+g*(1.-a));
+}`;
+try{gl=gc.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:true});
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+  const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const lc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(lc);gl.vertexAttribPointer(lc,2,gl.FLOAT,false,0,0);
+  ['R','T','L','S','A','B','C','LD','K','E'].forEach(k=>U[k]=gl.getUniformLocation(pr,k));
+}catch(e){gl=null;gc.style.display='none';$('fb').style.display='block'}
+
+/* overlay: radial visualizer + dust */
+const ov=$('ov'),ox=ov.getContext('2d'),NB=72,bv=new Float32Array(NB);
+const dust=Array.from({length:46},()=>({x:Math.random(),y:Math.random(),s:Math.random()*1.6+.4,v:Math.random()*.04+.01,p:Math.random()*6}));
+const rgb=(c,a)=>'rgba('+(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)+','+a+')';
+const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+function drawOv(t){
+  if(!ox||!ov)return;
+  const W=ov.clientWidth,H=ov.clientHeight,d=Math.min(devicePixelRatio||1,2);
+  if(W<2||H<2)return;
+  if(ov.width!==Math.round(W*d)){ov.width=Math.round(W*d);ov.height=Math.round(H*d)}
+  ox.setTransform(d,0,0,d,0,0);ox.clearRect(0,0,W,H);
+  const x=W/2,y=H/2,S=$('orb').clientWidth,R0=S*.5*.99;
+  dust.forEach(p=>{p.y-=p.v*.016*(1+level*4);if(p.y<-.05)p.y=1.05;const al=(.15+.25*Math.sin(t*1.3+p.p))*(1+level);
+    ox.fillStyle=rgb(mix(cur[0],cur[2],(p.x)),Math.max(0,al));ox.beginPath();ox.arc(p.x*W+Math.sin(t*.5+p.p)*10,p.y*H,p.s,0,6.283);ox.fill()});
+  const live=st==='listening'||st==='speaking';
+  const gR=R0*(1.5+level*.5),gg=ox.createRadialGradient(x,y,R0*.9,x,y,gR);gg.addColorStop(0,rgb(cur[0],.16+level*.3));gg.addColorStop(1,rgb(cur[0],0));ox.fillStyle=gg;ox.beginPath();ox.arc(x,y,gR,0,6.283);ox.fill();
+  for(let j=waves.length-1;j>=0;j--){const a=t-waves[j];if(a>2.4){waves.splice(j,1);continue}const k2=1-a/2.4;ox.strokeStyle=rgb(mix(cur[0],cur[2],a/2.4),k2*k2*.55);ox.lineWidth=1+3*k2;ox.beginPath();ox.arc(x,y,R0+S*.04+a*S*.6,0,6.283);ox.stroke()}
+  ox.globalCompositeOperation='lighter';
+  for(let i=0;i<NB;i++){
+    const k=Math.abs(i/NB*2-1);let v;
+    if(st==='listening'&&analyser)v=buf[1+Math.floor(k*38)]/255*1.25;
+    else if(live)v=(.5+.5*Math.sin(t*6+i*.9))*(.5+.5*Math.sin(t*2.4+i*.35))*(.25+level*1.3);
+    else v=.05+.03*Math.sin(t*1.6+i*.5);
+    bv[i]+=(Math.min(v,1)-bv[i])*.3;
+    const vv=(bv[i]*2+bv[(i+1)%NB]+bv[(i+NB-1)%NB])/4,ang=i/NB*6.2832-1.5708,len=5+vv*S*.22,r1=R0+S*.045;
+    ox.strokeStyle=rgb(mix(cur[0],cur[2],k),live?.95:.45);ox.lineWidth=S*.0105;ox.lineCap='round';
+    ox.beginPath();ox.moveTo(x+Math.cos(ang)*r1,y+Math.sin(ang)*r1);ox.lineTo(x+Math.cos(ang)*(r1+len),y+Math.sin(ang)*(r1+len));ox.stroke()}
+  ox.globalCompositeOperation='source-over';if(st==='thinking'){const a0=t*5,r=R0+S*.07;const g=ox.createConicGradient?ox.createConicGradient(a0,x,y):null;
+    ox.lineWidth=4;ox.lineCap='round';ox.shadowBlur=22;ox.shadowColor=rgb(cur[0],1);
+    if(g){g.addColorStop(0,rgb(cur[0],0));g.addColorStop(.7,rgb(cur[0],.9));g.addColorStop(1,'#fff');ox.strokeStyle=g}else ox.strokeStyle=rgb(cur[0],.9);
+    ox.beginPath();ox.arc(x,y,r,0,6.283);ox.stroke();ox.shadowBlur=0}
+}
+
+/* equalizer: glass pill with mirrored spectrum bars */
+const eq=$('eq'),ex=eq.getContext('2d'),NE=46,ev=new Float32Array(NE),pk=new Float32Array(NE);
+function pillPath(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.lineTo(x+w-r,y);c.quadraticCurveTo(x+w,y,x+w,y+r);c.lineTo(x+w,y+h-r);c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);c.lineTo(x+r,y+h);c.quadraticCurveTo(x,y+h,x,y+h-r);c.lineTo(x,y+r);c.quadraticCurveTo(x,y,x+r,y);c.closePath()}
+function drawEq(t){
+  if(!ex||!eq)return;
+  const w=eq.clientWidth,h=eq.clientHeight;if(w<2||h<2)return;
+  const d=Math.min(devicePixelRatio||1,2);
+  if(eq.width!==Math.round(w*d)||eq.height!==Math.round(h*d)){eq.width=Math.round(w*d);eq.height=Math.round(h*d)}
+  ex.setTransform(d,0,0,d,0,0);ex.clearRect(0,0,w,h);
+  const on=st!=='idle',cy=h/2,r=h/2-1;
+
+  /* glass capsule */
+  pillPath(ex,1,1,w-2,h-2,r);
+  const bg=ex.createLinearGradient(0,0,0,h);
+  bg.addColorStop(0,'rgba(255,255,255,.10)');
+  bg.addColorStop(.45,'rgba(255,255,255,.022)');
+  bg.addColorStop(1,'rgba(255,255,255,.06)');
+  ex.fillStyle=bg;ex.fill();
+  const rim=ex.createLinearGradient(0,0,0,h);
+  rim.addColorStop(0,rgb(mix(cur[0],[1,1,1],.35),.34));
+  rim.addColorStop(.5,'rgba(255,255,255,.07)');
+  rim.addColorStop(1,rgb(mix(cur[2],[1,1,1],.25),.22));
+  ex.strokeStyle=rim;ex.lineWidth=1;ex.stroke();
+  /* top sheen */
+  const sheen=ex.createLinearGradient(0,1,0,h*.55);
+  sheen.addColorStop(0,'rgba(255,255,255,.10)');sheen.addColorStop(1,'rgba(255,255,255,0)');
+  ex.save();pillPath(ex,1,1,w-2,h-2,r);ex.clip();ex.fillStyle=sheen;ex.fillRect(1,1,w-2,h*.55);ex.restore();
+
+  /* bars */
+  const inset=14,innerW=Math.max(20,w-inset*2),step=innerW/NE,bw=Math.max(1.8,Math.min(3.6,step*.42)),mid=(NE-1)/2;
+  const maxAmp=h/2-11;
+  ex.lineCap='round';
+  for(let i=0;i<NE;i++){
+    const k=Math.abs(i-mid)/mid,env=.42+.58*Math.cos(k*1.5708);let v;
+    if(st==='listening')v=(analyser?buf[1+Math.floor(k*34)]/255*1.35:(.5+.5*Math.sin(t*7+i*.7))*(.5+.5*Math.sin(t*3+i*.3))*.85)*env+.05;
+    else if(st==='speaking')v=(.25+.75*(.5+.5*Math.sin(t*8+i*.8))*(.5+.5*Math.sin(t*3.1+i*.37)))*(.35+level*1.2)*env;
+    else if(st==='thinking')v=.08+.62*Math.pow(Math.max(0,Math.sin(t*4.4-k*7)),2)*env;
+    else v=.10+.34*(.5+.5*Math.sin(t*1.25-k*3.6))*(.55+.45*Math.sin(t*2.2+i*1.7))*env;
+    ev[i]+=(Math.min(v,1)-ev[i])*.26;pk[i]=Math.max(pk[i]-.008,ev[i]);
+    const amp=Math.max(bw*.62,ev[i]*maxAmp),x=inset+i*step+step/2;
+    const c=mix(cur[0],cur[2],Math.pow(k,.85)),top=mix(c,[1,1,1],.34),al=(.34+.66*(1-k*k*.6))*(on?1:.9);
+    /* soft halo pass */
+    ex.strokeStyle=rgb(c,al*.14);ex.lineWidth=bw*2.6;
+    ex.beginPath();ex.moveTo(x,cy-amp);ex.lineTo(x,cy+amp);ex.stroke();
+    /* crisp bar */
+    const g=ex.createLinearGradient(0,cy-amp,0,cy+amp);
+    g.addColorStop(0,rgb(top,al*.85));g.addColorStop(.5,rgb(c,al));g.addColorStop(1,rgb(top,al*.85));
+    ex.strokeStyle=g;ex.lineWidth=bw;
+    ex.beginPath();ex.moveTo(x,cy-amp);ex.lineTo(x,cy+amp);ex.stroke();
+    /* peak sparks */
+    if(on){const o=Math.min(maxAmp+.5,pk[i]*maxAmp+bw*.9);ex.fillStyle=rgb(top,al*.5);
+      ex.beginPath();ex.arc(x,cy-o,bw*.26,0,6.283);ex.arc(x,cy+o,bw*.26,0,6.283);ex.fill()}
+  }
+}
+
+/* main loop */
+function loop(ms){const t=ms/1000;
+  if(document.hidden){requestAnimationFrame(loop);return}
+  if(!t0)t0=t;const ip=Math.min(1,(t-t0)/1.9),ease=1+2.7*Math.pow(ip-1,3)+1.7*Math.pow(ip-1,2);
+  burst=Math.min(1,burst+.011);lx+=(px+.12*Math.sin(t*.5)-lx)*.06;ly+=(py+.1*Math.cos(t*.4)-ly)*.06;
+  if(st==='speaking'&&level>.5&&t-lastBeat>.4){lastBeat=t;waves.push(t)}
+  for(let i=0;i<3;i++)for(let k=0;k<3;k++)cur[i][k]+=(tgt[i][k]-cur[i][k])*.045;
+  const v=['ar','br','cr'],varVals=cur.map(c=>(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)),varKey=varVals.join('|');
+  if(varKey!==lastVarKey){lastVarKey=varKey;varVals.forEach((p,i)=>root.style.setProperty('--'+v[i],p))}
+  const toHex=c=>'#'+c.map(x=>Math.max(0,Math.min(255,Math.round(x*255))).toString(16).padStart(2,'0')).join('');
+  const nativeThemeKey=toHex(cur[0])+'|'+toHex(cur[1])+'|'+toHex(cur[2])+'|'+(auto?'1':'0');
+  if(nativeThemeKey!==lastNativeThemeKey){lastNativeThemeKey=nativeThemeKey;try{const native=window.Capacitor?.Plugins?.NexaNative;if(native?.setTheme)native.setTheme({primary:toHex(cur[0]),secondary:toHex(cur[1]),accent:toHex(cur[2]),autoShift:auto}).catch(()=>{});}catch(e){}}
+  let raw=0;
+  if(st==='listening'){if(analyser){analyser.getByteFrequencyData(buf);raw=buf.reduce((a,b)=>a+b,0)/buf.length/95}else raw=.3+.25*Math.sin(t*4)}
+  else if(st==='speaking')raw=.3+.3*Math.abs(Math.sin(t*5.5))*Math.abs(Math.sin(t*2+1));
+  else if(st==='thinking')raw=.15;else raw=.1+.08*Math.sin(t*1.4);
+  level+=(Math.min(1,raw)-level)*.18;
+  spin+=(({idle:.5,listening:1.3,thinking:4,speaking:2})[st]-spin)*.05;
+  if(gl){const s=Math.min(devicePixelRatio||1,1.5),w=Math.round(gc.clientWidth*s);if(gc.width!==w){gc.width=w;gc.height=w}
+    gl.viewport(0,0,w,w);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(U.R,w,w);gl.uniform1f(U.T,t);gl.uniform2f(U.LD,lx,ly);gl.uniform1f(U.K,burst);gl.uniform1f(U.E,Math.max(.02,ease));gl.uniform1f(U.L,level);gl.uniform1f(U.S,spin);
+    gl.uniform3fv(U.A,cur[0]);gl.uniform3fv(U.B,cur[1]);gl.uniform3fv(U.C,cur[2]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+  else $('fb').style.transform='scale('+(1+level*.12)+')';
+  frameNo++;
+  if(frameNo%2===0){try{drawOv(t)}catch(e){console.warn("NEXA ring visualizer paused",e)}
+    try{drawEq(t)}catch(e){console.warn("NEXA equalizer paused",e)}}
+  requestAnimationFrame(loop)}
+
+/* voice */
+function setState(s,label){if(s!==st){burst=0;waves.push(performance.now()/1000);if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}}st=s;const ob=$('orb');ob.classList.remove('tap');void ob.offsetWidth;ob.classList.add('tap');app.classList.remove('nx-listening','thinking','speaking','act');if(s!=='idle')app.classList.add(s==='listening'?'nx-listening':s,'act');
+  $('state').textContent=label||({idle:'Tap the mic to start',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…'})[s];
+  /* The floating bubble takes over when the app is minimized mid-session, so the native
+     side has to know a session is live. */
+  if(isNative())nn('setSessionActive',{active:s!=='idle'})}
+async function initMic(){if(analyser)return;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});const c=new (window.AudioContext||window.webkitAudioContext)();const src=c.createMediaStreamSource(s);analyser=c.createAnalyser();analyser.fftSize=128;src.connect(analyser);buf=new Uint8Array(analyser.frequencyBinCount)}catch(e){analyser=null}}
+async function reply(text){const t=text.toLowerCase();
+  if(NEXA_ENDPOINT){try{const r=await fetch(NEXA_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,lang:langs[li][1]})});return (await r.json()).reply}catch(e){return"I couldn’t reach my AI service. Check the connection and try again."}}
+  await new Promise(r=>setTimeout(r,900));
+  if(/colou?r|theme/.test(t)){const m=THEMES.findIndex(x=>t.includes(x[0].toLowerCase().split(' ')[0]));if(auto){clearInterval(autoT);auto=false}applyTheme(m>=0?m:(ti+1)%THEMES.length);return"Switched to "+THEMES[ti][0]+"."}
+  if(/\b(time|somoi|samay)\b/.test(t))return"It’s "+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+".";
+  if(/\b(date|today|tarikh)\b/.test(t))return"Today is "+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+".";
+  if(/\b(hello|hi|hey|namaskar)\b/.test(t))return"Hello! I’m NEXA. How can I help?";
+  if(/\b(who are you|your name)\b/.test(t))return"I’m NEXA, your personal assistant.";
+  return"I heard: “"+text+"”. Connect your AI service in NEXA_ENDPOINT and I’ll answer this properly."}
+function speak(text){const nv=NV(),gender=voiceGender(),lang=voiceLang();
+  /* A downloaded pack speaks NEXA's fixed lines itself; everything else keeps the device voice. */
+  const clip=packClipFor(text);
+  if(clip&&nv&&nv.playVoiceClip){const played=nn('playVoiceClip',{id:clip});if(played)return played.then(()=>{})}
+  if(nv&&nv.speakWait)return nv.speakWait({text:String(text),lang:lang,gender:gender}).then(()=>{}).catch(()=>{});
+  return new Promise(res=>{if(!('speechSynthesis' in window))return res();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=lang;const vc=pickVoice(gender);if(vc){u.voice=vc;u.lang=vc.lang;u.pitch=1}else{u.pitch=gender==='female'?1.16:gender==='male'?0.84:1}u.onend=u.onerror=()=>res();speechSynthesis.speak(u)})}
+const APP_ALIAS={yt:'youtube',ytb:'youtube',wa:'whatsapp',wapp:'whatsapp',insta:'instagram',ig:'instagram',fb:'facebook',gmail:'gmail',mail:'gmail',maps:'maps',gmaps:'google maps','google map':'google maps',playstore:'play store',play:'play store',ps:'play store','yt music':'youtube music',ytmusic:'youtube music',twitter:'x'};
+/* A known app that is not installed still opens its site instead of failing. */
+const APP_WEB={youtube:'https://youtube.com',instagram:'https://instagram.com',facebook:'https://facebook.com',whatsapp:'https://web.whatsapp.com',x:'https://x.com',telegram:'https://web.telegram.org',spotify:'https://open.spotify.com',netflix:'https://netflix.com',gmail:'https://mail.google.com',maps:'https://maps.google.com','google maps':'https://maps.google.com','play store':'https://play.google.com','youtube music':'https://music.youtube.com',snapchat:'https://web.snapchat.com',linkedin:'https://linkedin.com'};
+/* English, Hinglish and Assamese/Bengali/Hindi ways of saying "open". */
+const OPEN_VERB='open|launch|start|run|khol|kholo|kholu|khulo|kholi|kholo\\s*de|kardo|kar\\s*do|karo|koro|kore\\s*dao|khuli\\s*dao|খোল|খোলো|ওপেন|ओपन|खोलो|चालू';
+const OPEN_WORD=new RegExp('(^|\\s)(?:'+OPEN_VERB+')(\\s|$)','i');
+const LEAD_VERB=new RegExp('^(?:please\\s+|pls\\s+|kindly\\s+|hey\\s+nexa[,\\s]+|nexa[,\\s]+)?(?:'+OPEN_VERB+')\\s+(?:the\\s+|my\\s+|an?\\s+)?','i');
+const TAIL_VERB=new RegExp('\\s+(?:'+OPEN_VERB+')(?:\\s+(?:please|now|for\\s+me|na|de|dao))?$','i');
+const APP_FILLER=/^(?:the|a|an|my|app|application|please|now|for me)\s+/i;
+/* "Instagram open kardo", "open instagram", "instagram kholo de" all leave "instagram". */
+function cleanAppTarget(value){
+  let t=String(value||'').toLowerCase().replace(/[.,!?;:"'`]+/g,' ').replace(/\s+/g,' ').trim();
+  for(let i=0;i<8;i++){
+    const before=t;
+    t=t.replace(LEAD_VERB,'').replace(TAIL_VERB,'').replace(APP_FILLER,'').trim();
+    t=t.replace(/\b(app|application)\b/g,'').replace(/\s+/g,' ').trim();
+    if(t===before)break;
+  }
+  return t;
+}
+/* ===== commands ==========================================================
+   One router for every local command, run before the AI. A device action that
+   the phone can really perform (alarm, timer, torch, calendar, screen) is done
+   first and reported from what the bridge returned; nothing is claimed that the
+   device did not confirm. Returns a reply string, or null to fall through. */
+const BN_DIGITS={'০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9','०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'};
+function asciiDigits(v){return String(v==null?'':v).replace(/[০-৯०-९]/g,c=>BN_DIGITS[c]||c)}
+/* \b does not create a word boundary around Assamese or Devanagari words (they are not
+   ASCII word characters), so a keyword list written as \b(alarm|এলাৰ্ম)\b never matched the
+   Assamese word. hit() keeps word boundaries for Latin keywords and matches any other
+   script literally. */
+function hit(text,words){
+  const s=String(text==null?'':text);
+  for(let i=0;i<words.length;i++){
+    const w=words[i];
+    if(/^[a-z0-9 .'-]+$/i.test(w)){
+      if(new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z0-9])','i').test(s))return true;
+    }else if(s.indexOf(w)>-1)return true;
+  }
+  return false;
+}
+const NUM_WORDS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,forty:40,fortyfive:45,sixty:60,ninety:90,half:30,ek:1,do:2,teen:3,char:4,paanch:5,panch:5,dus:10,pancholis:15,panchash:50};
+function toNumber(v){const s=asciiDigits(String(v||'').toLowerCase()).trim();if(/^\d+$/.test(s))return parseInt(s,10);return NUM_WORDS[s]||null}
+function unitSeconds(unit){
+  if(!unit)return 60;
+  if(/^(s|sec)/.test(unit))return 1;
+  if(/^(h|hour|hr|ghonta|ঘণ্টা|घंटा|घंटे)/.test(unit))return 3600;
+  return 60;
+}
+/* Understands "7.30 pm", "19:30", "7 baje", "kal 4 baje", "in 15 minutes",
+   "2 ghonta pisot", "10 minute baad". Returns null when there is no time. */
+function parseWhen(text){
+  const t=asciiDigits(String(text||'').toLowerCase()).replace(/(\d)[.](\d)/g,'$1:$2').replace(/\s+/g,' ');
+  let m=t.match(/(?<![a-z0-9])(?:in|after|pisot|porot|pore|por|baad|baadot|later|পিছত|পাছত|पछि|बाद)\s+([a-z0-9]+)\s*(second|sec|s|minute|min|m|hour|hr|h|ghonta|minit|মিনিট|ঘণ্টা|घंटा|मिनट)?(?![a-z])/);
+  if(!m)m=t.match(/([a-z0-9]+)\s*(second|sec|minute|min|minit|hour|hr|ghonta|মিনিট|ঘণ্টা|घंटा|मिनट)s?\s*(?:pisot|porot|pore|por|baad|baadot|later|পিছত|पछि|बाद)/);
+  if(m){
+    const amount=toNumber(m[1]);
+    if(amount!=null){
+      const unit=(m[2]||'').trim();
+      const seconds=amount*unitSeconds(unit);
+      if(seconds>0&&seconds<=24*3600)return {relSeconds:seconds,amount:amount,unit:unit||'min'};
+    }
+  }
+  const dayOffset=/(day after|paruh|পৰহি|परसों)/.test(t)?2:/(tomorrow|kal|kali|কালি|কাল|कल)/.test(t)?1:0;
+  let hm=t.match(/\b(\d{1,2}):(\d{2})\s*(am|pm|a m|p m|baje|বজা|বজাত|वाजे|बजे)?/);
+  if(!hm)hm=t.match(/\b(\d{1,2})\s*(am|pm|baje|বজা|বজাত|वाजे|बजे|o'?clock)(?![a-z])/);
+  if(!hm){
+    /* "10 minute timer", "2 ghonta" - a bare duration, only when a duration unit is there. */
+    const bare=t.match(/\b([a-z0-9]+)\s*(second|sec|minute|min|minit|hour|hr|ghonta|মিনিট|ঘণ্টা|घंटा|मिनट)\b/);
+    if(bare){
+      const amount=toNumber(bare[1]);
+      if(amount!=null){
+        const seconds=amount*unitSeconds(bare[2]);
+        if(seconds>0&&seconds<=24*3600)return {relSeconds:seconds,amount:amount,unit:bare[2]};
+      }
+    }
+    return null;
+  }
+  let hour=parseInt(hm[1],10);
+  let minute=hm[2]&&/^\d{2}$/.test(hm[2])?parseInt(hm[2],10):0;
+  const mer=(hm[3]||'').replace(/\s+/g,'').toLowerCase();
+  let explicit=false;
+  if(mer==='pm'||mer==='pm'){explicit=true;if(hour<12)hour+=12}
+  else if(mer==='am'){explicit=true;if(hour===12)hour=0}
+  if(!explicit){
+    /* "ratipua"/"ৰাতিপুৱা" means MORNING in Assamese and used to sit in the night branch,
+       so "ratipua 5 baje" set 5 pm. Morning and night are now separate lists, and the
+       Latin words carry word boundaries so "rati" cannot match inside "ratipua". */
+    if(/(\braat\b|\braati\b|\brati\b|night|evening|সন্ধিয়া|ৰাতি|शाम|रात)/.test(t)&&hour<12)hour+=12;
+    else if(/(ratipua|pora|morning|ৰাতিপুৱা|सुबह)/.test(t)){if(hour===12)hour=0}
+    else if(dayOffset>0&&hour>=1&&hour<=7)hour+=12;      /* "kal 4 baje" = tomorrow 4 pm */
+  }
+  if(hour>23||minute>59)return null;
+  return {hour:hour,minute:minute,dayOffset:dayOffset,explicit:explicit};
+}
+function whenDate(w){
+  const now=new Date();
+  if(!w)return null;
+  if(w.relSeconds)return new Date(now.getTime()+w.relSeconds*1000);
+  const d=new Date(now.getTime());
+  d.setHours(w.hour,w.minute,0,0);
+  if(w.dayOffset)d.setDate(d.getDate()+w.dayOffset);
+  else if(d.getTime()<=now.getTime())d.setDate(d.getDate()+1);   /* next occurrence */
+  return d;
+}
+function fmtClock(d){return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+function fmtWhen(d){
+  const now=new Date();
+  const sameDay=d.toDateString()===now.toDateString();
+  const tomorrow=new Date(now.getTime()+86400000).toDateString()===d.toDateString();
+  return (sameDay?'':tomorrow?'tomorrow ':(d.toLocaleDateString([],{weekday:'short'})+' '))+fmtClock(d);
+}
+function fmtDuration(seconds){
+  if(seconds%3600===0&&seconds>=3600)return (seconds/3600)+' hour'+(seconds>=7200?'s':'');
+  if(seconds%60===0)return (seconds/60)+' minute'+(seconds>=120?'s':'');
+  return seconds+' seconds';
+}
+/* Strips the words that describe the command so only the subject is left. */
+const CMD_FILLER=/\b(please|pls|kindly|nexa|hey|for me|add|kora|koro|karo|kar|do|dia|diyo|de|dao|lagao|lagai|lagabo|set|create|make|new|ata|eta|tu|ta|the|a|an|at|on|a?t? ?o'?clock|baje|am|pm|reminder|remind|alarm|timer|event|meeting|calendar|schedule|note|appointment|daily|everyday|every day|protidin|kal|kali|tomorrow|today|aji|in|after|pisot|porot|pore|baad|later)\b/g;
+function subjectOf(text,when){
+  let s=' '+asciiDigits(String(text||'').toLowerCase())+' ';
+  s=s.replace(/\b\d{1,2}:\d{2}\s*(am|pm)?/g,' ').replace(/\b\d{1,2}\s*(am|pm|baje|o'?clock)\b/g,' ');
+  s=s.replace(/\b(in|after)\s+[a-z0-9]+\s*(second|sec|minute|min|hour|hr|ghonta|minit)s?\b/g,' ');
+  s=s.replace(CMD_FILLER,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/^[\s\-:,]+|[\s\-:,]+$/g,'');
+  return s;
+}
+function mathAnswer(text){
+  let s=asciiDigits(String(text||'').toLowerCase())
+    .replace(/(?<![a-z0-9])(what is|what's|whats|calculate|calc|compute|kiman|koto|equals?|hoy|হয়|kitna|answer|কিমান|कितना|किती|है|हो)(?![a-z])/g,' ')
+    .replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-')
+    .replace(/\b(times|multiplied by|multiply by|into|gun)\b/g,'*')
+    .replace(/\b(divided by|divide by|upon|bhag)\b/g,'/')
+    .replace(/[×✕]/g,'*').replace(/[÷]/g,'/').replace(/,/g,'')
+    .replace(/[=?]/g,'').replace(/\s+/g,'');
+  if(!/^[-+*/%().0-9]+$/.test(s))return null;
+  if(!/[0-9]/.test(s)||!/[-+*/%]/.test(s))return null;
+  try{
+    const value=Function('"use strict";return ('+s+')')();
+    if(typeof value!=='number'||!isFinite(value))return null;
+    const rounded=Math.round(value*1e6)/1e6;
+    return 'That is '+rounded.toLocaleString()+'.';
+  }catch(e){return null}
+}
+function addReminder(item){
+  try{
+    prof.rem=prof.rem||[];
+    prof.rem.unshift(item);
+    saveP();
+    if(typeof renderLists==='function')renderLists();
+  }catch(e){}
+}
+function armWebReminder(item){
+  /* In a browser there is no alarm API: a reminder can only fire while this page is
+     open, so it says exactly that instead of pretending to be a system alarm. */
+  const ms=item.at-Date.now();
+  if(!(ms>0)||ms>12*3600*1000)return false;
+  setTimeout(function(){
+    try{
+      if(window.Notification&&Notification.permission==='granted')new Notification('NEXA reminder',{body:item.n});
+    }catch(e){}
+    toast('Reminder: '+item.n);
+    if(typeof speak==='function')speak('Reminder. '+item.n);
+  },ms);
+  return true;
+}
+/* ---- STT / typo healer ----------------------------------------------------------
+   Speech recognition mishears Indian English, Hinglish and Assamese accents, and the
+   owner types fast. Every utterance is repaired here before any router branch or the AI
+   sees it, so "u tube kholo" is YouTube instead of a chat question. */
+const STT_WORD_MAP=[
+  [/(^|\s)(?:u\s*tube|yutube|youtub|you\s*tube|ytube|youtube)(?=\s|$)/g,'youtube'],
+  [/(^|\s)(?:insta\s*gram|instagrm|instgram|insta)(?=\s|$)/g,'instagram'],
+  [/(^|\s)(?:what\s*s\s*up|watsap|whatsap|whats\s*app|whatapp)(?=\s|$)/g,'whatsapp'],
+  [/(^|\s)(?:torc|torchlight|flash\s*light|flaslight|flaslight)(?=\s|$)/g,'torch'],
+  [/(^|\s)(?:britness|brightnes|brighness|brightness)(?=\s|$)/g,'brightness'],
+  [/(^|\s)(?:volum|valume|awaz|awaaz)(?=\s|$)/g,'volume'],
+  [/(^|\s)(?:alram|elarm|alaram|alarrm)(?=\s|$)/g,'alarm'],
+  [/(^|\s)(?:remindar|riminder|remindr)(?=\s|$)/g,'reminder'],
+  [/(^|\s)(?:blutooth|blue\s*tooth)(?=\s|$)/g,'bluetooth'],
+  [/(^|\s)(?:wyfi|wi\s*fi|waifai)(?=\s|$)/g,'wifi'],
+  [/(^|\s)(?:selphi|selfi)(?=\s|$)/g,'selfie'],
+  [/(^|\s)(?:screnshot|screen\s*shot|screenshoot)(?=\s|$)/g,'screenshot']
+];
+/* Words the router understands, used for fuzzy repair of a single misheard word. */
+const STT_VOCAB=['torch','alarm','timer','reminder','camera','battery','volume','brightness','bluetooth','wifi','screenshot','music','notification','calendar','whatsapp','youtube','instagram','facebook','spotify','settings','silent','vibrate','dnd','hotspot','airplane','maps','translate','weather','news','stop','screen','scroll','click','type','home','back','memory'];
+const STT_FILLER=/(^|\s)(?:hey\s*nexa|okay\s*nexa|ok\s*nexa|hey\s*next|please|pls|kindly|zara|thoda|ekta|bhai|yaar)(?=\s|$)/g;
+function editDistance(a,b){
+  if(a===b)return 0;
+  if(!a.length||!b.length)return Math.max(a.length,b.length);
+  let prev=new Array(b.length+1);
+  for(let j=0;j<=b.length;j++)prev[j]=j;
+  for(let i=1;i<=a.length;i++){
+    let cur=[i];
+    for(let j=1;j<=b.length;j++){
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    }
+    prev=cur;
+  }
+  return prev[b.length];
+}
+/* Words that are already valid commands must never be "corrected": repairing "time" into
+   "timer" turned "what time is it" into a timer request. */
+const STT_PROTECT=['time','date','day','today','tomorrow','note','news','call','play','pause','next','song','stop','screen','volume','music','home','back','type','click','maps','open','close','read','set','add','show','send','tell','start','turn','full','lock','wake','help','repeat','photo','video','light','app','apps','weather','battery','charge','power','silent','vibrate','brightness'];
+function nearestCommand(word){
+  /* Fuzzy repair is deliberately narrow: one edit away and at least five letters, so a
+     real word is never rewritten into a command. */
+  if(word.length<5)return null;
+  if(STT_PROTECT.indexOf(word)>-1)return null;
+  let best=null,bestScore=0;
+  for(let i=0;i<STT_VOCAB.length;i++){
+    const cand=STT_VOCAB[i];
+    if(Math.abs(cand.length-word.length)>2)continue;
+    const d=editDistance(word,cand);
+    if(d<=1&&(best===null||d<bestScore)){bestScore=d;best=cand}
+  }
+  return best;
+}
+/* Repairs the utterance, never the owner's meaning: only known mishearings and a single
+   near-miss word are changed. */
+function healSpeech(text){
+  let t=asciiDigits(String(text||'').toLowerCase()).replace(/[\u2018\u2019]/g,"'").replace(/\s+/g,' ').trim();
+  for(let i=0;i<STT_WORD_MAP.length;i++)t=t.replace(STT_WORD_MAP[i][0],'$1'+STT_WORD_MAP[i][1]);
+  t=t.replace(STT_FILLER,' ').replace(/\s+/g,' ').trim();
+  const words=t.split(' ');
+  const fixed=words.map(function(w){
+    const clean=w.replace(/[^a-z0-9\u0980-\u09FF\u0900-\u097F]/g,'');
+    if(!clean||/\d/.test(clean))return w;
+    if(STT_VOCAB.indexOf(clean)>-1)return w;
+    const near=nearestCommand(clean);
+    return near?w.replace(clean,near):w;
+  });
+  return fixed.join(' ').replace(/\s+/g,' ').trim();
+}
+/* ===== 0.8.0 phase 1 helpers: persona, expense ledger, routines, backup, privacy shield =====
+   Every helper below either reads local storage or calls a real bridge method. None of them
+   invents a result: a routine lists only the actions the phone actually confirmed. */
+
+function nxName(){return (prof.persona&&prof.persona.name)||'NEXA'}
+
+/* 1.3 expense ledger. Entries are {a: amount, n: note, t: epoch ms} inside nexa-profile. */
+const SPEND_NOISE=['khalu','khalo','khaisu','khaise','kharcha','khoros','kharach','kharch','spent','spend','laglo','lagise','lagi','toka','taka','takar','rupees','rupee','rupaya','rupiya','rs','aaj','aji','today','আজি','খালো','खर्च','आज','है','हो'];
+function spendParse(text){
+  const t=asciiDigits(String(text||'').toLowerCase());
+  const m=t.match(/(?:₹|rs\.?|taka|toka|টকা|रुपये|rupees?|rupaya|rupiya)\s*([0-9]+(?:[.,][0-9]{1,2})?)\s*(.*)$/)
+    ||t.match(/([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:taka|toka|টকা|रुपये|rupees?|rupaya|rupiya)\s*(.*)$/);
+  if(!m)return null;
+  const amount=parseFloat(String(m[1]).replace(',','.'));
+  if(!isFinite(amount)||amount<=0||amount>1000000)return null;
+  let note=String(m[2]||'').toLowerCase();
+  SPEND_NOISE.forEach(function(w){note=note.split(w).join(' ')});
+  note=note.replace(/[^0-9a-z\u0980-\u09ff\u0900-\u097f ]+/g,' ').replace(/\s+/g,' ').trim();
+  return {amount:Math.round(amount*100)/100,note:note.slice(0,60)};
+}
+function spendTotals(){
+  const now=new Date();
+  const dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+  const monthStart=new Date(now.getFullYear(),now.getMonth(),1).getTime();
+  let day=0,month=0;
+  (prof.spend||[]).forEach(function(x){
+    const at=Number(x&&x.t)||0,amount=Number(x&&x.a)||0;
+    if(at>=dayStart)day+=amount;
+    if(at>=monthStart)month+=amount;
+  });
+  return {day:Math.round(day*100)/100,month:Math.round(month*100)/100,count:(prof.spend||[]).length};
+}
+function spendAdd(entry){
+  prof.spend=prof.spend||[];
+  prof.spend.unshift({a:entry.amount,n:entry.note||'expense',t:Date.now()});
+  if(prof.spend.length>2000)prof.spend.length=2000;
+  saveP();
+  return spendTotals();
+}
+function money(value){return '₹'+Number(value||0).toLocaleString(undefined,{maximumFractionDigits:2})}
+
+/* 1.2 routines: one command, several real device actions, honest about what failed. */
+async function runRoutine(name,raw,t){
+  const nv=NV(),done=[],failed=[];
+  const spec={night:{ringer:'silent',volume:12},meeting:{ringer:'silent',volume:8},focus:{ringer:'silent',volume:35},morning:{ringer:'normal',volume:70}}[name]||{};
+  if(spec.ringer&&nv&&nv.ringerMode){
+    const r=await nv.ringerMode({mode:spec.ringer}).catch(function(){return null});
+    if(r&&r.ok)done.push(spec.ringer==='silent'?'silent mode on':'ringer back to normal');
+    else if(r&&r.error==='dnd-permission')failed.push('silent mode (allow Do Not Disturb access)');
+    else failed.push('ringer mode');
+  }else if(spec.ringer)failed.push('ringer mode needs the Android app');
+  if(typeof spec.volume==='number'&&nv&&nv.volume){
+    const r=await nv.volume({action:'set',percent:spec.volume}).catch(function(){return null});
+    if(r&&r.ok)done.push('volume '+spec.volume+'%');else failed.push('volume');
+  }else if(typeof spec.volume==='number')failed.push('volume needs the Android app');
+  if(name==='night'){
+    const when=parseWhen(t);
+    if(when){
+      const date=whenDate(when);
+      if(nv&&nv.setAlarm){
+        const r=await nv.setAlarm({hour:date.getHours(),minute:date.getMinutes(),label:nxName()+' alarm'}).catch(function(){return null});
+        if(r&&r.ok)done.push('alarm for '+fmtWhen(date));else failed.push('alarm');
+      }else{
+        addReminder({n:nxName()+' alarm',d:fmtWhen(date),at:date.getTime(),kind:'alarm'});
+        armWebReminder({n:nxName()+' alarm',at:date.getTime()});
+        done.push('an in-app alarm for '+fmtWhen(date)+' (no system alarm in a browser)');
+      }
+    }
+  }
+  const head=name==='night'?'Good night.':name==='morning'?'Good morning.':name==='meeting'?'Meeting mode.':'Focus mode.';
+  const tail=failed.length?' Could not do: '+failed.join(', ')+'.':'';
+  if(!done.length)return head+' Nothing on this device responded, so nothing changed.'+tail;
+  return head+' '+done.join(', ')+'.'+tail;
+}
+
+/* 1.7 backup and restore: every nexa* key, as one JSON file the owner keeps. */
+function nexaBackupData(){
+  const store={};
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^nexa/i.test(k))store[k]=localStorage.getItem(k)}}catch(e){}
+  return {app:'NEXA AI',format:1,createdAt:new Date().toISOString(),count:Object.keys(store).length,store:store};
+}
+async function nexaBackup(){
+  const data=nexaBackupData(),json=JSON.stringify(data);
+  let copied=false;
+  const nv=NV();
+  if(nv&&nv.clipboard){const r=await nv.clipboard({action:'write',text:json}).catch(function(){return null});copied=!!(r&&r.ok)}
+  else if(navigator.clipboard){try{await navigator.clipboard.writeText(json);copied=true}catch(e){}}
+  return {json:json,bytes:json.length,copied:copied,count:data.count};
+}
+async function nexaRestore(json){
+  let data=null;
+  try{data=JSON.parse(json)}catch(e){throw new Error('That is not a NEXA backup file.')}
+  if(!data||typeof data!=='object'||!data.store||typeof data.store!=='object')throw new Error('That is not a NEXA backup file.');
+  const keys=Object.keys(data.store).filter(function(k){return /^nexa/i.test(k)});
+  if(!keys.length)throw new Error('That backup has no NEXA data in it.');
+  keys.forEach(function(k){try{localStorage.setItem(k,String(data.store[k]))}catch(e){}});
+  return keys.length;
+}
+
+/* 3.6 privacy shield: the native side already refuses banking/payment/password screens. This
+   asks it before the mic opens and stops listening the moment one of those apps comes forward. */
+async function shieldState(){
+  const nv=NV();
+  if(!nv||!nv.privacyShield)return {blocked:false,connected:false,package:''};
+  const r=await nv.privacyShield().catch(function(){return null});
+  return r&&r.ok?r:{blocked:false,connected:false,package:''};
+}
+let shieldTimer=null,shieldPaused=false,shieldTicks=0;
+function shieldStop(){if(shieldTimer){clearInterval(shieldTimer);shieldTimer=null}}
+function shieldStart(){
+  shieldStop();shieldTicks=0;
+  shieldTimer=setInterval(async function(){
+    shieldTicks++;
+    const s=await shieldState();
+    if(s.blocked&&active){
+      shieldPaused=true;active=false;
+      const nv=NV();try{nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}
+      setState('idle','Paused: a banking app is open.');
+      return;
+    }
+    if(shieldPaused&&!s.blocked&&!active){
+      shieldPaused=false;shieldStop();active=true;
+      setState('idle','Resumed.');
+      nativeListen(NV());
+      return;
+    }
+    if(shieldTicks>40)shieldStop();
+  },3000);
+}
+
+/* ===== 0.8.0 phase 2: notes, tasks, halo, on-device brain, providers, alerts =====
+   Everything here is local-first: notes and tasks go into the same storage keys the
+   workspace reads, quick tasks are handled on the device with no network call, and a cloud
+   model is asked only when the owner has connected one and the task really needs it. */
+const NOTES_KEY='nexa-ai.notes.v1', TASKS_KEY='nexa-ai.tasks.v1', PROV_KEY='nexa-ai.providers.v1', ALERT_KEY='nexa-ai.alerts.v1';
+const rdArr=k=>{try{const v=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(v)?v:[]}catch(e){return []}};
+const wrArr=(k,a)=>{try{localStorage.setItem(k,JSON.stringify(a))}catch(e){}};
+const uid=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---- 1.4 notes and tasks ---- */
+function noteAdd(text){
+  const t=String(text||'').trim();if(!t)return null;
+  const arr=rdArr(NOTES_KEY),n={id:uid(),title:t.split(/[.\n]/)[0].slice(0,60),body:t,updatedAt:Date.now()};
+  arr.unshift(n);wrArr(NOTES_KEY,arr);return n;
+}
+function taskAdd(text,due){
+  const t=String(text||'').trim();if(!t)return null;
+  const arr=rdArr(TASKS_KEY),k={id:uid(),title:t.slice(0,120),due:due||'',done:false,createdAt:Date.now()};
+  arr.unshift(k);wrArr(TASKS_KEY,arr);return k;
+}
+function taskDone(index){
+  const arr=rdArr(TASKS_KEY),open=arr.filter(x=>!x.done),pick=open[index];
+  if(!pick)return null;pick.done=true;wrArr(TASKS_KEY,arr);return pick;
+}
+function localSearch(q){
+  const needle=String(q||'').toLowerCase().trim();if(!needle)return [];
+  const hits=[];
+  rdArr(NOTES_KEY).forEach(n=>{if((n.title+' '+n.body).toLowerCase().includes(needle))hits.push({kind:'note',text:n.title})});
+  rdArr(TASKS_KEY).forEach(t=>{if(String(t.title||'').toLowerCase().includes(needle))hits.push({kind:'task',text:t.title})});
+  (prof.saved||[]).forEach(s=>{if(String(s||'').toLowerCase().includes(needle))hits.push({kind:'saved',text:String(s)})});
+  return hits;
+}
+
+/* ---- 3.2 NEXA Halo: one visible line while NEXA is working, with a real Stop ---- */
+let haloDepth=0,haloAbort=false,lastWidgetLine='';
+function halo(text){
+  const el=document.getElementById('halo');if(!el)return;
+  haloDepth++;haloAbort=false;const t=document.getElementById('haloTxt');if(t)t.textContent=text;el.classList.add('on');
+  const b=document.getElementById('haloStop');if(b)b.hidden=false;
+}
+function haloOff(){
+  const el=document.getElementById('halo');if(!el)return;
+  haloDepth=Math.max(0,haloDepth-1);
+  if(haloDepth)return;
+  el.classList.remove('on');const t=document.getElementById('haloTxt');if(t)t.textContent='';
+  const b=document.getElementById('haloStop');if(b)b.hidden=true;
+}
+function haloStop(){
+  haloAbort=true;haloDepth=0;haloOff();
+  try{const nv=NV();nv&&nv.stopSpeaking&&nv.stopSpeaking();nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}
+  try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}
+  setState('idle','Stopped.');
+}
+
+/* ---- 5.3 on-device brain: deterministic, instant, zero cost ---- */
+const CLEAN_FILLERS=['you know','i mean','sort of','kind of','basically','actually','literally','um','uh','erm','hmm','mane','matlab'];
+function localClean(text){
+  let t=String(text||'').replace(/\s+/g,' ').trim();
+  if(!t)return '';
+  CLEAN_FILLERS.forEach(f=>{
+    const esc=f.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    t=t.replace(new RegExp('(^|[\\s,])'+esc+'([\\s,]|$)','gi'),'$1$2');
+  });
+  t=t.trim().replace(/^(?:so|well|okay|ok|now|and|but)\s+/i,'');
+  t=t.replace(/\s+([,.!?])/g,'$1').replace(/,\s*,/g,',').replace(/\s+/g,' ').trim();
+  t=t.replace(/\bi\b/g,'I');
+  t=t.replace(/(^|[.!?]\s+)([a-z])/g,(m,p,c)=>p+c.toUpperCase());
+  if(t&&!/[.!?]$/.test(t))t+='.';
+  return t;
+}
+function localBullets(text){
+  const parts=String(text||'').split(/(?:[.!?]\s+|\n+|,\s*(?:aru|and|আৰু)\s*)/).map(x=>x.trim()).filter(Boolean);
+  return parts.map(p=>'• '+localClean(p).replace(/\.$/,'')).join('\n');
+}
+function localSummary(text,maxSentences){
+  const clean=String(text||'').replace(/\s+/g,' ').trim();
+  if(!clean)return '';
+  const sentences=clean.split(/(?<=[.!?])\s+/).filter(s=>s.length>2);
+  if(sentences.length<=2)return clean;
+  const stop=new Set(('the a an and or but of to in on for with is are was were be been it this that these those i you he she they we my your as at by from not no do does did have has had will would can could').split(' '));
+  const freq={};
+  clean.toLowerCase().split(/[^a-z0-9\u0980-\u09FF\u0900-\u097F]+/).forEach(w=>{if(w.length>2&&!stop.has(w))freq[w]=(freq[w]||0)+1});
+  const scored=sentences.map((s,i)=>{
+    const words=s.toLowerCase().split(/[^a-z0-9\u0980-\u09FF\u0900-\u097F]+/);
+    let score=0;words.forEach(w=>{if(freq[w])score+=freq[w]});
+    return {s,i,score:score/Math.max(4,words.length)};
+  });
+  const keep=scored.slice().sort((a,b)=>b.score-a.score).slice(0,Math.max(1,maxSentences||3)).sort((a,b)=>a.i-b.i);
+  return keep.map(x=>x.s).join(' ');
+}
+
+/* ---- 4.1 providers: Gemini, Groq, OpenRouter or a local-only mode ---- */
+/* Defaults only: the stored values are merged in hydratePhase2(), which runs after the
+   storage helpers exist. Reading localStorage here would hit the temporal dead zone. */
+let prov={active:'gemini',gemini:'',groq:'',openrouter:'',models:{gemini:'gemini-2.0-flash',groq:'llama-3.3-70b-versatile',openrouter:'google/gemini-2.0-flash-001'}};
+function hydratePhase2(){
+  try{prov=Object.assign(prov,ld(PROV_KEY,{})||{});alerts=Object.assign(alerts,ld(ALERT_KEY,{})||{})}catch(e){}
+}
+const saveProv=()=>sv(PROV_KEY,prov);
+const PROV_NAMES={gemini:'Gemini',groq:'Groq',openrouter:'OpenRouter',local:'local mode'};
+async function askModel(prompt,system){
+  const p=prov.active;
+  if(p==='local')return null;
+  if(p==='gemini'){
+    if(!ai.key)return null;
+    try{const r=await gemini({contents:[{role:'user',parts:[{text:(system?system+'\n\n':'')+prompt}]}]});return String(r||'').trim()}catch(e){return null}
+  }
+  const key=prov[p];if(!key)return null;
+  const url=p==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:prov.models[p],messages:[...(system?[{role:'system',content:system}]:[]),{role:'user',content:prompt}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+    return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();
+  }catch(e){return null}
+}
+async function askVision(base64,question){
+  if(!ai.key)return null;
+  try{
+    const r=await gemini({contents:[{role:'user',parts:[{inline_data:{mime_type:'image/jpeg',data:base64}},{text:question||'Describe what you see and answer any question in it.'}]}]});
+    return String(r||'').trim();
+  }catch(e){return null}
+}
+
+/* ---- 5.6 proactive alerts ---- */
+let alerts={battery:true,reminders:true,lastBattery:0};
+const saveAlerts=()=>sv(ALERT_KEY,alerts);
+let alertTimer=null;
+async function checkAlerts(){
+  const now=Date.now();
+  if(alerts.battery){
+    const nv=NV();
+    if(nv&&nv.battery){
+      const b=await nv.battery().catch(()=>null);
+      const pct=b&&typeof b.percent==='number'?b.percent:null;
+      if(pct!==null&&pct<=15&&now-(alerts.lastBattery||0)>30*60*1000){
+        alerts.lastBattery=now;saveAlerts();
+        speak('Battery is at '+pct+' percent. Charge when you can.');
+      }
+    }
+  }
+  if(alerts.reminders){
+    (prof.rem||[]).forEach(r=>{
+      if(!r||r.nudged||!r.at)return;
+      const at=Number(r.at);if(!at)return;
+      if(at>now&&at-now<=10*60*1000){
+        r.nudged=true;saveP();
+        speak('In ten minutes: '+(r.n||r.d||'your reminder')+'.');
+      }
+    });
+  }
+}
+function startAlerts(){if(alertTimer)return;alertTimer=setInterval(checkAlerts,60000);setTimeout(checkAlerts,2500)}
+
+/* ---- 1.1 / 5.2 screen questions ---- */
+async function screenAnswer(question){
+  const nv=NV();
+  if(!nv||!nv.readScreen)return 'Reading the screen works in the NEXA Android app with the accessibility service on.';
+  halo('Reading the screen');
+  try{
+    const r=await nv.readScreen().catch(()=>null);
+    if(r&&r.blocked)return 'This looks like a banking or password screen, so I stay out of it.';
+    if(!r||!r.ok)return 'I could not read the screen. Turn on the NEXA accessibility service first.';
+    const text=String(r.text||'').trim();
+    if(!text)return 'The screen has no readable text.';
+    if(question){
+      const ai=await askModel('Screen text:\n'+text.slice(0,4000)+'\n\nQuestion: '+question+'\nAnswer in two short sentences.');
+      if(ai)return ai;
+    }
+    return 'On screen: '+localSummary(text,3);
+  }finally{haloOff()}
+}
+
+/* ---- 5.1 notification digest ---- */
+async function notifDigest(){
+  const nv=NV();
+  if(!nv||!nv.readNotifications)return 'The notification digest needs the NEXA Android app with notification access.';
+  halo('Reading notifications');
+  try{
+    const r=await nv.readNotifications().catch(()=>null);
+    if(!r||!r.ok)return 'Notification access is off, so I cannot read them.';
+    const items=(r.items||[]).filter(Boolean);
+    if(!items.length)return 'No notifications waiting.';
+    const by={};items.forEach(i=>{const k=i.app||'Other';(by[k]=by[k]||[]).push(i)});
+    const shape=Object.keys(by).map(k=>k+': '+by[k].length).join(', ');
+    const ai=await askModel('Summarise these phone notifications in one spoken sentence, important first:\n'+items.slice(0,12).map(i=>(i.app||'')+': '+(i.title||'')+' '+(i.text||'')).join('\n'));
+    return ai||('You have '+items.length+(items.length===1?' notification. ':' notifications. ')+shape+'.');
+  }finally{haloOff()}
+}
+
+/* ---- 1.5 translator ---- */
+const LANG_NAME={as:'Assamese',hi:'Hindi',en:'English',bn:'Bengali'};
+function guessLang(text){
+  const t=String(text||'');
+  if(/[\u0980-\u09FF]/.test(t))return 'as';
+  if(/[\u0900-\u097F]/.test(t))return 'hi';
+  return 'en';
+}
+async function translateTo(text,to){
+  const clean=String(text||'').trim();
+  if(!clean)return '';
+  const from=guessLang(clean);
+  if(from===to)return clean;
+  const ai=await askModel('Translate this '+LANG_NAME[from]+' text into '+LANG_NAME[to]+'. Reply with the translation only, no notes.\n\n'+clean);
+  return ai||'';
+}
+let transMode=false,transTo='hi';
+async function translateSpeak(text){
+  const out=await translateTo(text,transTo);
+  if(!out)return 'Connect a model in AI connections for translation. Local mode cannot translate yet.';
+  speak(out,transTo);
+  return out;
+}
+
+/* ---- 1.1 camera vision ---- */
+async function cameraVision(question){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return 'The camera is not available here.';
+  halo('Looking through the camera');
+  let stream=null;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    const v=document.createElement('video');v.srcObject=stream;v.muted=true;v.playsInline=true;
+    await v.play();await new Promise(r=>setTimeout(r,700));
+    const c=document.createElement('canvas');
+    c.width=v.videoWidth||640;c.height=v.videoHeight||480;
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    const b64=c.toDataURL('image/jpeg',0.82).split(',')[1];
+    const ai=await askVision(b64,question||'Describe what you see in two short sentences.');
+    return ai||'I captured the picture but no model is connected to read it. Add a Gemini key in AI connections.';
+  }catch(e){
+    return 'Camera permission was refused. Allow the camera and try again.';
+  }finally{
+    try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
+    haloOff();
+  }
+}
+
+/* ===== phase 3: driving mode, missions, document Q&A, call follow-up, voice replies ===== */
+
+/* ---- 3.4 driving / bike mode: big targets, spoken notifications, no tiny taps ---- */
+let drivingOn=false,drivingTimer=null;
+function drivingRender(){
+  const el=document.getElementById('drive');if(!el)return;
+  el.classList.toggle('on',drivingOn);
+  if(drivingOn)setTimeout(()=>{const b=document.getElementById('driveTalk');if(b)b.focus()},120);
+}
+async function drivingToggle(on){
+  const nv=NV();
+  drivingOn=typeof on==='boolean'?on:!drivingOn;
+  if(drivingTimer){clearInterval(drivingTimer);drivingTimer=null}
+  if(drivingOn){
+    if(nv&&nv.ringerMode)await nv.ringerMode({mode:'normal'}).catch(()=>null);
+    if(nv&&nv.volume)await nv.volume({action:'set',percent:85}).catch(()=>null);
+    drivingTimer=setInterval(async()=>{
+      if(!drivingOn)return;
+      try{
+        const r=await nv.readNotifications().catch(()=>null);
+        if(!r||!r.ok)return;
+        const items=(r.items||[]).filter(x=>Date.now()-(x.time||0)<120000).slice(0,3);
+        if(items.length)speak(items.map(x=>(x.app||'Message')+': '+(x.title||'')+' '+(x.text||'')).join('. '));
+      }catch(e){}
+    },60000);
+  }
+  drivingRender();
+  return drivingOn?'Driving mode on. Big buttons, notifications read aloud, maps one tap away.':'Driving mode off.';
+}
+
+/* ---- 3.1 agent missions: real multi-step runs through the accessibility service ---- */
+const MISSION_STEP_SEP=/\s*(?:,|;|then|aru|and)\s+/i;
+async function runMission(text){
+  const nv=NV();
+  const steps=String(text||'').split(MISSION_STEP_SEP).map(s=>s.trim()).filter(Boolean);
+  if(!steps.length)return 'Say what to do, like: mission: open youtube, tap search, type lofi.';
+  const done=[],failed=[];
+  for(const step of steps){
+    let m;
+    if((m=step.match(/^(?:open|khul|খোল|खोलो)\s+(.+)$/i))){
+      const name=m[1].trim();
+      const r=nv&&nv.openApp?await nv.openApp({name}).catch(()=>null):null;
+      (r&&r.ok)?done.push('opened '+name):failed.push('open '+name);
+      await new Promise(res=>setTimeout(res,1200));
+      continue;
+    }
+    if((m=step.match(/^(?:tap|click|klik)\s+(.+)$/i))){
+      const target=m[1].trim();
+      const r=nv&&nv.screenAction?await nv.screenAction({action:'click',text:target}).catch(()=>null):null;
+      (r&&r.ok)?done.push('tapped '+target):failed.push('tap '+target);
+      continue;
+    }
+    if((m=step.match(/^(?:type|write|likh|likha)\s+(.+)$/i))){
+      const value=m[1].trim();
+      const r=nv&&nv.screenAction?await nv.screenAction({action:'type',text:value}).catch(()=>null):null;
+      (r&&r.ok)?done.push('typed '+value):failed.push('type '+value);
+      continue;
+    }
+    if((m=step.match(/^(?:wait|ruh|ruk)\s*(\d+)?$/i))){
+      await new Promise(res=>setTimeout(res,Math.min(15000,Number(m[1]||2)*1000)));
+      done.push('waited '+(m[1]||2)+'s');
+      continue;
+    }
+    if(/^(?:read screen|screen pora|screen padh)$/i.test(step)){
+      const r=nv&&nv.readScreen?await nv.readScreen().catch(()=>null):null;
+      if(r&&r.ok&&String(r.text||'').trim())done.push('read the screen');else failed.push('read screen');
+      continue;
+    }
+    failed.push('unknown step "'+step.slice(0,24)+'"');
+  }
+  const head='Mission: '+done.length+' of '+steps.length+' steps done.';
+  const okPart=done.length?' '+done.join(', ')+'.':'';
+  const badPart=failed.length?' Could not: '+failed.join(', ')+'.':'';
+  return head+okPart+badPart;
+}
+
+/* ---- 5.5 document Q&A: text the owner brings in stays on the device ---- */
+const DOC_KEY='nexa-ai.docs.v1';
+function docList(){return rdArr(DOC_KEY)}
+function docSave(name,text){
+  const arr=docList();
+  arr.unshift({id:uid(),name:String(name||'document').slice(0,80),text:String(text||'').slice(0,200000),at:Date.now()});
+  wrArr(DOC_KEY,arr.slice(0,3));
+  return arr[0];
+}
+function docPick(){
+  return new Promise(res=>{
+    const input=document.createElement('input');
+    input.type='file';input.accept='.txt,.md,.markdown,.csv,.json,.log,text/*';
+    input.style.display='none';
+    input.onchange=()=>{
+      const f=input.files&&input.files[0];
+      if(!f){res(null);return}
+      const fr=new FileReader();
+      fr.onload=()=>{const d=docSave(f.name,String(fr.result||''));res(d)};
+      fr.onerror=()=>res(null);
+      fr.readAsText(f);
+    };
+    document.body.appendChild(input);input.click();
+    setTimeout(()=>{try{input.remove()}catch(e){}},60000);
+  });
+}
+async function docAnswer(question){
+  const docs=docList();
+  if(!docs.length)return 'No document yet. Say “document add kora” and pick a text or markdown file.';
+  const doc=docs[0];
+  const q=String(question||'').trim();
+  if(!q||/^(?:document|doc|pdf)$/i.test(q))return '“'+doc.name+'” has '+doc.text.split(/\s+/).filter(Boolean).length+' words. '+localSummary(doc.text,2);
+  const ai=await askModel('Answer the question using only this document. If the answer is not in it, say so.\n\nDOCUMENT:\n'+doc.text.slice(0,12000)+'\n\nQUESTION: '+q);
+  if(ai)return ai;
+  const sentences=doc.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const words=q.toLowerCase().split(/\s+/).filter(w=>w.length>3);
+  const hit=sentences.filter(s=>words.some(w=>s.toLowerCase().includes(w)));
+  if(hit.length)return 'From “'+doc.name+'”: '+hit.slice(0,3).join(' ');
+  return 'I could not find that in “'+doc.name+'”. Connect a model for a deeper answer.';
+}
+
+/* ---- 5.4 voice replies through the notification's own reply action ---- */
+async function replyLast(text){
+  const nv=NV();
+  if(!nv||!nv.replyNotification)return 'Replies work in the NEXA Android app with notification access on.';
+  const r=await nv.replyNotification({text:String(text||'').trim()}).catch(()=>null);
+  if(r&&r.ok)return 'Reply sent'+(r.app?' to '+r.app:'')+'.';
+  return 'There is no message open for a reply right now.';
+}
+
+/* ---- 3.3 call follow-up: who rang, and a note in one line ---- */
+async function lastCallInfo(){
+  const nv=NV();
+  if(!nv||!nv.lastCall)return 'Call announcements work in the NEXA Android app with the call screening role.';
+  const r=await nv.lastCall().catch(()=>null);
+  if(!r||!r.ok)return 'I could not read the last call.';
+  if(!r.who)return 'No call has come in since NEXA started screening.';
+  if(r.spam)return 'Last call was from '+r.who+', an unsaved number. Treat it as possible spam.';
+  return 'Last call was from '+r.who+'.';
+}
+
+async function commandAction(text){
+  const raw=String(text||'').trim();
+  if(!raw)return null;
+  /* Routing runs on the repaired text; the AI still gets what the owner actually said. */
+  const t=asciiDigits(healSpeech(raw)).replace(/[!?]+$/,'').replace(/\s+/g,' ').trim();
+  const nv=NV();
+
+  if(hit(t,['stop','chup','chup koro','quiet','shut up','stop speaking','bondho koro','থাম','चुप'])){
+    try{if(nv&&nv.stopSpeaking)await nv.stopSpeaking()}catch(e){}
+    try{if('speechSynthesis'in window)speechSynthesis.cancel()}catch(e){}
+    return 'Stopped.';
+  }
+
+  const math=mathAnswer(raw);
+  if(math)return math;
+
+  if(hit(t,['battery','charge','চাৰ্জ','चार्ज','बैटरी'])){
+    const b=nv&&nv.battery?await nv.battery().catch(()=>null):null;
+    if(b&&b.ok&&typeof b.percent==='number')return 'Battery is at '+b.percent+' percent'+(b.charging?' and charging.':'.');
+    return 'I can read the battery level in the NEXA Android app, not in the browser.';
+  }
+
+  if(hit(t,['torch','flashlight','মশাল','টর্চ','টর্চলাইট','टॉर्च'])){
+    const off=hit(t,['off','band','bondho','nokora','বন্ধ','বন্ধ কৰা','बंद']);
+    if(!nv||!nv.torch)return 'The torch works in the NEXA Android app, not in the browser.';
+    const r=await nv.torch({on:!off}).catch(()=>null);
+    if(r&&r.ok)return off?'Torch off.':'Torch on.';
+    if(r&&r.error==='no-flash')return 'This phone has no torch I can control.';
+    return 'I could not switch the torch on this phone.';
+  }
+
+  if(hit(t,['volume','awaj','আৱাজ','आवाज','sound level'])){
+    if(!nv||!nv.volume)return 'Volume control works in the NEXA Android app, not in the browser.';
+    let action='status';
+    if(hit(t,['up','barhao','barha','increase','wadh','বঢ়োৱা','बढ़ाओ']))action='up';
+    else if(hit(t,['down','komao','kamao','decrease','kam','কমোৱা','कम करो']))action='down';
+    else if(/\b(mute|silent|bondho)\b/.test(t))action='mute';
+    else if(/\b(unmute|on koro)\b/.test(t))action='unmute';
+    else{const pct=t.match(/(\d{1,3})\s*(%|percent)?/);if(pct){action='set'}}
+    const pctMatch=t.match(/(\d{1,3})\s*(?:%|percent)?/);
+    const r=await nv.volume(action==='set'?{action:'set',percent:pctMatch?parseInt(pctMatch[1],10):50}:{action:action}).catch(()=>null);
+    if(r&&r.ok)return action==='status'?('Volume is at '+r.percent+' percent.'):('Volume is now '+r.percent+' percent.');
+    return 'I could not change the volume on this phone.';
+  }
+
+  if(/^(silent|vibrate|ring)( mode)?\b/.test(t)||/\b(silent mode|vibrate mode|ring mode|dnd)\b/.test(t)){
+    const mode=/vibrate/.test(t)?'vibrate':/ring|normal/.test(t)?'normal':'silent';
+    if(!nv||!nv.ringerMode)return 'Sound profiles work in the NEXA Android app, not in the browser.';
+    const r=await nv.ringerMode({mode:mode}).catch(()=>null);
+    if(r&&r.ok)return mode==='silent'?'Silent mode on.':mode==='vibrate'?'Vibrate mode on.':'Ring mode on.';
+    if(r&&r.error==='dnd-permission')return 'Android needs notification access before I can go silent. Open Do Not Disturb access and allow NEXA.';
+    return 'I could not change the sound profile on this phone.';
+  }
+
+  if(/^(read|copy)?\s*(the )?clipboard\b/.test(t)||/^copy\b/.test(t)){
+    const write=t.match(/^copy\s+(.+)/);
+    if(!nv||!nv.clipboard)return 'The clipboard is only available in the NEXA Android app.';
+    if(write){
+      const r=await nv.clipboard({action:'write',text:write[1]}).catch(()=>null);
+      return r&&r.ok?'Copied.':'I could not copy that.';
+    }
+    const r=await nv.clipboard({action:'read'}).catch(()=>null);
+    if(r&&r.ok&&r.text)return 'The clipboard says: '+r.text;
+    return 'The clipboard is empty.';
+  }
+
+  /* Settings panels and the camera exist in NexaNativePlugin; without these two branches
+     they were unreachable from voice and from the Device powers box. */
+  if(/\b(settings panel|wifi settings|wi-fi settings|internet settings|bluetooth settings|hotspot settings|data settings|location settings|display settings|sound settings|app settings|apps settings)\b/.test(t)){
+    const panel=/bluetooth/.test(t)?'bluetooth':/hotspot/.test(t)?'hotspot':/data|roaming/.test(t)?'data':/location|gps/.test(t)?'location':/display|brightness/.test(t)?'display':/sound|ringtone/.test(t)?'sound':/app settings|apps settings/.test(t)?'apps':/wifi|wi-fi|internet/.test(t)?'wifi':'settings';
+    if(!nv||!nv.openSettingsPanel)return 'Opening Android settings panels works in the NEXA Android app, not in the browser.';
+    const r=await nv.openSettingsPanel({panel:panel}).catch(()=>null);
+    return r&&r.ok?('Opened the '+panel+' settings.'):'I could not open the '+panel+' settings panel.';
+  }
+  if(hit(t,['camera','কেমেৰা','कैमरा'])&&hit(t,['open','launch','khol','kholo','kholu','খোল','खोलो','चालू'])){
+    const video=/\b(video|record|recording)\b/.test(t);
+    if(!nv||!nv.camera)return 'Opening the camera works in the NEXA Android app, not in the browser.';
+    const r=await nv.camera({mode:video?'video':'photo'}).catch(()=>null);
+    return r&&r.ok?(video?'Opening the video camera.':'Opening the camera.'):'This phone has no camera app I can open.';
+  }
+
+  if(/^(read (the )?screen|screen porh|screen-ot ki|summar(y|ise) (this )?(screen|page))/.test(t)){
+    if(!nv||!nv.readScreen)return 'Reading the screen works in the NEXA Android app with the accessibility service on.';
+    const r=await nv.readScreen().catch(()=>null);
+    if(r&&r.blocked)return 'This looks like a banking or password screen, so I stay out of it.';
+    if(!r||!r.ok)return 'I could not read the screen. Turn on the NEXA accessibility service first.';
+    const words=String(r.text||'').split(/\s+/).filter(Boolean).slice(0,28).join(' ');
+    return words?('On screen: '+words+(String(r.text||'').split(/\s+/).length>28?'…':'')):'The screen is empty.';
+  }
+  if(/^(scroll (down|up|koro)|scroll koro)/.test(t)){
+    const dir=/up/.test(t)?'up':'down';
+    if(!nv||!nv.screenAction)return 'Scrolling by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'scroll',direction:dir}).catch(()=>null);
+    return r&&r.ok?('Scrolled '+dir+'.'):'This screen does not scroll.';
+  }
+  if(/^(go back|back\b|pisot ja)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Going back by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'back'}).catch(()=>null);
+    return r&&r.ok?'Went back.':'Could not go back.';
+  }
+  if(/^(home screen|go home|home)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Home works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'home'}).catch(()=>null);
+    return r&&r.ok?'Home.':'Could not go home.';
+  }
+  if(/^(recent apps|recents|last apps)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Recent apps works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'recents'}).catch(()=>null);
+    return r&&r.ok?'Showing recent apps.':'Could not open recent apps.';
+  }
+  if(/^(screenshot|screen shot|take a screenshot)/.test(t)){
+    if(!nv||!nv.screenAction)return 'Screenshots by voice work in the NEXA Android app.';
+    const r=await nv.screenAction({action:'screenshot'}).catch(()=>null);
+    return r&&r.ok?'Screenshot taken.':'This Android version does not allow the screenshot shortcut.';
+  }
+  if(/^tap /.test(t)){
+    const label=raw.replace(/^tap\s+/i,'').trim();
+    if(!nv||!nv.screenAction)return 'Tapping by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'click',text:label}).catch(()=>null);
+    return r&&r.ok?('Tapped '+label+'.'):('No tappable element matched '+label+'.');
+  }
+  if(/^type /.test(t)){
+    const value=raw.replace(/^type\s+/i,'').trim();
+    if(!nv||!nv.screenAction)return 'Typing by voice works in the NEXA Android app.';
+    const r=await nv.screenAction({action:'type',text:value}).catch(()=>null);
+    return r&&r.ok?'Typed into the focused field.':'No editable field is focused.';
+  }
+
+  /* ---- 1.2 routines: one command, several actions ---- */
+  const routineName=/good ?night|shubho ?ratri|শুভ ৰাত্ৰি|शुभ रात्रि/.test(t)?'night'
+    :/meeting (mode|mood)|মিটিং মোড|मीटिंग मोड/.test(t)?'meeting'
+    :/focus (mode|time)|study (mode|time)|পঢ়াৰ মোড|फोकस मोड/.test(t)?'focus'
+    :/morning routine|সকালৰ ৰুটিন|सुबह रूटीन/.test(t)?'morning':null;
+  if(routineName)return await runRoutine(routineName,raw,t);
+
+  /* ---- 1.3 expenses: "aji 120 toka chai-biskut khalu" ---- */
+  const spendQuery=hit(t,['kharcha','khoros','kharach','kharch','expense','expenses','spent','spend','খৰচ','खर्च']);
+  if(spendQuery&&hit(t,['total','kiman','summary','hisab','report','how much','koto','কিমান','कितना','आज','today','aji','আজি','month','mah','মাহ'])){
+    const totals=spendTotals();
+    if(!totals.count)return 'No expenses saved yet. Say something like “aji 120 toka chai khalu”.';
+    return 'Today '+money(totals.day)+', this month '+money(totals.month)+' across '+totals.count+' entries.';
+  }
+  const spendParsed=spendParse(raw);
+  if(spendParsed&&(hit(t,['khalu','khalo','khaisu','kharcha','khoros','kharach','kharch','spent','spend','laglo','lagise','খালো','खर्च'])||spendQuery)){
+    const totals=spendAdd(spendParsed);
+    return 'Added '+money(spendParsed.amount)+(spendParsed.note?' for '+spendParsed.note:'')+'. Today '+money(totals.day)+', this month '+money(totals.month)+'.';
+  }
+
+  /* ---- alarms, timers, reminders, calendar ---- */
+  const when=parseWhen(t);
+  const daily=hit(t,['daily','every day','everyday','protidin','প্রতিদিন','रोज']);
+
+  if(hit(t,['alarm','এলার্ম','এলাৰ্ম','अलार्म'])){
+    if(!when)return 'Tell me the time for the alarm, like “set an alarm for 6 am”.';
+    const date=whenDate(when);
+    const label=subjectOf(t,when)||'NEXA alarm';
+    if(nv&&nv.setAlarm){
+      const r=await nv.setAlarm({hour:date.getHours(),minute:date.getMinutes(),label:label}).catch(()=>null);
+      if(r&&r.ok)return 'Alarm set for '+fmtWhen(date)+'.';
+    }
+    addReminder({n:label,d:fmtWhen(date),at:date.getTime(),kind:'alarm'});
+    armWebReminder({n:label,at:date.getTime()});
+    return 'No system alarm in the browser, so I saved an alarm for '+fmtWhen(date)+' and it will ring while NEXA is open.';
+  }
+
+  if(hit(t,['timer','টাইমাৰ','টাইমাৰ','टाइमर'])||(when&&when.relSeconds&&hit(t,['remind','reminder','timer']))){
+    if(!when||!when.relSeconds)return 'Tell me how long, like “set a 10 minute timer”.';
+    const seconds=when.relSeconds;
+    const label=subjectOf(t,when)||'NEXA timer';
+    if(nv&&nv.setTimer){
+      const r=await nv.setTimer({seconds:seconds,label:label}).catch(()=>null);
+      if(r&&r.ok)return 'Timer started for '+fmtDuration(seconds)+'.';
+    }
+    addReminder({n:label,d:'in '+fmtDuration(seconds),at:Date.now()+seconds*1000,kind:'timer'});
+    armWebReminder({n:label,at:Date.now()+seconds*1000});
+    return 'No system timer in the browser, so I set a '+fmtDuration(seconds)+' timer that runs while NEXA is open.';
+  }
+
+  if(hit(t,['remind','reminder','mone rakhu','mone korai','মনে ৰাখ','মনে কৰাই','याद'])){
+    if(!when)return 'When should I remind you? Say the time, like “remind me at 7:30 pm”.';
+    const date=whenDate(when);
+    const label=subjectOf(t,when)||'Reminder';
+    const entry={n:label,d:(daily?'daily ':'')+fmtWhen(date),at:date.getTime(),kind:'reminder',repeat:daily?'daily':null};
+    addReminder(entry);
+    if(nv&&nv.setAlarm&&!daily){
+      const r=await nv.setAlarm({hour:date.getHours(),minute:date.getMinutes(),label:label}).catch(()=>null);
+      if(r&&r.ok)return 'Reminder set for '+fmtWhen(date)+'. The phone alarm will ring.';
+    }
+    const armed=armWebReminder(entry);
+    if(daily)return 'Daily reminder saved for '+fmtClock(date)+'. It is in your reminders list; the phone alarm covers today.';
+    return armed?('Reminder set for '+fmtWhen(date)+'. It will alert while NEXA is open.'):('Reminder saved for '+fmtWhen(date)+'.');
+  }
+
+  if(when&&hit(t,['calendar','event','meeting','appointment','schedule','miti','মিটিং','मीटिंग'])){
+    const date=whenDate(when);
+    const label=subjectOf(t,when)||'NEXA event';
+    if(nv&&nv.createCalendarEvent){
+      const r=await nv.createCalendarEvent({title:label,start:date.getTime(),end:date.getTime()+3600000}).catch(()=>null);
+      if(r&&r.ok)return 'Opening your calendar to add “'+label+'” at '+fmtWhen(date)+'.';
+    }
+    addReminder({n:label,d:fmtWhen(date),at:date.getTime(),kind:'event'});
+    return 'No calendar here, so I saved “'+label+'” for '+fmtWhen(date)+' in your reminders.';
+  }
+
+  /* ---- 1.4 notes and tasks: written into the same keys the workspace reads ---- */
+  const noteSay=raw.match(/^(?:note kora|note likha|note likhu|note banao|add note|write note|take note|নোট লিখ|নোট কৰ|नोट लिखो|नोट बनाओ)\s*[:\-]?\s*(.+)$/i);
+  if(noteSay){
+    const n=noteAdd(noteSay[1]);
+    if(n)return 'Saved to Notes: '+n.title+'.';
+  }
+  if(/^(?:notes dekhaoa|notes dekha|show notes|my notes|list notes|নোট দেখু|नोट दिखाओ)$/i.test(t)){
+    const arr=rdArr(NOTES_KEY);
+    if(!arr.length)return 'No notes yet. Say “note kora …” to add one.';
+    return 'You have '+arr.length+(arr.length===1?' note. ':' notes. ')+'Latest: '+arr.slice(0,3).map(n=>n.title).join('; ')+'.';
+  }
+  const taskSay=raw.match(/^(?:task add|task kora|task banao|add task|new task|কাম লিখ|কাম যোগ|काम जोड़ो|काम लिखो)\s*[:\-]?\s*(.+)$/i);
+  if(taskSay){
+    const k=taskAdd(taskSay[1]);
+    if(k)return 'Task added: '+k.title+'.';
+  }
+  if(/^(?:task list|tasks|task dekhaoa|my tasks|show tasks|কামৰ তালিকা|काम की सूची)$/i.test(t)){
+    const arr=rdArr(TASKS_KEY).filter(x=>!x.done);
+    if(!arr.length)return 'No open tasks. Say “task add …” to create one.';
+    return arr.length+' open task'+(arr.length===1?'':'s')+': '+arr.slice(0,5).map((x,i)=>(i+1)+'. '+x.title).join('; ')+'.';
+  }
+  const taskDoneM=t.match(/^(?:task|কাম|काम)\s*(\d+)\s*(?:done|hol|holo|complete|kora|শেষ|पूरा)$/i);
+  if(taskDoneM){
+    const pick=taskDone(Number(taskDoneM[1])-1);
+    return pick?('Done: '+pick.title+'.'):'There is no open task number '+taskDoneM[1]+'.';
+  }
+  const findM=raw.match(/^(?:search my notes|note khuj|find in notes|নোটত বিচাৰ)\s+(.+)$/i);
+  if(findM){
+    const hits=localSearch(findM[1]);
+    if(!hits.length)return 'Nothing in your notes, tasks or saved items matches “'+findM[1]+'”.';
+    return hits.length+' match'+(hits.length===1?'':'es')+': '+hits.slice(0,5).map(h=>h.kind+' — '+h.text).join('; ')+'.';
+  }
+
+  /* ---- 1.1 / 5.2 screen questions and camera vision ---- */
+  const screenQ=raw.match(/^(?:screen bujai diya|screen bujai|summari[sz]e (?:this )?screen|screen summarize|ei screen ot ki ase|screen explain kora|ask about screen|screen ok kotha pati|স্ক্রীন বুজাই|स्क्रीन समझाओ)\s*[:\-]?\s*(.*)$/i);
+  if(screenQ)return await screenAnswer(screenQ[1]||'');
+  const camM=raw.match(/^(?:camera vision|camera re ki ase|ei photo bujai|camera bujai|what is this|ei ki|এই ছবি|यह क्या है)\s*[:\-]?\s*(.*)$/i);
+  if(camM)return await cameraVision(camM[1]||'');
+
+  /* ---- 5.1 notification digest ---- */
+  if(hit(t,['notification digest','notification saman','sob notification','notification summary','notifications saman kora','নোটিফিকেশন সাৰাংশ','सूचनाएं समझाओ']))
+    return await notifDigest();
+
+  /* ---- 1.5 translator ---- */
+  if(/^(?:translate mode on|translator mode on|translate mode kora|অনুবাদ মোড)$/i.test(t)){
+    transMode=true;return 'Translation mode is on. Say a sentence and I will translate it into '+LANG_NAME[transTo]+'. Say “translate mode off” to stop.';
+  }
+  if(/^(?:translate mode off|translator mode off|অনুবাদ মোড বন্ধ)$/i.test(t)){
+    transMode=false;return 'Translation mode is off.';
+  }
+  const transTarget=t.match(/(?:translate|anubad)\s+(?:mode\s+)?(?:to\s+|into\s+|loi\s+)?(assamese|asamiya|hindi|english|bengali|অসমীয়া|হিন্দী|ইংৰাজী|हिंदी|अंग्रेजी)/i);
+  if(transTarget){
+    const map={'assamese':'as','asamiya':'as','অসমীয়া':'as','hindi':'hi','হিন্দী':'hi','हिंदी':'hi','english':'en','ইংৰাজী':'en','अंग्रेजी':'en','bengali':'bn'};
+    transTo=map[transTarget[1].toLowerCase()]||transTo;
+    return 'Translation target set to '+LANG_NAME[transTo]+'.';
+  }
+  const transM=raw.match(/^(?:translate|anubad kora|anubad)\s+(.+?)(?:\s+(?:to|into|loi)\s+(assamese|hindi|english|bengali))?$/i);
+  if(transM){
+    const to=transM[2]?({'assamese':'as','hindi':'hi','english':'en','bengali':'bn'}[transM[2].toLowerCase()]||transTo):transTo;
+    return await translateSpeak(transM[1]);
+  }
+
+  /* ---- 4.1 providers ---- */
+  if(/^(?:provider dekhaoa|which provider|ai provider|provider)$/i.test(t))
+    return 'Active model provider: '+PROV_NAMES[prov.active]+'. Say “use groq”, “use openrouter”, “use gemini” or “local mode”.';
+  const provM=t.match(/^(?:use|switch to|provider)\s+(gemini|groq|openrouter|local(?: mode)?)$/i);
+  if(provM){
+    const want=/local/i.test(provM[1])?'local':provM[1].toLowerCase();
+    if(want!=='gemini'&&want!=='local'&&!prov[want])return 'Add your '+PROV_NAMES[want]+' key in AI connections first.';
+    prov.active=want;saveProv();
+    return 'Now using '+PROV_NAMES[want]+(want==='local'?' — quick tasks stay on the phone, no network call.':'.');
+  }
+
+  /* ---- 3.5 voice-to-notes cleanup ---- */
+  const cleanM=raw.match(/^(?:clean kora|clean up|polish|thik kora|sudharo|সফল কৰি লিখা|साफ करो)\s*[:\-]?\s*(.+)$/i);
+  if(cleanM){
+    const cleaned=/bullet|list/i.test(raw)?localBullets(cleanM[1]):localClean(cleanM[1]);
+    const nv=NV();
+    if(nv&&nv.clipboard){const r=await nv.clipboard({action:'write',text:cleaned}).catch(()=>null);if(r&&r.ok)return cleaned+' (copied)'}
+    else if(navigator.clipboard){try{await navigator.clipboard.writeText(cleaned);return cleaned+' (copied)'}catch(e){}}
+    return cleaned;
+  }
+
+  /* ---- 5.6 alerts ---- */
+  if(/^(?:alert on|alerts on|proactive alert on|সতৰ্ক কৰ)$/i.test(t)){
+    alerts.battery=true;alerts.reminders=true;saveAlerts();startAlerts();
+    return 'Proactive alerts on: low battery and reminders ten minutes ahead.';
+  }
+  if(/^(?:alert off|alerts off|proactive alert off)$/i.test(t)){
+    alerts.battery=false;alerts.reminders=false;saveAlerts();
+    return 'Proactive alerts off.';
+  }
+
+  /* ---- phase 3: missions, driving mode, documents, replies, calls ---- */
+  const missionM=raw.match(/^(?:mission|agent mission|multi step|mission kora)\s*[:\-]?\s*(.+)$/i);
+  if(missionM)return await runMission(missionM[1]);
+
+  if(hit(t,['driving mode','bike mode','gaari mode','driving on','driving off','গাড়ী মোড','ड्राइविंग मोड'])){
+    const off=hit(t,['off','bondho','band','বন্ধ']);
+    return await drivingToggle(off?false:true);
+  }
+
+  if(/^(?:document add|doc add|pdf add|document kora|document likha|ফাইল লো|फाइल जोड़ो)$/i.test(t)){
+    const d=await docPick();
+    return d?('Saved “'+d.name+'” for questions. Ask me anything about it.'):'No file was chosen.';
+  }
+  const docAsk=raw.match(/^(?:document|doc|pdf)\s*(?:bujai|pora|padh|summary|summarise|summarize|bhitort)\s*(?:diya)?\s*(.*)$/i);
+  if(docAsk)return await docAnswer(docAsk[1]||'');
+  if(/^(?:documents|my documents|document list)$/i.test(t)){
+    const docs=docList();
+    return docs.length?('Documents: '+docs.map(d=>d.name).join(', ')+'.'):'No documents saved yet. Say “document add kora”.';
+  }
+
+  const replyM=raw.match(/^(?:reply|uttor diya|uttor|jawab|জবাব)\s*(?:kora|koro|dia|diyo|pathao|পঠিয়া)?\s*[:\-]?\s*(.+)$/i);
+  if(replyM)return await replyLast(replyM[1]);
+
+  if(hit(t,['last call','ses call','kon call','who called','শেষ কল'])){
+    const info=await lastCallInfo();
+    if(/Last call was from/.test(info)){prof.lastCall=info.replace(/^Last call was from /,'').replace(/\.$/,'');saveP()}
+    return info;
+  }
+
+  const widgetM=raw.match(/^widget(?:\s+update)?\s*[:\-]?\s*(.*)$/i);
+  if(widgetM){
+    const nv=NV();
+    if(!nv||!nv.widgetStatus)return 'The home-screen widget needs the NEXA Android app.';
+    const text=(widgetM[1]||'').trim()||'Tap to talk';
+    const r=await nv.widgetStatus({text}).catch(()=>null);
+    return r&&r.ok?('Widget now shows: '+text):'I could not update the widget.';
+  }
+
+  if(hit(t,['default assistant','assistant hisape','assistant set','ডিফল্ট সহায়ক'])){
+    const nv=NV();
+    if(!nv||!nv.openDefaultAppsSettings)return 'Setting NEXA as the default assistant needs the Android app.';
+    const r=await nv.openDefaultAppsSettings().catch(()=>null);
+    return r&&r.ok?'Opened default apps. Choose NEXA as the digital assistant there.':'I could not open the default apps screen.';
+  }
+
+  /* ---- notes, memory, lists ---- */
+  const remember=/^(please )?/.test(t)&&hit(t,['remember','note','মনে ৰাখ','লিখি ৰাখ','याद रख']);
+  const listAdd=t.match(/(?<![a-z0-9])(shopping list|bazar list|list|notes?)(?![a-z]).*(?<![a-z0-9])(add|lagao|kora|লগাও|जोड़ो)(?![a-z])/)||/(?<![a-z0-9])(add|lagao)(?![a-z]).*(?<![a-z0-9])(to )?(shopping list|list|notes?)(?![a-z])/.test(t);
+  if(remember||listAdd){
+    let body=raw.replace(/^(please\s+)?(remember|note)\s+(that\s+)?/i,'').replace(/\b(shopping list|bazar list|list|notes?)\s*(ot|ot|ত)?\s*/i,'').replace(/(?<![a-z0-9])(add|lagao|kora|koro|লগাও|जोड़ो)(?![a-z])/gi,'').trim();
+    if(!body)return 'What should I remember?';
+    prof.saved=prof.saved||[];
+    prof.saved.unshift(body);
+    saveP();
+    if(typeof renderLists==='function')renderLists();
+    return 'Saved: '+body;
+  }
+
+  if(/\b(briefing|good morning|aji ki ki|ki ki kaam|what.s my day)\b/.test(t)){
+    const now=new Date();
+    const rem=(prof.rem||[]).slice(0,4).map(function(x){return typeof x==='string'?x:x.n});
+    const saved=(prof.saved||[]).slice(0,3);
+    let line='It is '+fmtClock(now)+' on '+now.toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+'.';
+    if(rem.length)line+=' Your reminders: '+rem.join('; ')+'.';
+    if(saved.length)line+=' You asked me to remember: '+saved.join('; ')+'.';
+    if(!rem.length&&!saved.length)line+=' Nothing is on your list yet.';
+    return line;
+  }
+
+  /* ---- search, maps, calls ---- */
+  const searchMatch=raw.match(/(?<![a-z0-9])(?:search|khuj|खोज)\s+(?:for\s+)?(.+?)(?:\s+on\s+(youtube|google|play store|maps))?$/i);
+  if(searchMatch){
+    const query=searchMatch[1].trim();
+    const site=(searchMatch[2]||'google').toLowerCase();
+    if(nv&&nv.webSearch){
+      const r=await nv.webSearch({query:query,site:/youtube/.test(site)?'youtube':'google'}).catch(()=>null);
+      if(r&&r.ok)return 'Searching '+query+' on '+site+'.';
+    }
+    const url=/youtube/.test(site)?('https://www.youtube.com/results?search_query='+encodeURIComponent(query)):('https://www.google.com/search?q='+encodeURIComponent(query));
+    if(nv&&nv.openUrl){const o=await nv.openUrl({url:url}).catch(()=>null);if(o&&o.ok)return 'Searching '+query+' on '+site+'.'}
+    return 'Searching '+query+' needs the Android app or an open browser tab.';
+  }
+
+  const navMatch=raw.match(/\b(?:navigate to|directions to|rasta|route to|nearest)\s+(.+)$/i);
+  if(navMatch){
+    const place=navMatch[1].trim();
+    if(nv&&nv.map){
+      const r=await nv.map({query:place,mode:/navigate|directions|route|rasta/i.test(raw)?'navigate':'search'}).catch(()=>null);
+      if(r&&r.ok)return 'Opening maps for '+place+'.';
+    }
+    return 'Maps navigation works in the NEXA Android app.';
+  }
+
+  const callMatch=raw.match(/\b(?:call|dial|phone)\s+([+0-9][0-9\s\-]{4,})$/i);
+  if(callMatch){
+    const number=callMatch[1].replace(/[^0-9+]/g,'');
+    if(nv&&nv.dial){
+      const r=await nv.dial({number:number}).catch(()=>null);
+      if(r&&r.ok)return 'Opening the dialer for '+number+'.';
+    }
+    return 'Calling needs the NEXA Android app.';
+  }
+
+  const waMatch=raw.match(/\bwhatsapp\b.*?([+0-9][0-9\s\-]{6,})/i);
+  if(waMatch){
+    const number=waMatch[1].replace(/[^0-9]/g,'');
+    const url='https://wa.me/'+number;
+    if(nv&&nv.openUrl){const r=await nv.openUrl({url:url}).catch(()=>null);if(r&&r.ok)return 'Opening WhatsApp for '+number+'.'}
+    return 'WhatsApp needs the Android app.';
+  }
+
+  /* ---- 1.7 backup and restore ---- */
+  if(hit(t,['backup','বেকআপ','बैकअप'])&&hit(t,['kora','koro','export','save','create','লো','কৰ','बनाओ'])){
+    const made=await nexaBackup();
+    if(!made.count)return 'There is nothing saved to back up yet.';
+    return 'Backup ready: '+made.count+' items, '+Math.round(made.bytes/1024)+' KB'+(made.copied?', copied to the clipboard.':'. Copy it from the backup screen.')+' Keep that file safe.';
+  }
+  if(hit(t,['restore','পুনৰুদ্ধাৰ','पुनर्स्थापित'])&&hit(t,['backup','বেকআপ','बैकअप','kora','koro','from'])){
+    const nvB=NV();
+    let text='';
+    if(nvB&&nvB.clipboard){const r=await nvB.clipboard({action:'read'}).catch(function(){return null});text=String((r&&r.text)||'')}
+    else if(navigator.clipboard){try{text=await navigator.clipboard.readText()}catch(e){}}
+    if(!text)return 'Copy the backup text first, then say “restore backup”.';
+    try{
+      const count=await nexaRestore(text);
+      if(!window.__nexaNoReload)setTimeout(function(){try{location.reload()}catch(e){}},600);
+      return 'Restored '+count+' items from the backup. Reloading.';
+    }catch(e){return e instanceof Error?e.message:'That backup could not be restored.'}
+  }
+
+  /* ---- 4.4 persona: the assistant's own name and tone ---- */
+  const nameMatch=raw.match(/(?:your name is|call yourself|tomar naam|tomar nam|tumar naam|তোমাৰ নাম|तुम्हारा नाम|नाम रखो)\s+([^\s].{1,24})$/i);
+  if(nameMatch){
+    const wanted=nameMatch[1].trim().replace(/[.?!]+$/,'').slice(0,24);
+    if(wanted){
+      prof.persona.name=wanted;saveP();
+      try{if(typeof renderPersona==='function')renderPersona()}catch(e){}
+      return 'Okay, I am '+wanted+' from now on.';
+    }
+  }
+  const toneMatch=t.match(/\b(formal|friendly|casual)\b/);
+  if(toneMatch&&hit(t,['tone','style','kotha kua','kotha','व्यवहार','sawal'])){
+    prof.persona.tone=toneMatch[1];saveP();
+    return 'Tone set to '+toneMatch[1]+'.';
+  }
+
+  /* ---- theme, voice, language ---- */
+  if(/\b(theme|colour|color|ultra violet|cyber neon|stealth ice|aurora|emerald)\b/.test(t)){
+    const idx=THEMES.findIndex(function(x){return t.indexOf(x[0].toLowerCase().split(' ')[0])>=0});
+    if(idx>=0){if(auto){clearInterval(autoT);auto=false}applyTheme(idx);return 'Switched to '+THEMES[ti][0]+'.'}
+  }
+  if(hit(t,['male','female','man','woman'])&&hit(t,['voice','kantho','awaj','মাত','মাতৃ'])){
+    const want=/female|woman/.test(t)?'female':'male';
+    prefs.voice=want;sv('nexa-prefs',prefs);pushAiConfig();
+    try{writeCapabilities({voice:want})}catch(e){}
+    const nv2=NV();if(nv2&&nv2.setVoiceLanguage)try{await nv2.setVoiceLanguage({lang:voiceLang(),gender:want})}catch(e){}
+    return want==='female'?'Female voice selected.':'Male voice selected.';
+  }
+  if(hit(t,['assamese','অসমীয়া','as-in'])&&hit(t,['language','switch','koro','change','bolo','ভাষা'])){li=2;return 'Assamese selected.'}
+  if(hit(t,['hindi','हिन्दी','hi-in'])&&hit(t,['language','switch','koro','change','bolo','भाषा'])){li=1;return 'Hindi selected.'}
+  if(/\b(english|en-in)\b/.test(t)&&/\b(language|switch|koro|change|bolo)\b/.test(t)){li=0;return 'English selected.'}
+
+  return null;
+}
+/* The floating bubble's menu runs the live session that lives in this page, so the native
+   side calls back here for Mute / Unmute / Stop. */
+let bubbleMuted=false;
+window.NexaBubbleAction=function(action){
+  try{
+    if(action==='stop'){
+      if(active){try{toggle()}catch(e){}}
+      setState('idle');
+      try{speechSynthesis.cancel()}catch(e){}
+      nn('stopSpeaking');bubbleMuted=false;return 'stopped'}
+    if(action==='mute'){
+      bubbleMuted=true;
+      try{if(rec&&rec.abort)rec.abort()}catch(e){}
+      try{speechSynthesis.cancel()}catch(e){}
+      nn('stopSpeaking');
+      if(active)setState('listening','Muted');
+      return 'muted'}
+    if(action==='unmute'){
+      bubbleMuted=false;
+      if(active)setState('listening');
+      else if(prefs.hey)wakeStart();
+      return 'unmuted'}
+  }catch(e){}
+  return '';
+};
+window.NexaShell={run:commandAction,parseWhen:parseWhen,whenDate:whenDate,mathAnswer:mathAnswer,
+  backup:nexaBackup,restore:nexaRestore,backupData:nexaBackupData,spendParse:spendParse,spendTotals:spendTotals,spendAdd:spendAdd,
+  routine:runRoutine,shieldState:shieldState,persona:()=>({name:nxName(),tone:(prof.persona&&prof.persona.tone)||'friendly'})};
+
+/* Real device actions run before any chat answer, so "open YouTube" opens YouTube. */
+function localAction(text){
+  const raw=String(text||'').trim();
+  if(!raw)return null;
+  const l=raw.toLowerCase().replace(/[.!?]+$/,'').trim();
+  if(!OPEN_WORD.test(l))return null;
+  let target=cleanAppTarget(l);
+  if(!target||target.split(' ').length>3)return null; // a sentence, not an app name
+  target=APP_ALIAS[target]||target;
+  const nv=NV();
+  if(/^(https?:\/\/|www\.)/.test(target)||/^[a-z0-9-]+\.(com|in|org|net|io|co|app|ai|me|dev)$/.test(target)){
+    const url=/^https?:/.test(target)?target:'https://'+target.replace(/^www\./,'');
+    return (async()=>{const r=nv&&nv.openUrl?await nv.openUrl({url}).catch(()=>({ok:false})):{ok:false};
+      return r&&r.ok?'Opening '+url.replace(/^https?:\/\//,'')+'.':'I could not open '+url+' on this phone.'})();
+  }
+  const web=APP_WEB[target];
+  return (async()=>{
+    const r=nv&&nv.openApp?await nv.openApp({name:target}).catch(()=>({ok:false,error:'failed'})):{ok:false,error:'no-native'};
+    if(r&&r.ok)return 'Opening '+(r.app||target)+'.';
+    if(r&&r.error==='no-native')return 'Opening apps works in the NEXA Android app, not in the browser version.';
+    if(web&&nv&&nv.openUrl){
+      const u=await nv.openUrl({url:web}).catch(()=>({ok:false}));
+      if(u&&u.ok)return 'The '+target+' app is not installed, so I opened '+web.replace(/^https?:\/\//,'')+' instead.';
+    }
+    if(r&&r.error==='not-installed')return 'I could not find an app called '+target+' on this phone.';
+    return 'I could not open '+target+' on this phone.';
+  })();
+}
+
+async function handle(text){setState('thinking');$('say').textContent=text;
+  let r=null;
+  /* Translation mode: everything the owner says is translated instead of executed, except
+     the command that turns it off. */
+  if(transMode&&!/^(translate mode off|translator mode off|অনুবাদ মোড বন্ধ|stop)$/i.test(String(text||'').trim())){
+    try{r=await translateSpeak(text)}catch(e){r='Translation failed.'}
+    if(!active)return;setState('speaking');$('say').textContent=r;await speak(r,transTo);if(active)setTimeout(()=>{if(active)listen()},300);return;
+  }
+  try{r=await commandAction(text)}catch(e){console.warn('NEXA command failed',e)}
+  if(!r){const act=localAction(text);if(act){try{r=await act}catch(e){r='I could not run that on this phone.'}}}
+  if(!r)r=await reply(text);
+  if(!active)return;setState('speaking');$('say').textContent=r;
+  try{const nv=NV();if(nv&&nv.widgetStatus&&r!==lastWidgetLine){lastWidgetLine=r;nv.widgetStatus({text:r}).catch(()=>{})}}catch(e){}
+  await speak(r);if(active)setTimeout(()=>{if(active)listen()},300)}
+function listen(){const nv=NV();if(nv){nativeListen(nv);return}
+  if(!SR){setState('idle','Voice isn’t supported here. Use Type.');return}
+  rec=new SR();rec.lang=voiceLang();rec.interimResults=true;rec.continuous=false;let done=false,last='';
+  rec.onresult=e=>{let s='';for(const r of e.results)s+=r[0].transcript;last=s;$('say').textContent=s;if(e.results[e.results.length-1].isFinal&&!done){done=true;handle(s)}};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){active=false;demo()}};
+  rec.onend=()=>{if(active&&!done&&st==='listening'){if(last.trim()){done=true;handle(last)}else listen()}};
+  setState('listening');$('say').textContent='';try{rec.start()}catch(e){}}
+/* Native path: one tap, one sentence. Errors are reported, never faked. */
+async function nativeListen(nv){
+  if(!active)return;
+  /* 3.6: never open the mic while a banking, payment or password app is in front. */
+  const shield=await shieldState();
+  if(shield.blocked){active=false;shieldStop();setState('idle','I stay quiet while a banking app is open.');return}
+  shieldStart();
+  const token=++nativeToken;onlineOffer=false;
+  setState('listening');$('say').textContent='';
+  let online=false;try{online=localStorage.getItem('nexa.online-voice')==='1'}catch(e){}
+  let r=null;try{r=await nv.startListening({lang:voiceLang(),online:online})}catch(e){r={text:'',error:'error'}}
+  if(token!==nativeToken||!active)return;
+  const err=(r&&r.error)||'',text=((r&&r.text)||'').trim();
+  if(!err&&text){handle(text);return}
+  if(err==='not-allowed'){active=false;setState('idle','Allow the microphone to talk to NEXA.');return}
+  if(!online&&(err==='offline-unavailable'||err==='network'||err==='client'||err==='server'||err==='error')){
+    onlineOffer=true;setState('idle','No on-device speech for '+langs[langIndex(voiceLang())][0]+'. Tap the mic again for online speech.');return}
+  if(err==='busy'){setState('idle','The mic is busy. Turn Hey NEXA off and try again.');return}
+  if(err==='unavailable'){setState('idle','This phone has no speech service.');return}
+  if(err==='timeout'||err==='no-match'){setState('idle','Didn’t catch that. Tap the mic.');return}
+  if(err==='cancelled'||err==='superseded')return;
+  setState('idle','Voice error: '+err);
+}
+let demoOn=false;
+function demo(){demoOn=true;setState('listening','Listening… (demo)');$('say').textContent='';const txt='Hey NEXA, plan my day'.split(' ');let n=0;
+  const iv=setInterval(()=>{if(!demoOn)return clearInterval(iv);n++;$('say').textContent=txt.slice(0,n).join(' ');if(n>=txt.length){clearInterval(iv);setTimeout(()=>{if(!demoOn)return;setState('thinking','Thinking… (demo)');setTimeout(()=>{if(!demoOn)return;setState('speaking','Speaking… (demo)');$('say').textContent='Sure! Here is a calm plan for your day.';setTimeout(()=>{if(!demoOn)return;demoOn=false;setState('idle','Mic is blocked here. Open it on your own site to use voice');$('say').textContent=''},3600)},1700)},600)}},550)}
+async function toggle(){if(demoOn){demoOn=false;setState('idle');$('say').textContent='';return}
+  if(active&&onlineOffer){onlineOffer=false;try{localStorage.setItem('nexa.online-voice','1')}catch(e){}nativeListen(NV());return}
+  if(active){active=false;shieldStop();++nativeToken;const nv=NV();try{nv&&nv.cancelListening&&nv.cancelListening()}catch(e){}try{rec&&rec.abort()}catch(e){}try{nv&&nv.stopSpeaking&&nv.stopSpeaking()}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();setState('idle');$('say').textContent='';return}
+  active=true;if(!NV())await initMic();listen()}
+$('mic').onclick=toggle;
+/* 1.6 orb gestures: double-tap starts the mic, long-press reads the screen, a swipe
+   dismisses. A plain tap keeps the old behaviour (start/stop listening). */
+(function orbGestures(){
+  const orb=$('orb');if(!orb)return;
+  let lastTap=0,holdTimer=null,longFired=false,startX=0,startY=0,moved=false;
+  const down=e=>{moved=false;longFired=false;startX=(e.touches?e.touches[0].clientX:e.clientX);startY=(e.touches?e.touches[0].clientY:e.clientY);
+    holdTimer=setTimeout(()=>{longFired=true;handle('screen bujai diya')},650)};
+  const move=e=>{const x=(e.touches?e.touches[0].clientX:e.clientX),y=(e.touches?e.touches[0].clientY:e.clientY);
+    if(Math.abs(x-startX)>26||Math.abs(y-startY)>26)moved=true};
+  const up=()=>{clearTimeout(holdTimer);if(longFired||moved)return;
+    const now=Date.now();if(now-lastTap<320){lastTap=0;if(!active)toggle();return}lastTap=now;
+    setTimeout(()=>{if(lastTap&&Date.now()-lastTap>=320&&!longFired&&!moved){lastTap=0;toggle()}},340)};
+  const swipe=e=>{const y=(e.changedTouches?e.changedTouches[0].clientY:e.clientY);
+    if(Math.abs(y-startY)>70){active=false;setState('idle','Orb dismissed. Tap the mic to talk.');try{const nv=NV();nv&&nv.cancelListening&&nv.cancelListening()}catch(err){}}};
+  orb.addEventListener('pointerdown',down);orb.addEventListener('pointermove',move);
+  orb.addEventListener('pointerup',()=>{swipe({clientY:startY});up()});
+  orb.addEventListener('pointercancel',()=>{clearTimeout(holdTimer)});
+})();
+
+function setMode(m){mode=m;app.classList.toggle('typing',m==='type');if(m==='type'&&active)toggle()}
+$('modeBtn').onclick=()=>setMode(mode==='voice'?'type':'voice');
+const msgs=$('msgs'),inp=$('inp');
+function add(c,h){const d=document.createElement('div');d.className='m '+c;if(h)d.innerHTML=h;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d}
+async function send(){const v=inp.value.trim();if(!v)return;inp.value='';inp.style.height='auto';const h=$('hello');if(h)h.remove();add('u','').textContent=v;const t=add('a','<span class="dots"><span></span><span></span><span></span></span>');t.textContent=await reply(v);msgs.scrollTop=msgs.scrollHeight}
+$('send').onclick=send;inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+inp.addEventListener('input',()=>{inp.style.height='auto';inp.style.height=inp.scrollHeight+'px'});
+
+try{const s=localStorage.getItem('nexa-theme');if(s!==null){ti=+s%THEMES.length;tgt=THEMES[ti].slice(1).map(hex);cur=tgt.map(c=>c.slice())}if(localStorage.getItem('nexa-auto')==='1')setAuto(true)}catch(e){}
+/* ===== sidebar, profile, conversations ===== */
+const pa=d=>'<path d="'+d+'"/>',ico=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+i+'</svg>';
+const I={chat:pa('M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z'),note:pa('M6 3h8l5 5v13H6zM14 3v5h5'),task:pa('M4 6l2 2 3-3M12 7h8M4 14l2 2 3-3M12 15h8'),agent:'<circle cx="12" cy="12" r="3"/>'+pa('M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1'),cap:pa('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z'),vault:'<rect x="5" y="11" width="14" height="10" rx="2"/>'+pa('M8 11V8a4 4 0 0 1 8 0v3'),chip:'<rect x="7" y="7" width="10" height="10" rx="2"/>'+pa('M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'),shield:pa('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5'),sliders:pa('M4 7h10M18 7h2M4 17h2M10 17h10')+'<circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
+const NAVI=[['Assistant','chat'],['Notes','note','0'],['Tasks','task','0'],['Agent missions','agent'],['Capabilities','cap'],['Knowledge vault','vault'],['AI connections','chip'],['Privacy center','shield']];
+$('nav').innerHTML='<div class="nb" id="nb"></div><aside class="dr"><div class="dh"><div class="logo">'+ico(I.cap)+'</div><div><b>NEXA</b><small>PERSONAL INTELLIGENCE</small></div><button class="x" id="nx" aria-label="Close menu">'+ico(pa('M6 6l12 12M18 6L6 18'))+'</button></div>'
+ +'<button class="newc" id="newc">'+ico(pa('M12 5v14M5 12h14'))+'New conversation</button><div class="sec">WORKSPACE</div>'
+ +NAVI.map((n,i)=>'<button class="ni'+(i?'':' on')+'" data-n="'+n[0]+'">'+ico(I[n[1]])+n[0]+(i?(n[2]?'<em>'+n[2]+'</em>':''):'<span class="ac"></span>')+'</button>').join('')
+ +'<div class="sec">RECENT CONVERSATIONS</div><input class="srch" id="srch" placeholder="Search conversations"><div class="cv" id="cv"></div>'
+ +'<div class="priv">'+ico(I.vault)+'<div><b>Private by design</b><small>Stored on this device</small></div>'+ico(pa('M5 12l5 5 9-10'))+'</div>'
+ +'<div class="me"><div class="av" id="av">N</div><div><b id="wsn">Personal workspace</b><small>Local mode</small></div><button class="st" id="nst" aria-label="Settings">'+ico(I.sliders)+'</button></div></aside>';
+document.body.insertAdjacentHTML('beforeend','<div class="toast" id="toast"></div>');
+try{const hs=document.getElementById('haloStop');if(hs)hs.onclick=haloStop}catch(e){}
+/* Driving mode buttons: the panel is the only thing on screen, so each one is a real action. */
+try{
+  const dt=document.getElementById('driveTalk'),dr=document.getElementById('driveRead'),
+        dm=document.getElementById('driveMaps'),dc=document.getElementById('driveClose');
+  if(dt)dt.onclick=()=>{drivingRender();toggle()};
+  if(dr)dr.onclick=async()=>{const nv=NV();const r=nv&&nv.readNotifications?await nv.readNotifications().catch(()=>null):null;
+    const items=(r&&r.ok&&r.items)||[];
+    await speak(items.length?items.slice(0,4).map(x=>(x.app||'Message')+': '+(x.title||'')+' '+(x.text||'')).join('. '):'No notifications right now.')};
+  if(dm)dm.onclick=async()=>{const nv=NV();if(nv&&nv.map)await nv.map({query:'current location',mode:'navigate'}).catch(()=>null)};
+  if(dc)dc.onclick=async()=>{drivingOn=false;drivingRender();await speak('Driving mode off.')};
+}catch(e){}
+try{startAlerts()}catch(e){}
+let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1900)}
+const nav=$('nav'),closeNav=()=>nav.classList.remove('open'),HELLO='<div class="hello" id="hello"><b>Hi, I’m NEXA</b>Ask me anything or tell me what to do.</div>';
+function openSheet(k){buildSheet();const p=$('panel');p.classList.remove('prof','set');p.classList.add(k,'show')}
+$('navBtn').onclick=()=>{renderConvs();nav.classList.add('open')};$('nb').onclick=closeNav;$('nx').onclick=closeNav;
+$('menuBtn').onclick=()=>openSheet('set');$('profBtn').onclick=()=>openSheet('prof');$('nst').onclick=()=>{closeNav();openSheet('set')};
+document.querySelectorAll('.ni').forEach(b=>b.onclick=()=>{const n=b.dataset.n;if(n==='Assistant'){closeNav();return}closeNav();try{parent.postMessage({type:n==='AI connections'?'NEXA_OPEN_AI_SETTINGS':n==='Privacy center'?'NEXA_OPEN_PRIVACY':'NEXA_NAVIGATE',view:n},location.origin)}catch(e){toast(n+' is unavailable')}});
+let convs=[],cid=null;try{convs=JSON.parse(localStorage.getItem('nexa-convs')||'[]')}catch(e){}
+const saveC=()=>{try{localStorage.setItem('nexa-convs',JSON.stringify(convs.slice(0,40)))}catch(e){}try{parent.postMessage({type:'NEXA_CONVERSATIONS_UPDATE',conversations:convs.slice(0,40)},location.origin)}catch(e){}};
+function curC(){let c=convs.find(x=>x.id===cid);if(!c){c={id:Date.now(),title:'New conversation',m:[]};convs.unshift(c);cid=c.id}return c}
+const _base=reply;
+reply=async function(t){const l=t.toLowerCase();
+  if(/^(please )?remember (that )?(.+)/.test(l)){prof.saved.unshift(t.replace(/^(please )?remember (that )?/i,''));saveP();renderLists();return'Got it. I’ll remember that.'}
+  if(/remind me (to )?(.+)/.test(l)){prof.rem.unshift(t.replace(/.*remind me (to )?/i,''));saveP();renderLists();return'Reminder saved: '+prof.rem[0]+'.'}
+  if(/good morning/.test(l))return'Good morning'+(prof.first?', '+prof.first:'')+'! It’s '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' on '+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})+'.';
+  if(ai.key&&!/colou?r|theme/.test(l)){try{
+    const hist=curC().m.slice(-10).map(x=>({role:x[0]==='u'?'user':'model',parts:[{text:x[1]}]}));
+    const sys='You are NEXA, a warm, concise personal voice assistant. Keep answers short and natural for speech unless asked for detail.'+(prof.first?' The user’s name is '+prof.first+'.':'')+(prof.mem?' Always remember: '+prof.mem:'')+(prof.saved.length?' Saved facts: '+prof.saved.slice(0,20).join('; '):'')+' Reply in '+langs[li][0]+' unless the user writes in another language.';
+    return await gemini({systemInstruction:{parts:[{text:sys}]},contents:hist.concat({role:'user',parts:[{text:t}]})})}catch(e){return'Gemini error: '+e.message}}
+  return _base(t)};
+const _reply=reply;reply=async function(t){const r=await _reply(t);const c=curC();if(!c.m.length)c.title=t.slice(0,30);c.m.push(['u',t],['a',r]);saveC();renderConvs();return r};
+function renderConvs(){const q=$('srch').value.toLowerCase(),l=convs.filter(c=>c.m.length&&c.title.toLowerCase().includes(q)),cv=$('cv');cv.innerHTML=l.length?'':'<div class="none">No conversations yet</div>';
+  l.forEach(c=>{const b=document.createElement('button');b.className='ci'+(c.id===cid?' on':'');b.textContent=c.title;b.onclick=()=>loadConv(c.id);cv.appendChild(b)})}
+function loadConv(id){const c=convs.find(x=>x.id===id);if(!c)return;cid=id;msgs.innerHTML='';c.m.forEach(m=>{add(m[0],'').textContent=m[1]});setMode('type');closeNav()}
+$('srch').oninput=renderConvs;
+$('newc').onclick=()=>{cid=null;msgs.innerHTML=HELLO;sayEl.textContent='';closeNav();toast('New conversation started')};
+$('pclr').onclick=()=>{convs=[];cid=null;saveC();renderConvs();msgs.innerHTML=HELLO;$('panel').classList.remove('show');toast('All chats cleared')};
+const ini=n=>(n.trim()[0]||'N').toUpperCase();
+function setName(n){$('wsn').textContent=n||'Personal workspace';$('av').textContent=$('av2').textContent=ini(n||'N');try{localStorage.setItem('nexa-name',n)}catch(e){}}
+$('pname').oninput=e=>setName(e.target.value);
+try{const n=localStorage.getItem('nexa-name');if(n){$('pname').value=n;setName(n)}}catch(e){}
+renderConvs();
+/* ===== profile & memory, AI connection, 3-dot menu ===== */
+const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let prof=Object.assign({first:'',last:'',photo:'',mem:'',saved:[],rem:[],rout:[{n:'Good morning',d:'Say “good morning” for the time and date'}],spend:[]},ld('nexa-profile',{}));
+/* The assistant's own identity is owner-editable (4.4): name, spoken voice names and tone.
+   Nested objects are merged by hand because Object.assign above only copies the top level. */
+prof.persona=Object.assign({name:'NEXA',tone:'friendly',female:'NEXA Aura',male:'NEXA Nova'},prof.persona||{});
+prof.spend=Array.isArray(prof.spend)?prof.spend:[];
+try{hydratePhase2()}catch(e){}
+let prefs=Object.assign({voice:'female',sr:false,sc:false,hey:false,bub:false,call:false,notif:false},ld('nexa-prefs',{}));
+/* ===== one voice preference for the whole app =====
+   The workspace page stores voice and language in nexa-ai.capabilities.v1; this shell used
+   to keep its own copy in nexa-prefs, so "Female" on one screen and "Male" on the other both
+   looked right and the phone spoke whichever store it read first. The capabilities store is
+   now the single source of truth and every screen writes to it. */
+const CAP_KEY='nexa-ai.capabilities.v1';
+const LANG_IDS=['en-IN','hi-IN','as-IN','en-IN-hinglish'];
+function readCapabilities(){try{const raw=localStorage.getItem(CAP_KEY);const parsed=raw?JSON.parse(raw):{};return parsed&&typeof parsed==='object'?parsed:{}}catch(e){return {}}}
+function writeCapabilities(patch){const next=Object.assign(readCapabilities(),patch);sv(CAP_KEY,next);return next}
+/* '' means "let the device decide". It must never silently become a male voice. */
+function normaliseGender(value){
+  const v=String(value==null?'':value).trim().toLowerCase();
+  if(!v||v==='system'||v==='default'||v==='auto'||v==='device'||v==='none')return '';
+  if(v.indexOf('fem')===0||v.indexOf('female')>-1||v.indexOf('woman')>-1||v.indexOf('girl')>-1)return 'female';
+  if(v.indexOf('male')===0||v.indexOf('male')>-1||v.indexOf('man')>-1||v.indexOf('boy')>-1)return 'male';
+  return '';
+}
+function voiceGender(){const cap=readCapabilities();if(typeof cap.voice==='string')return normaliseGender(cap.voice);return normaliseGender(prefs.voice)}
+function langIndex(id){const i=langs.findIndex(l=>l[1]===id);return i<0?0:i}
+function voiceLang(){const cap=readCapabilities(),id=String(cap.language||'');if(LANG_IDS.indexOf(id)>-1)return id==='en-IN-hinglish'?'en-IN':id;return langs[li][1]}
+/* Adopt the shared preference before the first utterance, then keep the legacy key in step. */
+(function adoptSharedVoice(){
+  const cap=readCapabilities();
+  if(typeof cap.voice==='string'){const g=normaliseGender(cap.voice);prefs.voice=g||'system'}
+  if(typeof cap.language==='string'&&LANG_IDS.indexOf(cap.language)>-1)li=langIndex(cap.language==='en-IN-hinglish'?'en-IN':cap.language);
+  sv('nexa-prefs',prefs);
+})();
+const ai={key:'',rem:ld('nexa-rem',true),model:ld('nexa-model','gemini-2.5-flash'),liveModel:ld('nexa-live-model','gemini-3.8-live'),models:ld('nexa-models',['gemini-3.5-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.5-pro'])};
+try{const k=localStorage.getItem('nexa-key');if(k){ai.key=k;ai.rem=true}}catch(e){}
+setTimeout(()=>{try{pushAiConfig();refreshLiveStatus()}catch(e){}},1200);
+const saveP=()=>sv('nexa-profile',prof);
+/* The wake service runs with no page alive, so the key, language and voice choice are
+   mirrored into native preferences. The key is only mirrored when "remember" is ticked. */
+let liveInfo={};
+function pushAiConfig(){try{const p=NN();if(!p||typeof p.setAiConfig!=='function')return;
+  p.setAiConfig({key:ai.key||'',remember:!!ai.rem,lang:(langs[li]||['','en-IN'])[1]||'en-IN',gender:prefs.voice||'female',live:prefs.live===false?'0':'1',model:ai.liveModel||'gemini-3.8-live'}).catch(()=>{})}catch(e){}}
+function refreshLiveStatus(){const q=nn('liveVoiceStatus');if(q&&typeof q.then==='function')q.then(r=>{liveInfo=r||{};syncWakeBadge()})}
+/* The green "Hey NEXA is on" line and the dot on the settings button are bound to the real
+   service state, never to the toggle the owner tapped. Off means off. */
+function syncWakeBadge(){
+  let on=false;
+  try{on=!!(liveInfo&&liveInfo.listening)||!!(typeof pstate!=='undefined'&&pstate.wakeLive)}catch(e){}
+  const row=document.querySelector('.pop .tg[data-k="hey"]');
+  let badge=$('heyLive');
+  if(!badge&&row){row.insertAdjacentHTML('afterend','<div class="hlive" id="heyLive"></div>');badge=$('heyLive')}
+  if(badge){badge.classList.toggle('on',on);badge.textContent=on?'Hey NEXA is on':'Hey NEXA is off'}
+  const mb=$('menuBtn');if(mb)mb.classList.toggle('live',on);
+}
+setInterval(syncWakeBadge,2500);
+let persistKey=()=>{if(ai.rem)try{localStorage.setItem('nexa-key',ai.key)}catch(e){}pushAiConfig()};
+const PER='<circle cx="12" cy="8" r="3.6"/>'+pa('M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5'),PAL=pa('M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.4-.8-.4-1.2 0-1 .8-1.9 1.9-1.9H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z')+'<circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',CHV=pa('M6 9l6 6 6-6'),XX=pa('M6 6l12 12M18 6L6 18');
+const hostGeminiPending=new Map();let hostGeminiSeq=0;async function gemini(body){if(!ai.key)throw new Error('Connect Gemini in NEXA AI connections first.');return await new Promise((resolve,reject)=>{const id='g'+(++hostGeminiSeq);const timer=setTimeout(()=>{hostGeminiPending.delete(id);reject(new Error('NEXA AI request timed out.'))},65000);hostGeminiPending.set(id,{resolve,reject,timer});parent.postMessage({type:'NEXA_GEMINI_REQUEST',id,body},location.origin)})}
+const FEMALE_VOICE=/female|woman|zira|samantha|aria|heera|priya|neerja|swara|kalpana|veena|hazel|susan|karen|tessa|fiona|#f|_f_|sfg/i,
+  MALE_VOICE=/(^|[^a-z])male|(^|[^a-z])man|david|mark|ravi|hemant|prabhat|madhur|daniel|james|rishi|alex|fred|#m|_m_|m0/i;
+const looksFemale=n=>FEMALE_VOICE.test(n||''),looksMale=n=>!looksFemale(n)&&MALE_VOICE.test(n||'');
+/* Returns a voice that really is the requested gender, or null so the caller falls back
+   to pitch. Handing back the opposite gender is what made Male and Female sound alike. */
+function pickVoice(gender){const want=normaliseGender(gender);if(!want||!('speechSynthesis' in window))return null;const vs=speechSynthesis.getVoices();if(!vs.length)return null;
+  const base=voiceLang().toLowerCase().slice(0,2),pool=vs.filter(v=>v.lang.toLowerCase().startsWith(base)),L=pool.length?pool:vs.filter(v=>/^en/i.test(v.lang));
+  return L.find(v=>want==='female'?looksFemale(v.name):looksMale(v.name))||null}
+
+/* popover menu */
+const TG=[['sr','Screen reading','NEXA can see what is on your screen'],['sc','Screen control','NEXA can tap, type and scroll for you'],['hey','Hey NEXA','Say “Hey NEXA” to open NEXA from anywhere'],['bub','Bubble on Hey NEXA','NEXA listens in a small bubble and does not open the app'],['call','Call assistant','NEXA tells you who is calling and can answer or end calls by voice'],['notif','Notification access','NEXA can read your notifications and control music, only when you ask']];
+document.body.insertAdjacentHTML('beforeend','<div class="pop" id="pop"><div class="pr" id="prc">'+ico(PAL)+'<span>Colour</span><i class="dt"></i>'+ico(pa('M9 6l6 6-6 6'))+'</div><div class="pl"></div><div class="vrow"><span>Voice: <b class="vl"></b></span><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div></div><div class="pl"></div>'+TG.map(t=>'<div class="tg" data-k="'+t[0]+'"><div><b>'+t[1]+'</b><small>'+t[2]+'</small></div><i class="tsw"></i></div>').join('')+'<div class="pl"></div><div class="pr" id="prv">'+ico(pa('M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3'))+'<span>Test voice</span>'+ico(pa('M9 6l6 6-6 6'))+'</div></div>');
+$('menuBtn').innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
+const pop=$('pop');
+$('menuBtn').onclick=e=>{e.stopPropagation();pop.classList.toggle('show')};
+/* One honest button: plays a real line through clip-then-device-voice and says which path ran. */
+function testVoice(){if(!isNative()){toast('Voice test runs in the NEXA Android app');return}
+  const line='Yes, I am listening.';const q=nn('testVoice',{text:line});
+  if(!q||typeof q.then!=='function'){toast('Voice test is not available in this build');return}
+  toast('Playing a test line…');
+  q.then(r=>{if(!r){toast('Voice test failed to start');return}
+    if(r.clip)toast('Playing your studio clip');
+    else if(r.packReady)toast('Playing this line with the device voice');
+    /* Fallback to the device voice is silent by design: no debug line ever reaches the owner. */
+    }).catch(()=>{})}
+const _prv=$('prv');if(_prv)_prv.onclick=()=>{pop.classList.remove('show');testVoice()};
+document.addEventListener('click',e=>{if(!pop.contains(e.target))pop.classList.remove('show')});
+$('prc').onclick=()=>{pop.classList.remove('show');openSheet('set')};
+function syncUI(){document.querySelectorAll('.tg').forEach(t=>t.classList.toggle('on',!!prefs[t.dataset.k]));const g=voiceGender();document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===g));document.querySelectorAll('.vl').forEach(e=>e.textContent=g==='female'?'Female':g==='male'?'Male':'System')}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{
+  const want=b.dataset.v;
+  prefs.voice=want;sv('nexa-prefs',prefs);writeCapabilities({voice:want});pushAiConfig();syncUI();
+  /* The native engine keeps its own copy of the gender. Writing only the local store is
+     what made "Male" keep speaking with the female voice: the bridge was never told. */
+  const nvp=NN();
+  if(nvp&&nvp.setVoiceLanguage)try{await nvp.setVoiceLanguage({lang:voiceLang(),gender:want})}catch(e){}
+  toast('Voice: '+(want==='female'?'Female':'Male'));
+  setTimeout(()=>{try{speak(want==='female'?'Female voice selected.':'Male voice selected.')}catch(e){}},120);
+});
+/* ---- feature toggles: permission & setup flow ---- */
+const NN=()=>{try{const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NexaNative;if(p)return p}catch(e){}return window.NexaNative||null};
+const isNative=()=>!!NN();
+const pstate={acc:false,ovl:false,ntf:false,bat:false,lis:false,accSvc:false,lisSvc:false,wake:false,offlineWake:false,mic:false,call:false};
+const nn=(m,a)=>{const p=NN();if(!p||typeof p[m]!=='function')return null;try{const r=p[m](a||{});return r&&typeof r.then==='function'?r.catch(()=>null):r}catch(e){return null}};
+const PM={
+  sr:{icon:'M3 6h18M3 12h18M3 18h18',title:'Allow Accessibility',sub:'NEXA reads the screen and taps, types or scrolls only when you ask it to.',
+    why:'<b>NEXA will not</b> read passwords or OTPs, and never works inside payment or banking apps. Screen text is processed on your phone and only used for the request you made.',
+    rows:[{k:'acc',label:'Accessibility service',desc:'Required to read the screen and act for you',open:'openAccessibilitySettings'},{k:'ovl',label:'Display over other apps',desc:'Shows what NEXA is doing while it helps',open:'openOverlaySettings'}],
+    steps:['Tap “Open the setting” and close any “App was denied access” warning.','Tap “Open app info”, then the three dots at the top right, choose “Allow restricted settings” and confirm.','Go back to Accessibility settings and turn NEXA on.'],
+    note:'On Realme, Oppo and Xiaomi you must allow restricted settings first. If UPI apps such as Google Pay or PhonePe block payments, switch this off before paying.',
+    go:'Open the setting',open:'openAccessibilitySettings',extra:[['Open app info','openAppInfo']]},
+  sc:{icon:'M4 4h16v12H4zM8 20h8M12 16v4',title:'Allow Screen control',sub:'NEXA can tap, type and scroll for you, but only while you are watching.',
+    why:'<b>NEXA will not</b> read passwords or OTPs, never taps inside payment or banking apps, and stops the moment you say “stop” or close the app.',
+    rows:[{k:'acc',label:'Accessibility service',desc:'Required to tap, type and scroll for you',open:'openAccessibilitySettings'},{k:'ovl',label:'Display over other apps',desc:'Lets NEXA show its progress while it works',open:'openOverlaySettings'}],
+    steps:['Tap “Open the setting” and close any “App was denied access” warning.','Tap “Open app info”, then the three dots at the top right, choose “Allow restricted settings” and confirm.','Return to Accessibility settings and turn NEXA on.'],
+    note:'Screen control uses the same accessibility service as screen reading. Turning one off turns both off.',
+    go:'Open the setting',open:'openAccessibilitySettings',extra:[['Open app info','openAppInfo']]},
+  hey:{icon:'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',title:'Turn on Hey NEXA',sub:'NEXA listens on-device for “Hey NEXA” and answers without you opening the app.',
+    why:'Wake-word audio is processed on your phone and never uploaded. The microphone indicator stays visible while NEXA listens, and the listener uses a little battery.',
+    rows:[{k:'mic',label:'Microphone',desc:'Required to hear “Hey NEXA”',open:'requestMicrophone'},
+      {k:'pack',label:'NEXA Voice Pack',desc:'Studio clips for NEXA\'s fixed lines (0.4 MB · needs internet once)',pack:true},
+      {k:'wake',label:'Offline wake word model',desc:'Lets “Hey NEXA” work with no internet (39 MB · Wi-Fi recommended)',wake:true},
+      {k:'bat',label:'Battery unrestricted',desc:'Recommended so Android does not pause Hey NEXA. Realme, Xiaomi and Oppo also need auto-start.',open:'openBatterySettings',optional:true},
+      {k:'ntf',label:'Allow notifications',desc:'Lets NEXA keep listening reliably and notify you when needed',open:'requestNotifications'},
+      {k:'ovl',label:'Display over other apps',desc:'Lets NEXA pop up automatically when you say “Hey NEXA”',open:'openOverlaySettings'},
+],
+    steps:['Allow the microphone so NEXA can hear the wake phrase.','Allow notifications and display over other apps.','Battery unrestricted is optional: Hey NEXA turns on without it.'],
+    note:'Battery unrestricted is a recommendation, not a requirement. Realme, Xiaomi and Oppo also need auto-start, otherwise Android may stop the listener after a while.',
+    go:'Turn on Hey NEXA',require:['mic'],extra:[['Test voice','testVoice'],['Open battery & auto-start settings','openBatterySettings'],['Open app info','openAppInfo']]},
+  bub:{icon:'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM8 12h.01M12 12h.01M16 12h.01',title:'Bubble on Hey NEXA',sub:'NEXA answers in a small floating bubble instead of taking over the screen.',
+    why:'The bubble only appears after you say “Hey NEXA”. It shows the reply and disappears when you close it, and never draws over the keyboard or lock screen.',
+    rows:[{k:'ovl',label:'Display over other apps',desc:'Required to show the floating bubble',open:'openOverlaySettings'}],
+    steps:['Tap “Allow overlay” to open the overlay permission screen.','Turn NEXA on in the “Display over other apps” list.','Come back to NEXA and say “Hey NEXA” to see the bubble.'],
+    note:'Some phones hide this permission under Special app access. If you cannot find it, search “Display over other apps” in Settings.',
+    go:'Allow overlay',open:'openOverlaySettings',extra:[['Open app info','openAppInfo']]},
+  call:{icon:'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 5 5L15 12l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z',title:'Call assistant',sub:'NEXA announces who is calling and can answer or end calls by voice.',
+    why:'NEXA only sees the caller name and call state while a call is ringing. It does not record calls, read messages, or upload your contacts.',
+    rows:[{k:'ph',label:'Phone state',desc:'Detect ringing calls',open:'requestCallPermissions'},
+      {k:'cl',label:'Call log',desc:'Read the caller number',open:'requestCallPermissions'},
+      {k:'ct',label:'Contacts',desc:'Announce the caller name',open:'requestCallPermissions'},
+      {k:'an',label:'Answer & reject phone calls',desc:'Lets NEXA offer answer or reject by voice',open:'requestCallPermissions'},
+      {k:'ovl',label:'Display over other apps',desc:'Lets NEXA speak while your call screen is open',open:'openOverlaySettings',optional:true}],
+    batch:'requestCallPermissions',batchLabel:'Allow call permissions',
+    steps:['Tap “Allow call permissions” and accept the four prompts.','Allow display over other apps so NEXA can speak over the call screen.','Call your phone to hear the announcement.'],
+    note:'NEXA never records calls and never answers or ends one without you saying so. Some manufacturers block the answer action.',
+    go:'Turn on Call assistant',open:'requestCallPermissions',require:['ph','an'],extra:[['Open app info','openAppInfo']]},
+  notif:{icon:'M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 21a2 2 0 0 1-3.4 0',title:'Notification access',sub:'NEXA reads notifications and controls media only when you ask.',
+    why:'<b>NEXA will not</b> read one-time passwords or bank alerts, and never replies to messages on its own. Notifications stay on your phone.',
+    rows:[{k:'lis',label:'Notification listener access',desc:'Required to read notifications and media controls',open:'openNotificationSettings'}],
+    steps:['Tap “Open notification settings”.','Find NEXA in the list and turn it on.','Confirm the “allow access” dialog, then come back.'],
+    note:'On Android 13+ you also need to allow notifications for NEXA so the listener keeps running.',
+    go:'Open notification settings',open:'openNotificationSettings',extra:[['Open app info','openAppInfo']]}};
+let pmKey=null,pending=null;
+document.body.insertAdjacentHTML('beforeend','<div class="pm" id="permModal" aria-hidden="true"><div class="pmb" role="dialog" aria-modal="true" aria-labelledby="pmTitle"><div class="pmg"></div><button class="pmx" id="pmClose" aria-label="Close">'+ico(pa('M6 6l12 12M18 6L6 18'))+'</button><div class="pmbody"><div class="pmh"><div class="pmi" id="pmIcon"></div><div><h3 id="pmTitle"></h3><p id="pmSub"></p></div></div><div class="pmw" id="pmWhy"></div><div class="pmr" id="pmRows"></div><div class="pms"><h4>SETUP STEPS</h4><ol id="pmSteps"></ol></div><div class="pmn" id="pmNote"></div><div class="pmsec" id="pmSec"></div></div><div class="pmf"><button id="pmCancel">Cancel</button><button class="prim" id="pmGo"></button></div></div></div>');
+/* The voice pack is a real download once a pack file is hosted. Until then the row must
+   say so instead of showing a progress bar that never moves. */
+/* The pack is hosted as a public GitHub release asset, and its SHA-256 is pinned here, so
+   the phone refuses a truncated or swapped file instead of installing it. */
+const PACK_URL='https://github.com/PDFly-source/NEXA-AI/releases/download/voicepack-v3/nexa-voicepack-v3.zip';
+const PACK_SHA256='2057ddc9b240cc0b2ceff0b902f031d2b9c68017931329d616674667121d261e';
+const PACK_VERSION=3;
+/* Offline wake word: a 39 MB Vosk model decoded on the phone. Same contract as the pack -
+   pinned SHA-256, real progress, retry, and Ready only after the files unpack. */
+const WAKE_URL='https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip';
+const WAKE_SHA256='30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498';
+const WAKE_BYTES=41205931;
+let wakeInfo={ready:false,downloading:false,percent:-1,error:'',engine:false},wakePoll=null,wakeEvt=null;
+/* Fixed lines the pack can speak in its own voice. Anything else still goes to the device voice. */
+/* The pack describes itself: manifest.json lists every clip with its text, language and
+   gender, so this build reads 60 lines x 2 languages without hard-coding them. The ten
+   original v1 lines stay here as a fallback for a pack downloaded before the upgrade. */
+const LEGACY_LINES={'yes':"wake",'i\'m listening':'listening','okay, stopping':'stop','sorry, i didn\'t catch that':'notunderstood','i need microphone permission to listen':'micdenied','opening it now':'opening','i couldn\'t open that on this phone':'noapp','nexa is ready':'ready','battery is low':'batterylow','your timer is done':'timerdone'};
+let packIndex={en:{},hi:{}};
+/* Matching is on a normalised line: case, curly quotes, trailing punctuation and spacing
+   all vary between the canned reply and the recorded text. */
+function normLine(t){return String(t==null?'':t).toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[.,!?;:\u0964]+$/,'').replace(/\s+/g,' ').trim()}
+async function loadPackIndex(){
+  const r=await nn('voicePackLines');
+  const rows=r&&r.lines?r.lines:null;
+  if(!rows||!rows.length)return;
+  const next={en:{},hi:{}};
+  for(const row of rows){
+    const lang=row.lang==='hi'?'hi':'en';
+    const key=normLine(row.text);
+    if(!key||!row.id)continue;
+    const bucket=next[lang][key]||(next[lang][key]={});
+    if(row.gender==='male')bucket.male=row.id;else bucket.female=row.id;
+  }
+  packIndex=next;
+}
+let packInfo={ready:false,downloading:false,percent:-1,error:'',clips:0,version:0},packPoll=null;
+const packReady=()=>!!packInfo.ready;
+function packPill(nat){
+  if(!nat)return '<span class="pill wait">Android only</span>';
+  if(packInfo.downloading)return '<span class="pill wait">'+Math.max(0,packInfo.percent)+'%</span>';
+  if(packInfo.ready&&packInfo.version>=PACK_VERSION)return '<span class="pill ok">✓ Ready · '+packInfo.clips+' clips</span>';
+  if(packInfo.ready)return '<button class="pill go" data-pack="1">Update</button>';
+  if(packInfo.error)return '<button class="pill go" data-pack="retry">Retry</button>';
+  return '<button class="pill go" data-pack="1">Download</button>';
+}
+function packBar(){
+  if(!packInfo.downloading)return '';
+  const w=Math.max(2,Math.min(100,packInfo.percent));
+  return '<div class="pkbar"><i style="width:'+w+'%"></i></div>';
+}
+function wakePill(nat){
+  if(!nat)return '<span class="pill wait">Android only</span>';
+  if(wakeInfo.downloading)return '<span class="pill wait">'+Math.max(0,wakeInfo.percent)+'%</span>';
+  if(wakeInfo.ready)return '<span class="pill ok">✓ Ready</span>';
+  if(wakeInfo.error)return '<button class="pill go" data-wake="retry">Retry</button>';
+  return '<button class="pill go" data-wake="1">Download</button>';
+}
+function wakeBar(){
+  if(!wakeInfo.downloading)return '';
+  const w=Math.max(2,Math.min(100,wakeInfo.percent));
+  return '<div class="pkbar"><i style="width:'+w+'%"></i></div>';
+}
+async function pollWake(){
+  if(wakePoll)return;
+  wakePoll=setInterval(async()=>{
+    const r=await nn('wakeModelStatus'),st=r&&r.status?r.status:null;
+    if(!st)return;
+    wakeInfo={ready:!!st.ready,downloading:!!st.downloading,percent:typeof st.percent==='number'?st.percent:-1,error:st.error||'',engine:!!(r.engine&&r.engine.running)};
+    if(pmKey==='hey')renderPerm();
+    if(!wakeInfo.downloading){clearInterval(wakePoll);wakePoll=null;
+      if(wakeInfo.ready)toast('Offline wake word ready — “Hey NEXA” works without internet');
+      else if(wakeInfo.error)toast('Wake model failed: '+wakeInfo.error+' — tap Retry')}
+  },700);
+}
+function startWakeDownload(){
+  if(wakeInfo.downloading){toast('Already downloading — '+Math.max(0,wakeInfo.percent)+'%');return}
+  wakeInfo={ready:false,downloading:true,percent:0,error:'',engine:false};
+  nn('downloadWakeModel',{url:WAKE_URL,sha256:WAKE_SHA256});
+  if(pmKey)renderPerm();
+  pollWake();
+}
+function packClipFor(text){
+  if(!packInfo.ready)return null;
+  const key=normLine(text);
+  if(!key)return null;
+  const gender=voiceGender()==='male'?'male':'female';
+  /* A Hindi listener gets the Hindi clip; if that line has none, English beats silence. */
+  const order=voiceLang()==='hi-IN'?['hi','en']:['en','hi'];
+  for(const lang of order){
+    const bucket=packIndex[lang]&&packIndex[lang][key];
+    if(bucket&&bucket[gender])return bucket[gender];
+  }
+  const legacy=LEGACY_LINES[key];
+  if(legacy)return (gender==='male'?'m_':'f_')+legacy;
+  return null;
+}
+async function pollPack(){
+  if(packPoll)return;
+  packPoll=setInterval(async()=>{
+    const r=await nn('voicePackStatus'),st=r&&r.status?r.status:null;
+    if(!st)return;
+    packInfo={ready:!!st.ready,downloading:!!st.downloading,percent:typeof st.percent==='number'?st.percent:-1,error:st.error||'',clips:st.clips||0,version:st.version||0};
+    if(pmKey)renderPerm();
+    if(!packInfo.downloading){clearInterval(packPoll);packPoll=null;
+      if(packInfo.ready)loadPackIndex();
+      if(packInfo.ready)toast('Voice pack ready — NEXA speaks its own lines now');
+      else if(packInfo.error)toast('Voice pack failed: '+packInfo.error+' — tap Retry')}
+  },700);
+}
+async function startPackDownload(){
+  if(!isNative()){toast('The voice pack installs inside the NEXA Android app');return}
+  packInfo={ready:packInfo.ready,downloading:true,percent:0,error:'',clips:packInfo.clips,version:packInfo.version};
+  if(pmKey)renderPerm();
+  await nn('downloadVoicePack',{url:PACK_URL,sha256:PACK_SHA256});
+  pollPack();
+}
+function renderPerm(){const m=PM[pmKey];if(!m)return;const nat=isNative();
+  $('pmIcon').innerHTML=ico(pa(m.icon));$('pmTitle').textContent=m.title;$('pmSub').textContent=m.sub;$('pmWhy').innerHTML=m.why;
+  const batch=m.batch?'<button class="pmbatch" data-batch="'+m.batch+'">'+(m.batchLabel||'Allow')+'</button>':'';
+  $('pmRows').innerHTML=batch+m.rows.map(r=>{
+    const ok=!!pstate[r.k];
+    let right;
+    if(r.pack)right=packPill(nat);
+    else if(r.wake)right=wakePill(nat);
+    else if(ok)right='<span class="pill ok">✓ Allowed</span>';
+    else if(r.optional)right='<button class="pill '+(nat?'wait':'wait')+'" data-ask="'+r.k+'">'+(nat?'Recommended':'Android only')+'</button>';
+    else right='<button class="pill '+(nat?'go':'wait')+'" data-ask="'+r.k+'">'+(nat?'Allow':'Android only')+'</button>';
+    return '<div class="pmrow'+((r.pack&&packInfo.downloading)||(r.wake&&wakeInfo.downloading)?' busy':'')+'"><div class="txt"><b>'+r.label+'</b><small>'+r.desc+'</small></div>'+right+'</div>'+(r.pack?packBar():r.wake?wakeBar():'')}).join('');
+  $('pmSteps').innerHTML=m.steps.map(s=>'<li>'+s+'</li>').join('');
+  const live=[];
+  if(pmKey==='sr'||pmKey==='sc')live.push('Screen service '+(pstate.accSvc?'running':'not connected'));
+  if(pmKey==='notif'||pmKey==='call')live.push('Notification listener '+(pstate.lisSvc?'running':'not connected'));
+  if(pmKey==='hey')live.push('Wake listener '+((pstate.wake||pstate.offlineWake)?'running':'stopped'),'Microphone '+(pstate.mic?'allowed':'not allowed'),'Voice pack '+(packInfo.ready?'ready ('+packInfo.clips+' clips)':packInfo.downloading?'downloading '+Math.max(0,packInfo.percent)+'%':'not downloaded'),(liveInfo&&liveInfo.key?'AI key synced':'AI key missing - background AI limited to offline actions'),'Offline wake '+(wakeInfo.ready?(wakeInfo.engine?'listening on-device':'ready'):wakeInfo.downloading?'downloading '+Math.max(0,wakeInfo.percent)+'%':'model not downloaded'));
+  if(pmKey==='call')live.push('Call screening role '+(pstate.call?'on':'off'));
+  $('pmNote').textContent=(m.note||'')+(live.length?(m.note?'  ·  ':'')+live.join(' · '):'');
+  $('pmSec').innerHTML=(m.extra||[]).map(e=>'<button data-nn="'+e[1]+'">'+e[0]+'</button>').join('');
+  /* The primary button must never say "Allow overlay" when overlay is already allowed:
+     it turns the feature on instead of sending the owner to Android Settings again. */
+  const needNow=(m.require||m.rows.filter(r=>!r.optional&&!r.pack).map(r=>r.k));
+  const readyNow=nat&&needNow.every(key=>!!pstate[key]);
+  $('pmGo').textContent=readyNow?(pmKey==='bub'?'Turn on Bubble':pmKey==='hey'?'Turn on Hey NEXA':m.go):m.go;
+  if(!nat)$('pmWhy').innerHTML='<b>Browser preview.</b> '+m.why.replace(/<\/?b>/g,'')+' OS permissions can only be granted in the NEXA Android app.'}
+function openPerm(k){pmKey=k;pending=null;renderPerm();refreshPerm();pop.classList.remove('show');$('permModal').classList.add('show');$('permModal').setAttribute('aria-hidden','false')}
+function closePerm(){$('permModal').classList.remove('show');$('permModal').setAttribute('aria-hidden','true');pmKey=null}
+async function refreshPerm(){
+  if(isNative()){const r=await nn('getPermissionStates');
+    if(r&&typeof r==='object'){pstate.acc=!!r.accessibility;pstate.ovl=!!r.overlay;pstate.ntf=!!r.notifications;pstate.bat=!!r.battery;pstate.lis=!!r.listener;
+      pstate.accSvc=!!r.accessibilityService;pstate.lisSvc=!!r.listenerService;pstate.wake=!!r.wakeService;pstate.offlineWake=!!r.offlineWake;pstate.mic=!!r.microphone;pstate.call=!!r.callScreening;
+      pstate.cam=!!r.camera;pstate.ph=!!r.phoneState;pstate.cl=!!r.callLog;pstate.ct=!!r.contacts;pstate.an=!!r.answerCalls;pstate.pack=packReady()}}
+  else if(typeof Notification!=='undefined'){pstate.ntf=Notification.permission==='granted'}
+  if(pmKey==='hey'&&isNative()){pollPack();pollWake();}
+  if(pmKey)renderPerm()}
+/* Starts real listening and reports what actually happened: the on-device engine when its
+   model is installed, the foreground listener service otherwise, and the in-page recogniser
+   only as a last resort while this screen is open. */
+async function wakeActivate(){
+  const p=NN();
+  if(p&&wakeInfo.ready&&typeof p.startWakeWord==='function'){
+    try{const r=await p.startWakeWord({});if(!r||r.ok!==false)return {ok:true,engine:'offline'}}catch(e){}
+  }
+  const s=await nn('startWakeService');
+  if(s&&s.ok!==false)return {ok:true,engine:'online'};
+  return {ok:false,reason:(s&&s.message)||''};
+}
+/* Reverts the Hey NEXA switch and stops anything half-started. Used whenever activation fails. */
+function heyOff(msg){prefs.hey=false;sv('nexa-prefs',prefs);syncUI();try{stopWake()}catch(e){}try{if(isNative())nn('stopWakeService')}catch(e){}try{syncWakeBadge()}catch(e){}toast(msg)}
+function setToggle(k,v){prefs[k]=v;sv('nexa-prefs',prefs);syncUI();gest=true;
+  if(k==='bub'&&isNative())nn('setBubblePref',{on:!!v});
+  if(k==='hey'){
+    if(!v){stopWake();if(isNative())nn('stopWakeService');return}
+    if(!isNative()){
+      if(!SR){heyOff('Wake word needs the NEXA Android app.');return}
+      wakeStart();toast('Hey NEXA is on. Say “Hey NEXA”');return}
+    /* Native owns the microphone. The switch only stays ON when the service really started:
+       a refusal, a missing model or a dead service flips it back to OFF, so a green toggle can
+       never be a lie. */
+    wakeActivate().then(r=>{
+      if(r.ok){toast(r.engine==='offline'?'Hey NEXA is on — listening on this phone':'Hey NEXA is on — phone listener running');refreshPerm();return}
+      heyOff('Hey NEXA could not start: '+(r.reason||'Android refused the microphone service'));
+    }).catch(e=>{heyOff('Hey NEXA could not start: '+((e&&e.message)||'unknown error'))});
+    return}
+  else if(v)toast(isNative()?'On':'Saved. This needs the NEXA Android app and has no effect in the browser')}
+document.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;
+  if(prefs[k]){setToggle(k,false);return}
+  if(PM[k]){openPerm(k);return}
+  setToggle(k,true)});
+$('pmClose').onclick=closePerm;$('pmCancel').onclick=closePerm;
+$('permModal').onclick=e=>{if(e.target===$('permModal'))closePerm()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pmKey)closePerm()});
+$('pmRows').onclick=e=>{
+  const batchBtn=e.target.closest('[data-batch]');
+  if(batchBtn){
+    if(!isNative()){toast('Grant this in the NEXA Android app');return}
+    nn(batchBtn.dataset.batch);toast('Accept the prompts, then come back to NEXA');return;
+  }
+  const wakeBtn=e.target.closest('[data-wake]');
+  if(wakeBtn){startWakeDownload();return}
+  const packBtn=e.target.closest('[data-pack]');
+  if(packBtn){
+    if(packInfo.downloading){toast('Already downloading — '+Math.max(0,packInfo.percent)+'%');return}
+    startPackDownload();return;
+  }
+  const b=e.target.closest('[data-ask]');if(!b)return;
+  const row=PM[pmKey].rows.find(r=>r.k===b.dataset.ask);
+  if(!isNative()){toast('Grant this in the NEXA Android app');return}
+  if(row&&row.open)nn(row.open);
+  toast(row&&row.optional?'Open the settings and allow it, then come back':'Turn it on in the settings screen, then come back')};
+$('pmSec').onclick=e=>{const b=e.target.closest('[data-nn]');if(!b)return;if(!isNative()){toast('Available in the NEXA Android app');return}nn(b.dataset.nn)};
+$('pmGo').onclick=async()=>{const m=PM[pmKey],k=pmKey;if(!m)return;
+  if(!isNative()){setToggle(k,true);closePerm();return}
+  /* Read the permissions again: the modal may have been opened before a grant landed. */
+  await refreshPerm();
+  const need=m.require||m.rows.filter(r=>!r.optional&&!r.pack).map(r=>r.k);
+  const missing=need.filter(key=>!pstate[key]);
+  if(!missing.length){
+    setToggle(k,true);closePerm();
+    if(k==='bub')toast('Bubble is on. Say “Hey NEXA” to see it');
+    else if(k!=='hey')toast('Turned on');
+    return}
+  /* Only a really missing permission opens a screen, and it opens that one screen. */
+  if(k==='hey'&&missing.indexOf('mic')>=0)nn('requestMicrophone');
+  else if(k==='call')nn('requestCallPermissions');
+  else if(m.open)nn(m.open);
+  else{const row=m.rows.find(r=>r.k===missing[0]);if(row&&row.open)nn(row.open)}
+  pending=k;
+  toast('Allow '+missing.length+' more step'+(missing.length>1?'s':'')+', then come back to NEXA')};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
+  refreshPerm().then(()=>{if(!pending)return;const m=PM[pending],k=pending;pending=null;
+    /* Only required rows gate a toggle. Battery unrestricted is a recommendation, and the
+       voice pack is optional, so neither may switch Hey NEXA back off. */
+    const need=m.require||m.rows.filter(r=>!r.optional&&!r.pack).map(r=>r.k);
+    if(isNative()&&need.some(key=>!pstate[key])){setToggle(k,false);toast('Permission still off — the switch stays off')}})});
+
+/* wake word (works while this page is open) */
+let wakeRec=null,gest=false,wakeNative=false;addEventListener('pointerdown',()=>gest=true,{once:true});
+/* The offline engine is preferred when its model is downloaded: no network, no round trip.
+   The WebView recogniser stays as the fallback, so Hey NEXA still works before the model. */
+function wakeNativeStart(){
+  if(wakeNative||!isNative())return false;
+  const p=NN();
+  if(!p||typeof p.startWakeWord!=='function'||typeof p.addListener!=='function')return false;
+  if(!wakeInfo.ready)return false;
+  if(!wakeEvt){
+    try{
+      p.addListener('wakeWord',d=>{if(!prefs.hey||active||mode!=='voice')return;toast('“Hey NEXA”');
+        /* ROOT CAUSE of "Didn't catch that. Tap the mic.": the wake service already owns the
+           microphone and runs the session (startCapture -> live socket or its own recogniser).
+           Calling toggle() here opened a SECOND recogniser on the same mic, so one of the two
+           engines got busy/timeout and the session died with no transcript. When the native
+           engine is driving, show the state only; the service captures, answers and speaks. */
+        if(wakeNative){setState('listening','Listening…');
+          setTimeout(()=>{if(!active&&st==='listening')setState('idle')},15000);return}
+        toggle()});
+      p.addListener('wakeWordError',d=>{toast('Offline wake stopped: '+((d&&d.error)||'engine error')+' — using online listening');wakeNative=false;setTimeout(wakeStart,400)});
+      wakeEvt=true;
+    }catch(e){return false}
+  }
+  nn('startWakeWord');
+  wakeNative=true;
+  return true;
+}
+function refreshWake(){const q=nn('wakeModelStatus');if(!q||typeof q.then!=='function')return;q.then(r=>{const st=r&&r.status?r.status:null;if(st)wakeInfo={ready:!!st.ready,downloading:!!st.downloading,percent:typeof st.percent==='number'?st.percent:-1,error:st.error||'',engine:!!(r.engine&&r.engine.running)};});}
+function stopWake(){const w=wakeRec;wakeRec=null;try{w&&w.abort()}catch(e){}
+  if(wakeNative){wakeNative=false;nn('stopWakeWord')}}
+function wakeStart(){if(!prefs.hey||!gest||active||demoOn||mode!=='voice'||wakeRec||wakeNative)return;
+  if(wakeNativeStart())return;
+  if(!SR)return;const w=new SR();wakeRec=w;w.continuous=true;w.interimResults=true;w.lang='en-IN';
+  w.onresult=e=>{const s=Array.from(e.results).map(r=>r[0].transcript).join(' ').toLowerCase();if(/hey ?(nexa|next|nexus)|ok nexa/.test(s)){stopWake();if(!active&&mode==='voice')toggle()}};
+  w.onerror=e=>{if(e.error==='not-allowed'){prefs.hey=false;sv('nexa-prefs',prefs);syncUI();wakeRec=null;toast('Hey NEXA needs microphone access')}};
+  w.onend=()=>{if(wakeRec===w){wakeRec=null;setTimeout(wakeStart,300)}};try{w.start()}catch(e){wakeRec=null}}
+const _ss=setState;setState=function(s,l){_ss(s,l);if(s==='idle')setTimeout(wakeStart,500);else stopWake()};
+if(isNative())setTimeout(refreshWake,1200);
+
+/* profile & memory panel */
+const EMPTY={saved:'Nothing saved yet. Say “remember that I like tea”.',rem:'No reminders. Say “remind me to call mom”.',rout:''};
+document.body.insertAdjacentHTML('beforeend','<div class="ov2" id="pfw"><div class="bk" id="pbk"></div><div class="pfs"><div class="pfh"><div class="rb" style="pointer-events:none">'+ico(PER)+'</div><div><b>Profile &amp; Memory</b><small>Stored securely on your device</small></div><button class="rb" id="pfx" aria-label="Close">'+ico(XX)+'</button></div><div class="pfc">'
++'<label class="ph" id="ph" for="pfile">'+ico(PER)+'</label><input type="file" id="pfile" accept="image/*" hidden><div class="cap">Tap to choose profile photo</div>'
++'<div class="two"><div><label class="fl" for="pfn">First Name</label><input class="fi" id="pfn" maxlength="24"></div><div><label class="fl" for="pln">Last Name</label><input class="fi" id="pln" placeholder="e.g. Carter" maxlength="24"></div></div>'
++'<div class="fl"><span>Voice: <b class="vl"></b></span><em>Male / Female</em></div><div class="vseg"><button data-v="male">Male</button><button data-v="female">Female</button></div>'
++'<div class="fl"><span>API Key</span><em>Gemini</em></div><div class="kw"><input class="fi" id="pkey" type="password" placeholder="Paste your API key" autocomplete="off"><button id="pshow" type="button">Show</button></div><div class="hint">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> · <a id="pai">More options</a></div>'
++'<div class="fl"><span>Memory</span><em>Always remembered</em></div><textarea class="fi" id="pmem" placeholder="Write anything you want NEXA to always remember about you"></textarea>'
++[['saved','Saved by NEXA'],['rem','Reminders'],['rout','Routines']].map(a=>'<div class="acc"><button class="ah" data-a="'+a[0]+'">'+a[1]+' <em id="c-'+a[0]+'"></em>'+ico(CHV)+'</button><div class="ab" id="ab-'+a[0]+'"></div></div>').join('')
++'<div class="sv"><span>No server account needed</span><button class="pbtn" id="psave">Save</button></div>'
++'<div class="card2"><div class="r"><b style="color:var(--ink);font-weight:600">Account</b><span>Local</span></div><p id="pacc">Personal workspace</p><button class="sb" id="pclr2">Clear chats</button><button class="sb red" id="pdel">Delete all data</button></div>'
++'<div class="card2"><div class="ft"><span>'+ico(I.cap)+' NEXA · Personal Intelligence</span></div><div class="ft" style="margin-top:12px"><a id="ptr">Having trouble?</a><button class="sb" id="pself">Self Test</button></div><div class="stl" id="stl"></div></div>'
++'</div></div></div>'
++'<div class="ov2" id="aiw"><div class="bk" id="abk"></div><div class="aic"><div style="display:flex;justify-content:space-between;align-items:center"><div class="rb" style="pointer-events:none;color:rgb(var(--ar))">'+ico(I.chip)+'</div><button class="rb" id="aix" aria-label="Close">'+ico(XX)+'</button></div><h2>AI connections</h2><p>Connect Google Gemini using a key from Google AI Studio. Sending a prompt transmits that conversation to Google.</p>'
++'<div class="fl">Provider</div><div class="fi">Google Gemini API</div><label class="fl" for="amod">Gemini model</label><select class="fi" id="amod"></select><label class="fl" for="akey">Google AI Studio API key</label><input class="fi" id="akey" type="password" autocomplete="off" placeholder="Paste your API key"><label class="ck2"><input type="checkbox" id="arem"> Remember my API key on this device</label>'
++'<label class="fl" for="alive">Live voice model (Gemini Live)</label><input class="fi" id="alive" type="text" autocomplete="off" placeholder="gemini-3.8-live">'
++'<div class="nt">'+ico(I.vault)+'<span>If remembered, your key is stored only in this browser profile on this device. It is never sent to NEXA servers; prompts go straight from this page to Google.</span></div><div class="msg" id="amsg"></div>'
++'<div class="brow"><button class="sb" id="aref">Refresh available Gemini models</button><button class="sb" id="atest">Test Gemini connection</button></div><div class="brow" style="margin-top:12px;align-items:center"><button class="sb" id="aclr">Clear saved key</button><button class="pbtn" id="asave" style="padding:13px 22px">Save settings</button></div></div></div>');
+const showOv=(id,on)=>$(id).classList.toggle('show',on),am=(t,c)=>{const e=$('amsg');e.textContent=t;e.style.color=c||''};
+function applyPhoto(){const p=prof.photo;['ph','av','av2'].forEach(id=>{const e=$(id);if(!e)return;e.style.backgroundImage=p?'url('+p+')':'';e.style.backgroundSize='cover';e.style.backgroundPosition='center';if(id!=='ph'&&p)e.textContent=''});const s=$('ph').querySelector('svg');if(s)s.style.display=p?'none':''}
+function renderLists(){[['saved',prof.saved],['rem',prof.rem],['rout',prof.rout]].forEach(a=>{const k=a[0],arr=a[1],el=$('ab-'+k);el.innerHTML=arr.length?'':'<div class="empty">'+EMPTY[k]+'</div>';arr.forEach((x,i)=>{const d=document.createElement('div');d.className='it';const s=document.createElement('span');s.textContent=typeof x==='string'?x:x.n+' · '+x.d;d.appendChild(s);if(k!=='rout'){const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Delete');b.onclick=()=>{arr.splice(i,1);saveP();renderLists()};d.appendChild(b)}el.appendChild(d)});$('c-'+k).textContent='('+arr.length+')'})}
+function fillModels(){$('amod').innerHTML=Array.from(new Set([ai.model].concat(ai.models))).map(m=>'<option'+(m===ai.model?' selected':'')+'>'+m+'</option>').join('')}
+function openProfile(){$('pfn').value=prof.first;$('pln').value=prof.last;$('pmem').value=prof.mem;$('pkey').value=ai.key;$('pacc').textContent=(prof.first+' '+prof.last).trim()||'Personal workspace';renderLists();applyPhoto();syncUI();showOv('pfw',true)}
+function openAI(){refreshLiveStatus();fillModels();$('akey').value=ai.key;$('arem').checked=!!ai.rem;$('alive').value=ai.liveModel||'gemini-3.8-live';am('');showOv('aiw',true)}
+$('profBtn').onclick=openProfile;$('pai').onclick=()=>openAI();$('pfx').onclick=$('pbk').onclick=()=>showOv('pfw',false);$('aix').onclick=$('abk').onclick=()=>showOv('aiw',false);
+document.querySelector('.ni[data-n="AI connections"]').onclick=()=>{closeNav();openAI()};
+document.querySelectorAll('.ah').forEach(b=>b.onclick=()=>b.parentElement.classList.toggle('open'));
+$('pshow').onclick=()=>{const t=$('pkey').type==='password';$('pkey').type=t?'text':'password';$('pshow').textContent=t?'Hide':'Show'};
+$('pkey').oninput=e=>{ai.key=e.target.value.trim();$('akey').value=ai.key;persistKey()};
+$('akey').oninput=e=>{ai.key=e.target.value.trim();$('pkey').value=ai.key;persistKey()};
+$('arem').onchange=e=>{ai.rem=e.target.checked;sv('nexa-rem',ai.rem);if(ai.rem)persistKey();else try{localStorage.removeItem('nexa-key')}catch(x){}};
+$('alive').oninput=e=>{ai.liveModel=(e.target.value||'').trim()||'gemini-3.8-live';sv('nexa-live-model',ai.liveModel);pushAiConfig()};
+$('amod').onchange=e=>{ai.model=e.target.value;sv('nexa-model',ai.model)};
+$('pfile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=192;const g=c.getContext('2d'),s=Math.min(im.width,im.height);g.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,192,192);prof.photo=c.toDataURL('image/jpeg',.82);saveP();applyPhoto()};im.src=r.result};r.readAsDataURL(f)};
+$('psave').onclick=()=>{prof.first=$('pfn').value.trim();prof.last=$('pln').value.trim();prof.mem=$('pmem').value;saveP();persistKey();setName((prof.first+' '+prof.last).trim());applyPhoto();showOv('pfw',false);toast('Profile saved')};
+$('pclr2').onclick=()=>$('pclr').onclick();
+let dc=0;$('pdel').onclick=()=>{if(!dc){dc=1;$('pdel').textContent='Tap again to confirm';setTimeout(()=>{dc=0;$('pdel').textContent='Delete all data'},3000);return}try{Object.keys(localStorage).filter(k=>k.indexOf('nexa-')===0).forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()};
+$('pself').onclick=$('ptr').onclick=()=>{let ok=true;try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){ok=false}const rows=[['Voice recognition',!!(SR||NV())],['Voice output',('speechSynthesis' in window)||!!NV()],['Microphone API',!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],['3D orb (WebGL)',!!gl],['Saved settings (storage)',ok],['Secure page (HTTPS)',isSecureContext],['Gemini key added',!!ai.key]];$('stl').innerHTML=rows.map(r=>'<div class="'+(r[1]?'ok':'no')+'">'+(r[1]?'✓ ':'✕ ')+r[0]+'</div>').join('')};
+$('aref').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Loading models…');try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':ai.key}}),j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));const l=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).indexOf('generateContent')>-1).map(m=>m.name.replace('models/','')).filter(n=>/gemini/.test(n));if(l.length){ai.models=l;sv('nexa-models',l)}fillModels();am(l.length+' models found.','#4ade80')}catch(e){am('Failed: '+e.message,'#fb7185')}};
+$('atest').onclick=async()=>{if(!ai.key)return am('Paste your API key first.','#fb7185');am('Testing…');try{const r=await gemini({contents:[{role:'user',parts:[{text:'Reply with the single word: OK'}]}]});am('Connected ✓ Gemini replied: '+r.slice(0,40),'#4ade80')}catch(e){am('Failed: '+e.message+(/fetch/i.test(e.message)?' (this preview may block outside requests; try it on your own site)':''),'#fb7185')}};
+$('aclr').onclick=()=>{ai.key='';ai.rem=false;try{NN()&&NN().setAiConfig&&NN().setAiConfig({clearKey:true}).catch(()=>{})}catch(e){}$('akey').value=$('pkey').value='';$('arem').checked=false;try{localStorage.removeItem('nexa-key')}catch(e){}am('Saved key cleared.')};
+$('asave').onclick=()=>{persistKey();sv('nexa-model',ai.model);showOv('aiw',false);toast(ai.key?'AI connection saved':'No key added yet')};
+syncUI();renderLists();applyPhoto();if(prof.first||prof.last)setName((prof.first+' '+prof.last).trim());
+let prevSay='';const sayEl=$('say');
+function setSay(s){sayEl.replaceChildren();if(!s){prevSay='';return}let old=prevSay?prevSay.split(' '):[];if(old.length&&!s.startsWith(old[0]))old=[];s.split(' ').forEach((w,i)=>{const sp=document.createElement('span');sp.className='w'+(i>=old.length?' n':'');sp.textContent=w;sayEl.appendChild(sp);sayEl.appendChild(document.createTextNode(' '))});prevSay=s}
+Object.defineProperty(sayEl,'textContent',{set:setSay,get:()=>prevSay});
+addEventListener('pointermove',e=>{px=(e.clientX/innerWidth*2-1)*.9;py=-(e.clientY/innerHeight*2-1)*.9+.2});
+setTimeout(()=>waves.push(performance.now()/1000),700);
+
+const legacyKey=ai.key;try{if(legacyKey)parent.postMessage({type:'NEXA_LEGACY_KEY_IMPORT',key:legacyKey},location.origin);localStorage.removeItem('nexa-key')}catch(e){}
+ai.key='';ai.rem=false;persistKey=()=>{};
+$('pkey').readOnly=true;$('akey').readOnly=true;$('pkey').placeholder='Managed in NEXA AI connections';$('akey').placeholder='Managed in NEXA AI connections';
+$('pai').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('aref').onclick=$('aclr').onclick=$('asave').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('amod').addEventListener('change',()=>parent.postMessage({type:'NEXA_MODEL_CHANGED',model:ai.model},location.origin));
+$('aref').onclick=()=>parent.postMessage({type:'NEXA_GEMINI_MODELS_REQUEST'},location.origin);
+$('aclr').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('pdel').onclick=()=>parent.postMessage({type:'NEXA_OPEN_PRIVACY'},location.origin);
+$('pclr2').onclick=$('pclr').onclick=()=>{convs=[];cid=null;renderConvs();parent.postMessage({type:'NEXA_CLEAR_CHATS'},location.origin);toast('All chats cleared')};
+
+$('aref').onclick=()=>parent.postMessage({type:'NEXA_GEMINI_MODELS_REQUEST'},location.origin);
+$('aclr').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+$('pdel').onclick=()=>parent.postMessage({type:'NEXA_OPEN_PRIVACY'},location.origin);
+
+$('pkey').onclick=$('akey').onclick=()=>parent.postMessage({type:'NEXA_OPEN_AI_SETTINGS'},location.origin);
+window.addEventListener('message',e=>{if(e.source!==parent)return;const d=e.data||{};
+ if(d.type==='NEXA_HOST_CONFIG'){ai.key=d.keyAvailable?'__NEXA_HOST_MANAGED__':'';if(d.model)ai.model=d.model;
+  if(Array.isArray(d.threads)&&d.threads.length){const byId=new Map(convs.map(c=>[String(c.id),c]));d.threads.forEach(t=>{const id=String(t.id);byId.set(id,{id:t.id,title:t.title||'Conversation',m:(t.messages||[]).map(m=>[m.role==='user'?'u':'a',m.text||''])})});convs=Array.from(byId.values()).slice(0,40);if(!cid&&convs.length)cid=convs[0].id;renderConvs();}
+  fillModels();$('amod').value=ai.model;
+ }
+ if(d.type==='NEXA_GEMINI_RESPONSE'){const p=hostGeminiPending.get(d.id);if(!p)return;clearTimeout(p.timer);hostGeminiPending.delete(d.id);if(d.error)p.reject(new Error(d.error));else p.resolve(d.text||'');}
+ if(d.type==='NEXA_GEMINI_MODELS_RESPONSE'){if(d.error){am('Failed: '+d.error,'#fb7185')}else{ai.models=d.models||[];if(ai.models.length)sv('nexa-models',ai.models);fillModels();am(ai.models.length+' models found.','#4ade80')}}
+ if(d.type==='NEXA_CLEAR_CHATS'){convs=[];cid=null;renderConvs();}
+});
+__nexaStartLoop();
+
+/* The host only treats the shell as ready when its script reached this line. */
+try{window.__nexaShellReady=true}catch(e){}
+</script>
+</body>
+</html>

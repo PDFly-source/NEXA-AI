@@ -12,8 +12,8 @@ android {
         applicationId = "ai.nexa.personal"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10007
-        versionName = "1.0.7"
+        versionCode = 10008
+        versionName = "1.0.8"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
     }
 
@@ -36,8 +36,17 @@ android {
 
     buildTypes {
         release {
+            // R8 stays off on purpose. v1.0.7 shipped this way too, so shrinking was never the
+            // cause of the Self Test hang or the doubled typed message; turning it on now would
+            // add an untested runtime risk to Vosk/JNA reflection on a build nobody has run on a
+            // phone yet. proguard-rules.pro already pins every reflective surface, so enabling
+            // minify later is a one-line change after device verification.
             isMinifyEnabled = false
             isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.findByName("nexaRelease")
         }
         debug {

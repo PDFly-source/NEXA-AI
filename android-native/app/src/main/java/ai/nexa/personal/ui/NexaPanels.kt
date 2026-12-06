@@ -53,6 +53,7 @@ import ai.nexa.personal.service.NexaWakeService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -730,10 +731,24 @@ internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit, tick:
         if (checking) return@LaunchedEffect
         checking = true
         keyState = "Verifying live connection..."
-        val verdict = withContext(Dispatchers.IO) { ai.nexa.personal.ai.NexaAiClient.diagnose(context) }
-        keyOk = verdict.startsWith("Connected")
-        keyState = if (keyOk) "Connected \u2713" else verdict
-        checking = false
+        /* v1.0.7 hung here forever: the flag was set before a cancellable suspend call and never
+           cleared when the effect restarted (tick changes while the sheet is open), so every
+           later run returned early and the amber "Verifying..." line never resolved. The flag is
+           now released in finally and the whole check is capped, so the row always reaches a
+           terminal state. */
+        try {
+            val verdict = withTimeout(12_000L) {
+                withContext(Dispatchers.IO) { ai.nexa.personal.ai.NexaAiClient.diagnose(context) }
+            }
+            keyOk = verdict.startsWith("Connected")
+            keyState = if (keyOk) "Connected \u2713" else verdict
+        } catch (t: Throwable) {
+            keyOk = false
+            val name = if (t is kotlinx.coroutines.TimeoutCancellationException) "Timeout" else (t::class.simpleName ?: "Error")
+            keyState = name + ": " + (t.message ?: "no detail")
+        } finally {
+            checking = false
+        }
     }
 
     Box(

@@ -25,10 +25,19 @@ object NexaAiClient {
     private const val JSON = "application/json; charset=utf-8"
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    /**
+     * Why the last ask() produced nothing, in the owner's terms ("HTTP 400: API key not valid",
+     * "UnknownHostException: ..."). The old build logged this and then told the owner to check
+     * the internet, which hid every real cause behind one wrong sentence.
+     */
+    @Volatile
+    var lastError: String? = null
+        private set
 
     private val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
 
@@ -48,17 +57,23 @@ object NexaAiClient {
         }
         val system = systemPrompt(lang, memory)
 
+        lastError = null
+        var lastModel = ""
         for (model in models) {
+            lastModel = model
             try {
                 val answer = callWithTools(ctx, key, model, system, text)
                 if (!answer.isNullOrBlank()) {
                     remember(ctx, text, answer)
                     return answer.trim()
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "ask failed on $model", e)
+                if (lastError == null) lastError = "empty answer from $model"
+            } catch (t: Throwable) {
+                Log.w(TAG, "ask failed on $model", t)
+                lastError = describe(t)
             }
         }
+        if (lastError == null) lastError = "no answer from any model (last: $lastModel)"
         return null
     }
 
@@ -165,6 +180,22 @@ object NexaAiClient {
         return lastText
     }
 
+    /** The provider's own sentence, so the owner never sees a generic "check the internet". */
+    private fun errorReason(payload: String): String {
+        return try {
+            JSONObject(payload).optJSONObject("error")?.optString("message").orEmpty()
+        } catch (t: Throwable) {
+            ""
+        }
+    }
+
+    /** Exact exception class plus message: that is what the owner gets to read. */
+    private fun describe(t: Throwable): String {
+        val name = t::class.simpleName ?: "Error"
+        val message = t.message?.take(120)
+        return if (message.isNullOrBlank()) name else "$name: $message"
+    }
+
     private fun post(key: String, model: String, body: JSONObject): Pair<Int, JSONObject?> {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
         val request = Request.Builder()
@@ -176,14 +207,16 @@ object NexaAiClient {
                 val payload = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     Log.w(TAG, "HTTP ${response.code} on $model: ${payload.take(300)}")
+                    lastError = "HTTP ${response.code}: " + errorReason(payload).ifBlank { response.message }
                     return response.code to null
                 }
                 val candidates = JSONObject(payload).optJSONArray("candidates")
                 if (candidates == null || candidates.length() == 0) return response.code to null
                 response.code to candidates.optJSONObject(0)
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "network failed on $model", e)
+        } catch (t: Throwable) {
+            Log.w(TAG, "network failed on $model", t)
+            lastError = describe(t)
             0 to null
         }
     }
@@ -196,18 +229,17 @@ object NexaAiClient {
         val request = Request.Builder().url(url).get().build()
         return try {
             client.newCall(request).execute().use { response ->
+                val reason = response.message.ifBlank { "request rejected" }
                 when {
                     response.isSuccessful -> "Connected"
-                    response.code == 400 -> "400 Invalid key"
-                    response.code == 403 -> "403 API not enabled"
-                    response.code == 429 -> "429 Quota exceeded"
-                    else -> "${response.code} request rejected"
+                    response.code == 400 -> "HTTP 400: invalid key or bad request"
+                    response.code == 403 -> "HTTP 403: API not enabled for this key"
+                    response.code == 429 -> "HTTP 429: quota exceeded"
+                    else -> "HTTP ${response.code}: $reason"
                 }
             }
-        } catch (e: java.net.SocketTimeoutException) {
-            "Network timeout"
-        } catch (e: Exception) {
-            "Network unreachable"
+        } catch (t: Throwable) {
+            describe(t)
         }
     }
 }

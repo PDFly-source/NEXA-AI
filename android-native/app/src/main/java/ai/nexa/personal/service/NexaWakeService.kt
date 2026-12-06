@@ -241,17 +241,21 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun handleTyped(text: String) {
-        NexaBus.add(NexaMessage("owner", text))
         if (!NexaBus.sessionActive) {
             callSession?.begin()
             startedAt = System.currentTimeMillis()
         }
         if (live?.isReady == true) {
+            /* The live socket answers straight from the typed text, so this branch is the only
+               place that appends the owner turn on that path. */
+            NexaBus.add(NexaMessage("owner", text))
             live?.sendText(text)
             setState(NexaState.THINKING_OR_EXECUTING)
             NexaBus.setStatus("Working on it")
             return
         }
+        /* v1.0.7 added the owner message here AND again inside handleCommand(), which is why every
+           typed message appeared twice ("hi", "hi"). handleCommand() is the single funnel now. */
         handleCommand(text, speak = !NexaPrefs.silentTypeMode, typed = true)
     }
 
@@ -401,9 +405,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }, "nexa-turn").start()
     }
 
-    private fun missingAnswer(): String =
-        if (NexaPrefs.geminiKey.isBlank()) "Gemini key add karo AI connections me, phir main jawab dungi."
-        else "Abhi jawab nahi mila. Internet check karo."
+    private fun missingAnswer(): String {
+        if (NexaPrefs.geminiKey.isBlank()) return "Gemini key add karo AI connections me, phir main jawab dungi."
+        /* Show the real cause instead of blaming the owner's connection. */
+        val why = NexaAiClient.lastError
+        return if (why.isNullOrBlank()) "Abhi jawab nahi mila. Internet check karo." else "Abhi jawab nahi mila: $why"
+    }
 
     private fun finishTurn(answer: String, speak: Boolean, typed: Boolean) {
         NexaBus.add(NexaMessage("nexa", answer))

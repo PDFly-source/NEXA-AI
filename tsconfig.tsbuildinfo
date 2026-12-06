@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/CapabilitiesStudio.tsx","./src/components/KnowledgeVault.tsx","./src/components/MissionStudio.tsx","./src/components/NativePanel.tsx","./src/lib/agent-orchestrator.ts","./src/lib/private-vault.ts","./src/lib/voice-commands.ts","./src/lib/workflow-engine.ts"],"version":"5.7.3"}
