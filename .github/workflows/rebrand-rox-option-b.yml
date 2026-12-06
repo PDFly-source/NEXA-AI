@@ -105,8 +105,10 @@ jobs:
               if not src.exists(): raise SystemExit(f"Missing NEXA icon: {src}")
               targets = list((root / "res").glob(f"mipmap-{density}*/ic_launcher*.png"))
               if not targets: raise SystemExit(f"No launcher targets for {density}")
-              for target in targets: shutil.copyfile(src, target)
-              shutil.copyfile(src, src.with_name("nexa_launcher_foreground.png"))
+              for target in targets:
+                  shutil.copyfile(src, target)
+                  # Keep the adaptive-icon foreground in the decoded Android resource tree.
+                  shutil.copyfile(src, target.parent / "nexa_launcher_foreground.png")
 
           adaptive = root / "res" / "mipmap-anydpi-v26"
           if adaptive.exists():
