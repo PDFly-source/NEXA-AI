@@ -544,7 +544,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             startLiveMic()
             return true
         }
-        if (NexaPrefs.geminiKey.isBlank()) return false
+        if (!NexaAiClient.ready()) return false
         val out = NexaPlayback { level -> NexaBus.setAmplitude(level) }
         if (!out.start()) return false
         playback = out
