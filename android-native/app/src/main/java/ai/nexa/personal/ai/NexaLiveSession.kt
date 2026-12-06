@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -64,17 +65,14 @@ class NexaLiveSession(
     val isReady: Boolean get() = open && setupDone
 
     fun connect(): Boolean {
-        val key = NexaPrefs.geminiKey
-        if (key.isBlank()) return false
         modelIndex = 0
         closed = false
         return open(MODELS[0])
     }
 
     private fun open(model: String): Boolean {
-        val key = NexaPrefs.geminiKey
         val request = try {
-            Request.Builder().url(ENDPOINT + key).build()
+            Request.Builder().url(BuildConfig.NEXA_GATEWAY_BASE_URL.replaceFirst("https://", "wss://") + LIVE_PATH).build()
         } catch (e: Exception) {
             Log.w(TAG, "bad endpoint", e)
             return false
@@ -90,6 +88,7 @@ class NexaLiveSession(
         val generation = JSONObject()
         generation.put("responseModalities", JSONArray().put("AUDIO"))
         generation.put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voiceName()))))
+        setup.put("model", model)
         setup.put("generationConfig", generation)
 
         setup.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
@@ -287,8 +286,8 @@ class NexaLiveSession(
         private const val TAG = "NexaLive"
 
         /** Verified endpoint: Gemini Live BidiGenerateContent over WebSocket. */
-        const val ENDPOINT =
-            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
+        const val LIVE_PATH =
+            "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
         const val MODEL_PRIMARY = "models/gemini-2.5-flash-native-audio-preview-09-2025"
         const val MODEL_FALLBACK = "models/gemini-2.0-flash-live-001"
