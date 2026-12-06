@@ -74,7 +74,7 @@ class NexaLiveSession(
     private fun open(model: String): Boolean {
         val key = NexaPrefs.geminiKey
         val request = try {
-            Request.Builder().url(ENDPOINT + key).build()
+            Request.Builder().url(ENDPOINT).header("x-goog-api-key", key).build()
         } catch (e: Exception) {
             Log.w(TAG, "bad endpoint", e)
             return false
