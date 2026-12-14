@@ -115,7 +115,7 @@ jobs:
             -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
             "$NEXA_STAGING_GATEWAY/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")"
           test "$status" = "401"
-          echo "Staging public health/config and no-key authorization gates passed."
+          echo "Staging public health/config and no-key authorization gates passed (workers.dev enabled)."
           
       - name: Compose activity with no bridge
         run: |
