@@ -73,6 +73,7 @@ export default {
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
+    // Non-secret model/feature configuration is public; never include provider credentials here.
     if (!authorized(request)) return error(401, "Add your personal Gemini key in NEXA settings.");
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
