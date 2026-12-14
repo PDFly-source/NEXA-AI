@@ -59,7 +59,9 @@ jobs:
           set -e
           LIVE=android-native/app/src/main/java/ai/nexa/personal/ai/NexaLiveSession.kt
           grep -q 'BidiGenerateContent' $LIVE
-          grep -q 'wss://generativelanguage.googleapis.com' $LIVE
+          grep -q 'api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent' $LIVE
+          grep -q 'x-nexa-gemini-key' $LIVE
+          ! grep -q 'generativelanguage.googleapis.com/ws' $LIVE
           grep -q 'audio/pcm;rate=16000' $LIVE
           grep -q 'realtimeInput' $LIVE
           grep -q 'toolResponse' $LIVE
