@@ -94,16 +94,6 @@ export default {
     const key = providerKey(request, { GEMINI_API_KEY: "" });
     if (!key) return error(401, "A personal Gemini key is required. Server-managed keys are disabled until authenticated accounts are implemented.");
 
-    if (request.method === "GET" && url.pathname === "/api/config") {
-      return json({
-        service: "nexa-ai-gateway",
-        apiVersion: 1,
-        restModel: env.NEXA_REST_MODEL || "gemini-2.5-flash",
-        liveModel: env.NEXA_LIVE_MODEL || "models/gemini-2.5-flash-native-audio-preview-09-2025",
-        voiceName: env.NEXA_VOICE_NAME || "Aoede",
-        features: { rest: true, liveVoice: true, personalKey: true, workerSecretFallback: false }
-      });
-    }
 
     if (request.method === "POST" && url.pathname === "/api/self-test") {
       try {
