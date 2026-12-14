@@ -272,4 +272,5 @@ object NexaAiClient {
         } catch (t: Throwable) {
             describe(t)
         }
-    }}
+    }
+}
