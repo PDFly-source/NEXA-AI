@@ -91,7 +91,7 @@ export default {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (rateLimited(ip)) return error(429, "Request limit reached. Retry in one minute.");
 
-    const key = providerKey(request, { GEMINI_API_KEY: "" });
+    const key = providerKey(request);
     if (!key) return error(401, "A personal Gemini key is required. Server-managed keys are disabled until authenticated accounts are implemented.");
 
 
