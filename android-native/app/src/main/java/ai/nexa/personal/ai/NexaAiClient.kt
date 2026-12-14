@@ -243,9 +243,12 @@ object NexaAiClient {
     }
 
     /** Real diagnostic for Self Test: the exact reason, never an endless spinner. */
-    fun diagnose(ctx: Context): String {
-        val key = NexaPrefs.geminiKey.trim()
-        if (key.isEmpty()) return "No API key saved"
+    fun diagnose(ctx: Context): String = diagnoseKey(NexaPrefs.geminiKey)
+
+    /** Tests the key currently being edited without persisting it first. */
+    fun diagnoseKey(keyValue: String): String {
+        val key = keyValue.trim()
+        if (key.isEmpty()) return "No API key entered"
         val base = BuildConfig.NEXA_GATEWAY_BASE_URL.trimEnd('/')
         val request = Request.Builder()
             .url("$base/api/self-test")
@@ -269,5 +272,4 @@ object NexaAiClient {
         } catch (t: Throwable) {
             describe(t)
         }
-    }
-}
+    }}
