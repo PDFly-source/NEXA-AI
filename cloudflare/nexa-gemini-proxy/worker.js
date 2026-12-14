@@ -39,7 +39,7 @@ function authorized(request) {
   // Personal-key mode only until real user/device authentication is deployed.
   // Never trust a static token embedded in an APK or expose a shared Worker key publicly.
   const personal = request.headers.get("x-nexa-gemini-key") || "";
-  return personal.length > 0 && personal.length <= 512 && !/[\\r\\n]/.test(personal);
+  return personal.length > 0 && personal.length <= 512 && !/[\r\n]/.test(personal)) return "";
 }
 
 function providerKey(request) {
