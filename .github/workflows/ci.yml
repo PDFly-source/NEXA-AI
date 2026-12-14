@@ -85,6 +85,38 @@ jobs:
           grep -q 'vad.speech' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
           echo "vosk 0.3.75 + jna 5.19.1, grammar wake, eager endpointing, adaptive follow-up VAD"
 
+      - name: Smoke-test isolated Gemini gateway staging
+        env:
+          NEXA_STAGING_GATEWAY: https://nexa-gemini-proxy-staging.sbn50088.workers.dev
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
+            "$NEXA_STAGING_GATEWAY/health" -o "$tmp/health.json"
+          jq -e '.ok == true and .service == "nexa-ai-gateway" and .gatewayAuthMode == "personal-key-only" and .providerSecretConfigured == false' "$tmp/health.json"
+
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
+            "$NEXA_STAGING_GATEWAY/api/config" -o "$tmp/config.json"
+          jq -e '.service == "nexa-ai-gateway" and .features.rest == true and .features.liveVoice == true and .features.personalKey == true and .features.workerSecretFallback == false' "$tmp/config.json"
+
+          status="$(curl --silent --show-error -o "$tmp/unauthorized.json" -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' -d '{}' "$NEXA_STAGING_GATEWAY/api/self-test")"
+          test "$status" = "401"
+          jq -e '.error | contains("personal Gemini key")' "$tmp/unauthorized.json"
+
+          status="$(curl --silent --show-error -o "$tmp/rest-unauthorized.json" -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' -d '{"contents":[]}' \
+            "$NEXA_STAGING_GATEWAY/api/v1beta/models/gemini-2.5-flash:generateContent")"
+          test "$status" = "401"
+
+          status="$(curl --silent --show-error -o "$tmp/live-unauthorized.json" -w '%{http_code}' \
+            -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            "$NEXA_STAGING_GATEWAY/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")"
+          test "$status" = "401"
+          echo "Staging public health/config and no-key authorization gates passed."
+          
       - name: Compose activity with no bridge
         run: |
           set -e
