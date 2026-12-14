@@ -35,10 +35,11 @@ function safeEqual(a, b) {
   return diff === 0;
 }
 
-function authorized(request, env) {
-  const expected = env.NEXA_GATEWAY_TOKEN || "";
-  const received = request.headers.get("x-nexa-client-token") || "";
-  return safeEqual(received, expected);
+function authorized(request) {
+  // Personal-key mode only until real user/device authentication is deployed.
+  // Never trust a static token embedded in an APK or expose a shared Worker key publicly.
+  const personal = request.headers.get("x-nexa-gemini-key") || "";
+  return personal.length > 0 && personal.length <= 512 && !/[\\r\\n]/.test(personal);
 }
 
 function providerKey(request, env) {
@@ -65,20 +66,20 @@ export default {
       return json({
         ok: true,
         service: "nexa-ai-gateway",
-        gatewaySecretConfigured: Boolean(env.NEXA_GATEWAY_TOKEN),
+        gatewayAuthMode: "personal-key-only",
         providerSecretConfigured: Boolean(env.GEMINI_API_KEY)
       });
     }
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
-    if (!authorized(request, env)) return error(401, "NEXA gateway authentication required.");
+    if (!authorized(request)) return error(401, "Add your personal Gemini key in NEXA settings.");
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (rateLimited(ip)) return error(429, "Request limit reached. Retry in one minute.");
 
-    const key = providerKey(request, env);
-    if (!key) return error(503, "Gemini provider key is not configured. Add a personal key in NEXA settings or configure the Worker Secret.");
+    const key = providerKey(request, { GEMINI_API_KEY: "" });
+    if (!key) return error(401, "A personal Gemini key is required. Server-managed keys are disabled until authenticated accounts are implemented.");
 
     if (request.method === "GET" && url.pathname === "/api/config") {
       return json({
@@ -87,7 +88,7 @@ export default {
         restModel: env.NEXA_REST_MODEL || "gemini-2.5-flash",
         liveModel: env.NEXA_LIVE_MODEL || "models/gemini-2.5-flash-native-audio-preview-09-2025",
         voiceName: env.NEXA_VOICE_NAME || "Aoede",
-        features: { rest: true, liveVoice: true, personalKey: true, workerSecretFallback: Boolean(env.GEMINI_API_KEY) }
+        features: { rest: true, liveVoice: true, personalKey: true, workerSecretFallback: false }
       });
     }
 
