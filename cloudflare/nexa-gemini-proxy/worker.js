@@ -1,36 +1,22 @@
 const allowedModels = new Set(["gemini-2.5-flash","gemini-2.0-flash","gemini-flash-latest"]);
-const livePath = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-const liveProxyPath = "/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+const LIVE_PATH = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+const LIVE_PROXY_PATH = "/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 const windows = new Map();
 
-function json(data, status = 200, extra = {}) {
+function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      ...extra
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      "Pragma": "no-cache",
+      "X-Content-Type-Options": "nosniff"
     }
   });
 }
 
-function cors(request, env) {
-  const origin = request.headers.get("Origin") || "";
-  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  const headers = { "Vary": "Origin" };
-  if (origin && (allowed.includes(origin) || allowed.includes("*"))) {
-    headers["Access-Control-Allow-Origin"] = allowed.includes("*") ? "*" : origin;
-    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type, x-nexa-gemini-key";
-    headers["Access-Control-Max-Age"] = "600";
-  }
-  return headers;
-}
-
-function rateLimited(ip, limit = 60) {
-  const now = Date.now();
-  const slot = Math.floor(now / 60000);
+function rateLimited(ip, limit = 30) {
+  const slot = Math.floor(Date.now() / 60000);
   const previous = windows.get(ip);
   const item = !previous || previous.slot !== slot
     ? { slot, count: 1 }
@@ -42,11 +28,23 @@ function rateLimited(ip, limit = 60) {
   return item.count > limit;
 }
 
-function readUserKey(request) {
-  const key = (request.headers.get("x-nexa-gemini-key") || "").trim();
-  // Gemini AI Studio keys are expected to be non-empty and bounded.
-  if (!key || key.length > 512 || /[\\r\\n]/.test(key)) return "";
-  return key;
+function safeEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function authorized(request, env) {
+  const expected = env.NEXA_GATEWAY_TOKEN || "";
+  const received = request.headers.get("x-nexa-client-token") || "";
+  return safeEqual(received, expected);
+}
+
+function providerKey(request, env) {
+  const personal = (request.headers.get("x-nexa-gemini-key") || "").trim();
+  if (personal.length > 512 || /[\r\n]/.test(personal)) return "";
+  return personal || env.GEMINI_API_KEY || "";
 }
 
 function googleHeaders(key, contentType) {
@@ -55,95 +53,83 @@ function googleHeaders(key, contentType) {
   return headers;
 }
 
-function safeConfig(env) {
-  return {
-    service: "nexa-ai-gateway",
-    apiVersion: 1,
-    restModel: env.NEXA_REST_MODEL || "gemini-2.5-flash",
-    liveModel: env.NEXA_LIVE_MODEL || "models/gemini-2.5-flash-native-audio-preview-09-2025",
-    systemPrompt: env.NEXA_SYSTEM_PROMPT || "",
-    voiceName: env.NEXA_VOICE_NAME || "Aoede",
-    features: {
-      liveVoiceProxy: true,
-      apiKeySelfTest: true,
-      remotePrompt: true,
-      remoteModelConfig: true
-    }
-  };
+function error(status, message) {
+  return json({ error: message }, status);
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const headers = cors(request, env);
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers });
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json({
+        ok: true,
+        service: "nexa-ai-gateway",
+        gatewaySecretConfigured: Boolean(env.NEXA_GATEWAY_TOKEN),
+        providerSecretConfigured: Boolean(env.GEMINI_API_KEY)
+      });
     }
 
-    if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "nexa-ai-gateway", providerKeyMode: "per-user-request", sharedGeminiSecretRequired: false }, 200, headers);
-    }
+    if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
-    if (url.pathname === "/api/config" && request.method === "GET") {
-      return json(safeConfig(env), 200, headers);
-    }
+    if (!authorized(request, env)) return error(401, "NEXA gateway authentication required.");
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    if (rateLimited(ip, 120)) return json({ error: "Rate limit exceeded. Retry later." }, 429, headers);
+    if (rateLimited(ip)) return error(429, "Request limit reached. Retry in one minute.");
 
-    if (url.pathname === "/api/self-test" && request.method === "POST") {
-      const key = readUserKey(request);
-      if (!key) return json({ ok: false, error: "Missing or invalid x-nexa-gemini-key header." }, 400, headers);
+    const key = providerKey(request, env);
+    if (!key) return error(503, "Gemini provider key is not configured. Add a personal key in NEXA settings or configure the Worker Secret.");
+
+    if (request.method === "GET" && url.pathname === "/api/config") {
+      return json({
+        service: "nexa-ai-gateway",
+        apiVersion: 1,
+        restModel: env.NEXA_REST_MODEL || "gemini-2.5-flash",
+        liveModel: env.NEXA_LIVE_MODEL || "models/gemini-2.5-flash-native-audio-preview-09-2025",
+        voiceName: env.NEXA_VOICE_NAME || "Aoede",
+        features: { rest: true, liveVoice: true, personalKey: true, workerSecretFallback: Boolean(env.GEMINI_API_KEY) }
+      });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/self-test") {
       try {
         const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
           method: "GET",
           headers: googleHeaders(key)
         });
-        const payload = await upstream.text();
-        let providerMessage = "";
-        try { providerMessage = JSON.parse(payload)?.error?.message || ""; } catch {}
-        return json({
-          ok: upstream.ok,
-          status: upstream.status,
-          message: upstream.ok ? "Gemini API key validated." : (providerMessage || "Gemini rejected this API key."),
-          provider: "Google AI Studio"
-        }, upstream.ok ? 200 : 400, headers);
+        if (upstream.ok) return json({ ok: true, message: "Gemini connection verified.", provider: "Google AI Studio" });
+        const body = await upstream.json().catch(() => ({}));
+        const message = body?.error?.message || "Gemini rejected the configured key.";
+        return error(upstream.status, message);
       } catch {
-        return json({ ok: false, error: "Could not reach Gemini API. Retry later." }, 502, headers);
+        return error(502, "Gemini could not be reached. Retry later.");
       }
     }
 
-    if (url.pathname === liveProxyPath) {
+    if (url.pathname === LIVE_PROXY_PATH) {
       if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-        return json({ error: "WebSocket upgrade required." }, 426, headers);
+        return error(426, "WebSocket upgrade required.");
       }
-      const key = readUserKey(request);
-      if (!key) return json({ error: "Missing or invalid x-nexa-gemini-key header." }, 401, headers);
-      const upstreamHeaders = new Headers(request.headers);
-      upstreamHeaders.delete("Host");
-      upstreamHeaders.delete("Cookie");
-      upstreamHeaders.delete("x-nexa-gemini-key");
+      const upstreamHeaders = new Headers();
+      upstreamHeaders.set("Upgrade", "websocket");
       upstreamHeaders.set("x-goog-api-key", key);
-      const upstreamUrl = "https://generativelanguage.googleapis.com" + livePath + "?key=" + encodeURIComponent(key);
+      const upstreamUrl = "https://generativelanguage.googleapis.com" + LIVE_PATH;
       try {
         return await fetch(new Request(upstreamUrl, { method: "GET", headers: upstreamHeaders }));
       } catch {
-        return json({ error: "Gemini Live connection failed." }, 502, headers);
+        return error(502, "Gemini Live connection failed.");
       }
     }
 
-    const match = url.pathname.match(/^\\/api\\/v1beta\\/models\\/([a-zA-Z0-9._-]+):generateContent$/);
+    const match = url.pathname.match(/^\/api\/v1beta\/models\/([a-zA-Z0-9._-]+):generateContent$/);
     if (match && request.method === "POST") {
-      const key = readUserKey(request);
-      if (!key) return json({ error: "Missing or invalid x-nexa-gemini-key header." }, 401, headers);
       const model = match[1];
-      if (!allowedModels.has(model)) return json({ error: "Model is not allowed." }, 400, headers);
+      if (!allowedModels.has(model)) return error(400, "Model is not allowed.");
       const raw = await request.text();
-      if (raw.length > 1048576) return json({ error: "Request body too large." }, 413, headers);
+      if (raw.length > 1048576) return error(413, "Request body too large.");
       let body;
-      try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
-      if (!body || !Array.isArray(body.contents)) return json({ error: "Invalid Gemini request." }, 400, headers);
+      try { body = JSON.parse(raw); } catch { return error(400, "Invalid JSON."); }
+      if (!body || !Array.isArray(body.contents)) return error(400, "Invalid Gemini request.");
       try {
         const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
           method: "POST",
@@ -154,16 +140,15 @@ export default {
           status: upstream.status,
           headers: {
             "Content-Type": upstream.headers.get("Content-Type") || "application/json",
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-            ...headers
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "X-Content-Type-Options": "nosniff"
           }
         });
       } catch {
-        return json({ error: "Gemini request failed. Retry later." }, 502, headers);
+        return error(502, "Gemini request failed. Retry later.");
       }
     }
 
-    return json({ error: "Not found." }, 404, headers);
+    return error(404, "Not found.");
   }
 };
