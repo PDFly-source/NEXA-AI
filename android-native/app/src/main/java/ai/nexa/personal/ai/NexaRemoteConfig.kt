@@ -1,6 +1,7 @@
 package ai.nexa.personal.ai
 
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.BuildConfig
 import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -19,6 +20,12 @@ object NexaRemoteConfig {
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .build()
+
+    /** Loads non-secret model/voice configuration from the NEXA Worker. */
+    fun refreshGateway(): String {
+        val endpoint = BuildConfig.NEXA_GATEWAY_BASE_URL.trimEnd('/') + "/api/config"
+        return refresh(endpoint)
+    }
 
     /** Returns a short human result for the profile pill. */
     fun refresh(url: String): String {
