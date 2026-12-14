@@ -73,6 +73,18 @@ export default {
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
+    // Public, non-secret model metadata is available before key authentication.
+    if (request.method === "GET" && url.pathname === "/api/config") {
+      return json({
+        service: "nexa-ai-gateway",
+        apiVersion: 1,
+        restModel: env.NEXA_REST_MODEL || "gemini-2.5-flash",
+        liveModel: env.NEXA_LIVE_MODEL || "models/gemini-2.5-flash-native-audio-preview-09-2025",
+        voiceName: env.NEXA_VOICE_NAME || "Aoede",
+        features: { rest: true, liveVoice: true, personalKey: true, workerSecretFallback: false }
+      });
+    }
+
     // Non-secret model/feature configuration is public; never include provider credentials here.
     if (!authorized(request)) return error(401, "Add your personal Gemini key in NEXA settings.");
 
