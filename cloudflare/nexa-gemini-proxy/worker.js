@@ -42,7 +42,7 @@ function authorized(request) {
   return personal.length > 0 && personal.length <= 512 && !/[\\r\\n]/.test(personal);
 }
 
-function providerKey(request, env) {
+function providerKey(request) {
   const personal = (request.headers.get("x-nexa-gemini-key") || "").trim();
   if (personal.length > 512 || /[\r\n]/.test(personal)) return "";
   return personal || env.GEMINI_API_KEY || "";
