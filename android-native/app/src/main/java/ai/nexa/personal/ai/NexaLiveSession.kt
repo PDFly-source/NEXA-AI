@@ -89,6 +89,8 @@ class NexaLiveSession(
 
     private fun setupMessage(model: String): String {
         val setup = JSONObject()
+        // Gemini Live requires the selected model in the initial setup envelope.
+        setup.put("model", model)
 
         val generation = JSONObject()
         generation.put("responseModalities", JSONArray().put("AUDIO"))
