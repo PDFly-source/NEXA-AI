@@ -49,6 +49,7 @@ object NexaPrefs {
 
     /** A key the owner chose not to persist: lives only as long as the process. */
     @Volatile var sessionKey: String = ""
+    @Volatile var sessionGatewayToken: String = ""
 
     var geminiKey: String
         get() = encryptedPrefs?.getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
@@ -63,6 +64,24 @@ object NexaPrefs {
                 sessionKey = ""
             }
         }
+
+    var gatewayToken: String
+        get() = encryptedPrefs?.getString("gateway_token", "").orEmpty().ifBlank { sessionGatewayToken }
+        set(value) {
+            val clean = value.trim()
+            val secure = encryptedPrefs
+            if (secure == null) sessionGatewayToken = clean
+            else {
+                secure.edit().putString("gateway_token", clean).apply()
+                sessionGatewayToken = ""
+            }
+        }
+
+    fun clearGatewayToken() {
+        sessionGatewayToken = ""
+        encryptedPrefs?.edit()?.remove("gateway_token")?.apply()
+        p().edit().remove("gateway_token").apply()
+    }
 
     var voiceGender: String
         get() = p().getString("voice_gender", "female").orEmpty()
