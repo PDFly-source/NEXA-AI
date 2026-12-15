@@ -123,6 +123,29 @@ jobs:
           test "$status" = "401"
           echo "Staging public health/config and no-key authorization gates passed (workers.dev enabled)."
           
+      - name: Owner-signed candidate workflow is fail-closed
+        run: |
+          set -euo pipefail
+          WF=.github/workflows/owner-signed-candidate.yml
+          grep -q 'workflow_dispatch:' "$WF"
+          grep -q 'NEXA_RELEASE_KEYSTORE_BASE64' "$WF"
+          grep -q 'NEXA_RELEASE_KEY_ALIAS' "$WF"
+          grep -q 'NEXA_RELEASE_KEYSTORE_PASSWORD' "$WF"
+          grep -q 'NEXA_RELEASE_KEY_PASSWORD' "$WF"
+          grep -q 'NEXA_RELEASE_CERT_SHA256' "$WF"
+          grep -q 'ai.nexa.personal' "$WF"
+          grep -q "versionName='1.0.9'" "$WF"
+          grep -q "versionCode='10009'" "$WF"
+          grep -q 'zipalign' "$WF"
+          grep -q 'apksigner' "$WF"
+          grep -q 'Verified using v1 scheme' "$WF"
+          grep -q 'Verified using v2 scheme' "$WF"
+          grep -q 'Verified using v3 scheme' "$WF"
+          grep -q 'Signer fingerprint mismatch' "$WF"
+          grep -q 'AIza' "$WF"
+          grep -q 'if: always()' "$WF"
+          echo "owner-signed candidate requires configured signer pin and performs signature/secret checks"
+
       - name: Compose activity with no bridge
         run: |
           set -e
