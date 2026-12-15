@@ -58,3 +58,26 @@
 6. Keep production v1.0.9 / versionCode 10009 unchanged until all gates pass and release is explicitly approved. Final target remains v1.1.0 / versionCode 10100.
 
 No R2, paid mandatory service, or Google-framework dependency is introduced by this staging step.
+
+
+## Latest continuation verification (2026-12-15, 15:14 UTC)
+- PR head: `0a33c29502dc4d81e92ed423cae9aee9681b020e`.
+- NEXA CI run `49517926172`: **success**. Native guards, package/version identity, state machine/call/audio checks, Live gateway source guards, staging health/config and unauthenticated REST/Live rejection all passed.
+- Android build run `49517926175`: **success**. Java/Gradle setup, Debug APK build, unsigned Release variant compilation, build facts, Vosk/JNA binary checks and artifact upload all passed.
+- Debug artifact: `NEXA-AI-debug-apk`, artifact ID `16867388263`, archive size 24,198,413 bytes, SHA-256 `739b2c7ff6a290a82ab2abcd393eda5e54f53524fcc897b1ce9736f9d28d9255`, expires 2027-01-14.
+- This is a **debug-signed** APK. The Release variant was compiled without the owner keystore. No owner-signed release artifact or signer-continuity result is produced by this workflow.
+- Source version remains `1.0.9 / 10009`; production remains unchanged.
+
+## Security review notes (code-level, not a penetration test)
+- The Android REST and Live clients send the personal key in the HTTPS `x-nexa-gemini-key` header; the Worker removes that header before forwarding and supplies Google's `x-goog-api-key` upstream. The key is not placed in the request URL.
+- The Worker accepts only bounded personal-key header values, limits REST body size to 1 MiB, restricts REST model IDs to an allowlist, and returns no-store response headers.
+- The staging Worker has no configured provider secret and does not use a shared-key fallback. Public health/config are intentionally non-secret; authenticated calls reject missing personal keys.
+- Rate limiting is only an isolate-local in-memory per-IP counter. It is not durable, global, identity-based, or a spend/quota guarantee. Treat it as best-effort only.
+- The current CI checks prove selected source invariants and unauthenticated rejection behavior. They do not prove provider authentication, function-call execution, Live audio round-trip, resistance to distributed abuse, or runtime Android behavior.
+
+## Current exact remaining gates
+1. Owner runs Test Key and Gemini REST generation/function calling with their own key on the installed app; never send the key to an agent or commit it.
+2. Owner runs a real Gemini Live session and verifies audio input/output, interruption, reconnect and tool responses.
+3. Physical Android 16 acceptance: install/upgrade behavior, microphone/notification/overlay permissions, foreground service, wake, background and network recovery.
+4. Build an owner-signed release candidate with the existing keystore; verify package/version, zip alignment, v1/v2/v3 signatures, signer certificate continuity against the installed production app, and scan the final APK for embedded credentials.
+5. Only after all gates pass and explicit release approval, consider v1.1.0 / 10100. Do not merge or deploy production as complete before then.
