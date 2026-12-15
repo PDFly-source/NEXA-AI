@@ -59,6 +59,12 @@ jobs:
           set -e
           LIVE=android-native/app/src/main/java/ai/nexa/personal/ai/NexaLiveSession.kt
           grep -q 'BidiGenerateContent' $LIVE
+          # The Worker must forward the original RFC 6455 handshake headers and
+          # replace (never forward) the app-specific key header upstream.
+          WORKER=cloudflare/nexa-gemini-proxy/worker.js
+          grep -q 'new Request(upstreamUrl, request)' "$WORKER"
+          grep -q 'upstreamHeaders.delete("x-nexa-gemini-key")' "$WORKER"
+          grep -q 'upstreamHeaders.set("x-goog-api-key", key)' "$WORKER"
           grep -q 'api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent' $LIVE
           grep -q 'x-nexa-gemini-key' $LIVE
           ! grep -q 'generativelanguage.googleapis.com/ws' $LIVE
