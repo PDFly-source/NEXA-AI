@@ -108,7 +108,7 @@ jobs:
             echo "::error::A Google API key-like string was found in the release APK."
             exit 1
           fi
-          if grep -aEiq '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' "$APK"; then
+          if grep -aEiq -- '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' "$APK"; then
             echo "::error::A private-key marker was found in the release APK."
             exit 1
           fi
