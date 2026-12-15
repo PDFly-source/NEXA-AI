@@ -112,12 +112,18 @@ export default {
       if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return error(426, "WebSocket upgrade required.");
       }
-      const upstreamHeaders = new Headers();
-      upstreamHeaders.set("Upgrade", "websocket");
-      upstreamHeaders.set("x-goog-api-key", key);
       const upstreamUrl = "https://generativelanguage.googleapis.com" + LIVE_PATH;
       try {
-        return await fetch(new Request(upstreamUrl, { method: "GET", headers: upstreamHeaders }));
+        // Preserve the complete WebSocket handshake (Sec-WebSocket-Key/Version,
+        // Connection, extensions and any negotiated protocol headers). Rebuilding
+        // this request from only Upgrade breaks the RFC 6455 handshake on providers
+        // that validate the client's handshake headers.
+        const upstreamRequest = new Request(upstreamUrl, request);
+        const upstreamHeaders = new Headers(upstreamRequest.headers);
+        upstreamHeaders.delete("x-nexa-gemini-key");
+        upstreamHeaders.set("x-goog-api-key", key);
+        const proxiedRequest = new Request(upstreamRequest, { headers: upstreamHeaders });
+        return await fetch(proxiedRequest);
       } catch {
         return error(502, "Gemini Live connection failed.");
       }
