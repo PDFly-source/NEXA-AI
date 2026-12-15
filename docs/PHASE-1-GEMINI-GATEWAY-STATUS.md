@@ -28,6 +28,22 @@
 - Live HTTP health/config, Gemini REST self-test/function-calling, and Live WebSocket/audio end-to-end requests still require runtime verification from a client network. A successful upload is not proof those flows work.
 - Physical Android 16 acceptance and signed APK signer continuity remain pending.
 
+
+## Latest verification update (2026-12-15)
+- Latest PR head: `f971108b4b987d4411b92b4db39dbbac954b3c92`.
+- NEXA native-guards workflow run `49462373579`: **success**. This includes staging public health/config checks, unauthenticated REST self-test/generation and Live WebSocket rejection, plus source guards for preserving the Live WebSocket handshake and stripping the app-specific key header upstream.
+- Android workflow run `49462373585`: **success**. Debug APK built, unsigned Release variant compiled, package/version facts reported, Vosk/JNA native libraries verified inside the APK, and artifact uploaded.
+- Debug APK artifact: `NEXA-AI-debug-apk`, artifact ID `16843881028`, expires 2027-01-14. SHA-256 of uploaded artifact archive: `c1f9852e8e287fc19551dfcb4c9594f33e07dcfbfd62673d4b4c76b15518d582`.
+- Build facts: package `ai.nexa.personal`, versionName `1.0.9`, versionCode `10009`, target SDK 35. The build emits existing Android deprecation warnings in vibration/audio routing APIs; they did not fail compilation.
+- The workflow produces a **debug-signed APK**, not the final owner-signed release APK. The Release variant was compile-checked unsigned only. Do not describe this artifact as a signed production release.
+
+## Remaining release blockers (reconfirmed)
+- Authenticated Gemini REST generation, self-test and function-calling need the owner's personal Gemini key and a real request.
+- Authenticated Gemini Live WebSocket setup/audio input/output/interruption/reconnect need a real session with the owner's personal key. CI currently verifies only the public health/config and no-key rejection paths plus source-level handshake/header guards.
+- Physical Android 16 acceptance is not evidenced by GitHub CI.
+- Owner release signing, signer continuity, final APK alignment/signature checks and secret scan of the release artifact are not yet evidenced.
+- Production v1.0.9 / 10009 remains unchanged; final v1.1.0 / 10100 release remains blocked pending the gates above.
+
 ## Security limits
 - The current Worker requires a user-provided personal Gemini key and does not use a shared provider secret.
 - Its per-IP limiter is in-memory and isolate-local. It is best-effort, not durable global abuse prevention or a quota/spend control.
