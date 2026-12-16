@@ -104,15 +104,18 @@ jobs:
         run: |
           set -euo pipefail
           APK=android-native/app/build/outputs/apk/release/app-release.apk
-          if grep -aEiq 'AIza[0-9A-Za-z_-]{30,}' "$APK"; then
-            echo "::error::A Google API key-like string was found in the release APK."
+          SCAN="$RUNNER_TEMP/nexa-apk-scan"
+          mkdir -p "$SCAN"
+          unzip -q "$APK" -d "$SCAN"
+          if grep -R -aEiq 'AIza[0-9A-Za-z_-]{30,}' "$SCAN"; then
+            echo "::error::A Google API key-like string was found in the extracted release APK contents."
             exit 1
           fi
-          if grep -aEiq -- '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' "$APK"; then
-            echo "::error::A private-key marker was found in the release APK."
+          if grep -R -aEiq -- '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' "$SCAN"; then
+            echo "::error::A private-key marker was found in the extracted release APK contents."
             exit 1
           fi
-          echo "No recognized embedded Gemini API key or PEM private-key marker found."
+          echo "No recognized embedded Gemini API key or PEM private-key marker found in extracted APK contents."
 
       - name: Upload signed candidate (not a production release)
         uses: actions/upload-artifact@v4
