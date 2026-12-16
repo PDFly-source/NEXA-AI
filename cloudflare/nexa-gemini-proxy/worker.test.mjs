@@ -77,3 +77,22 @@ test("response headers prevent caching and MIME sniffing", async () => {
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 });
+
+test("oversized personal-key headers are rejected", async () => {
+  const response = await worker.fetch(request("/api/self-test", {
+    method: "POST",
+    headers: { "x-nexa-gemini-key": "k".repeat(513), "content-type": "application/json" },
+    body: "{}"
+  }), {});
+  assert.equal(response.status, 401);
+});
+
+test("REST request body is capped at one mebibyte", async () => {
+  const payload = JSON.stringify({ contents: [{ parts: [{ text: "x".repeat(1048576) }] }] });
+  const response = await worker.fetch(request("/api/v1beta/models/gemini-2.5-flash:generateContent", {
+    method: "POST",
+    headers: { "x-nexa-gemini-key": "unit-test-key", "content-type": "application/json" },
+    body: payload
+  }), {});
+  assert.equal(response.status, 413);
+});
