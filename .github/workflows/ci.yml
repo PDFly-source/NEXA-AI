@@ -123,6 +123,13 @@ jobs:
           test "$status" = "401"
           echo "Staging public health/config and no-key authorization gates passed (workers.dev enabled)."
           
+      - name: Worker authorization and forwarding unit tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Worker unit tests
+        run: node --test cloudflare/nexa-gemini-proxy/worker.test.mjs
+
       - name: Owner-signed candidate workflow is fail-closed
         run: |
           set -euo pipefail
