@@ -56,6 +56,40 @@ function error(status, message) {
   return json({ error: message }, status);
 }
 
+async function readBodyLimited(request, maxBytes) {
+  const declaredLength = Number(request.headers.get("Content-Length") || 0);
+  if (declaredLength > maxBytes) {
+    const err = new Error("BODY_TOO_LARGE");
+    throw err;
+  }
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        const err = new Error("BODY_TOO_LARGE");
+        throw err;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -133,8 +167,13 @@ export default {
     if (match && request.method === "POST") {
       const model = match[1];
       if (!allowedModels.has(model)) return error(400, "Model is not allowed.");
-      const raw = await request.text();
-      if (raw.length > 1048576) return error(413, "Request body too large.");
+      let raw;
+      try {
+        raw = await readBodyLimited(request, 1048576);
+      } catch (cause) {
+        if (cause?.message === "BODY_TOO_LARGE") return error(413, "Request body too large.");
+        return error(400, "Could not read request body.");
+      }
       let body;
       try { body = JSON.parse(raw); } catch { return error(400, "Invalid JSON."); }
       if (!body || !Array.isArray(body.contents)) return error(400, "Invalid Gemini request.");
