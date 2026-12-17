@@ -99,7 +99,6 @@ export default {
         ok: true,
         service: "nexa-ai-gateway",
         gatewayAuthMode: "personal-key-only",
-        providerSecretConfigured: Boolean(env.GEMINI_API_KEY)
       });
     }
 
