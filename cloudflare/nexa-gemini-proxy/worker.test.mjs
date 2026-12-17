@@ -96,3 +96,33 @@ test("REST request body is capped at one mebibyte", async () => {
   }), {});
   assert.equal(response.status, 413);
 });
+
+test("Live WebSocket proxy replaces personal-key header and preserves handshake headers", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let upstreamRequest;
+  globalThis.fetch = async (input) => {
+    upstreamRequest = input instanceof Request ? input : new Request(input);
+    return new Response("mock websocket upstream", { status: 200 });
+  };
+
+  const response = await worker.fetch(request("/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", {
+    method: "GET",
+    headers: {
+      "connection": "Upgrade",
+      "upgrade": "websocket",
+      "sec-websocket-version": "13",
+      "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      "x-nexa-gemini-key": "live-test-personal-key"
+    }
+  }), {});
+
+  assert.equal(response.status, 200);
+  assert.equal(upstreamRequest.url, "https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
+  assert.equal(upstreamRequest.headers.get("x-goog-api-key"), "live-test-personal-key");
+  assert.equal(upstreamRequest.headers.has("x-nexa-gemini-key"), false);
+  assert.equal(upstreamRequest.headers.get("upgrade"), "websocket");
+  assert.equal(upstreamRequest.headers.get("connection"), "Upgrade");
+  assert.equal(upstreamRequest.headers.get("sec-websocket-version"), "13");
+  assert.equal(upstreamRequest.headers.get("sec-websocket-key"), "dGhlIHNhbXBsZSBub25jZQ==");
+});
