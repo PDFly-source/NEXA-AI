@@ -5,10 +5,7 @@ This workflow creates a **verification candidate only**. It does not publish to 
 ## Required GitHub configuration
 
 Configure these in the repository's Actions secrets:
-- `NEXA_RELEASE_KEYSTORE_BASE64`: base64-encoded owner release keystore bytes.
-- `NEXA_RELEASE_KEY_ALIAS`: exact key alias.
-- `NEXA_RELEASE_KEYSTORE_PASSWORD`: keystore password.
-- `NEXA_RELEASE_KEY_PASSWORD`: key password.
+- Keystore secrets support both the current `NEXA_RELEASE_*` names and the established legacy names as fallbacks: `NEXA_RELEASE_KEYSTORE_BASE64` (fallback `KEYSTORE_BASE64`), `NEXA_RELEASE_KEY_ALIAS` (fallback `KEY_ALIAS`), `NEXA_RELEASE_KEYSTORE_PASSWORD` (fallback `KEYSTORE_PASSWORD`), and `NEXA_RELEASE_KEY_PASSWORD` (fallback `KEY_PASSWORD`). Existing legacy secrets can therefore be reused without re-uploading or renaming them.
 
 Configure this repository Actions variable:
 - `NEXA_RELEASE_CERT_SHA256`: expected SHA-256 certificate fingerprint for the currently installed production signer (64 hex characters; colons optional).
@@ -18,7 +15,7 @@ The expected fingerprint must be obtained from a trusted copy of the production 
 ## Run
 
 1. Open Actions → **NEXA Owner-Signed Release Candidate** → Run workflow on `phase-1/security-remediation`.
-2. Missing secrets/variable fail the job immediately.
+2. Missing secrets/variable fail the job immediately. The signing workflow accepts the established legacy secret names as fallbacks, so existing repository secrets do not need to be renamed or uploaded again.
 3. The workflow builds the owner-signed release variant, verifies package `ai.nexa.personal`, version `1.0.9 / 10009`, zip alignment, v1/v2/v3 signatures and exact signer fingerprint, then scans the APK for common Google API key and PEM private-key patterns.
 4. If successful, download artifact `NEXA-AI-owner-signed-candidate-1.0.9-10009`. The keystore is not included and is removed from the runner in an always-run cleanup step.
 
