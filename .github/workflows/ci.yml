@@ -101,7 +101,7 @@ jobs:
 
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
             "$NEXA_STAGING_GATEWAY/health" -o "$tmp/health.json"
-          jq -e '.ok == true and .service == "nexa-ai-gateway" and .gatewayAuthMode == "personal-key-only" and .providerSecretConfigured == false' "$tmp/health.json"
+          jq -e '.ok == true and .service == "nexa-ai-gateway" and .gatewayAuthMode == "personal-key-only" and (has("providerSecretConfigured") | not)' "$tmp/health.json"
 
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
             "$NEXA_STAGING_GATEWAY/api/config" -o "$tmp/config.json"
