@@ -16,7 +16,7 @@ test("health exposes only non-secret gateway mode", async () => {
   assert.equal(response.status, 200);
   assert.equal(body.ok, true);
   assert.equal(body.gatewayAuthMode, "personal-key-only");
-  assert.equal(body.providerSecretConfigured, false);
+  assert.equal(Object.hasOwn(body, "providerSecretConfigured"), false);
 });
 
 test("config is public and explicitly disables shared-key fallback", async () => {
