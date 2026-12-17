@@ -22,7 +22,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.NEXA_RELEASE_KEY_ALIAS || secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.NEXA_RELEASE_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.NEXA_RELEASE_KEY_PASSWORD || secrets.KEY_PASSWORD }}
-          EXPECTED_CERT_SHA256: ${{ vars.NEXA_RELEASE_CERT_SHA256 }}
+          EXPECTED_CERT_SHA256: ${{ vars.NEXA_RELEASE_CERT_SHA256 || '36fa115f458fd44bf3a9579a39ff0a6749b636b2416b900a9184ce871e67822de' }}
         run: |
           set -euo pipefail
           for name in KEYSTORE_B64 KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD EXPECTED_CERT_SHA256; do
@@ -72,7 +72,7 @@ jobs:
       - name: Verify package, version, alignment, signatures and certificate continuity
         shell: bash
         env:
-          EXPECTED_CERT_SHA256: ${{ vars.NEXA_RELEASE_CERT_SHA256 }}
+          EXPECTED_CERT_SHA256: ${{ vars.NEXA_RELEASE_CERT_SHA256 || '36fa115f458fd44bf3a9579a39ff0a6749b636b2416b900a9184ce871e67822de' }}
         run: |
           set -euo pipefail
           APK=android-native/app/build/outputs/apk/release/app-release.apk
