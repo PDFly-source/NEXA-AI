@@ -81,3 +81,18 @@ No R2, paid mandatory service, or Google-framework dependency is introduced by t
 3. Physical Android 16 acceptance: install/upgrade behavior, microphone/notification/overlay permissions, foreground service, wake, background and network recovery.
 4. Build an owner-signed release candidate with the existing keystore; verify package/version, zip alignment, v1/v2/v3 signatures, signer certificate continuity against the installed production app, and scan the final APK for embedded credentials.
 5. Only after all gates pass and explicit release approval, consider v1.1.0 / 10100. Do not merge or deploy production as complete before then.
+
+
+## Staging security sync — 2026-12-17
+
+The isolated staging Worker `nexa-gemini-proxy-staging` was updated from the reviewed branch source after CI detected that staging still exposed the old public `providerSecretConfigured` health field.
+
+- Source: `cloudflare/nexa-gemini-proxy/worker.js` at `bb4dd99dbe51e1394ad0c10627885faf7889e1b0`.
+- Staging deployment ID: `5617eb352b6542e9806f697fb05f9380`.
+- Compatibility date preserved: `2026-12-06`.
+- Existing staging script settings were read first: no bindings were configured; no secrets were changed or added.
+- Production Worker `nexa-gemini-proxy` was not modified.
+- Staging health no longer reveals whether a provider secret is configured.
+- REST request body cap now counts streamed bytes and cancels the request once it exceeds 1 MiB, including requests without a trustworthy Content-Length header.
+
+The CI staging smoke test must pass against this deployment before this change is considered verified. This deployment is staging-only and is not a production release.
