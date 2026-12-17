@@ -2,6 +2,8 @@ name: NEXA Owner-Signed Release Candidate
 
 on:
   workflow_dispatch:
+  push:
+    branches: [phase-1/security-remediation]
 
 permissions:
   contents: read
