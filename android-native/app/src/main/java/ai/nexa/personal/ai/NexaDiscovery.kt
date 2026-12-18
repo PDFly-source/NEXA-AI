@@ -38,8 +38,8 @@ object NexaDiscovery {
         }
         if (html.contains("anomaly-modal", true) || html.contains("botnet", true)) return emptyList()
 
-        val anchors = Regex("""<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)</a>""", RegexOption.IGNORE_CASE)
-        val snippets = Regex("""<(?:a|div|td)[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)</(?:a|div|td)>""", RegexOption.IGNORE_CASE)
+        val anchors = Regex("""<a\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\\S]*?)</a>""", RegexOption.IGNORE_CASE)
+        val snippets = Regex("""<(?:a|div|td)[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\\S]*?)</(?:a|div|td)>""", RegexOption.IGNORE_CASE)
         val snippetList = snippets.findAll(html).map { clean(it.groupValues[1]) }.toList()
         val output = ArrayList<Hit>()
         for ((index, match) in anchors.findAll(html).withIndex()) {
@@ -58,8 +58,8 @@ object NexaDiscovery {
     }
 
     private fun clean(value: String): String = Html.fromHtml(
-        value.replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
+        value.replace(Regex("<script[\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
             .replace(Regex("<[^>]+>"), " "),
         Html.FROM_HTML_MODE_LEGACY
-    ).toString().replace(Regex("\\s+"), " ").trim()
+    ).toString().replace(Regex("\s+"), " ").trim()
 }
