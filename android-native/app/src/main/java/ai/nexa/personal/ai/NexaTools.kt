@@ -134,15 +134,24 @@ object NexaTools {
 
     private fun webSearch(app: Context, query: String): String {
         if (query.isBlank()) return "What should I search for?"
-        val encoded = URLEncoder.encode(query, "UTF-8")
         return try {
-            app.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            "Searching for $query."
+            val hits = NexaDiscovery.search(query, 6)
+            if (hits.isEmpty()) {
+                "Independent web search returned no results. The search provider may be rate-limiting or unavailable; try again later."
+            } else {
+                buildString {
+                    append("Independent web research results for: ").append(query).append("\n")
+                    hits.forEachIndexed { index, hit ->
+                        append(index + 1).append(". ").append(hit.title).append("\n")
+                        if (hit.snippet.isNotBlank()) append(hit.snippet).append("\n")
+                        append(hit.url).append("\n\n")
+                    }
+                    append("Treat snippets as leads, verify important claims against the linked sources, and distinguish facts from inference.")
+                }.take(6000)
+            }
         } catch (e: Exception) {
-            "Search failed to open."
+            Log.w(TAG, "independent search failed", e)
+            "Independent web search is temporarily unavailable."
         }
     }
 
