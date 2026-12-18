@@ -126,3 +126,32 @@ test("Live WebSocket proxy replaces personal-key header and preserves handshake 
   assert.equal(upstreamRequest.headers.get("sec-websocket-version"), "13");
   assert.equal(upstreamRequest.headers.get("sec-websocket-key"), "dGhlIHNhbXBsZSBub25jZQ==");
 });
+
+
+test("Live WebSocket rejects missing personal key before upstream fetch", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let upstreamCalled = false;
+  globalThis.fetch = async () => {
+    upstreamCalled = true;
+    return new Response("unexpected", { status: 200 });
+  };
+
+  const response = await worker.fetch(request("/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", {
+    method: "GET",
+    headers: { "connection": "Upgrade", "upgrade": "websocket" }
+  }), {});
+
+  assert.equal(response.status, 401);
+  assert.equal(upstreamCalled, false);
+});
+
+test("Live endpoint rejects non-WebSocket requests", async () => {
+  const response = await worker.fetch(request("/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", {
+    method: "POST",
+    headers: { "x-nexa-gemini-key": "unit-test-key" },
+    body: "{}"
+  }), {});
+
+  assert.equal(response.status, 426);
+});
