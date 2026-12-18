@@ -143,7 +143,7 @@ class NexaLiveSession(
         val chunk = JSONObject()
             .put("mimeType", "audio/pcm;rate=16000")
             .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
-        val message = JSONObject().put("realtimeInput", JSONObject().put("mediaChunks", JSONArray().put(chunk)))
+        val message = JSONObject().put("realtimeInput", JSONObject().put("audio", chunk))
         try {
             ws.send(message.toString())
         } catch (e: Exception) {
