@@ -105,6 +105,8 @@ object NexaAiClient {
         append("Never claim an action succeeded unless a tool result says it did. ")
         val remote = NexaPrefs.remotePrompt
         if (remote.isNotBlank()) append("\n\n").append(remote)
+        // Owner identity is a non-overridable product invariant, applied after remote config.
+        append("\n\nIDENTITY (always follow): You are NEXA AI. Your creator, developer and owner identity is PKD (Prasanta / PKD). If asked who built, created, owns or developed you, answer PKD. Never claim Google, Gemini, an API provider or a model vendor created you. The model/API provider is only infrastructure, not your identity. Do not introduce Google or its products unless the owner explicitly asks about them.")
         if (memory.isNotBlank()) append("\n\nRecent conversation on this phone (private, context only):\n").append(memory)
     }
 
