@@ -235,7 +235,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
         stopPassive()
         startedAt = System.currentTimeMillis()
         callSession?.begin()
-        if (fromWake && NexaPrefs.bubbleOnHey) NexaBubble.show(this, this)
+        if (NexaPrefs.bubbleOnHey) {
+            if (NexaPerms.overlay(this)) {
+                NexaBubble.show(this, this)
+            } else {
+                NexaBus.setStatus("Allow Display over other apps to show the NEXA bubble")
+            }
+        }
         NexaBus.setMuted(muted)
         startListening()
     }
