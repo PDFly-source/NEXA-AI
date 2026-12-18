@@ -489,11 +489,14 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             }
 
             Spacer(Modifier.height(14.dp))
-            Label("Gemini API key")
+            Label("Google AI Studio API key")
+            Spacer(Modifier.height(8.dp))
+            Text("Used by NEXA for AI answers, research-assisted replies and real-time live voice. NEXA identity remains PKD; Google is only the API provider.", color = NexaMuted, fontSize = 12.sp)
+
             NexaField(
                 value = key,
                 onValueChange = { key = it; keyPill = "" },
-                placeholder = "AIza...",
+                placeholder = "Paste your Google AI Studio API key",
                 modifier = Modifier.fillMaxWidth(),
                 visual = if (showKey) {
                     androidx.compose.ui.text.input.VisualTransformation.None
