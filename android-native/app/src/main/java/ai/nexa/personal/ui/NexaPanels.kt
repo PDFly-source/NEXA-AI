@@ -447,6 +447,10 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     var showKey by remember { mutableStateOf(false) }
     var rememberKey by remember { mutableStateOf(true) }
     var keyPill by remember { mutableStateOf("") }
+    var ollamaEnabled by remember { mutableStateOf(NexaPrefs.ollamaEnabled) }
+    var ollamaUrl by remember { mutableStateOf(NexaPrefs.ollamaBaseUrl) }
+    var ollamaModel by remember { mutableStateOf(NexaPrefs.ollamaModel) }
+    var ollamaPill by remember { mutableStateOf("") }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
     var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
     var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
@@ -561,6 +565,72 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                         fontSize = 12.sp
                     )
                 }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Label("Local AI — Ollama")
+            Text(
+                "Connect NEXA to an Ollama server you control. This Android app is a client; Ollama must already be running on your computer or supported host. Use an HTTPS endpoint for remote hosts.",
+                color = NexaMuted, fontSize = 12.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Use Ollama for chat (no cloud fallback)", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Switch(checked = ollamaEnabled, onCheckedChange = {
+                    ollamaEnabled = it
+                    NexaPrefs.ollamaEnabled = it
+                    ollamaPill = if (it) "Ollama selected. Cloud fallback is disabled." else "Ollama disabled."
+                })
+            }
+            Spacer(Modifier.height(8.dp))
+            Label("Ollama server URL")
+            NexaField(
+                value = ollamaUrl,
+                onValueChange = { ollamaUrl = it; ollamaPill = "" },
+                placeholder = "https://your-private-ollama-host",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Label("Model name")
+            NexaField(
+                value = ollamaModel,
+                onValueChange = { ollamaModel = it; ollamaPill = "" },
+                placeholder = "qwen2.5:3b",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                        .background(NexaGreen)
+                        .clickable {
+                            val url = ollamaUrl.trim().trimEnd('/')
+                            val model = ollamaModel.trim()
+                            if (url.isBlank() || model.isBlank()) {
+                                ollamaPill = "Enter both server URL and model name."
+                            } else if (!url.startsWith("https://") &&
+                                !url.startsWith("http://127.0.0.1") &&
+                                !url.startsWith("http://localhost")
+                            ) {
+                                ollamaPill = "Remote Ollama hosts must use HTTPS."
+                            } else {
+                                NexaPrefs.ollamaBaseUrl = url
+                                NexaPrefs.ollamaModel = model
+                                ollamaPill = "Ollama settings saved."
+                            }
+                        }.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) { Text("Save Ollama", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                Choice("Check models", false) {
+                    scope.launch {
+                        val models = withContext(Dispatchers.IO) { NexaOllamaClient.listModels() }
+                        ollamaPill = if (models == null) "Could not reach Ollama. Check URL and server availability."
+                        else if (models.isEmpty()) "Ollama is reachable, but no models are installed."
+                        else "Available: " + models.joinToString { it.name }
+                    }
+                }
+            }
+            if (ollamaPill.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(ollamaPill, color = NexaMuted, fontSize = 12.sp)
             }
 
             Spacer(Modifier.height(14.dp))
