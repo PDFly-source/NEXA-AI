@@ -177,22 +177,28 @@ object NexaDiscovery {
             if (a == 100 && b in 64..127) return false
             if (a == 169 && b == 254) return false
             if (a == 172 && b in 16..31) return false
-            if (a == 192 && (b == 0 || b == 168 || b == 88)) return false
-            if (a == 198 && (b == 18 || b == 19 || b == 51)) return false
-            if (a == 203 && b == 0) return false
+            if (a == 192 && (b == 0 || b == 168 || (b == 88 && (bytes[2].toInt() and 0xff) == 99))) return false
+            if (a == 198 && (b == 18 || b == 19 || (b == 51 && (bytes[2].toInt() and 0xff) == 100))) return false
+            if (a == 203 && b == 0 && (bytes[2].toInt() and 0xff) == 113) return false
             return true
         }
         if (bytes.size == 16) {
-            val first = bytes[0].toInt() and 0xff
-            if ((first and 0xfe) == 0xfc || (first == 0xfe && ((bytes[1].toInt() and 0xc0) == 0xc0))) return false
+            // IPv4-mapped IPv6 must be checked using the embedded IPv4 address.
             if (bytes.take(10).all { it == 0.toByte() } &&
                 bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
             ) {
                 val mapped = java.net.InetAddress.getByAddress(bytes.copyOfRange(12, 16))
                 return isPublicAddress(mapped)
             }
+            val first = bytes[0].toInt() and 0xff
+            // Only global-unicast 2000::/3 is eligible; reject documentation 2001:db8::/32.
+            if (first !in 0x20..0x3f) return false
+            if (first == 0x20 && (bytes[1].toInt() and 0xff) == 0x01 &&
+                (bytes[2].toInt() and 0xff) == 0x0d && (bytes[3].toInt() and 0xff) == 0xb8
+            ) return false
+            return true
         }
-        return true
+        return false
     }
 
     private fun canonical(url: String): String = url.substringBefore('#').trimEnd('/')
