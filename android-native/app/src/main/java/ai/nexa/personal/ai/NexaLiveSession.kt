@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.Log
+import ai.nexa.personal.BuildConfig
 import ai.nexa.personal.core.NexaPrefs
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -64,8 +65,7 @@ class NexaLiveSession(
     val isReady: Boolean get() = open && setupDone
 
     fun connect(): Boolean {
-        val key = NexaPrefs.geminiKey
-        if (key.isBlank()) return false
+        if (NexaPrefs.geminiKey.isBlank() || BuildConfig.NEXA_GATEWAY_BASE_URL.isBlank()) return false
         modelIndex = 0
         closed = false
         return open(MODELS[0])
@@ -74,7 +74,10 @@ class NexaLiveSession(
     private fun open(model: String): Boolean {
         val key = NexaPrefs.geminiKey
         val request = try {
-            Request.Builder().url(ENDPOINT + key).build()
+            val base = BuildConfig.NEXA_GATEWAY_BASE_URL.trimEnd('/')
+            val gatewayEndpoint = base.replaceFirst("https://", "wss://") +
+                "/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+            Request.Builder().url(gatewayEndpoint).header("x-nexa-gemini-key", key).build()
         } catch (e: Exception) {
             Log.w(TAG, "bad endpoint", e)
             return false
@@ -86,6 +89,8 @@ class NexaLiveSession(
 
     private fun setupMessage(model: String): String {
         val setup = JSONObject()
+        // Gemini Live requires the selected model in the initial setup envelope.
+        setup.put("model", model)
 
         val generation = JSONObject()
         generation.put("responseModalities", JSONArray().put("AUDIO"))
@@ -287,8 +292,7 @@ class NexaLiveSession(
         private const val TAG = "NexaLive"
 
         /** Verified endpoint: Gemini Live BidiGenerateContent over WebSocket. */
-        const val ENDPOINT =
-            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
+        const val ENDPOINT = "/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
         const val MODEL_PRIMARY = "models/gemini-2.5-flash-native-audio-preview-09-2025"
         const val MODEL_FALLBACK = "models/gemini-2.0-flash-live-001"

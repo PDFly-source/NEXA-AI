@@ -59,7 +59,15 @@ jobs:
           set -e
           LIVE=android-native/app/src/main/java/ai/nexa/personal/ai/NexaLiveSession.kt
           grep -q 'BidiGenerateContent' $LIVE
-          grep -q 'wss://generativelanguage.googleapis.com' $LIVE
+          # The Worker must forward the original RFC 6455 handshake headers and
+          # replace (never forward) the app-specific key header upstream.
+          WORKER=cloudflare/nexa-gemini-proxy/worker.js
+          grep -q 'new Request(upstreamUrl, request)' "$WORKER"
+          grep -q 'upstreamHeaders.delete("x-nexa-gemini-key")' "$WORKER"
+          grep -q 'upstreamHeaders.set("x-goog-api-key", key)' "$WORKER"
+          grep -q 'api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent' $LIVE
+          grep -q 'x-nexa-gemini-key' $LIVE
+          ! grep -q 'generativelanguage.googleapis.com/ws' $LIVE
           grep -q 'audio/pcm;rate=16000' $LIVE
           grep -q 'realtimeInput' $LIVE
           grep -q 'toolResponse' $LIVE
@@ -82,6 +90,68 @@ jobs:
           grep -q 'NexaVad' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
           grep -q 'vad.speech' android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
           echo "vosk 0.3.75 + jna 5.19.1, grammar wake, eager endpointing, adaptive follow-up VAD"
+
+      - name: Smoke-test isolated Gemini gateway staging
+        env:
+          NEXA_STAGING_GATEWAY: https://nexa-gemini-proxy-staging.sbn50088.workers.dev
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
+            "$NEXA_STAGING_GATEWAY/health" -o "$tmp/health.json"
+          jq -e '.ok == true and .service == "nexa-ai-gateway" and .gatewayAuthMode == "personal-key-only" and (has("providerSecretConfigured") | not)' "$tmp/health.json"
+
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
+            "$NEXA_STAGING_GATEWAY/api/config" -o "$tmp/config.json"
+          jq -e '.service == "nexa-ai-gateway" and .features.rest == true and .features.liveVoice == true and .features.personalKey == true and .features.workerSecretFallback == false' "$tmp/config.json"
+
+          status="$(curl --silent --show-error -o "$tmp/unauthorized.json" -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' -d '{}' "$NEXA_STAGING_GATEWAY/api/self-test")"
+          test "$status" = "401"
+          jq -e '.error | contains("personal Gemini key")' "$tmp/unauthorized.json"
+
+          status="$(curl --silent --show-error -o "$tmp/rest-unauthorized.json" -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' -d '{"contents":[]}' \
+            "$NEXA_STAGING_GATEWAY/api/v1beta/models/gemini-2.5-flash:generateContent")"
+          test "$status" = "401"
+
+          status="$(curl --silent --show-error -o "$tmp/live-unauthorized.json" -w '%{http_code}' \
+            -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            "$NEXA_STAGING_GATEWAY/api/live/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")"
+          test "$status" = "401"
+          echo "Staging public health/config and no-key authorization gates passed (workers.dev enabled)."
+          
+      - name: Worker authorization and forwarding unit tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Worker unit tests
+        run: node --test cloudflare/nexa-gemini-proxy/worker.test.mjs
+
+      - name: Owner-signed candidate workflow is fail-closed
+        run: |
+          set -euo pipefail
+          WF=.github/workflows/owner-signed-candidate.yml
+          grep -q 'workflow_dispatch:' "$WF"
+          grep -q 'NEXA_RELEASE_KEYSTORE_BASE64' "$WF"
+          grep -q 'NEXA_RELEASE_KEY_ALIAS' "$WF"
+          grep -q 'NEXA_RELEASE_KEYSTORE_PASSWORD' "$WF"
+          grep -q 'NEXA_RELEASE_KEY_PASSWORD' "$WF"
+          grep -q 'NEXA_RELEASE_CERT_SHA256' "$WF"
+          grep -q 'ai.nexa.personal' "$WF"
+          grep -q "versionName='1.0.9'" "$WF"
+          grep -q "versionCode='10009'" "$WF"
+          grep -q 'zipalign' "$WF"
+          grep -q 'apksigner' "$WF"
+          grep -q 'Verified using v1 scheme' "$WF"
+          grep -q 'Verified using v2 scheme' "$WF"
+          grep -q 'Verified using v3 scheme' "$WF"
+          grep -q 'Signer fingerprint mismatch' "$WF"
+          grep -q 'AIza' "$WF"
+          grep -q 'if: always()' "$WF"
+          echo "owner-signed candidate requires configured signer pin and performs signature/secret checks"
 
       - name: Compose activity with no bridge
         run: |

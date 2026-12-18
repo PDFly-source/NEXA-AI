@@ -16,13 +16,14 @@ object NexaPrefs {
     private const val FILE = "nexa_secure"
 
     @Volatile private var prefs: SharedPreferences? = null
+    @Volatile private var encryptedPrefs: SharedPreferences? = null
 
     fun init(ctx: Context) {
         if (prefs != null) return
         synchronized(this) {
             if (prefs != null) return
             val app = ctx.applicationContext
-            prefs = try {
+            val encrypted = try {
                 val master = MasterKey.Builder(app)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                     .build()
@@ -34,9 +35,12 @@ object NexaPrefs {
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 )
             } catch (e: Exception) {
-                Log.w(TAG, "encrypted store unavailable, using plain prefs", e)
-                app.getSharedPreferences("${FILE}_plain", Context.MODE_PRIVATE)
+                Log.w(TAG, "encrypted store unavailable; API key persistence disabled", e)
+                null
             }
+            encryptedPrefs = encrypted
+            // Keep the existing non-secret preference fallback, but never use it for Gemini keys.
+            prefs = encrypted ?: app.getSharedPreferences("${FILE}_plain", Context.MODE_PRIVATE)
         }
     }
 
@@ -45,10 +49,39 @@ object NexaPrefs {
 
     /** A key the owner chose not to persist: lives only as long as the process. */
     @Volatile var sessionKey: String = ""
+    @Volatile var sessionGatewayToken: String = ""
 
     var geminiKey: String
-        get() = p().getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
-        set(value) = p().edit().putString("gemini_key", value.trim()).apply()
+        get() = encryptedPrefs?.getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
+        set(value) {
+            val clean = value.trim()
+            val secure = encryptedPrefs
+            if (secure == null) {
+                // Fail closed: retain only in process memory when encryption is unavailable.
+                sessionKey = clean
+            } else {
+                secure.edit().putString("gemini_key", clean).apply()
+                sessionKey = ""
+            }
+        }
+
+    var gatewayToken: String
+        get() = encryptedPrefs?.getString("gateway_token", "").orEmpty().ifBlank { sessionGatewayToken }
+        set(value) {
+            val clean = value.trim()
+            val secure = encryptedPrefs
+            if (secure == null) sessionGatewayToken = clean
+            else {
+                secure.edit().putString("gateway_token", clean).apply()
+                sessionGatewayToken = ""
+            }
+        }
+
+    fun clearGatewayToken() {
+        sessionGatewayToken = ""
+        encryptedPrefs?.edit()?.remove("gateway_token")?.apply()
+        p().edit().remove("gateway_token").apply()
+    }
 
     var voiceGender: String
         get() = p().getString("voice_gender", "female").orEmpty()
@@ -124,6 +157,8 @@ object NexaPrefs {
 
     fun clearKey() {
         sessionKey = ""
+        encryptedPrefs?.edit()?.remove("gemini_key")?.apply()
+        // Remove any legacy plaintext fallback value left by an older build.
         p().edit().remove("gemini_key").apply()
     }
 }

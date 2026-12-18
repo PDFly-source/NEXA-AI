@@ -447,6 +447,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     var showKey by remember { mutableStateOf(false) }
     var rememberKey by remember { mutableStateOf(true) }
     var keyPill by remember { mutableStateOf("") }
+    var keyTesting by remember { mutableStateOf(false) }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
     var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
     var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
@@ -511,7 +512,29 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                /* The save is explicit: trim, persist to the same store every AI path reads, confirm. */
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF0891B2))
+                        .clickable(enabled = !keyTesting) {
+                            val candidate = key.trim()
+                            if (candidate.isEmpty()) {
+                                keyPill = "Enter a key first"
+                            } else {
+                                keyTesting = true
+                                keyPill = "Testing Gemini connection..."
+                                scope.launch {
+                                    val verdict = withContext(Dispatchers.IO) {
+                                        ai.nexa.personal.ai.NexaAiClient.diagnoseKey(candidate)
+                                    }
+                                    keyPill = if (verdict == "Connected") "Gemini connection verified ✓" else verdict
+                                    keyTesting = false
+                                }
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(if (keyTesting) "Testing..." else "Test Key", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
@@ -525,11 +548,12 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                                 if (rememberKey) {
                                     NexaPrefs.sessionKey = ""
                                     NexaPrefs.geminiKey = clean
+                                    keyPill = if (NexaPrefs.geminiKey == clean && NexaPrefs.sessionKey.isBlank()) "API key saved securely ✓" else "Key available for this session only; encrypted storage unavailable"
                                 } else {
                                     NexaPrefs.clearKey()
                                     NexaPrefs.sessionKey = clean
+                                    keyPill = "API key saved for this session ✓"
                                 }
-                                keyPill = "API key saved ✓ (${clean.take(4)}...${clean.takeLast(4)})"
                             }
                         }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -545,7 +569,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             }
             if (keyPill.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                val okPill = keyPill.startsWith("API key saved")
+                val okPill = keyPill.contains("✓") || keyPill.startsWith("Gemini connection verified")
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))

@@ -2,6 +2,7 @@ package ai.nexa.personal.ai
 
 import android.content.Context
 import android.util.Log
+import ai.nexa.personal.BuildConfig
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaPrefs
 import okhttp3.MediaType.Companion.toMediaType
@@ -46,7 +47,7 @@ object NexaAiClient {
 
     private val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
 
-    fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
+    fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank() && BuildConfig.NEXA_GATEWAY_BASE_URL.startsWith("https://")
 
     /** Returns the spoken-sized answer, or null when there is no key or no answer. */
     fun ask(ctx: Context, prompt: String, lang: String): String? {
@@ -215,9 +216,11 @@ object NexaAiClient {
     }
 
     private fun post(key: String, model: String, body: JSONObject): Pair<Int, JSONObject?> {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
+        val base = BuildConfig.NEXA_GATEWAY_BASE_URL.trimEnd('/')
+        val url = "$base/api/v1beta/models/$model:generateContent"
         val request = Request.Builder()
             .url(url)
+            .header("x-nexa-gemini-key", key)
             .post(body.toString().toRequestBody(JSON.toMediaType()))
             .build()
         return try {
@@ -240,20 +243,30 @@ object NexaAiClient {
     }
 
     /** Real diagnostic for Self Test: the exact reason, never an endless spinner. */
-    fun diagnose(ctx: Context): String {
-        val key = NexaPrefs.geminiKey.trim()
-        if (key.isEmpty()) return "No API key saved"
-        val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$key"
-        val request = Request.Builder().url(url).get().build()
+    fun diagnose(ctx: Context): String = diagnoseKey(NexaPrefs.geminiKey)
+
+    /** Tests the key currently being edited without persisting it first. */
+    fun diagnoseKey(keyValue: String): String {
+        val key = keyValue.trim()
+        if (key.isEmpty()) return "No API key entered"
+        val base = BuildConfig.NEXA_GATEWAY_BASE_URL.trimEnd('/')
+        val request = Request.Builder()
+            .url("$base/api/self-test")
+            .header("x-nexa-gemini-key", key)
+            .post("{}".toRequestBody(JSON.toMediaType()))
+            .build()
         return try {
             client.newCall(request).execute().use { response ->
-                val reason = response.message.ifBlank { "request rejected" }
+                val payload = response.body?.string().orEmpty()
+                val parsed = try { JSONObject(payload) } catch (_: Exception) { JSONObject() }
+                val message = parsed.optString("message").ifBlank { parsed.optString("error") }
                 when {
                     response.isSuccessful -> "Connected"
-                    response.code == 400 -> "HTTP 400: invalid key or bad request"
-                    response.code == 403 -> "HTTP 403: API not enabled for this key"
-                    response.code == 429 -> "HTTP 429: quota exceeded"
-                    else -> "HTTP ${response.code}: $reason"
+                    response.code == 400 || response.code == 401 -> "Invalid key or gateway rejected request"
+                    response.code == 403 -> "Gateway access denied"
+                    response.code == 429 -> "Rate limit reached; retry shortly"
+                    response.code == 503 -> "Gemini gateway is not configured"
+                    else -> "HTTP ${response.code}: ${message.ifBlank { response.message }}"
                 }
             }
         } catch (t: Throwable) {

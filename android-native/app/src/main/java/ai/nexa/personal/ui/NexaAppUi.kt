@@ -1,5 +1,6 @@
 package ai.nexa.personal.ui
 
+import ai.nexa.personal.ai.NexaAiClient
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -206,7 +207,7 @@ fun NexaApp() {
                 messages = messages,
                 typed = typed,
                 onTyped = { typed = it },
-                hasKey = NexaPrefs.geminiKey.isNotBlank(),
+                hasKey = NexaAiClient.ready(),
                 onOpenProfile = { showType = false; showProfile = true },
                 onSend = {
                     val text = typed.trim()
