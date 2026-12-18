@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.ai.NexaRemoteConfig
+import ai.nexa.personal.ai.NexaOllamaClient
 import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
