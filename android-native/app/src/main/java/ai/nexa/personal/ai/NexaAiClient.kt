@@ -52,6 +52,20 @@ object NexaAiClient {
     fun ask(ctx: Context, prompt: String, lang: String): String? {
         val text = prompt.trim()
         if (text.isEmpty()) return null
+
+        // Ollama mode is an explicit local-model choice. Never silently send its prompt to
+        // Gemini if the owner-managed Ollama server is unavailable.
+        if (NexaPrefs.ollamaEnabled) {
+            val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
+            val answer = NexaOllamaClient.chat(systemPrompt(lang, memory), text)
+            if (!answer.isNullOrBlank()) {
+                remember(ctx, text, answer)
+                return answer.trim()
+            }
+            lastError = "Ollama is enabled but unavailable. Check the Ollama host, network, and selected model."
+            return null
+        }
+
         val key = NexaPrefs.geminiKey
         if (key.isBlank()) return null
 
