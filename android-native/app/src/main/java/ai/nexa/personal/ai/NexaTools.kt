@@ -137,30 +137,37 @@ object NexaTools {
     private fun webSearch(app: Context, query: String): String {
         if (query.isBlank()) return "What should I research?"
         return try {
-            // Prefer Google Search grounding through the configured AI Studio key. If grounding
-            // is unavailable (quota/model/tool support), keep independent discovery as fallback.
+            // Independent discovery always runs, whether or not an optional AI Studio key exists.
+            // Google grounding is an additional source, never a gate or the sole research path.
+            val independentHits = NexaDiscovery.search(query, 6)
             val grounded = if (NexaPrefs.geminiKey.isNotBlank()) {
-                NexaAiClient.researchWithGoogle(app, query)
-            } else ""
-            if (grounded.isNotBlank() && !grounded.startsWith("Google Search research failed:")) {
-                grounded
-            } else {
-                val hits = NexaDiscovery.search(query, 6)
-                if (hits.isEmpty()) {
-                    grounded.ifBlank { "Independent web search returned no results. The search provider may be rate-limiting or unavailable; try again later." }
-                } else {
-                    buildString {
-                        if (grounded.isNotBlank()) append(grounded).append("\n\n")
-                        append("Independent web research leads for: ").append(query).append("\n")
-                        hits.forEachIndexed { index, hit ->
-                            append(index + 1).append(". ").append(hit.title).append("\n")
-                            if (hit.snippet.isNotBlank()) append(hit.snippet).append("\n")
-                            append(hit.url).append("\n\n")
-                        }
-                        append("These are discovery leads, not verified facts. Open important sources before relying on them.")
-                    }.take(8500)
+                try {
+                    NexaAiClient.researchWithGoogle(app, query)
+                } catch (e: Exception) {
+                    Log.w(TAG, "optional grounded research failed", e)
+                    ""
                 }
-            }
+            } else ""
+            buildString {
+                if (grounded.isNotBlank() &&
+                    !grounded.startsWith("Google Search research failed:") &&
+                    !grounded.startsWith("Google AI Studio API key is not configured")
+                ) {
+                    append("Additional grounded research (optional provider):\n")
+                    append(grounded).append("\n\n")
+                }
+                if (independentHits.isEmpty()) {
+                    append("Independent discovery returned no results. DuckDuckGo or Wikimedia may be unavailable or rate-limiting.")
+                } else {
+                    append("Independent web research leads for: ").append(query).append("\n")
+                    independentHits.forEachIndexed { index, hit ->
+                        append(index + 1).append(". ").append(hit.title).append(" [").append(hit.source).append("]\n")
+                        if (hit.snippet.isNotBlank()) append(hit.snippet).append("\n")
+                        append(hit.url).append("\n\n")
+                    }
+                    append("These are discovery leads, not verified facts. Open important sources and compare independent evidence before relying on them.")
+                }
+            }.take(9000)
         } catch (e: Exception) {
             Log.w(TAG, "research failed", e)
             "Research is temporarily unavailable. Please try again."
