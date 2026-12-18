@@ -297,9 +297,11 @@ object NexaAiClient {
     }
 
     private fun post(key: String, model: String, body: JSONObject): Pair<Int, JSONObject?> {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
+        // Gemini API REST accepts x-goog-api-key; keep credentials out of URL logs.
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val request = Request.Builder()
             .url(url)
+            .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody(JSON.toMediaType()))
             .build()
         return try {
