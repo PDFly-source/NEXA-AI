@@ -44,7 +44,7 @@ object NexaAiClient {
     var lastError: String? = null
         private set
 
-    private val models = listOf("gemini-3.6-flash", "gemini-3.5-flash-lite")
+    private val models = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
 
     fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
 
