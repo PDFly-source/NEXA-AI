@@ -28,10 +28,10 @@ Required runtime features:
 
 ## Independent research/discovery
 
-Current implementation adds a non-Google DuckDuckGo HTML discovery adapter and returns ranked title/snippet/URL leads to the model. It is a best-effort public endpoint, not a guaranteed API: rate limiting, markup changes and availability must be handled. Search results are leads, not verified facts.
+Current implementation combines a public DuckDuckGo HTML discovery adapter with Wikimedia's public search endpoint and returns title/snippet/URL leads to the model. These are best-effort public sources, not guaranteed APIs: rate limiting, markup changes and availability must be handled. Search results are leads, not verified facts. The product-facing assistant identity must remain NEXA / PKD; search and model providers are infrastructure and must not be advertised or introduced unless the owner explicitly asks.
 
 Next research stages:
-- provider interface with multiple independent sources (e.g. DuckDuckGo HTML, Wikipedia/Wikimedia, arXiv, Crossref, official documentation/RSS and user-provided URLs);
+- expand the provider interface with independent sources (e.g. arXiv, Crossref, official documentation/RSS and user-provided URLs);
 - fetch and extract pages with domain/time/size limits;
 - cite each material claim with source title, URL and access date;
 - compare independent sources, identify conflicts and label uncertainty;
