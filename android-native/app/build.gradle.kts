@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "ai.nexa.personal"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "ai.nexa.personal"
@@ -15,11 +16,23 @@ android {
         versionCode = 10009
         versionName = "1.0.9"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
+                arguments += listOf("-DANDROID_STL=c++_shared")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {
-        // The release keystore is supplied by CI as a path plus env passwords. Without it the
-        // release build is unsigned, which is exactly what a local `assembleDebug` needs.
         val storePath = System.getenv("NEXA_KEYSTORE_PATH")
         if (!storePath.isNullOrBlank() && file(storePath).exists()) {
             create("nexaRelease") {
@@ -36,35 +49,20 @@ android {
 
     buildTypes {
         release {
-            // R8 stays off on purpose. v1.0.7 shipped this way too, so shrinking was never the
-            // cause of the Self Test hang or the doubled typed message; turning it on now would
-            // add an untested runtime risk to Vosk/JNA reflection on a build nobody has run on a
-            // phone yet. proguard-rules.pro already pins every reflective surface, so enabling
-            // minify later is a one-line change after device verification.
             isMinifyEnabled = false
             isShrinkResources = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("nexaRelease")
         }
-        debug {
-            applicationIdSuffix = ""
-        }
+        debug { applicationIdSuffix = "" }
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true; buildConfig = true }
     packaging {
         resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
     }
