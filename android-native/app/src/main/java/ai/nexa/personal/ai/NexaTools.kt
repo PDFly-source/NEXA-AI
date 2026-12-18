@@ -16,6 +16,7 @@ import android.util.Log
 import android.view.KeyEvent
 import ai.nexa.personal.a11y.NexaAccessibilityService
 import ai.nexa.personal.core.NexaMemory
+import ai.nexa.personal.core.NexaPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
