@@ -75,7 +75,7 @@ class NexaLiveSession(
     private fun open(model: String): Boolean {
         val key = NexaPrefs.geminiKey
         val request = try {
-            Request.Builder().url(ENDPOINT + key).build()
+            Request.Builder().url(ENDPOINT).header("x-goog-api-key", key).build()
         } catch (e: Exception) {
             Log.w(TAG, "bad endpoint", e)
             return false
@@ -308,7 +308,7 @@ class NexaLiveSession(
 
         /** Verified endpoint: Gemini Live BidiGenerateContent over WebSocket. */
         const val ENDPOINT =
-            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
+            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
         const val MODEL_PRIMARY = "models/gemini-4-live"
         const val MODEL_FALLBACK = "models/gemini-3.8-live"
