@@ -39,10 +39,17 @@ object NexaDiscovery {
         val q = query.trim().take(240)
         if (q.isBlank()) return emptyList()
         val max = limit.coerceIn(1, 12)
-        val hits = ArrayList<Hit>()
-        hits.addAll(searchDuckDuckGo(q, max))
-        if (hits.size < max) hits.addAll(searchWikimedia(q, max - hits.size))
-        return hits.distinctBy { canonical(it.url) }.take(max)
+        // Query both independent providers on every search. The previous fill-the-gap
+        // strategy skipped Wikimedia whenever DuckDuckGo returned enough hits, which meant
+        // the assistant could not reliably compare sources even though both adapters existed.
+        val webHits = searchDuckDuckGo(q, max)
+        val referenceHits = searchWikimedia(q, max)
+        val mixed = ArrayList<Hit>(max * 2)
+        for (index in 0 until max) {
+            webHits.getOrNull(index)?.let(mixed::add)
+            referenceHits.getOrNull(index)?.let(mixed::add)
+        }
+        return mixed.distinctBy { canonical(it.url) }.take(max)
     }
 
     private fun searchDuckDuckGo(q: String, limit: Int): List<Hit> {
