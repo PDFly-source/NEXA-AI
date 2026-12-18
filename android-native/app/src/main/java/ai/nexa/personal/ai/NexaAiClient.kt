@@ -44,7 +44,7 @@ object NexaAiClient {
     var lastError: String? = null
         private set
 
-    private val models = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
+    private val models = listOf("gemini-3.6-flash", "gemini-3.5-flash-lite")
 
     fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
 
@@ -104,7 +104,7 @@ object NexaAiClient {
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", question)))))
             .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
             .put("generationConfig", JSONObject().put("temperature", 0.3).put("maxOutputTokens", 900))
-        val candidates = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
+        val candidates = listOf("gemini-3.6-flash", "gemini-3.5-flash-lite")
         var failure = "Google Search research is temporarily unavailable."
         for (model in candidates) {
             val (code, candidate) = post(key, model, body)
