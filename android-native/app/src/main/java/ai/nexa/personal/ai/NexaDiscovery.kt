@@ -113,9 +113,11 @@ object NexaDiscovery {
             if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) {
                 return "This host does not resolve exclusively to public IP addresses."
             }
-            val pinnedDns = okhttp3.Dns { requestedHost ->
-                if (requestedHost.equals(host, ignoreCase = true)) addresses
-                else throw java.net.UnknownHostException("Unexpected secondary host")
+            val pinnedDns = object : okhttp3.Dns {
+                override fun lookup(hostname: String): List<java.net.InetAddress> {
+                    if (hostname.equals(host, ignoreCase = true)) return addresses
+                    throw java.net.UnknownHostException("Unexpected secondary host")
+                }
             }
             val safeClient = pageClient.newBuilder().dns(pinnedDns).build()
             val request = Request.Builder().url(rawUrl)
