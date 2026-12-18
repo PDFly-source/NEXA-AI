@@ -23,6 +23,16 @@ object NexaDiscovery {
         .retryOnConnectionFailure(true)
         .build()
 
+    // Do not follow redirects while extracting arbitrary public pages.
+    private val pageClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(9, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .build()
+
     data class Hit(val title: String, val url: String, val snippet: String, val source: String)
 
     fun search(query: String, limit: Int = 8): List<Hit> {
@@ -90,8 +100,9 @@ object NexaDiscovery {
     fun openPage(rawUrl: String, maxChars: Int = 7000): String {
         val parsed = try { Uri.parse(rawUrl.trim()) } catch (_: Exception) { return "Invalid page URL." }
         val host = parsed.host?.lowercase().orEmpty()
-        if (parsed.scheme != "https" || host.isBlank() ||
-            host == "localhost" || host.endsWith(".local") ||
+        val ipLiteral = host.contains(":") || host.matches(Regex("^[0-9.]+$"))
+        if (parsed.scheme != "https" || host.isBlank() || ipLiteral ||
+            host == "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost") ||
             host == "127.0.0.1" || host == "::1" ||
             host.startsWith("10.") || host.startsWith("192.168.") ||
             host.startsWith("169.254.") || host.startsWith("172.16.") ||
@@ -102,7 +113,8 @@ object NexaDiscovery {
         return try {
             val request = Request.Builder().url(rawUrl).header("User-Agent", "NEXA-PersonalAssistant/1.0")
                 .header("Accept", "text/html,text/plain,application/xhtml+xml").build()
-            client.newCall(request).execute().use { response ->
+            pageClient.newCall(request).execute().use { response ->
+                if (response.isRedirect) return "This page redirected; open the destination shown by the source instead."
                 if (!response.isSuccessful) return "Page request failed with HTTP ${response.code}."
                 val type = response.header("Content-Type").orEmpty()
                 if (!type.contains("text/html") && !type.contains("text/plain") && !type.contains("xml"))
