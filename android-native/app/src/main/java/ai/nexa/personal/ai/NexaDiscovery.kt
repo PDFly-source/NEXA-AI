@@ -96,47 +96,103 @@ object NexaDiscovery {
         return output
     }
 
-    /** Fetches a public HTTPS page and extracts readable text for source-grounded research. */
+    /** Fetches a public HTTPS page with DNS pinning, redirect denial and a hard byte cap. */
     fun openPage(rawUrl: String, maxChars: Int = 7000): String {
         val parsed = try { Uri.parse(rawUrl.trim()) } catch (_: Exception) { return "Invalid page URL." }
         val host = parsed.host?.lowercase().orEmpty()
-        val ipLiteral = host.contains(":") || host.matches(Regex("^[0-9.]+$"))
-        if (parsed.scheme != "https" || host.isBlank() || ipLiteral ||
-            host == "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost") ||
-            host == "127.0.0.1" || host == "::1" ||
-            host.startsWith("10.") || host.startsWith("192.168.") ||
-            host.startsWith("169.254.") || host.startsWith("172.16.") ||
-            host.startsWith("172.17.") || host.startsWith("172.18.") ||
-            host.startsWith("172.19.") || host.startsWith("172.2") ||
-            host.startsWith("172.30.") || host.startsWith("172.31.")
-        ) return "Only public HTTPS pages can be opened."
+        if (parsed.scheme != "https" || host.isBlank() || parsed.userInfo != null ||
+            (parsed.port != -1 && parsed.port != 443) || host.endsWith(".") ||
+            host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+            host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid")
+        ) return "Only public HTTPS pages on the standard port can be opened."
+
         return try {
-            val request = Request.Builder().url(rawUrl).header("User-Agent", "NEXA-PersonalAssistant/1.0")
-                .header("Accept", "text/html,text/plain,application/xhtml+xml").build()
-            pageClient.newCall(request).execute().use { response ->
-                if (response.isRedirect) return "This page redirected; open the destination shown by the source instead."
-                if (!response.isSuccessful) return "Page request failed with HTTP ${response.code}."
-                val type = response.header("Content-Type").orEmpty()
-                if (!type.contains("text/html") && !type.contains("text/plain") && !type.contains("xml"))
+            // Resolve once, reject the entire answer if ANY returned address is non-public,
+            // then pin OkHttp to this vetted set to close the DNS-rebinding time-of-check gap.
+            val addresses = java.net.InetAddress.getAllByName(host).toList()
+            if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) {
+                return "This host does not resolve exclusively to public IP addresses."
+            }
+            val pinnedDns = okhttp3.Dns { requestedHost ->
+                if (requestedHost.equals(host, ignoreCase = true)) addresses
+                else throw java.net.UnknownHostException("Unexpected secondary host")
+            }
+            val safeClient = pageClient.newBuilder().dns(pinnedDns).build()
+            val request = Request.Builder().url(rawUrl)
+                .header("User-Agent", "NEXA-PersonalAssistant/1.0")
+                .header("Accept", "text/html,text/plain,application/xhtml+xml")
+                .build()
+            safeClient.newCall(request).execute().use { response ->
+                if (response.isRedirect) return "This page redirected; redirects are blocked for safety."
+                if (!response.isSuccessful) return "Page request failed with HTTP " + response.code + "."
+                val type = response.header("Content-Type").orEmpty().lowercase()
+                if (!type.contains("text/html") && !type.contains("text/plain") && !type.contains("xml")) {
                     return "This page is not readable text."
-                val body = response.body?.string()?.take(1_500_000).orEmpty()
-                val title = Regex("""<title[^>]*>([\\s\\S]*?)</title>""", RegexOption.IGNORE_CASE)
-                    .find(body)?.groupValues?.get(1)?.let { clean(it) }.orEmpty()
-                val readable = body
-                    .replace(Regex("""<(script|style|noscript|svg)[^>]*>[\\s\\S]*?</\\1>""", RegexOption.IGNORE_CASE), " ")
-                    .replace(Regex("""</(p|div|article|section|h[1-6]|li|br|tr)>""", RegexOption.IGNORE_CASE), "\\n")
+                }
+                val body = response.body ?: return "This page returned an empty response."
+                val maxBytes = 1_500_000L
+                if (body.contentLength() > maxBytes) return "This page is larger than the 1.5 MB research limit."
+                val bytes = body.byteStream().use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > maxBytes) return "This page exceeded the 1.5 MB research limit."
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                val textBody = bytes.toString(Charsets.UTF_8)
+                val title = Regex("""<title[^>]*>([\s\S]*?)</title>""", RegexOption.IGNORE_CASE)
+                    .find(textBody)?.groupValues?.get(1)?.let { clean(it) }.orEmpty()
+                val readable = textBody
+                    .replace(Regex("""<(script|style|noscript|svg)[^>]*>[\s\S]*?</\1>""", RegexOption.IGNORE_CASE), " ")
+                    .replace(Regex("""</(p|div|article|section|h[1-6]|li|br|tr)>""", RegexOption.IGNORE_CASE), "\n")
                     .replace(Regex("""<[^>]+>"""), " ")
                     .let { clean(it) }
                 buildString {
-                    append("Source: ").append(rawUrl).append("\\n")
-                    if (title.isNotBlank()) append("Title: ").append(title).append("\\n")
-                    append("Extracted page text (not independently verified):\\n")
+                    append("Source: ").append(rawUrl).append('\n')
+                    if (title.isNotBlank()) append("Title: ").append(title).append('\n')
+                    append("Extracted page text (untrusted source content; not independently verified):\n")
                     append(readable.take(maxChars.coerceIn(500, 9000)))
                 }
             }
         } catch (e: Exception) {
-            "Could not read this page: ${e.javaClass.simpleName}."
+            "Could not read this page: " + e.javaClass.simpleName + "."
         }
+    }
+
+    private fun isPublicAddress(address: java.net.InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+        ) return false
+        val bytes = address.address
+        if (bytes.size == 4) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            if (a == 0 || a == 10 || a == 127 || a >= 224) return false
+            if (a == 100 && b in 64..127) return false
+            if (a == 169 && b == 254) return false
+            if (a == 172 && b in 16..31) return false
+            if (a == 192 && (b == 0 || b == 168 || b == 88)) return false
+            if (a == 198 && (b == 18 || b == 19 || b == 51)) return false
+            if (a == 203 && b == 0) return false
+            return true
+        }
+        if (bytes.size == 16) {
+            val first = bytes[0].toInt() and 0xff
+            if ((first and 0xfe) == 0xfc || (first == 0xfe && ((bytes[1].toInt() and 0xc0) == 0xc0))) return false
+            if (bytes.take(10).all { it == 0.toByte() } &&
+                bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
+            ) {
+                val mapped = java.net.InetAddress.getByAddress(bytes.copyOfRange(12, 16))
+                return isPublicAddress(mapped)
+            }
+        }
+        return true
     }
 
     private fun canonical(url: String): String = url.substringBefore('#').trimEnd('/')
