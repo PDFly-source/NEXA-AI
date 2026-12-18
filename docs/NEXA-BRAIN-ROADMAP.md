@@ -64,3 +64,28 @@ Private memory remains local by default. The owner can inspect, export, correct 
 - PKD identity prompt changes are committed on the same feature branch.
 - Local GGUF runtime is **not yet implemented**. This document is the implementation contract, not a claim that local inference already runs.
 - No production deployment, signing-secret change or release approval is included.
+
+
+## Delivery status — 2026-12-18 continuation
+
+### Implemented in the current feature branch
+- PKD creator identity is appended as a non-overridable instruction after remote prompt text in the hosted chat client.
+- DuckDuckGo HTML and Wikimedia public search adapters return title, snippet and URL leads.
+- A bounded public HTTPS page reader extracts text for research; page content is explicitly untrusted.
+- WEB_SEARCH is connected to the discovery adapter and open_research_source is exposed as an AI tool.
+- CI includes native architecture guards, a debug APK compile, APK existence check and artifact upload.
+
+### Verified in GitHub Actions
+- Run 50315673011 completed successfully, including debug APK compilation and artifact upload.
+- Run 50316642549: native-guards job passed; Android debug compilation was still running at the time of this status snapshot. Do not mark it green until the run completes.
+
+### Not complete / release blockers
+- The conversational model and live duplex voice still call a hosted vendor-specific endpoint; therefore the app is not yet independent of that model provider.
+- No on-device GGUF runtime, model download manager, tokenizer/inference JNI bridge or offline generative chat is shipped.
+- Online search is best-effort and currently does not provide robust multi-source fact verification, source citations in user-visible answers, crawling depth, or resilient provider failover.
+- Specialist agents are not yet an implemented permissioned orchestration runtime.
+- Voice latency, overlay permissions and call-style UX require physical Android 16 device testing. CI grep guards only prove source wiring, not real device behavior.
+- No owner-signed APK has been produced from these latest commits; no production release is authorized.
+
+### Completion policy
+Do not call the product complete until local inference, provider-independent online inference, source-grounded research, least-privilege agent orchestration, and physical-device voice/overlay QA all pass. Do not change production signing secrets, release version, or deploy without PKD's explicit approval.
