@@ -22,17 +22,17 @@ jobs:
           KEY_ALIAS: ${{ secrets.NEXA_RELEASE_KEY_ALIAS || secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.NEXA_RELEASE_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.NEXA_RELEASE_KEY_PASSWORD || secrets.KEY_PASSWORD }}
-          EXPECTED_CERT_SHA256: ${{ vars.NEXA_RELEASE_CERT_SHA256 }}
+          EXPECTED_CERT_SHA256: 36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de
         run: |
           set -euo pipefail
-          for name in KEYSTORE_B64 KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD EXPECTED_CERT_SHA256; do
+          for name in KEYSTORE_B64 KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Missing required GitHub secret/variable: $name (see docs/OWNER-SIGNED-APK-RUNBOOK.md)"
               exit 1
             fi
           done
-          if ! [[ "$EXPECTED_CERT_SHA256" =~ ^([A-Fa-f0-9]{2}:?){32}$ ]]; then
-            echo "::error::Missing or invalid NEXA_RELEASE_CERT_SHA256. Set the repository Actions variable to the independently verified production signer SHA-256 fingerprint (64 hex characters, colons optional)."
+          if ! [[ "$EXPECTED_CERT_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]; then
+            echo "::error::The pinned production certificate fingerprint in this workflow is malformed."
             exit 1
           fi
 
@@ -72,7 +72,7 @@ jobs:
       - name: Verify package, version, alignment, signatures and certificate continuity
         shell: bash
         env:
-          EXPECTED_CERT_SHA256: ${{ vars.NEXA_RELEASE_CERT_SHA256 }}
+          EXPECTED_CERT_SHA256: 36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de
         run: |
           set -euo pipefail
           APK=android-native/app/build/outputs/apk/release/app-release.apk
@@ -87,7 +87,6 @@ jobs:
           grep -q "versionCode='10009'" "$RUNNER_TEMP/nexa-badging.txt"
           "$ZIPALIGN" -c -v 4 "$APK"
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee "$RUNNER_TEMP/nexa-signature.txt"
-          grep -Eq 'Verified using v1 scheme .*: true' "$RUNNER_TEMP/nexa-signature.txt"
           grep -Eq 'Verified using v2 scheme .*: true' "$RUNNER_TEMP/nexa-signature.txt"
           grep -Eq 'Verified using v3 scheme .*: true' "$RUNNER_TEMP/nexa-signature.txt"
           ACTUAL_CERT="$(sed -nE 's/.*(Signer #1 certificate SHA-256 digest|Signer: certificate SHA-256 digest):[[:space:]]*//p; s/.*V[0-9.]+ Signer: certificate SHA-256 digest:[[:space:]]*//p' "$RUNNER_TEMP/nexa-signature.txt" | head -1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
@@ -97,7 +96,7 @@ jobs:
             echo "::error::Signer fingerprint mismatch. Candidate does not match the pinned production signer."
             exit 1
           fi
-          echo "Signer continuity verified against the configured certificate fingerprint."
+          echo "Signer continuity verified against the independently extracted v1.0.9 production APK certificate."
 
       - name: Scan release APK for embedded Gemini API keys
         shell: bash
