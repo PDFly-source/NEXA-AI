@@ -87,6 +87,7 @@ class NexaLiveSession(
 
     private fun setupMessage(model: String): String {
         val setup = JSONObject()
+        setup.put("model", model)
 
         val generation = JSONObject()
         generation.put("responseModalities", JSONArray().put("AUDIO"))
@@ -309,8 +310,8 @@ class NexaLiveSession(
         const val ENDPOINT =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
 
-        const val MODEL_PRIMARY = "models/gemini-2.5-flash-native-audio-preview-09-2025"
-        const val MODEL_FALLBACK = "models/gemini-2.0-flash-live-001"
+        const val MODEL_PRIMARY = "models/gemini-3.8-live"
+        const val MODEL_FALLBACK = "models/gemini-3.1-flash-live-preview"
         val MODELS = listOf(MODEL_PRIMARY, MODEL_FALLBACK)
 
         const val VOICE_FEMALE = "Aoede"
