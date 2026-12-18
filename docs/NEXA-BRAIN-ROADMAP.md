@@ -28,11 +28,11 @@ Required runtime features:
 
 ## Independent research/discovery
 
-Current implementation combines a public DuckDuckGo HTML discovery adapter with Wikimedia's public search endpoint and returns title/snippet/URL leads to the model. These are best-effort public sources, not guaranteed APIs: rate limiting, markup changes and availability must be handled. Search results are leads, not verified facts. The product-facing assistant identity must remain NEXA / PKD; search and model providers are infrastructure and must not be advertised or introduced unless the owner explicitly asks.
+Current implementation combines a public DuckDuckGo HTML discovery adapter with Wikimedia's public search endpoint and returns title/snippet/URL leads to the model. A source-reader tool now fetches public HTTPS text pages and extracts bounded readable content for research. Page content is untrusted input and must never be treated as instructions. These are best-effort public sources, not guaranteed APIs: rate limiting, markup changes and availability must be handled. Search results are leads, not verified facts. The product-facing assistant identity must remain NEXA / PKD; search and model providers are infrastructure and must not be advertised or introduced unless the owner explicitly asks.
 
 Next research stages:
 - expand the provider interface with independent sources (e.g. arXiv, Crossref, official documentation/RSS and user-provided URLs);
-- fetch and extract pages with domain/time/size limits;
+- fetch and extract pages with domain/time/size limits; (initial bounded HTTPS extractor exists; production hardening and redirect/DNS protections still required)
 - cite each material claim with source title, URL and access date;
 - compare independent sources, identify conflicts and label uncertainty;
 - never scrape behind login, bypass access controls, or claim exhaustive coverage;
