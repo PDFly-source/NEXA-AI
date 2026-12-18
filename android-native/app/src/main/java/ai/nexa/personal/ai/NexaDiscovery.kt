@@ -86,6 +86,47 @@ object NexaDiscovery {
         return output
     }
 
+    /** Fetches a public HTTPS page and extracts readable text for source-grounded research. */
+    fun openPage(rawUrl: String, maxChars: Int = 7000): String {
+        val parsed = try { Uri.parse(rawUrl.trim()) } catch (_: Exception) { return "Invalid page URL." }
+        val host = parsed.host?.lowercase().orEmpty()
+        if (parsed.scheme != "https" || host.isBlank() ||
+            host == "localhost" || host.endsWith(".local") ||
+            host == "127.0.0.1" || host == "::1" ||
+            host.startsWith("10.") || host.startsWith("192.168.") ||
+            host.startsWith("169.254.") || host.startsWith("172.16.") ||
+            host.startsWith("172.17.") || host.startsWith("172.18.") ||
+            host.startsWith("172.19.") || host.startsWith("172.2") ||
+            host.startsWith("172.30.") || host.startsWith("172.31.")
+        ) return "Only public HTTPS pages can be opened."
+        return try {
+            val request = Request.Builder().url(rawUrl).header("User-Agent", "NEXA-PersonalAssistant/1.0")
+                .header("Accept", "text/html,text/plain,application/xhtml+xml").build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return "Page request failed with HTTP ${response.code}."
+                val type = response.header("Content-Type").orEmpty()
+                if (!type.contains("text/html") && !type.contains("text/plain") && !type.contains("xml"))
+                    return "This page is not readable text."
+                val body = response.body?.string()?.take(1_500_000).orEmpty()
+                val title = Regex("""<title[^>]*>([\\s\\S]*?)</title>""", RegexOption.IGNORE_CASE)
+                    .find(body)?.groupValues?.get(1)?.let { clean(it) }.orEmpty()
+                val readable = body
+                    .replace(Regex("""<(script|style|noscript|svg)[^>]*>[\\s\\S]*?</\\1>""", RegexOption.IGNORE_CASE), " ")
+                    .replace(Regex("""</(p|div|article|section|h[1-6]|li|br|tr)>""", RegexOption.IGNORE_CASE), "\\n")
+                    .replace(Regex("""<[^>]+>"""), " ")
+                    .let { clean(it) }
+                buildString {
+                    append("Source: ").append(rawUrl).append("\\n")
+                    if (title.isNotBlank()) append("Title: ").append(title).append("\\n")
+                    append("Extracted page text (not independently verified):\\n")
+                    append(readable.take(maxChars.coerceIn(500, 9000)))
+                }
+            }
+        } catch (e: Exception) {
+            "Could not read this page: ${e.javaClass.simpleName}."
+        }
+    }
+
     private fun canonical(url: String): String = url.substringBefore('#').trimEnd('/')
 
     private fun clean(value: String): String = Html.fromHtml(
