@@ -53,7 +53,7 @@ object NexaDiscovery {
             .build()
         val html = client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return emptyList()
-            response.body?.string()?.take(1_500_000) ?: return emptyList()
+            readBodyLimited(response, 1_500_000L) ?: return emptyList()
         }
         if (html.contains("anomaly-modal", true)) return emptyList()
 
@@ -81,7 +81,7 @@ object NexaDiscovery {
             .build()
         val payload = client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return emptyList()
-            response.body?.string()?.take(700_000) ?: return emptyList()
+            readBodyLimited(response, 700_000L) ?: return emptyList()
         }
         val results = JSONObject(payload).optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
         val output = ArrayList<Hit>()
@@ -167,6 +167,28 @@ object NexaDiscovery {
         }
     }
 
+    /** Reads at most maxBytes from an HTTP response; contentLength alone is not trusted. */
+    private fun readBodyLimited(response: okhttp3.Response, maxBytes: Long): String? {
+        val body = response.body ?: return null
+        if (body.contentLength() > maxBytes) return null
+        val input = body.byteStream()
+        val output = java.io.ByteArrayOutputStream()
+        try {
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > maxBytes) return null
+                output.write(buffer, 0, count)
+            }
+        } finally {
+            input.close()
+        }
+        return output.toByteArray().toString(Charsets.UTF_8)
+    }
+
     private fun isPublicAddress(address: java.net.InetAddress): Boolean {
         if (address.isAnyLocalAddress || address.isLoopbackAddress ||
             address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
@@ -193,11 +215,14 @@ object NexaDiscovery {
                 return isPublicAddress(mapped)
             }
             val first = bytes[0].toInt() and 0xff
-            // Only global-unicast 2000::/3 is eligible; reject documentation 2001:db8::/32.
+            val first16 = (first shl 8) or (bytes[1].toInt() and 0xff)
+            val second16 = ((bytes[2].toInt() and 0xff) shl 8) or (bytes[3].toInt() and 0xff)
+            // Only global-unicast 2000::/3 is eligible. Reject 6to4, Teredo/ORCHID
+            // and documentation ranges that can hide non-public destinations.
             if (first !in 0x20..0x3f) return false
-            if (first == 0x20 && (bytes[1].toInt() and 0xff) == 0x01 &&
-                (bytes[2].toInt() and 0xff) == 0x0d && (bytes[3].toInt() and 0xff) == 0xb8
-            ) return false
+            if (first16 == 0x2002) return false // 6to4 can encapsulate arbitrary IPv4 destinations.
+            if (first16 == 0x2001 && second16 in 0x0000..0x01ff) return false // 2001::/23.
+            if (first16 == 0x2001 && second16 == 0x0db8) return false // 2001:db8::/32.
             return true
         }
         return false
