@@ -44,7 +44,7 @@ object NexaAiClient {
     var lastError: String? = null
         private set
 
-    private val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
+    private val models = listOf("gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash")
 
     fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
 
@@ -325,8 +325,8 @@ object NexaAiClient {
     fun diagnose(ctx: Context): String {
         val key = NexaPrefs.geminiKey.trim()
         if (key.isEmpty()) return "No API key saved"
-        val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$key"
-        val request = Request.Builder().url(url).get().build()
+        val url = "https://generativelanguage.googleapis.com/v1beta/models"
+        val request = Request.Builder().url(url).header("x-goog-api-key", key).get().build()
         return try {
             client.newCall(request).execute().use { response ->
                 val reason = response.message.ifBlank { "request rejected" }
