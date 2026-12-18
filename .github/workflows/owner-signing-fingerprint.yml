@@ -1,0 +1,58 @@
+name: NEXA Owner Signing Certificate Fingerprint
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexa-owner-signing-fingerprint
+  cancel-in-progress: false
+
+jobs:
+  report-fingerprint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require existing signing material
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.NEXA_RELEASE_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.NEXA_RELEASE_KEY_ALIAS || secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.NEXA_RELEASE_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_B64 KEY_ALIAS KEYSTORE_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing existing signing secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Materialize keystore and report public certificate fingerprint
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.NEXA_RELEASE_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.NEXA_RELEASE_KEY_ALIAS || secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.NEXA_RELEASE_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          STORE="$RUNNER_TEMP/nexa-signing/release.keystore"
+          mkdir -p "$(dirname "$STORE")"
+          trap 'rm -rf "$RUNNER_TEMP/nexa-signing"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$STORE"
+          chmod 600 "$STORE"
+          test -s "$STORE"
+          FINGERPRINT="$(keytool -list -v -keystore "$STORE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" 2>/dev/null | awk -F': ' '/^[[:space:]]*SHA256: / {print $2; exit}')"
+          if [[ -z "$FINGERPRINT" ]]; then
+            echo "::error::Could not read the SHA-256 certificate fingerprint for the configured alias."
+            exit 1
+          fi
+          NORMALIZED="$(printf '%s' "$FINGERPRINT" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if ! [[ "$NORMALIZED" =~ ^[A-F0-9]{64}$ ]]; then
+            echo "::error::The keystore returned an unexpected fingerprint format."
+            exit 1
+          fi
+          echo "OWNER_SIGNING_CERT_SHA256=$NORMALIZED"
+          echo "This is a public certificate fingerprint only; no keystore or password is uploaded."
