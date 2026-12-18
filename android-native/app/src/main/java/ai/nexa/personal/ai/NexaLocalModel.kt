@@ -24,7 +24,7 @@ data class NexaLocalModelDescriptor(
         if (id.isBlank() || displayName.isBlank() || publisher.isBlank()) return "Model identity is incomplete."
         if (license.isBlank()) return "A model license is required before installation."
         if (!sourceUrl.startsWith("https://")) return "Model source must use HTTPS."
-        if (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\\\")) return "Model filename is invalid."
+        if (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\")) return "Model filename is invalid."
         if (expectedSizeBytes <= 0L) return "Expected model size must be positive."
         if (!sha256.matches(Regex("^[a-fA-F0-9]{64}$"))) return "A valid SHA-256 digest is required."
         return null
@@ -78,7 +78,7 @@ object NexaGgufModelVerifier {
         } catch (_: Exception) {
             return NexaLocalModelVerification.Invalid("Could not read and verify the model file.")
         }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
         if (!actual.equals(descriptor.sha256, ignoreCase = true)) {
             return NexaLocalModelVerification.Invalid("Model SHA-256 does not match the catalogue.")
         }
