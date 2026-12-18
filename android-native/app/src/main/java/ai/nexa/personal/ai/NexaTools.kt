@@ -134,25 +134,35 @@ object NexaTools {
     }
 
     private fun webSearch(app: Context, query: String): String {
-        if (query.isBlank()) return "What should I search for?"
+        if (query.isBlank()) return "What should I research?"
         return try {
-            val hits = NexaDiscovery.search(query, 6)
-            if (hits.isEmpty()) {
-                "Independent web search returned no results. The search provider may be rate-limiting or unavailable; try again later."
+            // Prefer Google Search grounding through the configured AI Studio key. If grounding
+            // is unavailable (quota/model/tool support), keep independent discovery as fallback.
+            val grounded = if (NexaPrefs.geminiKey.isNotBlank()) {
+                NexaAiClient.researchWithGoogle(app, query)
+            } else ""
+            if (grounded.isNotBlank() && !grounded.startsWith("Google Search research failed:")) {
+                grounded
             } else {
-                buildString {
-                    append("Independent web research results for: ").append(query).append("\n")
-                    hits.forEachIndexed { index, hit ->
-                        append(index + 1).append(". ").append(hit.title).append("\n")
-                        if (hit.snippet.isNotBlank()) append(hit.snippet).append("\n")
-                        append(hit.url).append("\n\n")
-                    }
-                    append("Treat snippets as leads, verify important claims against the linked sources, and distinguish facts from inference.")
-                }.take(6000)
+                val hits = NexaDiscovery.search(query, 6)
+                if (hits.isEmpty()) {
+                    grounded.ifBlank { "Independent web search returned no results. The search provider may be rate-limiting or unavailable; try again later." }
+                } else {
+                    buildString {
+                        if (grounded.isNotBlank()) append(grounded).append("\n\n")
+                        append("Independent web research leads for: ").append(query).append("\n")
+                        hits.forEachIndexed { index, hit ->
+                            append(index + 1).append(". ").append(hit.title).append("\n")
+                            if (hit.snippet.isNotBlank()) append(hit.snippet).append("\n")
+                            append(hit.url).append("\n\n")
+                        }
+                        append("These are discovery leads, not verified facts. Open important sources before relying on them.")
+                    }.take(8500)
+                }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "independent search failed", e)
-            "Independent web search is temporarily unavailable."
+            Log.w(TAG, "research failed", e)
+            "Research is temporarily unavailable. Please try again."
         }
     }
 
