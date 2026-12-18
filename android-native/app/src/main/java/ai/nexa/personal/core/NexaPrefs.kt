@@ -50,6 +50,19 @@ object NexaPrefs {
         get() = p().getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
         set(value) = p().edit().putString("gemini_key", value.trim()).apply()
 
+    /** Ollama-compatible local server. Keep local mode opt-in and never cloud-fallback silently. */
+    var ollamaEnabled: Boolean
+        get() = p().getBoolean("ollama_enabled", false)
+        set(value) = p().edit().putBoolean("ollama_enabled", value).apply()
+
+    var ollamaBaseUrl: String
+        get() = p().getString("ollama_base_url", "http://127.0.0.1:11434").orEmpty()
+        set(value) = p().edit().putString("ollama_base_url", value.trim().trimEnd('/')).apply()
+
+    var ollamaModel: String
+        get() = p().getString("ollama_model", "qwen2.5:3b").orEmpty()
+        set(value) = p().edit().putString("ollama_model", value.trim()).apply()
+
     var voiceGender: String
         get() = p().getString("voice_gender", "female").orEmpty()
         set(value) = p().edit().putString("voice_gender", value).apply()
