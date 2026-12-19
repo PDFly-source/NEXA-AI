@@ -128,15 +128,23 @@ object NexaGeminiTtsPreview {
         val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(sampleRate).setChannelMask(channelMask).build()
+        val minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setAudioFormat(format)
-            .setBufferSizeInBytes(pcm.size.coerceAtLeast(4096))
-            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(maxOf(8192, minBuffer.takeIf { it > 0 } ?: 8192))
+            .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         synchronized(lock) { activeTrack = track }
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            stop()
+            throw IllegalStateException("Android audio output could not initialize")
+        }
+        // Streaming mode must start before writing; otherwise a long preview can block
+        // forever once the small stream buffer fills.
+        track.play()
         var offset = 0
         while (offset < pcm.size && !Thread.currentThread().isInterrupted) {
             val written = track.write(pcm, offset, pcm.size - offset)
@@ -150,11 +158,13 @@ object NexaGeminiTtsPreview {
             stop()
             throw InterruptedException("Voice preview was stopped")
         }
-        track.play()
         val frames = pcm.size / (2 * channels)
-        while (track.playState == AudioTrack.PLAYSTATE_PLAYING &&
-            track.playbackHeadPosition < frames && !Thread.currentThread().isInterrupted) {
+        while (track.playbackHeadPosition < frames && !Thread.currentThread().isInterrupted) {
             Thread.sleep(35)
+        }
+        if (Thread.currentThread().isInterrupted) {
+            stop()
+            throw InterruptedException("Voice preview was stopped")
         }
         synchronized(lock) {
             if (activeTrack === track) {
