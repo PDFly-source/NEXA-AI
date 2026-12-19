@@ -11,7 +11,10 @@ NEXA improves how it understands and assists its owner over repeated conversatio
 - A small explicit-preference extractor recognises selected direct preference / remember statements in English, Assamese and Hindi.
 - Learned preferences are stored separately from general facts and conversation turns.
 - The learned preference context is injected into future NEXA model prompts.
-- The owner can pause continuous preference learning through the `continuousLearningEnabled` preference. Pausing does not erase existing memory.
+- The owner can pause continuous preference learning from the Memory & Learning screen through `continuousLearningEnabled`. Pausing does not erase existing memory.
+- The Memory & Learning screen lists learned preferences, supports correction and forgetting, and lists owner-approved source-attributed research notes with delete controls.
+- Correcting or forgetting a learned preference also redacts its old exact text from retained conversation turns where it appears.
+- Research notes are stored locally with an HTTPS source URL and are included in future model context.
 - Memory is local to the app's private storage; this branch adds no telemetry or cloud upload for conversation history.
 
 ## Learning boundaries
@@ -26,11 +29,11 @@ NEXA improves how it understands and assists its owner over repeated conversatio
 
 ## Future work
 
-- Add a dedicated Memory & Learning screen showing learned preferences and source-attributed notes, with edit/delete/export controls.
+- Add export for learned preferences and research notes, plus a complete privacy/retention controls page.
 - Improve Assamese/Hindi/Roman Assamese/Hinglish preference extraction with tests and confidence scoring.
 - Add explicit "remember this research" flow with source URL, title, retrieval date and confidence.
 - Add local feedback signals (helpful/not helpful/correction) without silently uploading user content.
-- Ensure forget/correction operations also redact matching conversation context, not only the derived memory record.
+- Improve correction semantics for natural-language rephrasing and add tests to verify that forget/correction redaction covers all retained context.
 - Add tests for migration from v1 to v2, privacy exclusions, multilingual examples, pause/resume and live partial transcription buffering.
 
 ## Acceptance checks
@@ -39,4 +42,4 @@ NEXA improves how it understands and assists its owner over repeated conversatio
 - Learning pause prevents new derived preferences while normal conversation memory behaviour remains clear and documented.
 - No conversation text is transmitted to an analytics endpoint.
 - NEXA never says it retrained its model; it explains that it used saved context/preferences.
-- An owner can inspect, correct and delete persistent learned information.
+- An owner can inspect, correct and delete persistent learned preferences and research notes.
