@@ -524,61 +524,6 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
             Spacer(Modifier.height(12.dp))
 
-            // Premium creator card: public product attribution only; no invented personal biography.
-            Column(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF211B3A), Color(0xFF12333A), Color(0xFF17212B))))
-                    .border(1.dp, Color(0xFF8B7CFF).copy(alpha = 0.42f), RoundedCornerShape(22.dp))
-                    .padding(18.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(54.dp).clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF22D3EE)))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("PKD", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("NEXA CREATOR", color = Color(0xFF67E8F9), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        Text("Prasanta • PKD", color = NexaText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Independent App & AI Developer", color = NexaMuted, fontSize = 11.sp)
-                    }
-                    Text("✦", color = Color(0xFFF5D78E), fontSize = 22.sp)
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    "The creator behind NEXA",
-                    color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "PKD (Prasanta) is the independent creator and developer of NEXA — shaping its Android experience, conversational voice, visual orb, privacy-conscious memory, local-AI direction, research and smart phone automations.",
-                    color = Color(0xFFD5DCE5), fontSize = 12.sp, lineHeight = 18.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("ANDROID NATIVE", "AI COMPANION", "BUILT BY PKD").forEach { tag ->
-                        Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                                .background(Color.White.copy(alpha = 0.07f))
-                                .padding(vertical = 8.dp, horizontal = 5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(tag, color = Color(0xFFB9F4EE), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(11.dp))
-                Text(
-                    "Created by Prasanta • PKD Developer",
-                    color = Color(0xFFE5E7EB), fontSize = 11.sp, fontWeight = FontWeight.SemiBold
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-
             Label("Your name")
             NexaField(
                 value = name,
