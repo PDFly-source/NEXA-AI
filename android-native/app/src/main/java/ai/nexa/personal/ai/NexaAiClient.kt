@@ -218,10 +218,10 @@ object NexaAiClient {
     }
 
     private fun languageName(lang: String): String = when {
-        lang.startsWith("hi") -> "Hindi (Devanagari script)"
-        lang.startsWith("as") -> "Assamese (Bengali script)"
-        lang.startsWith("bn") -> "Bengali"
-        else -> "English"
+        lang.startsWith("hi") -> "Hindi; use Devanagari or Roman Hinglish to match the owner's input, and allow natural Hindi-English code-switching"
+        lang.startsWith("as") -> "Assamese; use Assamese script or natural Roman Assamese to match the owner's input, and allow natural Assamese-English and Assamese-Hindi code-switching"
+        lang.startsWith("bn") -> "Bengali; match the owner's input script and allow natural code-switching"
+        else -> "English; preserve natural multilingual code-switching when the owner mixes languages"
     }
 
     /**
