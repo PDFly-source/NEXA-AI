@@ -110,39 +110,7 @@ class NexaMemory private constructor(context: Context) :
      */
     fun learnFromOwnerTurn(raw: String): Int {
         if (!NexaPrefs.continuousLearningEnabled) return 0
-        val text = raw.trim().replace(Regex("\\s+"), " ").take(1200)
-        if (text.length < 8 || text.length > 1200) return 0
-        val lower = text.lowercase()
-        val sensitive = listOf("password", "passcode", "pin number", "otp", "one time password",
-            "credit card", "debit card", "cvv", "bank account", "account number", "aadhaar",
-            "pan number", "medical", "diagnosis", "medicine")
-        if (sensitive.any { lower.contains(it) }) return 0
-
-        val patterns = listOf(
-            Regex("(?i)^(?:from now on|going forward|always|please always|remember that|please remember|remember this|don't forget|do not forget|i prefer|i like|i love|i don't like|i do not like|my preference is)\\s+(.{4,220})$"),
-            Regex("(?i)^(?:moi|মই)\\s+(.{4,180})\\s+(?:bhal pau|ভাল পাওঁ|bisaru|বিচাৰোঁ|prefer koru)$"),
-            Regex("(?i)^(?:মনত ৰাখিবা|মনত ৰাখিব|এইটো মনত ৰাখিবা)\\s*[:,-]?\\s*(.{4,220})$"),
-            Regex("(?i)^(?:याद रखना|इसे याद रखना|हमेशा याद रखना)\\s*[:,-]?\\s*(.{4,220})$"),
-            Regex("(?i)^(?:mujhe pasand hai|mujhe pasand nahi hai|hamesha)\\s+(.{4,180})$")
-        )
-        val match = patterns.firstNotNullOfOrNull { it.find(text) }
-        var candidate = match?.groupValues?.getOrNull(1)?.trim()?.trimEnd('.', '!', '?')
-        if (candidate.isNullOrBlank()) return 0
-
-        // Preserve a stable key for the same preference so a correction replaces it,
-        // rather than creating another competing memory entry.
-        val statement = text.lowercase()
-        val isNegative = listOf("i don't like", "i do not like", "mujhe pasand nahi hai").any { statement.startsWith(it) }
-        val keySource = when {
-            statement.startsWith("i prefer ") -> candidate.substringBefore(" to ").substringBefore(" over ")
-            statement.startsWith("i like ") || statement.startsWith("i love ") || statement.startsWith("i don't like ") ||
-                statement.startsWith("i do not like ") || statement.startsWith("mujhe pasand hai ") ||
-                statement.startsWith("mujhe pasand nahi hai ") -> candidate
-            else -> candidate
-        }
-        val key = keySource.lowercase().replace(Regex("[^a-z0-9\\u0980-\\u09FF]+"), "_").trim('_').take(64)
-        if (key.length < 4) return 0
-        if (isNegative && candidate.startsWith("don't ", ignoreCase = true)) candidate = candidate.removePrefix("don't ").trim()
+        val (key, candidate) = NexaPreferenceExtractor.extract(raw) ?: return 0
         return try {
             writableDatabase.insertWithOnConflict("learned_preferences", null, ContentValues().apply {
                 put("name", key)
