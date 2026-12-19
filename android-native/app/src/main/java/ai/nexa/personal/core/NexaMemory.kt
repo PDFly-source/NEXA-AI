@@ -11,13 +11,14 @@ import android.util.Log
  * Contact numbers are resolved here, on the phone, and never placed in a model request.
  */
 class NexaMemory private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB, null, 2) {
+    SQLiteOpenHelper(context.applicationContext, DB, null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS aliases (name TEXT PRIMARY KEY, target TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS learned_preferences (name TEXT PRIMARY KEY, body TEXT NOT NULL, confidence INTEGER NOT NULL, at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS knowledge_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, source_url TEXT NOT NULL, at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = onCreate(db)
@@ -136,6 +137,61 @@ class NexaMemory private constructor(context: Context) :
         }
     }
 
+    /** Snapshot for the owner's Memory & Learning screen. */
+    fun learnedPreferences(): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        try {
+            readableDatabase.rawQuery(
+                "SELECT name, body FROM learned_preferences ORDER BY at DESC LIMIT 100", null
+            ).use { c -> while (c.moveToNext()) out.add(c.getString(0) to c.getString(1)) }
+        } catch (e: Exception) { Log.w(TAG, "learnedPreferences failed", e) }
+        return out
+    }
+
+    fun updateLearnedPreference(key: String, body: String): Boolean {
+        if (key.isBlank() || body.isBlank()) return false
+        return try {
+            writableDatabase.update("learned_preferences", ContentValues().apply {
+                put("body", body.trim().take(220))
+                put("at", System.currentTimeMillis())
+            }, "name = ?", arrayOf(key)) > 0
+        } catch (e: Exception) { Log.w(TAG, "updateLearnedPreference failed", e); false }
+    }
+
+    fun deleteLearnedPreference(key: String) {
+        try { writableDatabase.delete("learned_preferences", "name = ?", arrayOf(key)) }
+        catch (e: Exception) { Log.w(TAG, "deleteLearnedPreference failed", e) }
+    }
+
+    /** Save a researched fact only when the owner explicitly asks to remember it. */
+    fun rememberResearch(title: String, body: String, sourceUrl: String): Boolean {
+        if (title.isBlank() || body.isBlank() || sourceUrl.isBlank()) return false
+        if (!sourceUrl.startsWith("https://")) return false
+        return try {
+            writableDatabase.insert("knowledge_notes", null, ContentValues().apply {
+                put("title", title.trim().take(160))
+                put("body", body.trim().take(1600))
+                put("source_url", sourceUrl.trim().take(600))
+                put("at", System.currentTimeMillis())
+            }) != -1L
+        } catch (e: Exception) { Log.w(TAG, "rememberResearch failed", e); false }
+    }
+
+    fun researchNotes(): List<Triple<Long, String, String>> {
+        val out = ArrayList<Triple<Long, String, String>>()
+        try {
+            readableDatabase.rawQuery(
+                "SELECT id, title, body || char(10) || source_url FROM knowledge_notes ORDER BY at DESC LIMIT 100", null
+            ).use { c -> while (c.moveToNext()) out.add(Triple(c.getLong(0), c.getString(1), c.getString(2))) }
+        } catch (e: Exception) { Log.w(TAG, "researchNotes failed", e) }
+        return out
+    }
+
+    fun deleteResearchNote(id: Long) {
+        try { writableDatabase.delete("knowledge_notes", "id = ?", arrayOf(id.toString())) }
+        catch (e: Exception) { Log.w(TAG, "deleteResearchNote failed", e) }
+    }
+
     fun learnedPreferencesBlock(limit: Int = 20): String {
         val out = StringBuilder()
         try {
@@ -220,6 +276,7 @@ class NexaMemory private constructor(context: Context) :
             db.delete("facts", null, null)
             db.delete("aliases", null, null)
             db.delete("learned_preferences", null, null)
+            db.delete("knowledge_notes", null, null)
         } catch (e: Exception) {
             Log.w(TAG, "clearAll failed", e)
         }
