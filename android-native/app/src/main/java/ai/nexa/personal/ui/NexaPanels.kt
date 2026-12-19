@@ -34,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1721,5 +1722,99 @@ private fun NexaLocalModelManagerPanel() {
             })
         }
         if (status.isNotBlank()) Text(status, color = NexaGreen, fontSize = 11.sp)
+    }
+}
+
+
+/* HTML reference: dedicated Permissions screen */
+@Composable
+internal fun NexaPermissionsScreen(onClose: () -> Unit, onRefresh: () -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().background(Color(0xFF07070D)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(18.dp)) {
+        SheetHeader("Permissions", Color(0xFF22D3EE), onClose)
+        Spacer(Modifier.height(12.dp))
+        Text("Allow what NEXA needs", color = NexaText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Text("Permission checkup", color = NexaMuted, fontSize = 13.sp)
+        Spacer(Modifier.height(14.dp))
+        val items = NexaPerms.items()
+        val allowed = items.count { NexaPerms.allowed(context, it.id) }
+        Text("$allowed/\${items.size} allowed", color = Color(0xFF22D3EE), fontSize = 12.sp)
+        items.forEach { item ->
+            val ok = NexaPerms.allowed(context, item.id)
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF171B22)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.label, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(if (ok) "Allowed by Android" else "Not enabled in Android settings", color = NexaMuted, fontSize = 10.sp)
+                }
+                if (ok) Text("✓", color = NexaGreen, fontSize = 14.sp)
+                else Text("Allow", color = Color(0xFF22D3EE), fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { NexaPerms.fix(context, item.id); onRefresh() }.padding(8.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Android controls these permissions. NEXA cannot grant them silently; return here after changing a setting to refresh its status.", color = NexaMuted, fontSize = 11.sp)
+        Choice("Refresh checkup", false) { onRefresh() }
+    }
+}
+
+/* HTML reference: dedicated Settings screen */
+@Composable
+internal fun NexaOwnerSettingsScreen(onClose: () -> Unit, onOpenProfile: () -> Unit, tick: Int) {
+    val context = LocalContext.current
+    var heard by remember(tick) { mutableStateOf(NexaPrefs.showWhatNexaHeard) }
+    var autoClose by remember(tick) { mutableStateOf(NexaPrefs.bubbleAutoCloseMinutes) }
+    val facts = remember(tick) { NexaMemory.get(context).factsBlock() }
+    val reminders = remember(tick) { NexaPrefs.reminderList }
+    val apiKeyPresent = NexaPrefs.geminiKey.isNotBlank()
+    Column(Modifier.fillMaxSize().background(Color(0xFF07070D)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(18.dp)) {
+        SheetHeader("Settings", Color(0xFF22D3EE), onClose)
+        Spacer(Modifier.height(12.dp))
+        Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF171B22)).padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Account", color = NexaText, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text("Coming soon", color = NexaMuted, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("API Key", color = NexaText, fontWeight = FontWeight.SemiBold)
+            Text(if (apiKeyPresent) "✓ Saved securely on this device" else "No API key saved", color = if (apiKeyPresent) NexaGreen else NexaAmber, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("Memory & Profile", color = NexaText, fontWeight = FontWeight.SemiBold)
+            Text("Saved in storage", color = NexaMuted, fontSize = 11.sp)
+            Text("Saved first name: " + NexaPrefs.firstName, color = NexaMuted, fontSize = 11.sp)
+            Text("Memory (first 40 chars): “" + NexaPrefs.memoryText.take(40) + "”", color = NexaMuted, fontSize = 11.sp)
+            Text(if (NexaPrefs.memoryText.isBlank()) "Memory not added to system instruction yet" else "✓ Added to system instruction for voice session", color = if (NexaPrefs.memoryText.isBlank()) NexaAmber else NexaGreen, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            Choice("Open Profile & Memory", false) { onOpenProfile() }
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF171B22)).padding(14.dp)) {
+            Text("🧠  Saved by NEXA", color = NexaText, fontWeight = FontWeight.SemiBold)
+            Text(if (facts.isBlank()) "Nothing saved yet" else facts, color = NexaMuted, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("🔔  Reminders", color = NexaText, fontWeight = FontWeight.SemiBold)
+            Text(if (reminders.isEmpty()) "No reminders" else reminders.joinToString("\n"), color = NexaMuted, fontSize = 11.sp)
+            Text("\${reminders.size} upcoming reminder(s)", color = NexaMuted, fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF171B22)).padding(14.dp)) {
+            SwitchRow("Show what NEXA heard", "Show recognized speech briefly under orb (RAM only)", heard, Color(0xFF22D3EE)) {
+                heard = it
+                NexaPrefs.showWhatNexaHeard = it
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Bubble auto-close", color = NexaText, fontWeight = FontWeight.SemiBold)
+            Text("Close Hey NEXA bubble after idle time", color = NexaMuted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 1, 3, 10).forEach { minutes ->
+                    Choice(if (minutes == 0) "Never" else "\${minutes}m", autoClose == minutes) {
+                        autoClose = minutes
+                        NexaPrefs.bubbleAutoCloseMinutes = minutes
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }
