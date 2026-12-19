@@ -120,12 +120,12 @@ class NexaTts(context: Context) {
             // Prefer a voice whose engine name advertises the selected character. Android
             // engines expose different names, so use a deterministic per-preset fallback.
             val keywords = when (preset) {
-                "male_1", "female_1" -> listOf("standard", "classic", "default", "natural")
-                "male_2" -> listOf("deep", "low", "bass", "rich")
-                "male_3" -> listOf("fun", "play", "bright", "energetic")
-                "female_2" -> listOf("sweet", "soft", "warm", "gentle")
-                "female_3" -> listOf("playful", "play", "bright", "cheer")
-                "female_4" -> listOf("bold", "confident", "expressive", "strong")
+                "male_classic", "female_classic" -> listOf("classic", "standard", "default", "natural")
+                "male_deep" -> listOf("deep", "low", "bass", "rich")
+                "male_fun" -> listOf("fun", "play", "bright", "energetic")
+                "female_sweet" -> listOf("sweet", "soft", "warm", "gentle")
+                "female_playful" -> listOf("playful", "play", "bright", "cheer")
+                "female_bold" -> listOf("bold", "confident", "expressive", "strong")
                 else -> emptyList()
             }
             val matched = candidates.firstOrNull { voice ->
@@ -133,9 +133,9 @@ class NexaTts(context: Context) {
                 keywords.any { key -> name.contains(key) }
             }
             val fallbackIndex = when (preset) {
-                "male_2", "female_2" -> 1
-                "male_3", "female_3" -> 2
-                "female_4" -> 3
+                "male_deep", "female_sweet" -> 1
+                "male_fun", "female_playful" -> 2
+                "female_bold" -> 3
                 else -> 0
             }
             engine.voice = matched ?: candidates[fallbackIndex.coerceAtMost(candidates.lastIndex)]
