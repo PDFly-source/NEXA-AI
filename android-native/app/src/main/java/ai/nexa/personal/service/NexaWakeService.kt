@@ -397,8 +397,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 Log.w(TAG, "router failed", e)
                 null
             }
+            val streamed = StringBuilder()
             val answer = local ?: try {
-                NexaAiClient.ask(this, text, NexaPrefs.language)
+                NexaAiClient.ask(this, text, NexaPrefs.language) { token ->
+                    streamed.append(token)
+                    val partial = streamed.toString()
+                    main.post { NexaBus.setStatus(partial) }
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "ai failed", e)
                 null
