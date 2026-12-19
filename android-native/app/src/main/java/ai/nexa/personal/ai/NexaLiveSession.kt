@@ -338,9 +338,11 @@ class NexaLiveSession(
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
         // Gemini Developer API native-audio Live model. Keep the supported v1beta WebSocket path.
-        const val MODEL_PRIMARY = "models/gemini-3.8-live"
-        const val MODEL_FALLBACK = "models/gemini-live-2.5-flash-native-audio"
-        val MODELS = listOf(MODEL_PRIMARY, MODEL_FALLBACK)
+        // Gemini 4 Live is the current stable BidiGenerateContent model and supports
+        // the Developer API free tier. Keep a single deterministic target: trying retired
+        // preview/native-audio IDs caused opaque 1008 policy closes on some API projects.
+        const val MODEL_PRIMARY = "models/gemini-4-live"
+        val MODELS = listOf(MODEL_PRIMARY)
 
         const val VOICE_FEMALE = "Aoede"
         const val VOICE_MALE = "Fenrir"
