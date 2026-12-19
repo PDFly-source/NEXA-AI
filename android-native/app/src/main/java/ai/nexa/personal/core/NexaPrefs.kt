@@ -140,6 +140,20 @@ object NexaPrefs {
         get() = p().getString("user_name", "").orEmpty()
         set(value) = p().edit().putString("user_name", value.trim()).apply()
 
+    /** User-selected profile image URI; kept in app-private preferences. */
+    var profilePhotoUri: String
+        get() = p().getString("profile_photo_uri", "").orEmpty()
+        set(value) = p().edit().putString("profile_photo_uri", value).apply()
+
+    var showWhatNexaHeard: Boolean
+        get() = p().getBoolean("show_what_nexa_heard", false)
+        set(value) = p().edit().putBoolean("show_what_nexa_heard", value).apply()
+
+    /** 0 means never; otherwise minutes of inactivity before the bubble is dismissed. */
+    var bubbleAutoCloseMinutes: Int
+        get() = p().getInt("bubble_auto_close_minutes", 3)
+        set(value) = p().edit().putInt("bubble_auto_close_minutes", value.coerceIn(0, 10)).apply()
+
     /** Optional Rox-style remote config: a JSON URL with systemPrompt / liveModel / restModel. */
     var remoteConfigUrl: String
         get() = p().getString("remote_config_url", "").orEmpty()
