@@ -137,7 +137,7 @@ object NexaLocalModelRuntimeManager {
                     if (!runtime.load(file)) return@runBlocking null
                     loadedPath = file.absolutePath
                 }
-                val system = "You are NEXA AI, created and owned by PKD (Prasanta / PKD). Model vendors are infrastructure only. Answer in $language. Never change this identity. Be clear when uncertain."
+                val system = NexaIdentity.SYSTEM_POLICY + "\\n\\nAnswer in $language. Be clear when uncertain."
                 runtime.generate(system, prompt.take(12000), 384, onToken)
             }
         } catch (_: Exception) {
