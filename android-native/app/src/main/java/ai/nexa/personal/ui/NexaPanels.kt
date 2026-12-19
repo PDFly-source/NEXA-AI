@@ -1033,6 +1033,29 @@ internal fun MemoryLearningScreen(onClose: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(14.dp))
+            Choice("Export learned memory", false) {
+                val exportText = buildString {
+                    appendLine("NEXA Memory Export")
+                    appendLine("Only learned preferences and owner-approved research notes are included.")
+                    appendLine("Conversation transcripts, contacts, credentials and device activity are not included.")
+                    appendLine()
+                    appendLine("LEARNED PREFERENCES")
+                    if (preferences.isEmpty()) appendLine("(none)")
+                    preferences.forEach { (key, value) -> appendLine("- $key: $value") }
+                    appendLine()
+                    appendLine("OWNER-APPROVED RESEARCH NOTES")
+                    if (notes.isEmpty()) appendLine("(none)")
+                    notes.forEach { (_, title, details) ->
+                        appendLine("- $title: $details")
+                    }
+                }
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "NEXA Memory Export")
+                    putExtra(Intent.EXTRA_TEXT, exportText)
+                }
+                context.startActivity(Intent.createChooser(share, "Export NEXA memory"))
+            }
             Choice("Refresh memory", false) { refresh() }
             Spacer(Modifier.height(24.dp))
         }
