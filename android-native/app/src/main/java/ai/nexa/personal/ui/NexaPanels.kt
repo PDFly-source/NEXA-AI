@@ -209,6 +209,9 @@ internal fun SettingsPopover(
                     fontSize = 11.sp
                 )
                 Spacer(Modifier.height(6.dp))
+                Text("Accessibility & screen actions", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("After enabling NEXA Accessibility, you can ask it to read visible text, tap a named control, tap a coordinate, double-tap, long-press, type into a focused field, scroll, swipe, go Back/Home/Recents, or open notifications.", color = NexaMuted, fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
                 SwitchRow(
                     "Screen reading",
                     if (accessibilityAllowed) "NEXA can read visible screen text when you explicitly ask"
