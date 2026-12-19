@@ -78,7 +78,16 @@ object NexaPrefs {
 
     /** Stable owner-selected TTS voice preset; gracefully falls back when the device lacks it. */
     var voicePreset: String
-        get() = p().getString("voice_preset", "female_1").orEmpty()
+        get() = when (p().getString("voice_preset", "female_classic").orEmpty()) {
+            "male_1" -> "male_classic"
+            "male_2" -> "male_deep"
+            "male_3" -> "male_fun"
+            "female_1" -> "female_classic"
+            "female_2" -> "female_sweet"
+            "female_3" -> "female_playful"
+            "female_4" -> "female_bold"
+            else -> p().getString("voice_preset", "female_classic").orEmpty()
+        }
         set(value) = p().edit().putString("voice_preset", value).apply()
 
     /** Automatically prefer connected Bluetooth, wired or USB headsets for NEXA voice. */
