@@ -519,8 +519,8 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                         val selected = voicePreset == option.third
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                                .background(if (selected) Color(0xFF0BBF91).copy(alpha = 0.18f) else NexaCard)
-                                .border(1.dp, if (selected) Color(0xFF0BBF91) else NexaStroke, RoundedCornerShape(13.dp))
+                                .background(if (selected) Color(0xFF0BBF91).copy(alpha = 0.18f) else Color(0xFF20272B))
+                                .border(1.dp, if (selected) Color(0xFF0BBF91) else Color(0xFF3B454B), RoundedCornerShape(13.dp))
                                 .padding(9.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
