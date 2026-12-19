@@ -484,6 +484,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     var name by remember { mutableStateOf(NexaPrefs.userName) }
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
     var voicePreset by remember { mutableStateOf(NexaPrefs.voicePreset) }
+    var headsetAutoRoute by remember { mutableStateOf(NexaPrefs.headsetAutoRoute) }
     val voicePreview = remember(context) { NexaTts(context).also { it.prepare() } }
     DisposableEffect(voicePreview) { onDispose { voicePreview.stop(); voicePreview.shutdown() } }
     var key by remember { mutableStateOf(NexaPrefs.geminiKey) }
@@ -572,6 +573,22 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF20272B)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Headphones & audio", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Automatically route NEXA voice to connected Bluetooth, wired or USB headsets when Android allows it. Call audio remains controlled by Android.", color = NexaMuted, fontSize = 11.sp)
+                }
+                Switch(checked = headsetAutoRoute, onCheckedChange = {
+                    headsetAutoRoute = it
+                    NexaPrefs.headsetAutoRoute = it
+                })
             }
 
             Spacer(Modifier.height(14.dp))
