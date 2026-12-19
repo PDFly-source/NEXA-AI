@@ -280,9 +280,15 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
         stopRecognizer()
         setState(NexaState.ACTIVE_LISTENING)
-        NexaBus.setStatus("Listening")
+        val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            try { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) } catch (_: Exception) { false }
+        NexaBus.setStatus(if (onDeviceAvailable) "Listening on-device" else "Listening (system speech service)")
         val engine = try {
-            SpeechRecognizer.createSpeechRecognizer(this)
+            if (onDeviceAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "recogniser unavailable", e)
             NexaBus.setStatus("Speech recognition unavailable")
@@ -295,6 +301,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NexaPrefs.language)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
