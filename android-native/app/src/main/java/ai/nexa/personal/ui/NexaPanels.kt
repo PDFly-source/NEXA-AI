@@ -205,23 +205,37 @@ internal fun SettingsPopover(
 
                 SwitchRow(
                     "Screen reading",
-                    "NEXA can see what is on your screen",
+                    if (accessibilityAllowed) "NEXA can read visible screen text when you explicitly ask"
+                    else "Requires NEXA Accessibility Service. Enable it in Android Accessibility settings, then return and switch this on.",
                     screenReading && accessibilityAllowed,
                     accent
                 ) { on ->
-                    screenReading = on
-                    NexaPrefs.screenReading = on
-                    if (on && !NexaPerms.accessibility(context)) NexaPerms.openAccessibility(context)
+                    if (on && !NexaPerms.accessibility(context)) {
+                        screenReading = false
+                        NexaPrefs.screenReading = false
+                        NexaBus.setStatus("Enable NEXA in Android Accessibility settings, return here, then turn Screen reading on")
+                        NexaPerms.openAccessibility(context)
+                    } else {
+                        screenReading = on
+                        NexaPrefs.screenReading = on
+                    }
                 }
                 SwitchRow(
                     "Screen control",
-                    "NEXA can tap, type and scroll for you",
+                    if (accessibilityAllowed) "NEXA can tap, type and scroll after your explicit instruction"
+                    else "Requires NEXA Accessibility Service. Enable it in Android Accessibility settings, then return and switch this on.",
                     screenControl && accessibilityAllowed,
                     accent
                 ) { on ->
-                    screenControl = on
-                    NexaPrefs.screenControl = on
-                    if (on && !NexaPerms.accessibility(context)) NexaPerms.openAccessibility(context)
+                    if (on && !NexaPerms.accessibility(context)) {
+                        screenControl = false
+                        NexaPrefs.screenControl = false
+                        NexaBus.setStatus("Enable NEXA in Android Accessibility settings, return here, then turn Screen control on")
+                        NexaPerms.openAccessibility(context)
+                    } else {
+                        screenControl = on
+                        NexaPrefs.screenControl = on
+                    }
                 }
                 SwitchRow(
                     "Hey NEXA",
