@@ -2,7 +2,7 @@ name: NEXA CI
 
 on:
   pull_request:
-    branches: [main, feat/nexa-ondevice-mobile-engine-20261218]
+    branches: [main, feat/nexa-ondevice-mobile-engine-20261218, fix/profile-voice-automation-20261219]
   push:
     branches: [main]
   workflow_dispatch:
