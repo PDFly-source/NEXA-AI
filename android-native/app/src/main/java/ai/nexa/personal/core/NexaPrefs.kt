@@ -76,6 +76,11 @@ object NexaPrefs {
         get() = p().getString("voice_gender", "female").orEmpty()
         set(value) = p().edit().putString("voice_gender", value).apply()
 
+    /** Stable owner-selected TTS voice preset; gracefully falls back when the device lacks it. */
+    var voicePreset: String
+        get() = p().getString("voice_preset", "female_1").orEmpty()
+        set(value) = p().edit().putString("voice_preset", value).apply()
+
     var language: String
         get() = p().getString("language", "en-IN").orEmpty()
         set(value) = p().edit().putString("language", value).apply()
