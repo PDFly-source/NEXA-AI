@@ -57,7 +57,7 @@ object NexaAiClient {
         // send prompts to Ollama or a cloud provider if the model is missing or fails.
         if (NexaPrefs.localModelEnabled) {
             lastError = null
-            val answer = NexaLocalModelRuntimeManager.answer(ctx, text, languageName(lang))
+            val answer = NexaLocalModelRuntimeManager.answer(ctx, text, languageName(lang), onLocalToken)
             if (!answer.isNullOrBlank()) {
                 remember(ctx, text, answer)
                 return answer.trim()
