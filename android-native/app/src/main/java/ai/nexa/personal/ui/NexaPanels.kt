@@ -525,41 +525,53 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Label("Voice")
             Text("Choose and preview one of six voices. Availability and sound depend on the speech engine and language installed on this phone.", color = NexaMuted, fontSize = 12.sp)
-            val voiceOptions = listOf(
-                Triple("Male 1", "male", "male_1"), Triple("Male 2", "male", "male_2"), Triple("Male 3", "male", "male_3"),
-                Triple("Female 1", "female", "female_1"), Triple("Female 2", "female", "female_2"), Triple("Female 3", "female", "female_3")
+            val voiceGroups = listOf(
+                "Male voice" to listOf(
+                    Triple("Classic", "male", "male_classic"),
+                    Triple("Deep", "male", "male_deep"),
+                    Triple("Fun", "male", "male_fun")
+                ),
+                "Female voice" to listOf(
+                    Triple("Classic", "female", "female_classic"),
+                    Triple("Sweet", "female", "female_sweet"),
+                    Triple("Playful", "female", "female_playful"),
+                    Triple("Bold", "female", "female_bold")
+                )
             )
-            voiceOptions.chunked(3).forEach { group ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    group.forEach { option ->
-                        val selected = voicePreset == option.third
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                                .background(if (selected) Color(0xFF0BBF91).copy(alpha = 0.18f) else Color(0xFF20272B))
-                                .border(1.dp, if (selected) Color(0xFF0BBF91) else Color(0xFF3B454B), RoundedCornerShape(13.dp))
-                                .padding(9.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(option.first, color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text(if (selected) "Selected" else "Select", color = NexaMuted, fontSize = 10.sp,
-                                modifier = Modifier.clickable {
-                                    voice = option.second
-                                    voicePreset = option.third
-                                    NexaPrefs.voiceGender = option.second
-                                    NexaPrefs.voicePreset = option.third
-                                }.padding(vertical = 5.dp))
-                            Text("▶ Preview", color = Color(0xFF28D6AE), fontSize = 11.sp,
-                                modifier = Modifier.clickable {
-                                    voice = option.second
-                                    voicePreset = option.third
-                                    NexaPrefs.voiceGender = option.second
-                                    NexaPrefs.voicePreset = option.third
-                                    voicePreview.speak("Hello. I am NEXA, your personal assistant, created by PKD Developer.", NexaPrefs.language, option.second)
-                                }.padding(top = 3.dp))
+            voiceGroups.forEach { (groupTitle, options) ->
+                Text(groupTitle, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                options.chunked(3).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { option ->
+                            val selected = voicePreset == option.third
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                                    .background(if (selected) Color(0xFF0BBF91).copy(alpha = 0.18f) else Color(0xFF20272B))
+                                    .border(1.dp, if (selected) Color(0xFF0BBF91) else Color(0xFF3B454B), RoundedCornerShape(13.dp))
+                                    .padding(9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(option.first, color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (selected) "Selected" else "Select", color = NexaMuted, fontSize = 10.sp,
+                                    modifier = Modifier.clickable {
+                                        voice = option.second
+                                        voicePreset = option.third
+                                        NexaPrefs.voiceGender = option.second
+                                        NexaPrefs.voicePreset = option.third
+                                    }.padding(vertical = 5.dp))
+                                Text("▶ Preview", color = Color(0xFF28D6AE), fontSize = 11.sp,
+                                    modifier = Modifier.clickable {
+                                        voice = option.second
+                                        voicePreset = option.third
+                                        NexaPrefs.voiceGender = option.second
+                                        NexaPrefs.voicePreset = option.third
+                                        voicePreview.speak("Hello. I am NEXA, your personal assistant, created by PKD Developer.", NexaPrefs.language, option.second)
+                                    }.padding(top = 3.dp))
+                            }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
             }
 
             Spacer(Modifier.height(14.dp))
