@@ -221,12 +221,16 @@ internal fun SettingsPopover(
                 }
                 SwitchRow(
                     "Bubble on Hey NEXA",
-                    "When you say Hey NEXA, NEXA listens in a small bubble and does not open this app",
+                    "Show the floating NEXA control during a wake session (requires Display over other apps)",
                     bubble,
                     accent
                 ) { on ->
                     bubble = on
                     NexaPrefs.bubbleOnHey = on
+                    if (on && !NexaPerms.overlay(context)) {
+                        NexaBus.setStatus("Allow Display over other apps, then return to NEXA")
+                        NexaPerms.openOverlay(context)
+                    }
                 }
                 SwitchRow(
                     "Call assistant",
