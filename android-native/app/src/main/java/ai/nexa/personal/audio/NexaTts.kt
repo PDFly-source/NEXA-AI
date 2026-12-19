@@ -110,19 +110,35 @@ class NexaTts(context: Context) {
             val voices = engine.voices?.filter { it.locale.language == locale.language }?.sortedBy { it.name.lowercase(Locale.US) }
                 ?: return
             if (voices.isEmpty()) return
-            val preset = NexaPrefs.voicePreset
-            val index = when (preset) {
-                "male_2", "female_2" -> 1
-                "male_3", "female_3" -> 2
-                else -> 0
-            }
+            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
             val genderMatches = voices.filter { voice ->
                 val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || (name.contains("woman") || name.contains("fem"))
+                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
                 else name.contains("male") || name.contains("man")
             }
             val candidates = genderMatches.ifEmpty { voices }
-            engine.voice = candidates[index.coerceAtMost(candidates.lastIndex)]
+            // Prefer a voice whose engine name advertises the selected character. Android
+            // engines expose different names, so use a deterministic per-preset fallback.
+            val keywords = when (preset) {
+                "male_1", "female_1" -> listOf("standard", "classic", "default", "natural")
+                "male_2" -> listOf("deep", "low", "bass", "rich")
+                "male_3" -> listOf("fun", "play", "bright", "energetic")
+                "female_2" -> listOf("sweet", "soft", "warm", "gentle")
+                "female_3" -> listOf("playful", "play", "bright", "cheer")
+                "female_4" -> listOf("bold", "confident", "expressive", "strong")
+                else -> emptyList()
+            }
+            val matched = candidates.firstOrNull { voice ->
+                val name = voice.name.lowercase(Locale.US)
+                keywords.any { key -> name.contains(key) }
+            }
+            val fallbackIndex = when (preset) {
+                "male_2", "female_2" -> 1
+                "male_3", "female_3" -> 2
+                "female_4" -> 3
+                else -> 0
+            }
+            engine.voice = matched ?: candidates[fallbackIndex.coerceAtMost(candidates.lastIndex)]
         } catch (e: Exception) {
             Log.w(TAG, "voice selection failed", e)
         }
