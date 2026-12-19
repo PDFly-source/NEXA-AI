@@ -85,6 +85,11 @@ object NexaGeminiTtsPreview {
     private data class Wav(val pcm: ByteArray, val sampleRate: Int, val channels: Int)
 
     private fun parseWav(bytes: ByteArray): Wav? {
+        // Gemini generateContent TTS returns raw little-endian PCM (audio/pcm), not a WAV
+        // container. Google documents 24 kHz, mono, 16-bit PCM for this response.
+        if (bytes.size >= 4 && String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF") {
+            return if (bytes.isNotEmpty() && bytes.size % 2 == 0) Wav(bytes, 24_000, 1) else null
+        }
         if (bytes.size < 44 || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" ||
             String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") return null
         fun u16(i: Int) = (bytes[i].toInt() and 0xff) or ((bytes[i + 1].toInt() and 0xff) shl 8)
