@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
@@ -1738,7 +1739,7 @@ internal fun NexaPermissionsScreen(onClose: () -> Unit, onRefresh: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         val items = NexaPerms.items()
         val allowed = items.count { NexaPerms.allowed(context, it.id) }
-        Text("$allowed/\${items.size} allowed", color = Color(0xFF22D3EE), fontSize = 12.sp)
+        Text("$allowed/${items.size} allowed", color = Color(0xFF22D3EE), fontSize = 12.sp)
         items.forEach { item ->
             val ok = NexaPerms.allowed(context, item.id)
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF171B22)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1794,7 +1795,7 @@ internal fun NexaOwnerSettingsScreen(onClose: () -> Unit, onOpenProfile: () -> U
             Spacer(Modifier.height(10.dp))
             Text("🔔  Reminders", color = NexaText, fontWeight = FontWeight.SemiBold)
             Text(if (reminders.isEmpty()) "No reminders" else reminders.joinToString("\n"), color = NexaMuted, fontSize = 11.sp)
-            Text("\${reminders.size} upcoming reminder(s)", color = NexaMuted, fontSize = 10.sp)
+            Text("${reminders.size} upcoming reminder(s)", color = NexaMuted, fontSize = 10.sp)
         }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF171B22)).padding(14.dp)) {
@@ -1808,7 +1809,7 @@ internal fun NexaOwnerSettingsScreen(onClose: () -> Unit, onOpenProfile: () -> U
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0, 1, 3, 10).forEach { minutes ->
-                    Choice(if (minutes == 0) "Never" else "\${minutes}m", autoClose == minutes) {
+                    Choice(if (minutes == 0) "Never" else "${minutes}m", autoClose == minutes) {
                         autoClose = minutes
                         NexaPrefs.bubbleAutoCloseMinutes = minutes
                     }
@@ -1919,8 +1920,13 @@ internal fun NexaReferenceProfileScreen(
         }
         Text("Get a free key at aistudio.google.com/apikey", color=Color(0xFF22D3EE), fontSize=11.sp, modifier=Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) } })
         Spacer(Modifier.height(8.dp))
-        SwitchRow("Back up key to my account", "Saved privately in your account. Turn off to keep it only on this device.", false, Color(0xFF22D3EE)) { }
-        Text("Account backup is not connected yet. Your key stays on this device.", color=NexaMuted, fontSize=10.sp)
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Back up key to my account", color=NexaText, fontSize=12.sp)
+                Text("Account backup is not connected yet. Your key stays on this device.", color=NexaMuted, fontSize=10.sp)
+            }
+            Text("Unavailable", color=NexaMuted, fontSize=10.sp)
+        }
         Spacer(Modifier.height(12.dp))
         Label("Memory")
         Text("Always remembered", color=NexaMuted, fontSize=11.sp)
@@ -1954,9 +1960,9 @@ internal fun NexaReferenceProfileScreen(
             text={
                 Column {
                     Text("Tell us what went wrong", color=NexaMuted, fontSize=12.sp)
-                    Row(verticalAlignment=Alignment.CenterVertically) { Text("Title", color=NexaText, modifier=Modifier.weight(1f)); Text("\${reportTitle.length}/100", color=NexaMuted, fontSize=10.sp) }
+                    Row(verticalAlignment=Alignment.CenterVertically) { Text("Title", color=NexaText, modifier=Modifier.weight(1f)); Text("${reportTitle.length}/100", color=NexaMuted, fontSize=10.sp) }
                     NexaField(reportTitle, { reportTitle=it.take(100) }, "Title (3 to 100 characters)", modifier=Modifier.fillMaxWidth())
-                    Row(verticalAlignment=Alignment.CenterVertically) { Text("Description", color=NexaText, modifier=Modifier.weight(1f)); Text("\${reportDescription.length}/2000", color=NexaMuted, fontSize=10.sp) }
+                    Row(verticalAlignment=Alignment.CenterVertically) { Text("Description", color=NexaText, modifier=Modifier.weight(1f)); Text("${reportDescription.length}/2000", color=NexaMuted, fontSize=10.sp) }
                     NexaField(reportDescription, { reportDescription=it.take(2000) }, "Description (10 to 2000 characters)", modifier=Modifier.fillMaxWidth(), singleLine=false, minHeight=100)
                 }
             },
