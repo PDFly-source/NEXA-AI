@@ -140,6 +140,18 @@ object NexaPrefs {
         get() = p().getString("user_name", "").orEmpty()
         set(value) = p().edit().putString("user_name", value.trim()).apply()
 
+    var firstName: String
+        get() = p().getString("first_name", "").orEmpty()
+        set(value) = p().edit().putString("first_name", value.trim()).apply()
+
+    var lastName: String
+        get() = p().getString("last_name", "").orEmpty()
+        set(value) = p().edit().putString("last_name", value.trim()).apply()
+
+    var backUpKeyToAccount: Boolean
+        get() = p().getBoolean("backup_key_to_account", false)
+        set(value) = p().edit().putBoolean("backup_key_to_account", value).apply()
+
     /** User-selected profile image URI; kept in app-private preferences. */
     var profilePhotoUri: String
         get() = p().getString("profile_photo_uri", "").orEmpty()
