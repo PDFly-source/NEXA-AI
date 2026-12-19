@@ -84,6 +84,7 @@ fun NexaApp() {
     val muted by NexaBus.muted.collectAsState()
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
     val orbReaction by NexaBus.orbReaction.collectAsState()
+    val recognizedSpeech by NexaBus.recognizedSpeech.collectAsState()
 
     var accentValue by remember { mutableLongStateOf(NexaPrefs.orbColor) }
     var showSettings by remember { mutableStateOf(false) }
@@ -254,6 +255,11 @@ fun NexaApp() {
             }
 
             StatusRow(status = status, accent = accent, state = state)
+            if (NexaPrefs.showWhatNexaHeard && recognizedSpeech.isNotBlank()) {
+                Spacer(Modifier.height(5.dp))
+                Text(recognizedSpeech, color = NexaMuted, fontSize = 11.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            }
 
             Spacer(Modifier.height(12.dp))
 
