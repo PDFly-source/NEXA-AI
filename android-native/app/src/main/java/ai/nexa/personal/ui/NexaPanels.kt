@@ -68,6 +68,7 @@ import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.service.NexaWakeService
+import ai.nexa.personal.service.NexaBubble
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1812,6 +1813,7 @@ internal fun NexaOwnerSettingsScreen(onClose: () -> Unit, onOpenProfile: () -> U
                     Choice(if (minutes == 0) "Never" else "${minutes}m", autoClose == minutes) {
                         autoClose = minutes
                         NexaPrefs.bubbleAutoCloseMinutes = minutes
+                        NexaBubble.refreshAutoClose()
                     }
                 }
             }
