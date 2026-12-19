@@ -382,7 +382,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         override fun onPartialResults(partialResults: android.os.Bundle?) {
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull().orEmpty()
-            if (text.isNotBlank()) NexaBus.setStatus(text)
+            if (text.isNotBlank()) { NexaBus.setStatus("Listening"); NexaBus.setRecognizedSpeech(text) }
         }
 
         override fun onResults(results: android.os.Bundle?) {
@@ -392,6 +392,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 if (state == NexaState.FOLLOWUP_4S) closeSession() else teardown("empty result")
                 return
             }
+            NexaBus.setRecognizedSpeech(text)
+            main.postDelayed({ NexaBus.clearRecognizedSpeech() }, 3_500L)
             handleCommand(text, speak = true, typed = false)
         }
 
