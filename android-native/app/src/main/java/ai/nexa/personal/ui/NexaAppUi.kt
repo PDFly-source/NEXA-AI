@@ -90,6 +90,8 @@ fun NexaApp() {
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showPermissions by remember { mutableStateOf(false) }
+    var showOwnerSettings by remember { mutableStateOf(false) }
     var showMemoryLearning by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
@@ -347,13 +349,17 @@ fun NexaApp() {
         if (showProfile) {
             ProfileScreen(
                 onClose = { showProfile = false },
+                onPermissions = {
+                    showProfile = false
+                    showPermissions = true
+                },
                 onSelfTest = {
                     showProfile = false
                     showSelfTest = true
                 },
                 onSettings = {
                     showProfile = false
-                    showSettings = true
+                    showOwnerSettings = true
                 },
                 onMemoryLearning = {
                     showProfile = false
@@ -370,6 +376,21 @@ fun NexaApp() {
             SelfTestScreen(
                 onClose = { showSelfTest = false },
                 onRequestMic = { askPermissions() },
+                tick = tick
+            )
+        }
+
+        if (showPermissions) {
+            NexaPermissionsScreen(
+                onClose = { showPermissions = false },
+                onRefresh = { tick++ }
+            )
+        }
+
+        if (showOwnerSettings) {
+            NexaOwnerSettingsScreen(
+                onClose = { showOwnerSettings = false },
+                onOpenProfile = { showOwnerSettings = false; showProfile = true },
                 tick = tick
             )
         }
