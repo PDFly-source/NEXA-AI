@@ -1081,11 +1081,25 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
         NexaQuickTool("Sound Settings", "Adjust ringtone and audio settings", { Intent(android.provider.Settings.ACTION_SOUND_SETTINGS) }),
         NexaQuickTool("Create PDF", "Choose a location to create or save a PDF", { Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, "NEXA-document.pdf") }),
         NexaQuickTool("Pick Image", "Select an image for a supported action", { Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*") }),
-        NexaQuickTool("Manage Apps", "Review installed apps and app permissions", { Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) })
+        NexaQuickTool("Manage Apps", "Review installed apps and app permissions", { Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) }),
+        NexaQuickTool("Airplane Mode", "Open wireless and network settings", { Intent(android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS) }),
+        NexaQuickTool("Mobile Data", "Open mobile network and data settings", { Intent(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS) }),
+        NexaQuickTool("Hotspot & Tethering", "Manage portable hotspot and tethering", { Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS) }),
+        NexaQuickTool("Location Services", "Manage location access and accuracy", { Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS) }),
+        NexaQuickTool("NFC Settings", "Manage NFC and contactless settings", { Intent(android.provider.Settings.ACTION_NFC_SETTINGS) }),
+        NexaQuickTool("Storage Manager", "Review storage usage and free space", { Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS) }),
+        NexaQuickTool("Privacy Dashboard", "Review recent permission access", { Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS) }),
+        NexaQuickTool("Security Settings", "Review device security controls", { Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS) }),
+        NexaQuickTool("Cast & Screen Share", "Open casting and connected display settings", { Intent(android.provider.Settings.ACTION_CAST_SETTINGS) }),
+        NexaQuickTool("Keyboard & Input", "Manage keyboards and input methods", { Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS) }),
+        NexaQuickTool("Language & Region", "Manage device language and regional settings", { Intent(android.provider.Settings.ACTION_LOCALE_SETTINGS) }),
+        NexaQuickTool("Default Apps", "Choose default phone, browser and assistant apps", { Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }),
+        NexaQuickTool("VPN Settings", "Manage VPN connections", { Intent(android.provider.Settings.ACTION_VPN_SETTINGS) }),
+        NexaQuickTool("Print Services", "Manage print services and jobs", { Intent(android.provider.Settings.ACTION_PRINT_SETTINGS) })
     )
     Column {
         Text("Everyday tools", color = NexaText, fontWeight = FontWeight.SemiBold)
-        Text("35 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
+        Text("49 native Android actions · open in Android settings or installed apps; confirm changes on device.", color = NexaMuted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         tools.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
