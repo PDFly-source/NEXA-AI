@@ -51,6 +51,12 @@ jobs:
           grep -q 'MODE_IN_COMMUNICATION' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
           grep -q 'CallStyle.forOngoingCall' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
           grep -q 'AcousticEchoCanceler' android-native/app/src/main/java/ai/nexa/personal/audio/NexaAudio.kt
+          LIVE=android-native/app/src/main/java/ai/nexa/personal/ai/NexaLiveSession.kt
+          grep -q 'Assamese (অসমীয়া)' "$LIVE"
+          grep -q 'Hindi (हिन्दी)' "$LIVE"
+          grep -q 'Assamese-Hindi' "$LIVE"
+          grep -q 'Hindi-English/Hinglish' "$LIVE"
+          grep -q 'three-language code-switching' "$LIVE"
           grep -q 'CallStyle.forOngoingCall' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
           echo "state machine, call style and hardware AEC wired"
 
