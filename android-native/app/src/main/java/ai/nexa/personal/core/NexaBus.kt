@@ -69,6 +69,13 @@ object NexaBus {
     private val _orbReaction = MutableStateFlow("")
     val orbReaction: StateFlow<String> = _orbReaction.asStateFlow()
 
+    // Ephemeral recognition preview only; never written to preferences, database or logs.
+    private val _recognizedSpeech = MutableStateFlow("")
+    val recognizedSpeech: StateFlow<String> = _recognizedSpeech.asStateFlow()
+
+    fun setRecognizedSpeech(text: String) { _recognizedSpeech.value = text.take(240) }
+    fun clearRecognizedSpeech() { _recognizedSpeech.value = "" }
+
     val sessionActive: Boolean
         get() = _state.value != NexaState.PASSIVE_WAKE
 
