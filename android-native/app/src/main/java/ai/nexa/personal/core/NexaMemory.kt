@@ -69,6 +69,12 @@ class NexaMemory private constructor(context: Context) :
             if (builder.isNotEmpty()) builder.append('\n')
             builder.append("Owner preferences learned from explicit statements: ").append(learned)
         }
+        val notes = researchNotes()
+        if (notes.isNotEmpty()) {
+            if (builder.isNotEmpty()) builder.append('\n')
+            builder.append("Owner-approved research notes (source attributed): ")
+            builder.append(notes.take(8).joinToString("; ") { it.second + ": " + it.third.take(240) })
+        }
         return builder.toString()
     }
 
