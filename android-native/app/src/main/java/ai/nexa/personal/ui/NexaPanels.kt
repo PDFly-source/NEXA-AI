@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.ai.NexaRemoteConfig
 import ai.nexa.personal.ai.NexaOllamaClient
+import ai.nexa.personal.ai.NexaLocalModelStore
+import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
 import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
@@ -1075,6 +1077,11 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
+                Text("Local Brain · On this phone", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
+                Text("Import a GGUF model. NEXA stores it privately and runs it with embedded llama.cpp; no Ollama server is required.", color = NexaMuted, fontSize = 12.sp)
+                NexaLocalModelManagerPanel()
+                Spacer(Modifier.height(12.dp))
                 Text("Tasks with your OK", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.", color = NexaMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
@@ -1086,5 +1093,78 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NexaLocalModelManagerPanel() {
+    val context = LocalContext.current
+    var models by remember { mutableStateOf(NexaLocalModelStore.list(context)) }
+    var selected by remember { mutableStateOf(NexaLocalModelRuntimeManager.selectedPath(context)) }
+    var enabled by remember { mutableStateOf(NexaLocalModelRuntimeManager.isEnabled(context)) }
+    var status by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            status = "Importing model…"
+            runCatching { NexaLocalModelStore.import(context, uri) }
+                .onSuccess { model ->
+                    models = NexaLocalModelStore.list(context)
+                    selected = model.file.absolutePath
+                    NexaLocalModelRuntimeManager.setSelectedPath(context, selected)
+                    NexaLocalModelRuntimeManager.setEnabled(context, false)
+                    enabled = false
+                    status = "Imported and SHA-256 checked: " + model.file.name
+                }
+                .onFailure { status = it.message ?: "Model import failed." }
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF22D3EE).copy(alpha = 0.15f)).clickable {
+            picker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*"))
+        }.padding(12.dp), contentAlignment = Alignment.Center) {
+            Text("Import GGUF model", color = NexaText, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (models.isEmpty()) Text("No local models imported yet.", color = NexaMuted, fontSize = 12.sp)
+        models.forEach { model ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(model.file.name, color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(if (selected == model.file.absolutePath) "Selected" else "Use", color = Color(0xFF22D3EE), modifier = Modifier.clickable {
+                        selected = model.file.absolutePath
+                        NexaLocalModelRuntimeManager.setSelectedPath(context, selected)
+                        NexaLocalModelRuntimeManager.setEnabled(context, false)
+                        enabled = false
+                        status = "Model selected. Enable Local Brain to use it."
+                    })
+                    Spacer(Modifier.width(12.dp))
+                    Text("Delete", color = NexaAmber, modifier = Modifier.clickable {
+                        if (NexaLocalModelStore.delete(model, context)) {
+                            models = NexaLocalModelStore.list(context)
+                            selected = NexaLocalModelRuntimeManager.selectedPath(context)
+                            enabled = NexaLocalModelRuntimeManager.isEnabled(context)
+                            status = "Model deleted from NEXA storage."
+                        } else status = "Could not delete model."
+                    })
+                }
+                Text((model.sizeBytes / (1024L * 1024L)).toString() + " MB · SHA-256 " + model.sha256.take(16) + "…", color = NexaMuted, fontSize = 10.sp)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Use embedded Local Brain", color = NexaText, fontSize = 13.sp)
+                Text("No silent cloud fallback when enabled.", color = NexaMuted, fontSize = 10.sp)
+            }
+            Switch(checked = enabled, onCheckedChange = { value ->
+                if (value && selected.isBlank()) {
+                    status = "Import and select a GGUF model first."
+                } else {
+                    enabled = value
+                    NexaLocalModelRuntimeManager.setEnabled(context, value)
+                    status = if (value) "Local Brain selected. First response may take time." else "Local Brain disabled."
+                }
+            })
+        }
+        if (status.isNotBlank()) Text(status, color = NexaGreen, fontSize = 11.sp)
     }
 }
