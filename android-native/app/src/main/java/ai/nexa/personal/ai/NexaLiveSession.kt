@@ -147,14 +147,15 @@ class NexaLiveSession(
 
     /** Map the owner's selected character to a distinct supported Gemini Live voice. */
     private fun voiceName(): String = when (NexaPrefs.voicePreset.lowercase()) {
+        // Keep these IDs aligned with the exact Profile & Memory HTML reference.
+        "male_classic" -> "Fenrir"
         "male_deep" -> "Orus"
         "male_fun" -> "Puck"
-        "female_sweet" -> "Kore"
+        "female_classic" -> "Kore"
+        "female_sweet" -> "Aoede"
         "female_playful" -> "Leda"
         "female_bold" -> "Zephyr"
-        "male_classic" -> "Fenrir"
-        "female_classic" -> "Aoede"
-        else -> if (NexaPrefs.voiceGender.equals("male", true)) VOICE_MALE else VOICE_FEMALE
+        else -> if (NexaPrefs.voiceGender.equals("male", true)) VOICE_MALE else "Kore"
     }
 
     /** Streams one 16 kHz frame up. Frames are ~20 ms, so the turn feels continuous. */
