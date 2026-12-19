@@ -21,14 +21,25 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Report dialog with title/description validation and character counters.
 - Backup wording is honest: account backup remains unavailable and the control is disabled; no fake “saved to account” status is shown.
 
-## Still required before claiming 100% parity
+## Implemented after the first draft review
 
-- Build dedicated Permissions screen instead of routing the Permissions shortcut to Self test.
-- Rebuild Self test to match the reference's two status rows and permission checkup list, with real API-key and profile/memory diagnostics.
-- Build the dedicated Settings screen with Saved by NEXA, Reminders, recognized-speech RAM-only toggle, and 1/3/10-minute/Never bubble auto-close controls.
-- Wire the settings controls to the actual bubble service and recognized-speech display state.
-- Add the HTML's “Saved to your account” behavior only after an authenticated account backup service exists; until then clearly show local-only storage.
-- Validate all seven Gemini voices against a real API key and device audio output. CI cannot prove the acoustic gender/timbre on a physical handset.
+- Dedicated native Permissions screen is present and reads actual Android permission state.
+- Self Test has API-key and Memory/Profile status rows plus a real permission checkup list. Its network diagnosis is now keyed to explicit Run again/permission-result refreshes rather than the UI's 900 ms visual refresh loop.
+- Dedicated Settings screen is present with Saved by NEXA, Reminders, RAM-only recognized-speech display, and Never/1/3/10-minute bubble auto-close controls.
+- Settings and Permissions remain in the periodic UI refresh cycle; the Self Test network request is not restarted by that cycle.
+- Bubble auto-close is suppressed outside PASSIVE_WAKE so active voice sessions are not hidden by the idle timer.
+- Report submission keeps its draft if the native share chooser cannot be opened, and includes the entered title and description in the share text.
+- Gemini voice preview uses streaming AudioTrack output and its in-flight HTTP connection can be cancelled when preview is stopped.
+
+## Still required before claiming 100% parity or release readiness
+
+- Compare every screen's spacing, typography, colors, text, controls, and navigation against the actual owner-supplied HTML in a visual review. The source checklist records the reference filename, but the HTML itself is not present in this repository snapshot.
+- Validate profile photo URI persistence across process death and Android 16 storage/provider behavior.
+- Exercise all seven Gemini voice IDs using a real owner-provided API key and verify audible output on the physical handset; do not expose the key in logs.
+- Confirm reminder facts refresh after writes from every app entry point, not only when the settings screen recomposes.
+- Run Android CI compile, unit tests, and native guard checks. No successful run is recorded for the current head yet.
+- Perform Android 16 device tests for permissions, overlay/bubble visibility, background microphone service, voice interruption, continuous call-style conversation, and Orb reactions.
+- Account backup remains unavailable until an authenticated backup service is designed and approved; keep the UI honest about local-only storage.
 
 ## Safety and release boundaries
 
