@@ -500,7 +500,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettings: () -> Unit, onMemoryLearning: () -> Unit) {
+internal fun ProfileScreen(onClose: () -> Unit, onPermissions: () -> Unit, onSelfTest: () -> Unit, onSettings: () -> Unit, onMemoryLearning: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var firstName by remember { mutableStateOf(NexaPrefs.firstName.ifBlank { NexaPrefs.userName }) }
@@ -560,7 +560,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                             .border(1.dp, Color(0xFF3B454B), RoundedCornerShape(13.dp))
                             .clickable {
                                 when (section) {
-                                    "Permissions" -> onSelfTest()
+                                    "Permissions" -> onPermissions()
                                     "Settings" -> onSettings()
                                     "Report" -> showReport = true
                                 }
