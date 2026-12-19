@@ -1859,7 +1859,7 @@ internal fun NexaReferenceProfileScreen(
     Column(Modifier.fillMaxSize().background(Color(0xFF04040A)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp)) {
         SheetHeader("Profile & Memory", Color(0xFF22D3EE), onClose)
         Spacer(Modifier.height(5.dp))
-        Text("Saved to your account", color = NexaMuted, fontSize = 11.sp)
+        Text("Saved securely on this device", color = NexaMuted, fontSize = 11.sp)
         Spacer(Modifier.height(14.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(88.dp).clip(CircleShape).background(Color(0xFF182B36)).border(1.dp, Color(0xFF22D3EE).copy(alpha=.5f), CircleShape).clickable { photoPicker.launch(arrayOf("image/*")) }, contentAlignment = Alignment.Center) {
@@ -1931,6 +1931,14 @@ internal fun NexaReferenceProfileScreen(
         Label("Memory")
         Text("Always remembered", color=NexaMuted, fontSize=11.sp)
         NexaField(memory, { memory=it }, "Write anything you want NEXA to always remember", modifier=Modifier.fillMaxWidth(), singleLine=false, minHeight=95)
+        Spacer(Modifier.height(6.dp))
+        Text("Saved by NEXA", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
+        val savedMemory = remember { NexaMemory.get(context).factsBlock() }
+        Text(if (savedMemory.isBlank()) "Nothing saved yet." else savedMemory, color=NexaMuted, fontSize=11.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Reminders", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
+        val reminderItems = remember { NexaPrefs.reminderList }
+        Text(if (reminderItems.isEmpty()) "No upcoming reminders" else reminderItems.joinToString("\\n"), color=NexaMuted, fontSize=11.sp)
         Spacer(Modifier.height(12.dp))
         Choice("Save", true) {
             NexaPrefs.firstName=first
