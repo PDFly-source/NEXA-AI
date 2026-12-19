@@ -22,7 +22,7 @@ object NexaAutomation {
 
         createRoutine(text)?.let { (name, steps) ->
             NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } +
-                "${name}|+steps.joinToString(";;")).takeLast(30)
+                "${name}|${steps.joinToString(";;")}").takeLast(30).takeLast(30)
             return "Routine $name saved. Say, run $name, whenever you want."
         }
         val routineName = text.removePrefix("run routine ").removePrefix("run ").removePrefix("execute ")
