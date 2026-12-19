@@ -267,9 +267,19 @@ class NexaLiveSession(
             main.post { callbacks.onInterrupted() }
         }
         content.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let { text ->
+            // Keep the live-call memory path aligned with text chat. Store locally only.
+            try {
+                val memory = NexaMemory.get(ctx)
+                memory.addTurn("owner", text)
+                memory.learnFromOwnerTurn(text)
+            } catch (e: Exception) {
+                Log.w(TAG, "could not persist live owner turn", e)
+            }
             main.post { callbacks.onInputText(text) }
         }
         content.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let { text ->
+            try { NexaMemory.get(ctx).addTurn("nexa", text) }
+            catch (e: Exception) { Log.w(TAG, "could not persist live NEXA turn", e) }
             main.post { callbacks.onOutputText(text) }
         }
         val turn = content.optJSONObject("modelTurn")
