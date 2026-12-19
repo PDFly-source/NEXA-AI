@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -960,6 +962,7 @@ internal fun MemoryLearningScreen(onClose: () -> Unit) {
     var researchBody by remember { mutableStateOf("") }
     var researchUrl by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var confirmClearLearned by remember { mutableStateOf(false) }
 
     fun refresh() {
         preferences = memory.learnedPreferences()
@@ -1056,8 +1059,27 @@ internal fun MemoryLearningScreen(onClose: () -> Unit) {
                 }
                 context.startActivity(Intent.createChooser(share, "Export NEXA memory"))
             }
+            Choice("Clear learned memory", false) { confirmClearLearned = true }
             Choice("Refresh memory", false) { refresh() }
             Spacer(Modifier.height(24.dp))
+        }
+        if (confirmClearLearned) {
+            AlertDialog(
+                onDismissRequest = { confirmClearLearned = false },
+                title = { Text("Clear learned memory?") },
+                text = { Text("This permanently deletes learned preferences and saved research notes on this device. Chat history, saved facts and contact aliases are kept.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        memory.clearLearnedMemory()
+                        confirmClearLearned = false
+                        refresh()
+                        message = "Learned preferences and research notes cleared."
+                    }) { Text("Clear learned memory") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearLearned = false }) { Text("Cancel") }
+                }
+            )
         }
     }
 }
