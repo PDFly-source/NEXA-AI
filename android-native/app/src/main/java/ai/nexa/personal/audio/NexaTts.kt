@@ -111,10 +111,19 @@ class NexaTts(context: Context) {
                 ?: return
             if (voices.isEmpty()) return
             val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
+            // IMPORTANT: "female" contains the substring "male". A plain contains("male")
+            // therefore classified many female engine voices as male and caused every male
+            // preset/preview to sound female. Match explicit voice-name tokens instead.
             val genderMatches = voices.filter { voice ->
                 val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
-                else name.contains("male") || name.contains("man")
+                val femaleName = name.contains("female") || name.contains("woman") ||
+                    Regex("(^|[^a-z])fem([_-]|$)").containsMatchIn(name)
+                val maleName = !femaleName && (
+                    Regex("(^|[^a-z])male([_-]|$)").containsMatchIn(name) ||
+                    name.contains("#male_") || name.contains("-male_") ||
+                    Regex("(^|[^a-z])man([_-]|$)").containsMatchIn(name)
+                )
+                if (wantFemale) femaleName else maleName
             }
             val candidates = genderMatches.ifEmpty { voices }
             // Prefer a voice whose engine name advertises the selected character. Android
