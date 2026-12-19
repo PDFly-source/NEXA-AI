@@ -192,6 +192,8 @@ object NexaAiClient {
         try {
             val memory = NexaMemory.get(ctx)
             memory.addTurn("owner", prompt)
+            // Learn only explicit owner preference statements; never train on NEXA output.
+            memory.learnFromOwnerTurn(prompt)
             memory.addTurn("nexa", answer)
         } catch (_: Exception) {
         }
