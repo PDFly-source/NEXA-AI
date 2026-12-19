@@ -16,7 +16,7 @@ import java.net.URL
  * to a different-sounding device voice.
  */
 object NexaGeminiTtsPreview {
-    private const val MODEL = "gemini-3.8-flash-tts"
+    private const val MODEL = "gemini-2.5-flash-preview-tts"
     private val lock = Any()
     @Volatile private var activeTrack: AudioTrack? = null
 
