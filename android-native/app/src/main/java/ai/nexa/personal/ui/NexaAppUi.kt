@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,8 @@ fun NexaApp() {
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
+    var showReactionTray by remember { mutableStateOf(false) }
+    var reactionNote by remember { mutableStateOf("") }
 
     val accent = Color(accentValue.toInt())
     val micGranted = NexaPerms.mic(context)
@@ -111,6 +114,8 @@ fun NexaApp() {
             delay(2200)
         }
     }
+
+    LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(2600); reactionNote = "" } }
 
     LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
         while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
@@ -159,8 +164,59 @@ fun NexaApp() {
                         amplitude = amplitude,
                         accent = accent,
                         muted = muted,
-                        modifier = Modifier.size(258.dp)
+                        modifier = Modifier.size(258.dp),
+                        onTap = { showReactionTray = !showReactionTray }
                     )
+                    if (showReactionTray || reactionNote.isNotBlank()) {
+                        Column(
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (reactionNote.isNotBlank()) {
+                                Text(
+                                    reactionNote,
+                                    color = NexaText,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xDD171323))
+                                        .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (showReactionTray) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xDD171323))
+                                        .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(18.dp))
+                                        .padding(7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                                ) {
+                                    listOf("❤️ Love", "🤗 Hug", "👍 Like", "🙏 Thanks", "🎉 Yay").forEach { reaction ->
+                                        Text(
+                                            reaction,
+                                            color = NexaText,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    reactionNote = "NEXA  $reaction"
+                                                    showReactionTray = false
+                                                }
+                                                .padding(horizontal = 5.dp, vertical = 9.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "Tap orb for reactions",
+                                    color = NexaMuted,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.clickable { showReactionTray = true }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
