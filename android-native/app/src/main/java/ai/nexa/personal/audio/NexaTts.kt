@@ -6,6 +6,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import ai.nexa.personal.core.NexaPrefs
 import java.util.Locale
 
 /**
@@ -106,14 +107,22 @@ class NexaTts(context: Context) {
         }
         try {
             val wantFemale = gender != "male"
-            val voices = engine.voices ?: return
-            val match = voices.firstOrNull { voice ->
-                val name = voice.name.lowercase(Locale.US)
-                voice.locale.language == locale.language &&
-                    (if (wantFemale) name.contains("female") || name.contains("f") && !name.contains("male")
-                    else name.contains("male") && !name.contains("female"))
+            val voices = engine.voices?.filter { it.locale.language == locale.language }?.sortedBy { it.name.lowercase(Locale.US) }
+                ?: return
+            if (voices.isEmpty()) return
+            val preset = NexaPrefs.voicePreset
+            val index = when (preset) {
+                "male_2", "female_2" -> 1
+                "male_3", "female_3" -> 2
+                else -> 0
             }
-            if (match != null) engine.voice = match
+            val genderMatches = voices.filter { voice ->
+                val name = voice.name.lowercase(Locale.US)
+                if (wantFemale) name.contains("female") || (name.contains("woman") || name.contains("fem"))
+                else name.contains("male") || name.contains("man")
+            }
+            val candidates = genderMatches.ifEmpty { voices }
+            engine.voice = candidates[index.coerceAtMost(candidates.lastIndex)]
         } catch (e: Exception) {
             Log.w(TAG, "voice selection failed", e)
         }
