@@ -158,7 +158,8 @@ fun NexaApp() {
                 Manifest.permission.POST_NOTIFICATIONS,
                 Manifest.permission.READ_CONTACTS,
                 Manifest.permission.CALL_PHONE,
-                Manifest.permission.READ_CALL_LOG
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.BLUETOOTH_CONNECT
             )
         )
     }
