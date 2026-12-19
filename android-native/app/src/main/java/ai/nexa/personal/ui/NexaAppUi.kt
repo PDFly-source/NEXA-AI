@@ -67,7 +67,10 @@ import kotlin.math.sin
 
 internal val NexaPalette = listOf(
     0xFFA855F7L, 0xFF22D3EEL, 0xFF2563EBL, 0xFFEC4899L, 0xFF10B981L, 0xFFF59E0BL,
-    0xFFEF4444L, 0xFFFB7185L, 0xFF34D399L, 0xFF0EA5E9L, 0xFF6366F1L, 0xFFA3E635L
+    0xFFEF4444L, 0xFFFB7185L, 0xFF34D399L, 0xFF0EA5E9L, 0xFF6366F1L, 0xFFA3E635L,
+    0xFF14B8A6L, 0xFF06B6D4L, 0xFF8B5CF6L, 0xFFD946EEL, 0xFFF97316L, 0xFFEAB308L,
+    0xFF84CC16L, 0xFF22C55EL, 0xFF0D9488L, 0xFF3B82F6L, 0xFF4F46E5L, 0xFFBE123CL,
+    0xFFFB923CL, 0xFF2DD4BFL, 0xFFC084FCL, 0xFFF0ABFCL, 0xFF93C5FDL, 0xFFFDA4AEL
 )
 
 @Composable
@@ -97,6 +100,17 @@ fun NexaApp() {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { tick++ }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (NexaPrefs.orbAutoCycle && !showSettings) {
+                val current = NexaPalette.indexOf(accentValue).let { if (it < 0) 0 else it }
+                accentValue = NexaPalette[(current + 1) % NexaPalette.size]
+                NexaPrefs.orbColor = accentValue
+            }
+            delay(2200)
+        }
+    }
 
     LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
         while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
