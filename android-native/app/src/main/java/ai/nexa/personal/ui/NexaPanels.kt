@@ -1,6 +1,7 @@
 package ai.nexa.personal.ui
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
@@ -503,8 +504,20 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
     var voicePreset by remember { mutableStateOf(NexaPrefs.voicePreset) }
     var headsetAutoRoute by remember { mutableStateOf(NexaPrefs.headsetAutoRoute) }
-    val voicePreview = remember(context) { NexaTts(context).also { it.prepare() } }
-    DisposableEffect(voicePreview) { onDispose { voicePreview.stop(); voicePreview.shutdown() } }
+    var photoUri by remember { mutableStateOf(NexaPrefs.profilePhotoUri) }
+    var previewStatus by remember { mutableStateOf("") }
+    var previewBusy by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
+    var reportTitle by remember { mutableStateOf("") }
+    var reportDescription by remember { mutableStateOf("") }
+    val voicePhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            photoUri = uri.toString()
+            NexaPrefs.profilePhotoUri = photoUri
+        }
+    }
+    DisposableEffect(Unit) { onDispose { NexaGeminiTtsPreview.stop() } }
     var key by remember { mutableStateOf(NexaPrefs.geminiKey) }
     var showKey by remember { mutableStateOf(false) }
     var rememberKey by remember { mutableStateOf(true) }
@@ -544,14 +557,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                                 when (section) {
                                     "Permissions" -> onSelfTest()
                                     "Settings" -> onSettings()
-                                    "Report" -> {
-                                        val report = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "NEXA feedback / bug report")
-                                            putExtra(Intent.EXTRA_TEXT, "NEXA version: 1.0.9\\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\\n\\nDescribe the issue or suggestion:\\n")
-                                        }
-                                        try { context.startActivity(Intent.createChooser(report, "Send NEXA report")) } catch (_: Exception) { }
-                                    }
+                                    "Report" -> showReport = true
                                 }
                             }
                             .padding(vertical = 12.dp, horizontal = 5.dp),
@@ -560,6 +566,30 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                         Text(section, color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF28484B))
+                        .border(1.dp, Color(0xFF5AC7C1).copy(alpha = 0.55f), CircleShape)
+                        .clickable { voicePhotoPicker.launch(arrayOf("image/*")) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val photo = remember(photoUri) {
+                        if (photoUri.isBlank()) null else runCatching {
+                            context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it) }
+                        }.getOrNull()
+                    }
+                    if (photo != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = photo.asImageBitmap(), contentDescription = "Profile photo",
+                            modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    } else Text("＋", color = NexaText, fontSize = 30.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Tap to choose profile photo", color = NexaMuted, fontSize = 12.sp,
+                    modifier = Modifier.clickable { voicePhotoPicker.launch(arrayOf("image/*")) })
             }
             Spacer(Modifier.height(12.dp))
 
@@ -629,7 +659,28 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                                         voicePreset = option.third
                                         NexaPrefs.voiceGender = option.second
                                         NexaPrefs.voicePreset = option.third
-                                        voicePreview.speak("Hello. I am NEXA, your personal assistant, created by PKD Developer.", NexaPrefs.language, option.second)
+                                        if (key.isBlank()) {
+                                            previewStatus = "Add and save your Google AI Studio API key to preview this voice."
+                                        } else {
+                                            previewBusy = true
+                                            previewStatus = "Generating ${option.first} preview…"
+                                            scope.launch {
+                                                val geminiVoice = when (option.third) {
+                                                    "male_classic" -> "Fenrir"
+                                                    "male_deep" -> "Orus"
+                                                    "male_fun" -> "Puck"
+                                                    "female_classic" -> "Kore"
+                                                    "female_sweet" -> "Aoede"
+                                                    "female_playful" -> "Leda"
+                                                    "female_bold" -> "Zephyr"
+                                                    else -> "Kore"
+                                                }
+                                                previewStatus = withContext(Dispatchers.IO) {
+                                                    NexaGeminiTtsPreview.speak(key.trim(), "Hello. I am NEXA, your personal assistant, created by PKD Developer.", geminiVoice)
+                                                }
+                                                previewBusy = false
+                                            }
+                                        }
                                     }.padding(top = 3.dp))
                             }
                         }
@@ -638,6 +689,14 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                 }
             }
 
+            if (previewStatus.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(previewStatus, color = if (previewStatus.startsWith("Preview played")) NexaGreen else NexaMuted, fontSize = 11.sp)
+            }
+            if (previewBusy) {
+                Spacer(Modifier.height(4.dp))
+                Text("Please wait while the selected voice is generated…", color = NexaMuted, fontSize = 10.sp)
+            }
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -924,6 +983,48 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (showReport) {
+        AlertDialog(
+            onDismissRequest = { showReport = false },
+            title = { Text("Report", color = NexaText) },
+            text = {
+                Column {
+                    Text("Tell us what went wrong", color = NexaMuted, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Title", color = NexaText, modifier = Modifier.weight(1f))
+                        Text("${reportTitle.length}/100", color = NexaMuted, fontSize = 11.sp)
+                    }
+                    NexaField(reportTitle, { reportTitle = it.take(100) }, "Where is the problem?", modifier = Modifier.fillMaxWidth())
+                    Text("3 to 100 characters", color = NexaMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Description", color = NexaText, modifier = Modifier.weight(1f))
+                        Text("${reportDescription.length}/2000", color = NexaMuted, fontSize = 11.sp)
+                    }
+                    NexaField(reportDescription, { reportDescription = it.take(2000) }, "Describe in detail how the problem happened", modifier = Modifier.fillMaxWidth(), singleLine = false, minHeight = 110)
+                    Text("10 to 2000 characters", color = NexaMuted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (reportTitle.trim().length < 3 || reportDescription.trim().length < 10) {
+                        NexaBus.setStatus("Report title needs 3 characters and description needs 10 characters.")
+                    } else {
+                        val report = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "NEXA: " + reportTitle.trim())
+                            putExtra(Intent.EXTRA_TEXT, "Title: ${reportTitle.trim()}\\nDescription: ${reportDescription.trim()}\\nApp: 1.0.10\\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(report, "Send NEXA report")) }
+                        reportTitle = ""; reportDescription = ""; showReport = false
+                    }
+                }) { Text("Submit", color = Color(0xFF22D3EE)) }
+            },
+            dismissButton = { TextButton(onClick = { showReport = false }) { Text("Cancel", color = NexaText) } },
+            containerColor = Color(0xFF151B20)
+        )
     }
 }
 
