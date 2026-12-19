@@ -6,7 +6,6 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.graphics.Path
-import android.view.accessibility.AccessibilityGestureEvent
 import java.util.Locale
 
 /**
