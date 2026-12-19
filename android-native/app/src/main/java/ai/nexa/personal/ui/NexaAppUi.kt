@@ -83,6 +83,7 @@ fun NexaApp() {
     val messages by NexaBus.messages.collectAsState()
     val muted by NexaBus.muted.collectAsState()
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
+    val orbReaction by NexaBus.orbReaction.collectAsState()
 
     var accentValue by remember { mutableLongStateOf(NexaPrefs.orbColor) }
     var showSettings by remember { mutableStateOf(false) }
@@ -95,6 +96,7 @@ fun NexaApp() {
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
     var reactionNote by remember { mutableStateOf("") }
+    var reactionEmoji by remember { mutableStateOf("❤️") }
 
     val accent = Color(accentValue.toInt())
     val micGranted = NexaPerms.mic(context)
@@ -115,7 +117,32 @@ fun NexaApp() {
         }
     }
 
-    LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(2600); reactionNote = "" } }
+    LaunchedEffect(orbReaction) {
+        if (orbReaction.isNotBlank()) {
+            val parts = orbReaction.split("|", limit = 2)
+            val kind = parts.firstOrNull().orEmpty()
+            reactionEmoji = when (kind) {
+                "hug" -> "🤗"
+                "kiss" -> "😘"
+                "like" -> "👍"
+                "thanks" -> "🙏"
+                "celebrate" -> "🎉"
+                "laugh" -> "😂"
+                "comfort" -> "🫶"
+                "cheer" -> "✨"
+                "surprise" -> "😮"
+                "thinking" -> "💭"
+                "heart", "love" -> "❤️"
+                else -> "💖"
+            }
+            reactionNote = parts.getOrNull(1).orEmpty().ifBlank { "I’m right here with you." }
+            showReactionTray = false
+            delay(5200)
+            reactionNote = ""
+            NexaBus.clearOrbReaction()
+        }
+    }
+    LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
 
     LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
         while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
@@ -174,7 +201,7 @@ fun NexaApp() {
                         ) {
                             if (reactionNote.isNotBlank()) {
                                 Text(
-                                    reactionNote,
+                                    "$reactionEmoji  NEXA · $reactionNote",
                                     color = NexaText,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -200,7 +227,8 @@ fun NexaApp() {
                                             fontSize = 10.sp,
                                             modifier = Modifier.clip(RoundedCornerShape(14.dp))
                                                 .clickable {
-                                                    reactionNote = "NEXA  $reaction"
+                                                    reactionEmoji = reaction.substringBefore(" ")
+                                                    reactionNote = when (reaction.substringAfter(" ", "")) { "Love" -> "Sending you warmth."; "Hug" -> "A big virtual hug for you."; "Like" -> "That gets my approval!"; "Thanks" -> "Always happy to help."; else -> "Let’s celebrate!" }
                                                     showReactionTray = false
                                                 }
                                                 .padding(horizontal = 5.dp, vertical = 9.dp)
