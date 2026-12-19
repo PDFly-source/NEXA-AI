@@ -54,6 +54,8 @@ object NexaTools {
     const val READ_SCREEN = "read_screen"
     const val TAP_TEXT = "tap_text"
     const val TYPE_TEXT = "type_text"
+    const val TAP_COORDINATE = "tap_coordinate"
+    const val SWIPE_SCREEN = "swipe_screen"
     const val OPEN_URL = "open_url"
     const val WEB_SEARCH = "web_search"
     const val MAP_LOCATION = "map_location"
@@ -68,7 +70,7 @@ object NexaTools {
     fun names(): List<String> = listOf(
         OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG, SET_ALARM,
         SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
-        RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, OPEN_URL, WEB_SEARCH,
+        RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, TAP_COORDINATE, SWIPE_SCREEN, OPEN_URL, WEB_SEARCH,
         MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION
     )
 
@@ -94,6 +96,8 @@ object NexaTools {
         tools.put(fn(READ_SCREEN, "Reads the text currently on the screen through accessibility.", JSONObject(), listOf()))
         tools.put(fn(TAP_TEXT, "Taps the on-screen control whose label matches.", obj("text" to str("Visible label to tap")), listOf("text")))
         tools.put(fn(TYPE_TEXT, "Types into the focused text field on screen.", obj("text" to str("Text to type")), listOf("text")))
+        tools.put(fn(TAP_COORDINATE, "Taps a screen coordinate only after the owner explicitly asks.", obj("x" to num("Horizontal screen coordinate"), "y" to num("Vertical screen coordinate")), listOf("x", "y")))
+        tools.put(fn(SWIPE_SCREEN, "Swipes between screen coordinates only after the owner explicitly asks.", obj("from_x" to num("Start x"), "from_y" to num("Start y"), "to_x" to num("End x"), "to_y" to num("End y")), listOf("from_x", "from_y", "to_x", "to_y")))
         tools.put(fn(OPEN_URL, "Opens a web link in the browser.", obj("url" to str("Full https URL")), listOf("url")))
         tools.put(fn(WEB_SEARCH, "Runs a live web search.", obj("query" to str("What to search for")), listOf("query")))
         tools.put(fn(MAP_LOCATION, "Opens a place in the maps app.", obj("place" to str("Place or address")), listOf("place")))
@@ -127,6 +131,17 @@ object NexaTools {
         if (text.isBlank()) return "What should I type?"
         val ok = NexaAccessibilityService.instance?.typeText(text) == true
         return if (ok) "Typed it." else "No text field is focused on this screen."
+    }
+    private fun tapCoordinate(x: Float, y: Float): String {
+        if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
+        val ok = NexaAccessibilityService.instance?.tapAt(x, y) == true
+        return if (ok) "Tapped that screen position." else "Screen gesture unavailable. Check NEXA Accessibility."
+    }
+
+    private fun swipeScreen(fromX: Float, fromY: Float, toX: Float, toY: Float): String {
+        if (listOf(fromX, fromY, toX, toY).any { it < 0f }) return "Give me valid start and end coordinates."
+        val ok = NexaAccessibilityService.instance?.swipe(fromX, fromY, toX, toY) == true
+        return if (ok) "Swiped the screen." else "Screen swipe unavailable. Check NEXA Accessibility."
     }
 
     private fun openUrl(app: Context, url: String): String {
@@ -323,6 +338,8 @@ object NexaTools {
                 READ_SCREEN -> readScreen()
                 TAP_TEXT -> tapText(a.optString("text"))
                 TYPE_TEXT -> typeText(a.optString("text"))
+                TAP_COORDINATE -> tapCoordinate(a.optDouble("x", -1.0).toFloat(), a.optDouble("y", -1.0).toFloat())
+                SWIPE_SCREEN -> swipeScreen(a.optDouble("from_x", -1.0).toFloat(), a.optDouble("from_y", -1.0).toFloat(), a.optDouble("to_x", -1.0).toFloat(), a.optDouble("to_y", -1.0).toFloat())
                 OPEN_URL -> openUrl(app, a.optString("url"))
                 WEB_SEARCH -> webSearch(app, a.optString("query"))
                 MAP_LOCATION -> mapLocation(app, a.optString("place"))
