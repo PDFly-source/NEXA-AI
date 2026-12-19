@@ -53,7 +53,20 @@ object NexaAiClient {
         val text = prompt.trim()
         if (text.isEmpty()) return null
 
-        // Ollama mode is an explicit local-model choice. Never silently send its prompt to
+        // Embedded GGUF mode is the primary fully-on-device brain. When selected, never
+        // send prompts to Ollama or a cloud provider if the model is missing or fails.
+        if (NexaPrefs.localModelEnabled) {
+            lastError = null
+            val answer = NexaLocalModelRuntimeManager.answer(ctx, text, languageName(lang))
+            if (!answer.isNullOrBlank()) {
+                remember(ctx, text, answer)
+                return answer.trim()
+            }
+            lastError = "Embedded Local Brain could not load or run the selected GGUF model. Check model compatibility and available RAM."
+            return null
+        }
+
+        // Ollama mode is a separate explicit local-server choice. Never silently send its prompt to
         // Gemini if the owner-managed Ollama server is unavailable.
         if (NexaPrefs.ollamaEnabled) {
             val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
