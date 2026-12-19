@@ -1058,11 +1058,20 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
         NexaQuickTool("Timer", "Create a timer in the clock app", { Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, 60) }),
         NexaQuickTool("Device Settings", "Open Android system settings", { Intent(android.provider.Settings.ACTION_SETTINGS) }),
         NexaQuickTool("Share", "Choose an app to share text or a link", { Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shared from NEXA") }),
-        NexaQuickTool("Choose File", "Pick a document from device storage", { Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*") })
+        NexaQuickTool("Choose File", "Pick a document from device storage", { Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*") }),
+        NexaQuickTool("Contacts", "Open contacts to find or review a person", { Intent(Intent.ACTION_VIEW, Uri.parse("content://contacts/people/")) }),
+        NexaQuickTool("Photo Gallery", "Choose a photo from your gallery", { Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI) }),
+        NexaQuickTool("Voice Recorder", "Open a compatible audio recorder", { Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION) }),
+        NexaQuickTool("Browser", "Open your default browser", { Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")) }),
+        NexaQuickTool("Location", "Open maps at your current location", { Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?z=16")) }),
+        NexaQuickTool("Wi-Fi Settings", "Manage Wi-Fi in Android settings", { Intent(android.provider.Settings.ACTION_WIFI_SETTINGS) }),
+        NexaQuickTool("Bluetooth Settings", "Manage Bluetooth in Android settings", { Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) }),
+        NexaQuickTool("App Settings", "Review NEXA permissions and storage", { Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)) }),
+        NexaQuickTool("Display Settings", "Adjust display and brightness settings", { Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS) })
     )
     Column {
         Text("Everyday tools", color = NexaText, fontWeight = FontWeight.SemiBold)
-        Text("12 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
+        Text("22 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         tools.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
