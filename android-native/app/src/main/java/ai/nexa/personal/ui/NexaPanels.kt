@@ -574,7 +574,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                 "Female voice" to listOf(
                     Triple("Classic", "female", "female_classic"),
                     Triple("Sweet", "female", "female_sweet"),
-                    Triple("Playful", "female", "female_playful"),
+                    Triple("Fun", "female", "female_playful"),
                     Triple("Bold", "female", "female_bold")
                 )
             )
