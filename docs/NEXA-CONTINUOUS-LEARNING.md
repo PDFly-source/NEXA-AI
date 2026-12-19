@@ -13,6 +13,8 @@ NEXA improves how it understands and assists its owner over repeated conversatio
 - The learned preference context is injected into future NEXA model prompts.
 - The owner can pause continuous preference learning from the Memory & Learning screen through `continuousLearningEnabled`. Pausing does not erase existing memory.
 - The Memory & Learning screen lists learned preferences, supports correction and forgetting, and lists owner-approved source-attributed research notes with delete controls.
+- The owner can export learned preferences and approved research notes through the Android share sheet.
+- The owner can clear learned preferences and approved research notes separately; chat history, saved facts and contact aliases are preserved.
 - Correcting or forgetting a learned preference also redacts its old exact text from retained conversation turns where it appears.
 - Research notes are stored locally with an HTTPS source URL and are included in future model context.
 - Memory is local to the app's private storage; this branch adds no telemetry or cloud upload for conversation history.
@@ -29,7 +31,7 @@ NEXA improves how it understands and assists its owner over repeated conversatio
 
 ## Future work
 
-- Add export for learned preferences and research notes, plus a complete privacy/retention controls page.
+- Add a fuller privacy/retention controls page and retention policy options for conversation history.
 - Add a richer multilingual correction/feedback classifier; current extraction is deliberately conservative and pattern-based.
 - Add database migration, correction/forget redaction and live voice transcript-buffer instrumentation tests.
 - Improve Roman Assamese/Hinglish preference extraction and confidence scoring; current unit tests cover explicit English, Assamese and Hindi statements plus sensitive-content exclusions.
