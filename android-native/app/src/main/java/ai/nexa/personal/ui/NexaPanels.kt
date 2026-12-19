@@ -1036,11 +1036,15 @@ internal fun ProfileScreen(onClose: () -> Unit, onPermissions: () -> Unit, onSel
                         val report = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "NEXA: " + reportTitle.trim())
-                            putExtra(Intent.EXTRA_TEXT, "Title: ${reportTitle.trim()}\\nDescription: ${reportDescription.trim()}\\nApp: 1.0.10\\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                            putExtra(Intent.EXTRA_TEXT, "Title: \${reportTitle.trim()}\nDescription: \${reportDescription.trim()}\nApp: 1.0.10\nDevice: \${android.os.Build.MANUFACTURER} \${android.os.Build.MODEL}")
                         }
                         val chooser = Intent.createChooser(report, "Send NEXA report")
-                        runCatching { context.startActivity(chooser) }
-                        reportTitle = ""; reportDescription = ""; showReport = false
+                        val launched = runCatching { context.startActivity(chooser) }
+                        if (launched.isSuccess) {
+                            reportTitle = ""; reportDescription = ""; showReport = false
+                        } else {
+                            NexaBus.setStatus("Could not open the report share sheet. Please try again.")
+                        }
                     }
                 }) { Text("Submit", color = Color(0xFF22D3EE)) }
             },
