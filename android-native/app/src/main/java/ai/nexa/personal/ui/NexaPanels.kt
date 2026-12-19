@@ -1085,7 +1085,7 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
     )
     Column {
         Text("Everyday tools", color = NexaText, fontWeight = FontWeight.SemiBold)
-        Text("36 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
+        Text("35 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         tools.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
