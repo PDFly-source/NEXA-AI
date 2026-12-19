@@ -63,7 +63,7 @@ class NexaMemory private constructor(context: Context) :
             if (builder.isNotEmpty()) builder.append('\n')
             builder.append("Saved facts: ").append(facts)
         }
-        val learned = learnedPreferencesBlock()
+        val learned = if (NexaPrefs.continuousLearningEnabled) learnedPreferencesBlock() else ""
         if (learned.isNotEmpty()) {
             if (builder.isNotEmpty()) builder.append('\n')
             builder.append("Owner preferences learned from explicit statements: ").append(learned)
@@ -102,6 +102,7 @@ class NexaMemory private constructor(context: Context) :
      * to trusted knowledge automatically. Sensitive strings are excluded from this extractor.
      */
     fun learnFromOwnerTurn(raw: String): Int {
+        if (!NexaPrefs.continuousLearningEnabled) return 0
         val text = raw.trim().replace(Regex("\\s+"), " ").take(1200)
         if (text.length < 8 || text.length > 1200) return 0
         val lower = text.lowercase()
