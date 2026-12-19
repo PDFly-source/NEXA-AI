@@ -487,7 +487,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettings: () -> Unit) {
+internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettings: () -> Unit, onMemoryLearning: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
@@ -553,6 +553,21 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                 }
             }
             Spacer(Modifier.height(12.dp))
+
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF282033)).border(1.dp, Color(0xFFA855F7).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .clickable { onMemoryLearning() }.padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Memory & Learning", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("See what NEXA learned, correct or forget it, and manage research notes.", color = NexaMuted, fontSize = 11.sp)
+                    }
+                    Text("Open  ›", color = Color(0xFFC084FC), fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
 
             Label("Your name")
             NexaField(
