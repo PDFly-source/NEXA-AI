@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -666,9 +667,9 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                                             previewStatus = "Generating ${option.first} preview…"
                                             scope.launch {
                                                 val geminiVoice = when (option.third) {
-                                                    "male_classic" -> "Fenrir"
-                                                    "male_deep" -> "Orus"
-                                                    "male_fun" -> "Puck"
+                                                    "male_classic" -> "Puck"
+                                                    "male_deep" -> "Charon"
+                                                    "male_fun" -> "Fenrir"
                                                     "female_classic" -> "Kore"
                                                     "female_sweet" -> "Aoede"
                                                     "female_playful" -> "Leda"
