@@ -102,12 +102,23 @@ object NexaLocalModelRuntimeManager {
     fun answer(context: Context, prompt: String, language: String): String? {
         if (!isEnabled(context)) return null
         val path = selectedPath(context)
-        val file = File(path)
-        if (!file.isFile || !file.name.endsWith(".gguf", true)) return null
+        if (path.isBlank()) return null
+        val root = NexaLocalModelStore.directory(context).canonicalFile
+        val file = try { File(path).canonicalFile } catch (_: Exception) { return null }
+        // Never let a stale or modified preference point the native loader outside app-private storage.
+        if (file.parentFile != root || !file.isFile || !file.name.endsWith(".gguf", true)) return null
+        if (file.length() < 8L || file.length() > 12L * 1024L * 1024L * 1024L) return null
+        try {
+            file.inputStream().use { input ->
+                val magic = ByteArray(4)
+                if (input.read(magic) != 4 || !magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) return null
+            }
+        } catch (_: Exception) { return null }
         return try {
             kotlinx.coroutines.runBlocking {
                 if (loadedPath != file.absolutePath) {
                     runtime.unload()
+                    loadedPath = null
                     if (!runtime.load(file)) return@runBlocking null
                     loadedPath = file.absolutePath
                 }
