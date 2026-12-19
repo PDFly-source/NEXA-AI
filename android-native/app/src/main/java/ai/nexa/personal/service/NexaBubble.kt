@@ -44,7 +44,7 @@ class NexaBubble private constructor(
     private fun resetAutoClose() {
         main.removeCallbacks(autoClose)
         val minutes = NexaPrefs.bubbleAutoCloseMinutes
-        if (minutes > 0 && view != null) main.postDelayed(autoClose, minutes * 60_000L)
+        if (minutes > 0 && view != null && state == NexaState.PASSIVE_WAKE) main.postDelayed(autoClose, minutes * 60_000L)
     }
 
     /** Apply a changed idle timeout immediately without touching the active voice session. */
@@ -115,10 +115,16 @@ class NexaBubble private constructor(
     }
 
     fun update(state: NexaState, amplitude: Float, muted: Boolean) {
+        val previousState = this.state
         this.state = state
         this.amplitude = amplitude
         this.muted = muted
         main.post {
+            if (state != NexaState.PASSIVE_WAKE) {
+                main.removeCallbacks(autoClose)
+            } else if (previousState != NexaState.PASSIVE_WAKE) {
+                resetAutoClose()
+            }
             view?.let {
                 it.state = state
                 it.amplitude = amplitude
