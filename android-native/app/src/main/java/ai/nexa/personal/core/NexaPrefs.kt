@@ -84,6 +84,10 @@ object NexaPrefs {
         get() = p().getLong("orb_color", 0xFFA855F7L)
         set(value) = p().edit().putLong("orb_color", value).apply()
 
+    var orbAutoCycle: Boolean
+        get() = p().getBoolean("orb_auto_cycle", false)
+        set(value) = p().edit().putBoolean("orb_auto_cycle", value).apply()
+
     var heyNexa: Boolean
         get() = p().getBoolean("hey_nexa", false)
         set(value) = p().edit().putBoolean("hey_nexa", value).apply()
