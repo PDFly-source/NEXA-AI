@@ -50,6 +50,15 @@ object NexaPrefs {
         get() = p().getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
         set(value) = p().edit().putString("gemini_key", value.trim()).apply()
 
+    /** In-process GGUF model selection; Local mode never sends inference over the network. */
+    var localModelEnabled: Boolean
+        get() = p().getBoolean("local_model_enabled", false)
+        set(value) = p().edit().putBoolean("local_model_enabled", value).apply()
+
+    var localModelPath: String
+        get() = p().getString("local_model_path", "").orEmpty()
+        set(value) = p().edit().putString("local_model_path", value).apply()
+
     /** Ollama-compatible local server. Keep local mode opt-in and never cloud-fallback silently. */
     var ollamaEnabled: Boolean
         get() = p().getBoolean("ollama_enabled", false)
