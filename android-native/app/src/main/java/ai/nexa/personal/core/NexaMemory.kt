@@ -208,6 +208,20 @@ class NexaMemory private constructor(context: Context) :
         catch (e: Exception) { Log.w(TAG, "deleteResearchNote failed", e) }
     }
 
+    /** Clear only learned preferences and owner-approved research notes; keep chat/facts/aliases. */
+    fun clearLearnedMemory() {
+        try {
+            val db = writableDatabase
+            val oldValues = ArrayList<String>()
+            db.rawQuery("SELECT body FROM learned_preferences", null).use { c ->
+                while (c.moveToNext()) oldValues.add(c.getString(0))
+            }
+            oldValues.forEach { redactLearnedTextFromTurns(it) }
+            db.delete("learned_preferences", null, null)
+            db.delete("knowledge_notes", null, null)
+        } catch (e: Exception) { Log.w(TAG, "clearLearnedMemory failed", e) }
+    }
+
     fun learnedPreferencesBlock(limit: Int = 20): String {
         val out = StringBuilder()
         try {
