@@ -19,11 +19,13 @@ object NexaGeminiTtsPreview {
     private const val MODEL = "gemini-2.5-flash-preview-tts"
     private val lock = Any()
     @Volatile private var activeTrack: AudioTrack? = null
+    @Volatile private var activeConnection: HttpURLConnection? = null
 
     fun speak(apiKey: String, text: String, voiceName: String): String {
         if (apiKey.isBlank()) return "Add and save your Google AI Studio API key before previewing voices."
         stop()
         val connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent").openConnection() as HttpURLConnection)
+        synchronized(lock) { activeConnection = connection }
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 15_000
@@ -69,6 +71,9 @@ object NexaGeminiTtsPreview {
             return "Voice preview error: " + (e.message ?: e.javaClass.simpleName)
         } finally {
             connection.disconnect()
+            synchronized(lock) {
+                if (activeConnection === connection) activeConnection = null
+            }
         }
     }
 
@@ -79,6 +84,8 @@ object NexaGeminiTtsPreview {
             runCatching { activeTrack?.stop() }
             runCatching { activeTrack?.release() }
             activeTrack = null
+            runCatching { activeConnection?.disconnect() }
+            activeConnection = null
         }
     }
 
