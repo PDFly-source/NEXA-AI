@@ -49,7 +49,7 @@ object NexaAiClient {
     fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
 
     /** Returns the spoken-sized answer, or null when there is no key or no answer. */
-    fun ask(ctx: Context, prompt: String, lang: String): String? {
+    fun ask(ctx: Context, prompt: String, lang: String, onLocalToken: (String) -> Unit = {}): String? {
         val text = prompt.trim()
         if (text.isEmpty()) return null
 
