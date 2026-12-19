@@ -125,11 +125,24 @@ class NexaMemory private constructor(context: Context) :
             Regex("(?i)^(?:याद रखना|इसे याद रखना|हमेशा याद रखना)\\s*[:,-]?\\s*(.{4,220})$"),
             Regex("(?i)^(?:mujhe pasand hai|mujhe pasand nahi hai|hamesha)\\s+(.{4,180})$")
         )
-        val candidate = patterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.getOrNull(1) }?.trim()
-            ?.trimEnd('.', '!', '?')
+        val match = patterns.firstNotNullOfOrNull { it.find(text) }
+        var candidate = match?.groupValues?.getOrNull(1)?.trim()?.trimEnd('.', '!', '?')
         if (candidate.isNullOrBlank()) return 0
-        val key = candidate.lowercase().replace(Regex("[^a-z0-9\\u0980-\\u09FF]+"), "_").trim('_').take(64)
+
+        // Preserve a stable key for the same preference so a correction replaces it,
+        // rather than creating another competing memory entry.
+        val statement = text.lowercase()
+        val isNegative = listOf("i don't like", "i do not like", "mujhe pasand nahi hai").any { statement.startsWith(it) }
+        val keySource = when {
+            statement.startsWith("i prefer ") -> candidate.substringBefore(" to ").substringBefore(" over ")
+            statement.startsWith("i like ") || statement.startsWith("i love ") || statement.startsWith("i don't like ") ||
+                statement.startsWith("i do not like ") || statement.startsWith("mujhe pasand hai ") ||
+                statement.startsWith("mujhe pasand nahi hai ") -> candidate
+            else -> candidate
+        }
+        val key = keySource.lowercase().replace(Regex("[^a-z0-9\\u0980-\\u09FF]+"), "_").trim('_').take(64)
         if (key.length < 4) return 0
+        if (isNegative && candidate.startsWith("don't ", ignoreCase = true)) candidate = candidate.removePrefix("don't ").trim()
         return try {
             writableDatabase.insertWithOnConflict("learned_preferences", null, ContentValues().apply {
                 put("name", key)
