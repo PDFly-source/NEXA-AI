@@ -26,6 +26,7 @@ import ai.nexa.personal.ai.NexaLiveSession
 import ai.nexa.personal.ai.NexaRouter
 import ai.nexa.personal.ai.NexaTools
 import ai.nexa.personal.audio.NexaAudio
+import ai.nexa.personal.audio.NexaAudioRoute
 import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
@@ -57,6 +58,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var recognizer: SpeechRecognizer? = null
     private var live: NexaLiveSession? = null
     private var playback: NexaPlayback? = null
+    private var audioRoute: NexaAudioRoute? = null
     private var liveAudio: NexaAudio? = null
     private var liveFrames = 0
     private val vad = NexaVad()
@@ -275,6 +277,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     @SuppressLint("MissingPermission")
     private fun startRecogniser() {
+        ensureAudioRoute()
         if (muted) {
             setState(NexaState.ACTIVE_LISTENING)
             NexaBus.setStatus("Muted")
@@ -536,6 +539,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
         stopRecognizer()
         stopBargeMonitor()
         stopLive()
+        audioRoute?.stop()
+        audioRoute = null
         try {
             tts?.stop()
         } catch (_: Exception) {
@@ -576,6 +581,17 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
     }
 
+    /** Acquire communication focus and let Android select a connected headset route. */
+    private fun ensureAudioRoute() {
+        if (audioRoute != null) return
+        val route = NexaAudioRoute(this)
+        if (route.start()) {
+            audioRoute = route
+        } else {
+            NexaBus.setStatus("Audio focus unavailable; using current Android audio route")
+        }
+    }
+
     // ------------------------------------------------------------------ live speech-to-speech
 
     /**
@@ -584,6 +600,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
      * about a developer error.
      */
     private fun startLive(): Boolean {
+        ensureAudioRoute()
         if (live?.isReady == true) {
             startLiveMic()
             return true
