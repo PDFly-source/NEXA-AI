@@ -192,6 +192,17 @@ class NexaLiveSession(
         }
     }
 
+    /** Flush server-side VAD audio when capture is paused or handed to another owner. */
+    fun endAudioStream() {
+        val ws = socket ?: return
+        if (!setupDone || closed) return
+        try {
+            ws.send(JSONObject().put("realtimeInput", JSONObject().put("audioStreamEnd", true)).toString())
+        } catch (e: Exception) {
+            Log.w(TAG, "audio stream end failed", e)
+        }
+    }
+
     fun close() {
         closed = true
         open = false
@@ -209,6 +220,13 @@ class NexaLiveSession(
             JSONObject(json)
         } catch (e: Exception) {
             Log.w(TAG, "bad frame", e)
+            return
+        }
+        if (root.has("error")) {
+            val error = root.optJSONObject("error")
+            val reason = error?.optString("message").orEmpty().ifBlank { "Live voice setup was rejected" }
+            Log.w(TAG, "Live API error: $reason")
+            main.post { callbacks.onClosed(reason.take(180)) }
             return
         }
         if (root.has("setupComplete")) {
@@ -320,8 +338,8 @@ class NexaLiveSession(
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
         // Gemini Developer API native-audio Live model. Keep the supported v1beta WebSocket path.
-        const val MODEL_PRIMARY = "models/gemini-4-live"
-        const val MODEL_FALLBACK = "models/gemini-3.8-live"
+        const val MODEL_PRIMARY = "models/gemini-3.8-live"
+        const val MODEL_FALLBACK = "models/gemini-live-2.5-flash-native-audio"
         val MODELS = listOf(MODEL_PRIMARY, MODEL_FALLBACK)
 
         const val VOICE_FEMALE = "Aoede"
