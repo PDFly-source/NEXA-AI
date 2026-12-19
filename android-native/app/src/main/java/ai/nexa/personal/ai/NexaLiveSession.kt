@@ -93,6 +93,14 @@ class NexaLiveSession(
         generation.put("responseModalities", JSONArray().put("AUDIO"))
         generation.put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voiceName()))))
         setup.put("generationConfig", generation)
+        // Make server-side turn detection explicit for predictable voice turn completion.
+        setup.put("realtimeInputConfig", JSONObject().put(
+            "automaticActivityDetection",
+            JSONObject()
+                .put("startOfSpeechSensitivity", "START_SENSITIVITY_LOW")
+                .put("endOfSpeechSensitivity", "END_SENSITIVITY_LOW")
+                .put("silenceDurationMs", 700)
+        ))
 
         setup.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", liveSystemPrompt()))))
 
@@ -143,7 +151,8 @@ class NexaLiveSession(
         val chunk = JSONObject()
             .put("mimeType", "audio/pcm;rate=16000")
             .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
-        val message = JSONObject().put("realtimeInput", JSONObject().put("mediaChunks", JSONArray().put(chunk)))
+        // Use the current Live API realtimeInput.audio payload rather than the legacy mediaChunks wrapper.
+        val message = JSONObject().put("realtimeInput", JSONObject().put("audio", chunk))
         try {
             ws.send(message.toString())
         } catch (e: Exception) {
