@@ -108,17 +108,7 @@ class NexaTts(context: Context) {
         try {
             // Presets must change the actual local preview even on Android engines whose
             // installed voice catalogue exposes only one gender-labelled voice.
-            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
-            val (pitch, rate) = when (preset) {
-                "male_classic" -> 0.82f to 0.98f
-                "male_deep" -> 0.66f to 0.90f
-                "male_fun" -> 0.96f to 1.12f
-                "female_classic" -> 1.08f to 1.00f
-                "female_sweet" -> 1.20f to 0.94f
-                "female_playful" -> 1.16f to 1.12f
-                "female_bold" -> 1.02f to 1.08f
-                else -> 1.0f to 1.0f
-            }
+            val (pitch, rate) = profileForPreset(NexaPrefs.voicePreset)
             engine.setPitch(pitch)
             engine.setSpeechRate(rate)
 
@@ -213,6 +203,18 @@ class NexaTts(context: Context) {
     companion object {
         private const val TAG = "NexaTts"
         private const val MAX_CHUNK = 160
+
+        internal fun profileForPreset(presetValue: String): Pair<Float, Float> =
+            when (presetValue.lowercase(Locale.US)) {
+                "male_classic" -> 0.82f to 0.98f
+                "male_deep" -> 0.66f to 0.90f
+                "male_fun" -> 0.96f to 1.12f
+                "female_classic" -> 1.08f to 1.00f
+                "female_sweet" -> 1.20f to 0.94f
+                "female_playful" -> 1.16f to 1.12f
+                "female_bold" -> 1.02f to 1.08f
+                else -> 1.0f to 1.0f
+            }
 
         fun localeOf(lang: String): Locale {
             if (lang.isBlank()) return Locale.getDefault()
