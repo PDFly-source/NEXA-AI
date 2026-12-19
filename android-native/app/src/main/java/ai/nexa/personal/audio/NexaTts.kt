@@ -33,7 +33,11 @@ class NexaTts(context: Context) {
         if (tts != null) return
         tts = TextToSpeech(app) { status ->
             ready = status == TextToSpeech.SUCCESS
-            if (ready) applyVoice(lang, gender)
+            if (ready) {
+                applyVoice(lang, gender)
+            } else {
+                main.post { finish(generation, false) }
+            }
         }
     }
 
@@ -50,32 +54,47 @@ class NexaTts(context: Context) {
         index = 0
         onAllDone = onDone
         prepare()
-        if (tts == null) return
-        speakNext()
+        if (tts == null) {
+            finish(generation, false)
+            return
+        }
+        speakNext(generation)
     }
 
-    private fun speakNext() {
-        val engine = tts ?: return
+    private fun speakNext(turn: Int) {
+        if (turn != generation) return
+        val engine = tts ?: run {
+            finish(turn, false)
+            return
+        }
         if (!ready) {
-            // The engine reports readiness on the main thread; retry once it is up.
-            main.postDelayed({ if (index < queue.size) speakNext() }, 200)
+            // The engine reports readiness on the main thread; stale turns cannot revive themselves.
+            main.postDelayed({
+                if (turn == generation && index < queue.size) speakNext(turn)
+            }, 200)
             return
         }
         if (index >= queue.size) {
-            finish(true)
+            finish(turn, true)
             return
         }
         applyVoice(lang, gender)
         val line = queue[index]
-        val id = "nexa-${generation}-${index}"
+        val id = "nexa-${turn}-${index}"
         index++
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) = speakNext()
+            override fun onDone(utteranceId: String?) {
+                main.post { if (turn == generation) speakNext(turn) }
+            }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = finish(false)
+            override fun onError(utteranceId: String?) {
+                main.post { finish(turn, false) }
+            }
         })
-        engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, id)
+        if (engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
+            finish(turn, false)
+        }
     }
 
     private fun applyVoice(lang: String, gender: String) {
@@ -100,7 +119,8 @@ class NexaTts(context: Context) {
         }
     }
 
-    private fun finish(spoken: Boolean) {
+    private fun finish(turn: Int, spoken: Boolean) {
+        if (turn != generation) return
         queue = emptyList()
         index = 0
         val done = onAllDone
@@ -122,6 +142,9 @@ class NexaTts(context: Context) {
 
     private fun stopQueueOnly() {
         generation++
+        queue = emptyList()
+        index = 0
+        onAllDone = null
         try {
             tts?.stop()
         } catch (_: Exception) {
