@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.security.MessageDigest
+import java.util.UUID
 
 /** App-private GGUF library. Imported models are copied out of document providers so runtime
  * access does not depend on a temporary SAF grant or a removable source document. */
@@ -31,7 +32,11 @@ object NexaLocalModelStore {
         val targetDir = directory(context)
         val safeName = name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._-]"), "_")
         val target = File(targetDir, safeName)
-        val temp = File(targetDir, "${safeName}.importing")
+        // Unique temporary names prevent concurrent imports of the same filename from
+        // truncating or replacing one another while a large GGUF is being copied.
+        val operationId = UUID.randomUUID().toString()
+        val temp = File(targetDir, ".$safeName.$operationId.importing")
+        val backup = File(targetDir, ".$safeName.$operationId.backup")
         try {
             val input = resolver.openInputStream(uri) ?: error("Cannot open the selected model.")
             input.use { source ->
@@ -54,11 +59,21 @@ object NexaLocalModelStore {
                     "File is not a valid GGUF container."
                 }
             }
-            if (target.exists()) target.delete()
-            check(temp.renameTo(target)) { "Could not finish importing the model." }
+            // Preserve an existing model until the replacement has been fully copied and
+            // verified. If promotion fails, restore the previous file instead of losing it.
+            val hadPrevious = target.exists()
+            if (hadPrevious) check(target.renameTo(backup)) {
+                "Could not safely replace the existing model."
+            }
+            if (!temp.renameTo(target)) {
+                if (hadPrevious) backup.renameTo(target)
+                error("Could not finish importing the model.")
+            }
+            backup.delete()
             return Model(target, target.length(), sha256(target))
         } catch (error: Exception) {
             temp.delete()
+            if (backup.exists() && !target.exists()) backup.renameTo(target)
             throw error
         }
     }
