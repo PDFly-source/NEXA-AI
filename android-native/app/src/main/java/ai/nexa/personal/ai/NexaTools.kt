@@ -11,6 +11,7 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.provider.CallLog
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
@@ -40,6 +41,7 @@ object NexaTools {
     const val SEND_WHATSAPP = "send_whatsapp"
     const val PLAY_YOUTUBE = "play_youtube"
     const val CALL_CONTACT = "call_contact"
+    const val READ_CALL_LOG = "read_call_log"
     const val SET_ALARM = "set_alarm"
     const val SET_TIMER = "set_timer"
     const val OPEN_SETTINGS = "open_settings"
@@ -64,7 +66,7 @@ object NexaTools {
     const val ORB_REACTION = "orb_reaction"
 
     fun names(): List<String> = listOf(
-        OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, SET_ALARM,
+        OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG, SET_ALARM,
         SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
         RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, OPEN_URL, WEB_SEARCH,
         MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION
@@ -79,7 +81,8 @@ object NexaTools {
         tools.put(fn(SET_VOLUME, "Sets the media volume, or steps it up, down or mute.", obj("level" to num("Target media volume 0-100"), "direction" to str("up, down or mute")), listOf()))
         tools.put(fn(SEND_WHATSAPP, "Sends a WhatsApp message to a contact on this phone.", obj("contact" to str("Contact name or number"), "message" to str("Exact message text")), listOf("contact", "message")))
         tools.put(fn(PLAY_YOUTUBE, "Searches YouTube and starts the first result.", obj("query" to str("What to play")), listOf("query")))
-        tools.put(fn(CALL_CONTACT, "Places a phone call to a contact.", obj("contact" to str("Contact name or number")), listOf("contact")))
+        tools.put(fn(CALL_CONTACT, "Places a phone call to a contact after the owner explicitly asks.", obj("contact" to str("Contact name or number")), listOf("contact")))
+        tools.put(fn(READ_CALL_LOG, "Reads up to five recent call log entries on request, only with Android call-log permission.", JSONObject(), listOf()))
         tools.put(fn(SET_ALARM, "Sets an alarm at a clock time.", obj("hour" to num("24-hour hour"), "minute" to num("Minute 0-59")), listOf("hour", "minute")))
         tools.put(fn(SET_TIMER, "Starts a countdown timer.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
         tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, date, language")), listOf("panel")))
@@ -306,6 +309,7 @@ object NexaTools {
                 SEND_WHATSAPP -> whatsapp(app, a.optString("contact"), a.optString("message"))
                 PLAY_YOUTUBE -> youtube(app, a.optString("query"))
                 CALL_CONTACT -> call(app, a.optString("contact"))
+                READ_CALL_LOG -> readRecentCalls(app)
                 SET_ALARM -> alarm(app, a.optInt("hour", -1), a.optInt("minute", 0))
                 SET_TIMER -> timer(app, a.optInt("seconds", 0))
                 OPEN_SETTINGS -> settings(app, a.optString("panel"))
@@ -564,6 +568,49 @@ object NexaTools {
             Log.w(TAG, "contact lookup failed", e)
         }
         return ""
+    }
+
+    private fun readRecentCalls(ctx: Context): String {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
+            return "I cannot read call history yet. Please allow the Call log permission in NEXA Permissions, then ask again."
+        }
+        return try {
+            val rows = ArrayList<String>()
+            ctx.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION),
+                null, null, "${CallLog.Calls.DATE} DESC"
+            )?.use { cursor ->
+                val nameCol = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
+                val numberCol = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+                val typeCol = cursor.getColumnIndex(CallLog.Calls.TYPE)
+                val dateCol = cursor.getColumnIndex(CallLog.Calls.DATE)
+                val durationCol = cursor.getColumnIndex(CallLog.Calls.DURATION)
+                while (cursor.moveToNext() && rows.size < 5) {
+                    val name = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                    val number = if (numberCol >= 0) cursor.getString(numberCol).orEmpty() else "Unknown number"
+                    val type = if (typeCol >= 0) cursor.getInt(typeCol) else 0
+                    val date = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+                    val duration = if (durationCol >= 0) cursor.getLong(durationCol) else 0L
+                    val kind = when (type) {
+                        CallLog.Calls.INCOMING_TYPE -> "Incoming"
+                        CallLog.Calls.OUTGOING_TYPE -> "Outgoing"
+                        CallLog.Calls.MISSED_TYPE -> "Missed"
+                        CallLog.Calls.REJECTED_TYPE -> "Rejected"
+                        else -> "Call"
+                    }
+                    val who = name.ifBlank { number }.take(80)
+                    val whenText = if (date > 0) SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(date)) else "time unavailable"
+                    rows.add("$kind: $who, $whenText, ${duration}s")
+                }
+            }
+            if (rows.isEmpty()) "Your recent call log is empty." else "Your five most recent calls: " + rows.joinToString("; ")
+        } catch (e: SecurityException) {
+            "Android blocked call-log access. Recheck NEXA's Call log permission in App settings."
+        } catch (e: Exception) {
+            Log.w(TAG, "call log read failed", e)
+            "I could not read the call log on this device."
+        }
     }
 
     private fun call(ctx: Context, contact: String): String {
