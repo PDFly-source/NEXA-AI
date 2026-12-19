@@ -16,6 +16,8 @@ object NexaRouter {
         val text = raw?.lowercase(Locale.US)?.trim()?.trimEnd('.', '!', '?') ?: return null
         if (text.isEmpty()) return null
 
+        NexaAutomation.route(ctx, text)?.let { return it }
+
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
         torch(text)?.let { return it }
