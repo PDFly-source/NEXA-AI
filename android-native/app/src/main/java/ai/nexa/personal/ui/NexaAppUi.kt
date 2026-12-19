@@ -148,8 +148,8 @@ fun NexaApp() {
     }
     LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations, showMemoryLearning) {
-        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations || showMemoryLearning) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showPermissions, showOwnerSettings, showHeyModal, showAutomations, showMemoryLearning) {
+        while (showSettings || showProfile || showSelfTest || showPermissions || showOwnerSettings || showHeyModal || showAutomations || showMemoryLearning) {
             tick++
             delay(900)
         }
