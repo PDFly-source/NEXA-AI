@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import ai.nexa.personal.core.NexaPrefs
 
 /**
  * Routes NEXA's duplex voice session through Android's communication route.
@@ -37,6 +38,8 @@ class NexaAudioRoute(context: Context) {
     fun start(): Boolean {
         if (started) return true
         previousMode = manager.mode
+        // Never take over Android telephony's active call audio mode.
+        if (previousMode == AudioManager.MODE_IN_CALL || previousMode == AudioManager.MODE_IN_COMMUNICATION) return false
         manager.mode = AudioManager.MODE_IN_COMMUNICATION
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
@@ -72,7 +75,7 @@ class NexaAudioRoute(context: Context) {
     }
 
     private fun applyHeadsetRoute() {
-        if (!started) return
+        if (!started || !NexaPrefs.headsetAutoRoute) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val devices = manager.availableCommunicationDevices
