@@ -616,7 +616,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
             NexaBus.setStatus("Muted")
             return
         }
-        stopLiveMic()
+        // Do not emit audioStreamEnd before the first microphone frame. This is the
+        // initial path after setupComplete; ending an empty stream here can consume the turn.
+        liveAudio?.let { stopLiveMic() }
         liveFrames = 0
         vad.reset()
         val mic = NexaAudio(
