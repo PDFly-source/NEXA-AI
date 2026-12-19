@@ -685,7 +685,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private val liveFollowup = Runnable {
-        if (state == NexaState.FOLLOWUP_4S || state == NexaState.ACTIVE_LISTENING) closeSession()
+        if (state == NexaState.FOLLOWUP_4S || state == NexaState.ACTIVE_LISTENING) {
+            NexaBus.setStatus("Call ended after inactivity")
+            closeSession()
+        }
     }
 
     private val liveCallbacks = object : NexaLiveSession.Callbacks {
@@ -738,7 +741,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 NexaBus.setStatus("Listening")
             }
             cancelLiveFollowup()
-            main.postDelayed(liveFollowup, FOLLOWUP_MS)
+            main.postDelayed(liveFollowup, LIVE_FOLLOWUP_MS)
         }
 
         override fun onInterrupted() {
@@ -801,7 +804,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
         private const val BARGE_GRACE_MS = 400L
         private const val BARGE_RMS = 0.42f
         private const val BARGE_FRAMES = 5
-        private const val LIVE_SETUP_TIMEOUT_MS = 4000L
+        private const val LIVE_SETUP_TIMEOUT_MS = 12000L
+        /** Keep a call-style duplex session open between short pauses in natural conversation. */
+        private const val LIVE_FOLLOWUP_MS = 30000L
         /** 20 ms at 16 kHz: small enough that a turn feels continuous. */
         private const val LIVE_FRAME_SAMPLES = 320
 
