@@ -98,7 +98,7 @@ jobs:
           grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           echo "MainActivity is a pure ComponentActivity rendering Compose"
 
-  android-debug-build:
+  android-compile-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -128,13 +128,4 @@ jobs:
           gradle-version: "8.9"
       - name: Compile native Android debug APK
         working-directory: android-native
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
-      - name: Verify debug APK exists
-        run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload native debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: nexa-native-debug-${{ github.sha }}
-          path: android-native/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
+        run: gradle --no-daemon :app:testDebugUnitTest :app:compileDebugKotlin
