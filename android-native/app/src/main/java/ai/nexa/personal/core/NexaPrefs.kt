@@ -81,6 +81,11 @@ object NexaPrefs {
         get() = p().getString("voice_preset", "female_1").orEmpty()
         set(value) = p().edit().putString("voice_preset", value).apply()
 
+    /** Automatically prefer connected Bluetooth, wired or USB headsets for NEXA voice. */
+    var headsetAutoRoute: Boolean
+        get() = p().getBoolean("headset_auto_route", true)
+        set(value) = p().edit().putBoolean("headset_auto_route", value).apply()
+
     var language: String
         get() = p().getString("language", "en-IN").orEmpty()
         set(value) = p().edit().putString("language", value).apply()
