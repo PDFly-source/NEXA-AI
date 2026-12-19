@@ -301,7 +301,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NexaPrefs.language)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            // Do not force the Android fallback recogniser into offline mode: some devices
+            // expose an on-device engine but have no downloaded language pack. Live API remains
+            // the preferred call-style path; this fallback may use the system speech service.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
@@ -646,6 +649,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun stopLiveMic() {
+        live?.endAudioStream()
         liveAudio?.stop()
         liveAudio = null
     }
@@ -734,6 +738,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
         override fun onClosed(reason: String) {
             Log.i(TAG, "live closed: $reason")
+            NexaBus.setStatus("Live voice unavailable; switching to speech fallback")
             stopLive()
             if (state != NexaState.TEARDOWN_TO_WAKE && state != NexaState.PASSIVE_WAKE) {
                 // Silent fallback: the offline recogniser keeps the session alive.
