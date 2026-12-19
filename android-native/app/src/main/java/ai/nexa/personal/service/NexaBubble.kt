@@ -51,9 +51,9 @@ class NexaBubble private constructor(
 
     private fun dp(value: Float): Int = (value * ctx.resources.displayMetrics.density).toInt()
 
-    fun show() {
-        if (view != null) return
-        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+    fun show(): Boolean {
+        if (view != null) return true
+        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
         manager = wm
         val bubble = BubbleView(ctx)
         bubble.onTap = { toggleMenu() }
@@ -82,11 +82,12 @@ class NexaBubble private constructor(
         } catch (e: Exception) {
             view = null
             params = null
-            return
+            return false
         }
         bubble.state = state
         bubble.amplitude = amplitude
         bubble.muted = muted
+        return true
     }
 
     fun hide() {
@@ -353,15 +354,13 @@ class NexaBubble private constructor(
 
         @Volatile private var instance: NexaBubble? = null
 
-        fun show(context: Context, host: Host) {
+        fun show(context: Context, host: Host): Boolean {
             val existing = instance
-            if (existing != null) {
-                existing.show()
-                return
-            }
+            if (existing != null) return existing.show()
             val created = NexaBubble(context.applicationContext, host)
-            instance = created
-            created.show()
+            val attached = created.show()
+            if (attached) instance = created
+            return attached
         }
 
         fun hide() {
