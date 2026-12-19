@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -148,8 +149,14 @@ internal fun SettingsPopover(
     val accessibilityAllowed = NexaPerms.accessibility(context)
 
     SheetScrim(onClose = onClose) {
-        GlassCard(modifier = Modifier.fillMaxWidth(0.92f), accent = accent) {
-            Column {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.88f),
+            accent = accent
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp)
+            ) {
                 SheetHeader("Settings", accent, onClose)
                 Spacer(Modifier.height(8.dp))
 
