@@ -1039,16 +1039,17 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Text("Routines", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("Create a routine with a name and simple phone actions. Say “run good night” to execute it.", color = NexaMuted, fontSize = 12.sp)
-                NexaField(value = routineName, onValueChange = { routineName = it }, placeholder = "Routine name")
+                OutlinedTextField(value = routineName, onValueChange = { routineName = it }, label = { Text("Routine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                NexaField(value = routineSteps, onValueChange = { routineSteps = it }, placeholder = "Steps, separated by commas")
+                OutlinedTextField(value = routineSteps, onValueChange = { routineSteps = it }, label = { Text("Steps, separated by commas") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF22D3EE).copy(alpha = 0.15f)).clickable {
                     val name = routineName.trim()
                     val steps = routineSteps.split(",").map { it.trim() }.filter { it.isNotBlank() }.take(10)
                     if (name.isBlank() || steps.isEmpty()) status = "Enter a routine name and at least one step."
                     else {
-                        NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } + "${name}|+steps.joinToString(";;")).takeLast(30)
+                        NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } + "${name}|${steps.joinToString(";;")}").takeLast(30)
+                        routines = NexaPrefs.routineList
                         routineName = ""; routineSteps = ""; status = "Routine saved."
                     }
                 }.padding(12.dp), contentAlignment = Alignment.Center) {
