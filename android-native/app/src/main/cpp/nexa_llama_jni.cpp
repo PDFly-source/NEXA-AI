@@ -24,6 +24,59 @@ std::string jstring_utf8(JNIEnv *env, jstring value) {
     return result;
 }
 
+/** Convert standard UTF-8 model output to UTF-16 explicitly. JNI NewStringUTF expects
+ * modified UTF-8, so passing raw GGUF token bytes corrupts Assamese and other Unicode text. */
+jstring jstring_from_utf8(JNIEnv *env, const std::string &input) {
+    std::vector<jchar> utf16;
+    for (size_t i = 0; i < input.size();) {
+        const unsigned char lead = (unsigned char)input[i];
+        uint32_t cp = 0;
+        size_t width = 0;
+        if (lead < 0x80) { cp = lead; width = 1; }
+        else if ((lead & 0xE0) == 0xC0) { cp = lead & 0x1F; width = 2; }
+        else if ((lead & 0xF0) == 0xE0) { cp = lead & 0x0F; width = 3; }
+        else if ((lead & 0xF8) == 0xF0) { cp = lead & 0x07; width = 4; }
+        else { utf16.push_back(0xFFFD); ++i; continue; }
+        if (i + width > input.size()) { utf16.push_back(0xFFFD); break; }
+        bool valid = true;
+        for (size_t j = 1; j < width; ++j) {
+            const unsigned char next = (unsigned char)input[i + j];
+            if ((next & 0xC0) != 0x80) { valid = false; break; }
+            cp = (cp << 6) | (next & 0x3F);
+        }
+        const uint32_t minimum = width == 1 ? 0 : width == 2 ? 0x80 : width == 3 ? 0x800 : 0x10000;
+        if (!valid || cp < minimum || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+            utf16.push_back(0xFFFD); ++i; continue;
+        }
+        if (cp <= 0xFFFF) utf16.push_back((jchar)cp);
+        else {
+            cp -= 0x10000;
+            utf16.push_back((jchar)(0xD800 + (cp >> 10)));
+            utf16.push_back((jchar)(0xDC00 + (cp & 0x3FF)));
+        }
+        i += width;
+    }
+    return env->NewString(utf16.data(), (jsize)utf16.size());
+}
+
+/** Return the longest prefix ending at a complete UTF-8 code point. */
+size_t complete_utf8_prefix(const std::string &value) {
+    size_t i = 0;
+    while (i < value.size()) {
+        const unsigned char lead = (unsigned char)value[i];
+        const size_t width = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 :
+            (lead & 0xF0) == 0xE0 ? 3 : (lead & 0xF8) == 0xF0 ? 4 : 1;
+        if (i + width > value.size()) break;
+        bool valid = true;
+        for (size_t j = 1; j < width; ++j) {
+            if (((unsigned char)value[i + j] & 0xC0) != 0x80) { valid = false; break; }
+        }
+        if (!valid) { ++i; continue; }
+        i += width;
+    }
+    return i;
+}
+
 void release_locked() {
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
     if (g_ctx) { llama_free(g_ctx); g_ctx = nullptr; }
@@ -97,6 +150,7 @@ Java_ai_nexa_personal_ai_NexaLlamaCppRuntime_nativeGenerate(
     jclass callbackClass = callback ? env->GetObjectClass(callback) : nullptr;
     jmethodID onToken = callbackClass ? env->GetMethodID(callbackClass, "onToken", "(Ljava/lang/String;)V") : nullptr;
     std::string output;
+    size_t streamedBytes = 0;
     const int limit = std::max(1, std::min((int)maxTokens, g_context_size - tokenCount - 1));
     for (int i = 0; i < limit && !g_cancel.load(); ++i) {
         const llama_token token = llama_sampler_sample(g_sampler, g_ctx, -1);
@@ -109,16 +163,21 @@ Java_ai_nexa_personal_ai_NexaLlamaCppRuntime_nativeGenerate(
             // llama token pieces may split a UTF-8 codepoint; Java receives valid output
             // in aggregate, while the stream callback is best-effort per piece.
             if (onToken && !env->ExceptionCheck()) {
-                jstring part = env->NewStringUTF(chunk.c_str());
-                if (part) { env->CallVoidMethod(callback, onToken, part); env->DeleteLocalRef(part); }
-                if (env->ExceptionCheck()) env->ExceptionClear();
+                const size_t safeEnd = complete_utf8_prefix(output);
+                if (safeEnd > streamedBytes) {
+                    const std::string safeChunk = output.substr(streamedBytes, safeEnd - streamedBytes);
+                    jstring part = jstring_from_utf8(env, safeChunk);
+                    if (part) { env->CallVoidMethod(callback, onToken, part); env->DeleteLocalRef(part); }
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                    streamedBytes = safeEnd;
+                }
             }
         }
         auto next = token;
         auto nextBatch = llama_batch_get_one(&next, 1);
         if (llama_decode(g_ctx, nextBatch) != 0) break;
     }
-    return env->NewStringUTF(output.c_str());
+    return jstring_from_utf8(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
