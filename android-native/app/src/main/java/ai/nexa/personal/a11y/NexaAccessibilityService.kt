@@ -143,6 +143,27 @@ class NexaAccessibilityService : AccessibilityService() {
         } catch (_: Exception) { false }
     }
 
+    fun doubleTap(x: Float, y: Float): Boolean = dispatchMultiTap(x, y, 2)
+    fun longPress(x: Float, y: Float, durationMs: Long = 750L): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        val path = Path().apply { moveTo(x, y) }
+        return try {
+            dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(500L, 1800L)))
+                .build(), null, null)
+        } catch (_: Exception) { false }
+    }
+
+    private fun dispatchMultiTap(x: Float, y: Float, count: Int): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        val builder = android.accessibilityservice.GestureDescription.Builder()
+        repeat(count) { index ->
+            val path = Path().apply { moveTo(x, y) }
+            builder.addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, index * 120L, 70L))
+        }
+        return try { dispatchGesture(builder.build(), null, null) } catch (_: Exception) { false }
+    }
+
     fun back(): Boolean = global(GLOBAL_ACTION_BACK)
     fun home(): Boolean = global(GLOBAL_ACTION_HOME)
     fun recents(): Boolean = global(GLOBAL_ACTION_RECENTS)
