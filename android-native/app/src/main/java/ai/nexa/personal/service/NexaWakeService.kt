@@ -26,6 +26,7 @@ import ai.nexa.personal.ai.NexaLiveSession
 import ai.nexa.personal.ai.NexaRouter
 import ai.nexa.personal.ai.NexaTools
 import ai.nexa.personal.audio.NexaAudio
+import ai.nexa.personal.audio.NexaAudioRoute
 import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
@@ -57,6 +58,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var recognizer: SpeechRecognizer? = null
     private var live: NexaLiveSession? = null
     private var playback: NexaPlayback? = null
+    private var audioRoute: NexaAudioRoute? = null
     private var liveAudio: NexaAudio? = null
     private var liveFrames = 0
     private val vad = NexaVad()
@@ -235,7 +237,15 @@ class NexaWakeService : Service(), NexaBubble.Host {
         stopPassive()
         startedAt = System.currentTimeMillis()
         callSession?.begin()
-        if (fromWake && NexaPrefs.bubbleOnHey) NexaBubble.show(this, this)
+        if (NexaPrefs.bubbleOnHey) {
+            if (NexaPerms.overlay(this)) {
+                if (!NexaBubble.show(this, this)) {
+                    NexaBus.setStatus("NEXA bubble could not attach. Recheck Display over other apps permission and battery restrictions.")
+                }
+            } else {
+                NexaBus.setStatus("Allow Display over other apps to show the NEXA bubble")
+            }
+        }
         NexaBus.setMuted(muted)
         startListening()
     }
@@ -267,6 +277,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     @SuppressLint("MissingPermission")
     private fun startRecogniser() {
+        ensureAudioRoute()
         if (muted) {
             setState(NexaState.ACTIVE_LISTENING)
             NexaBus.setStatus("Muted")
@@ -274,9 +285,15 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
         stopRecognizer()
         setState(NexaState.ACTIVE_LISTENING)
-        NexaBus.setStatus("Listening")
+        val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            try { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) } catch (_: Exception) { false }
+        NexaBus.setStatus(if (onDeviceAvailable) "Listening on-device" else "Listening (system speech service)")
         val engine = try {
-            SpeechRecognizer.createSpeechRecognizer(this)
+            if (onDeviceAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "recogniser unavailable", e)
             NexaBus.setStatus("Speech recognition unavailable")
@@ -289,6 +306,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NexaPrefs.language)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // Do not force the Android fallback recogniser into offline mode: some devices
+            // expose an on-device engine but have no downloaded language pack. Live API remains
+            // the preferred call-style path; this fallback may use the system speech service.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
@@ -391,8 +412,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 Log.w(TAG, "router failed", e)
                 null
             }
+            val streamed = StringBuilder()
             val answer = local ?: try {
-                NexaAiClient.ask(this, text, NexaPrefs.language)
+                NexaAiClient.ask(this, text, NexaPrefs.language) { token ->
+                    streamed.append(token)
+                    val partial = streamed.toString()
+                    main.post { NexaBus.setStatus(partial) }
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "ai failed", e)
                 null
@@ -406,10 +432,31 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun missingAnswer(): String {
-        if (NexaPrefs.geminiKey.isBlank()) return "Gemini key add karo AI connections me, phir main jawab dungi."
+        // Report the selected brain's actual configuration. Local GGUF and Ollama must
+        // never send owners to Gemini settings when their own runtime is the failing path.
+        if (NexaPrefs.localModelEnabled) {
+            val why = NexaAiClient.lastError
+            return if (why.isNullOrBlank()) {
+                "Local Brain is enabled, but no usable GGUF model is selected. Open Profile and import a compatible model."
+            } else {
+                "Local Brain could not answer: $why"
+            }
+        }
+        if (NexaPrefs.ollamaEnabled) {
+            val why = NexaAiClient.lastError
+            return if (why.isNullOrBlank()) {
+                "Ollama is selected but unavailable. Check the Ollama host and selected model."
+            } else {
+                "Ollama could not answer: $why"
+            }
+        }
+        if (NexaPrefs.geminiKey.isBlank()) {
+            return "No cloud AI key is configured. Add an optional AI provider in Profile, or enable Local Brain with a GGUF model."
+        }
         /* Show the real cause instead of blaming the owner's connection. */
         val why = NexaAiClient.lastError
-        return if (why.isNullOrBlank()) "Abhi jawab nahi mila. Internet check karo." else "Abhi jawab nahi mila: $why"
+        return if (why.isNullOrBlank()) "Abhi jawab nahi mila. Check the network and try again."
+        else "Abhi jawab nahi mila: $why"
     }
 
     private fun finishTurn(answer: String, speak: Boolean, typed: Boolean) {
@@ -492,6 +539,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
         stopRecognizer()
         stopBargeMonitor()
         stopLive()
+        audioRoute?.stop()
+        audioRoute = null
         try {
             tts?.stop()
         } catch (_: Exception) {
@@ -532,6 +581,17 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
     }
 
+    /** Acquire communication focus and let Android select a connected headset route. */
+    private fun ensureAudioRoute() {
+        if (audioRoute != null) return
+        val route = NexaAudioRoute(this)
+        if (route.start()) {
+            audioRoute = route
+        } else {
+            NexaBus.setStatus("Audio focus unavailable; using current Android audio route")
+        }
+    }
+
     // ------------------------------------------------------------------ live speech-to-speech
 
     /**
@@ -540,6 +600,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
      * about a developer error.
      */
     private fun startLive(): Boolean {
+        ensureAudioRoute()
         if (live?.isReady == true) {
             startLiveMic()
             return true
@@ -574,7 +635,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
             NexaBus.setStatus("Muted")
             return
         }
-        stopLiveMic()
+        // Do not emit audioStreamEnd before the first microphone frame. This is the
+        // initial path after setupComplete; ending an empty stream here can consume the turn.
+        liveAudio?.let { stopLiveMic() }
         liveFrames = 0
         vad.reset()
         val mic = NexaAudio(
@@ -601,14 +664,24 @@ class NexaWakeService : Service(), NexaBubble.Host {
             source = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
             frameSamples = LIVE_FRAME_SAMPLES
         )
-        if (mic.start()) liveAudio = mic
+        if (!mic.start()) {
+            Log.w(TAG, "live microphone could not start; switching to system speech recogniser")
+            NexaBus.setStatus("Microphone unavailable for live voice; trying speech fallback")
+            stopLiveMic()
+            stopLive()
+            startRecogniser()
+            return
+        }
+        liveAudio = mic
         setState(NexaState.ACTIVE_LISTENING)
         NexaBus.setStatus("Listening")
     }
 
     private fun stopLiveMic() {
+        // Stop the producer first so no more PCM frames race the end-of-stream marker.
         liveAudio?.stop()
         liveAudio = null
+        live?.endAudioStream()
     }
 
     private fun stopLive() {
@@ -629,7 +702,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private val liveFollowup = Runnable {
-        if (state == NexaState.FOLLOWUP_4S || state == NexaState.ACTIVE_LISTENING) closeSession()
+        if (state == NexaState.FOLLOWUP_4S || state == NexaState.ACTIVE_LISTENING) {
+            NexaBus.setStatus("Call ended after inactivity")
+            closeSession()
+        }
     }
 
     private val liveCallbacks = object : NexaLiveSession.Callbacks {
@@ -682,7 +758,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 NexaBus.setStatus("Listening")
             }
             cancelLiveFollowup()
-            main.postDelayed(liveFollowup, FOLLOWUP_MS)
+            main.postDelayed(liveFollowup, LIVE_FOLLOWUP_MS)
         }
 
         override fun onInterrupted() {
@@ -695,6 +771,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
         override fun onClosed(reason: String) {
             Log.i(TAG, "live closed: $reason")
+            NexaBus.setStatus("Live voice unavailable; switching to speech fallback")
             stopLive()
             if (state != NexaState.TEARDOWN_TO_WAKE && state != NexaState.PASSIVE_WAKE) {
                 // Silent fallback: the offline recogniser keeps the session alive.
@@ -744,7 +821,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
         private const val BARGE_GRACE_MS = 400L
         private const val BARGE_RMS = 0.42f
         private const val BARGE_FRAMES = 5
-        private const val LIVE_SETUP_TIMEOUT_MS = 4000L
+        private const val LIVE_SETUP_TIMEOUT_MS = 12000L
+        /** Keep a call-style duplex session open between short pauses in natural conversation. */
+        private const val LIVE_FOLLOWUP_MS = 30000L
         /** 20 ms at 16 kHz: small enough that a turn feels continuous. */
         private const val LIVE_FRAME_SAMPLES = 320
 

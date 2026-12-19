@@ -1,0 +1,155 @@
+package ai.nexa.personal.ai
+
+import android.content.Context
+import android.content.Intent
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.provider.AlarmClock
+import android.os.BatteryManager
+import ai.nexa.personal.core.NexaPrefs
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Deterministic on-device actions. External side effects open a review UI, never auto-send/pay. */
+object NexaAutomation {
+    fun route(context: Context, raw: String): String? {
+        val ctx = context.applicationContext
+        val text = raw.trim().lowercase(Locale.ROOT)
+        if (text.isBlank()) return null
+        if (text in setOf("stop", "cancel", "bas", "never mind", "nevermind", "ruko")) return "Okay, stopped."
+
+        createRoutine(text)?.let { (name, steps) ->
+            NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } +
+                "${name}|${steps.joinToString(";;")}").takeLast(30).takeLast(30)
+            return "Routine $name saved. Say, run $name, whenever you want."
+        }
+        val routineName = text.removePrefix("run routine ").removePrefix("run ").removePrefix("execute ")
+        NexaPrefs.routineList.firstOrNull { it.substringBefore('|').equals(routineName, true) }?.let { saved ->
+            val steps = saved.substringAfter('|', "").split(";;").filter { it.isNotBlank() }
+            if (steps.isEmpty()) return "That routine has no steps yet."
+            val results = steps.mapNotNull { route(ctx, it) }
+            return if (results.isEmpty()) "I couldn't run those routine steps." else results.joinToString(". ")
+        }
+
+        if (text.contains("volume") || text.contains("awaaz")) {
+            val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            when {
+                text.contains("mute") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                text.contains("unmute") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                text.contains("badhao") || text.contains("increase") || text.contains("up") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
+                text.contains("kam") || text.contains("decrease") || text.contains("down") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
+                Regex("\\d{1,3}").containsMatchIn(text) -> {
+                    val percent = Regex("\\d{1,3}").find(text)!!.value.toInt().coerceIn(0, 100)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, (max * percent / 100f).toInt(), 0)
+                }
+                else -> return null
+            }
+            return "Media volume updated."
+        }
+
+        if (text.contains("flashlight") || text.contains("torch")) {
+            val on = listOf("on", "chalu", "start").any(text::contains)
+            val off = listOf("off", "band", "stop").any(text::contains)
+            if (!on && !off) return null
+            return try {
+                val manager = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                val camera = manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+                    ?: return "This phone has no available flashlight."
+                manager.setTorchMode(camera, on)
+                if (on) "Flashlight on." else "Flashlight off."
+            } catch (_: Exception) { "Flashlight permission or hardware is unavailable." }
+        }
+
+        if (text.contains("timer")) {
+            val m = Regex("(\\d{1,4})\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)").find(text) ?: return null
+            val amount = m.groupValues[1].toIntOrNull() ?: return null
+            val unit = m.groupValues[2]
+            val seconds = (when {
+                unit.startsWith("hour") || unit.startsWith("hr") -> amount * 3600L
+                unit.startsWith("min") -> amount * 60L
+                else -> amount.toLong()
+            }).coerceIn(1, 86400)
+            return try {
+                ctx.startActivity(Intent(AlarmClock.ACTION_SET_TIMER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds.toInt()).putExtra(AlarmClock.EXTRA_SKIP_UI, false))
+                "Timer draft opened for "+seconds+" seconds. Confirm it in Clock."
+            } catch (_: Exception) { "Clock app is not available." }
+        }
+
+        if (text.contains("alarm")) {
+            val match = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(text) ?: return null
+            var hour = match.groupValues[1].toIntOrNull() ?: return null
+            val minute = match.groupValues[2].toIntOrNull() ?: 0
+            when (match.groupValues[3]) { "pm" -> if (hour < 12) hour += 12; "am" -> if (hour == 12) hour = 0 }
+            if (hour !in 0..23 || minute !in 0..59) return "Please say a valid alarm time."
+            return try {
+                ctx.startActivity(Intent(AlarmClock.ACTION_SET_ALARM).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(AlarmClock.EXTRA_HOUR, hour).putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, false))
+                "Alarm draft opened for "+("%02d:%02d".format(hour, minute))+". Confirm it in Clock."
+            } catch (_: Exception) { "Clock app is not available." }
+        }
+
+        if (text.contains("what time") || text.contains("time kya") || text == "time" ||
+            text.contains("today date") || text.contains("aaj ki date") || text.contains("what date") ||
+            text.contains("battery") || text.contains("kitni battery")) {
+            val battery = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val now = Date()
+            return buildString {
+                if (text.contains("battery")) append("Battery $level percent. ")
+                if (text.contains("date") || text.contains("aaj") || text.contains("today")) append(DateFormat.getDateInstance(DateFormat.FULL).format(now)).append(". ")
+                if (text.contains("time") || text == "time" || text.contains("kya")) append(DateFormat.getTimeInstance(DateFormat.SHORT).format(now))
+            }.trim().ifBlank { DateFormat.getDateTimeInstance().format(now) }
+        }
+
+        if (text.startsWith("call ") || text.startsWith("phone ")) {
+            val contact = text.removePrefix("call ").removePrefix("phone ").trim()
+            if (contact.isNotBlank()) return try {
+                ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(contact))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Dialler opened. Review the number and tap Call."
+            } catch (_: Exception) { "Could not open the dialler." }
+        }
+
+        if (text.contains("whatsapp")) {
+            val message = text.substringAfter("whatsapp").replace(Regex("^(say|message|text|bolo)\\s*"), "").trim()
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message); setPackage("com.whatsapp")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return try {
+                ctx.startActivity(share)
+                "WhatsApp opened with a draft. Review recipient and message, then tap Send yourself."
+            } catch (_: Exception) { "WhatsApp is not installed or could not be opened." }
+        }
+
+        if (text.contains("movie ticket") || text.contains("book tickets")) {
+            return try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q="+Uri.encode(raw))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Ticket search opened. Choose the show and seats; NEXA will not purchase or pay."
+            } catch (_: Exception) { "Could not open ticket search." }
+        }
+
+        if (text.startsWith("open ") || text.startsWith("launch ")) {
+            val label = raw.substringAfter(' ').trim()
+            val pm = ctx.packageManager
+            val match = pm.getInstalledApplications(0).firstOrNull { app -> pm.getApplicationLabel(app).toString().equals(label, true) }
+            val launch = match?.let { pm.getLaunchIntentForPackage(it.packageName) }
+            if (launch != null) return try {
+                ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "$label opened."
+            } catch (_: Exception) { "Could not open $label." }
+        }
+        return null
+    }
+
+    private fun createRoutine(text: String): Pair<String, List<String>>? {
+        if (!text.startsWith("make a routine") && !text.startsWith("create routine") && !text.startsWith("routine banao")) return null
+        val match = Regex("(?:called|named|ka naam)\\s+(.+?)(?::| with |,)(.+)").find(text) ?: return null
+        val name = match.groupValues[1].trim().take(40)
+        val steps = match.groupValues[2].split(",", " then ", " and then ").map { it.trim() }.filter { it.isNotBlank() }.take(10)
+        return if (name.isNotBlank() && steps.isNotEmpty()) name to steps else null
+    }
+}

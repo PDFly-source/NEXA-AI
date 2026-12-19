@@ -65,6 +65,10 @@ object NexaBus {
     private val _wakeRunning = MutableStateFlow(false)
     val wakeRunning: StateFlow<Boolean> = _wakeRunning.asStateFlow()
 
+    // A model/tool can ask the orb to react without ending the live voice session.
+    private val _orbReaction = MutableStateFlow("")
+    val orbReaction: StateFlow<String> = _orbReaction.asStateFlow()
+
     val sessionActive: Boolean
         get() = _state.value != NexaState.PASSIVE_WAKE
 
@@ -91,6 +95,14 @@ object NexaBus {
 
     fun setWakeRunning(value: Boolean) {
         _wakeRunning.value = value
+    }
+
+    fun showOrbReaction(payload: String) {
+        _orbReaction.value = payload.take(240)
+    }
+
+    fun clearOrbReaction() {
+        _orbReaction.value = ""
     }
 
     fun add(message: NexaMessage) {

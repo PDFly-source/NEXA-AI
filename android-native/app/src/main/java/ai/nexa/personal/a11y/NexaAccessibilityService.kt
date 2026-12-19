@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.graphics.Path
 import java.util.Locale
 
 /**
@@ -115,6 +116,51 @@ class NexaAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Coordinate tap is intentionally explicit: caller must supply screen coordinates. */
+    fun tapAt(x: Float, y: Float): Boolean = dispatchGesture(Path().apply {
+        moveTo(x, y)
+    }, 90L)
+
+    /** Swipe between explicit screen coordinates, useful for app lists and pages. */
+    fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 360L): Boolean {
+        val path = Path().apply { moveTo(fromX, fromY); lineTo(toX, toY) }
+        return dispatchGesture(path, durationMs.coerceIn(120L, 1200L))
+    }
+
+    private fun dispatchGesture(path: Path, durationMs: Long): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        return try {
+            dispatchGesture(
+                android.accessibilityservice.GestureDescription.Builder()
+                    .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, durationMs))
+                    .build(),
+                null,
+                null
+            )
+        } catch (_: Exception) { false }
+    }
+
+    fun doubleTap(x: Float, y: Float): Boolean = dispatchMultiTap(x, y, 2)
+    fun longPress(x: Float, y: Float, durationMs: Long = 750L): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        val path = Path().apply { moveTo(x, y) }
+        return try {
+            dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(500L, 1800L)))
+                .build(), null, null)
+        } catch (_: Exception) { false }
+    }
+
+    private fun dispatchMultiTap(x: Float, y: Float, count: Int): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        val builder = android.accessibilityservice.GestureDescription.Builder()
+        repeat(count) { index ->
+            val path = Path().apply { moveTo(x, y) }
+            builder.addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, index * 120L, 70L))
+        }
+        return try { dispatchGesture(builder.build(), null, null) } catch (_: Exception) { false }
     }
 
     fun back(): Boolean = global(GLOBAL_ACTION_BACK)

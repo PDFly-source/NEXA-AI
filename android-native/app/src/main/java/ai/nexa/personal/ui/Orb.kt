@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -32,7 +33,8 @@ fun NexaOrb(
     amplitude: Float,
     accent: Color,
     muted: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit = {}
 ) {
     val transition = rememberInfiniteTransition(label = "orb")
     val spin by transition.animateFloat(
@@ -62,7 +64,7 @@ fun NexaOrb(
         else -> breathe
     }
 
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.clickable(onClick = onTap)) {
         val radius = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
         val core = radius * 0.70f * scale

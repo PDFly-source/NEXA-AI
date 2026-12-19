@@ -1,0 +1,1 @@
+NEXA embedded llama.cpp JNI source lives in this directory. See CMakeLists.txt and nexa_llama_jni.cpp.
