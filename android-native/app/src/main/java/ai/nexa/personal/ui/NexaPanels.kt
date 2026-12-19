@@ -487,7 +487,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
+internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
@@ -522,6 +522,36 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
+            Spacer(Modifier.height(12.dp))
+
+            // Keep the three sibling sections visible directly below Profile & Memory.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Permissions", "Report", "Settings").forEach { section ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                            .background(Color(0xFF20272B))
+                            .border(1.dp, Color(0xFF3B454B), RoundedCornerShape(13.dp))
+                            .clickable {
+                                when (section) {
+                                    "Permissions" -> onSelfTest()
+                                    "Settings" -> onSettings()
+                                    "Report" -> {
+                                        val report = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "NEXA feedback / bug report")
+                                            putExtra(Intent.EXTRA_TEXT, "NEXA version: 1.0.9\\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\\n\\nDescribe the issue or suggestion:\\n")
+                                        }
+                                        try { context.startActivity(Intent.createChooser(report, "Send NEXA report")) } catch (_: Exception) { }
+                                    }
+                                }
+                            }
+                            .padding(vertical = 12.dp, horizontal = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(section, color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
 
             Label("Your name")
