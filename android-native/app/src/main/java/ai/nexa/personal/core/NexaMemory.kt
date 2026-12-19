@@ -111,8 +111,11 @@ class NexaMemory private constructor(context: Context) :
         if (sensitive.any { lower.contains(it) }) return 0
 
         val patterns = listOf(
-            Regex("(?i)^(?:from now on|going forward|always|please always|remember that|i prefer|i like|i love|i don't like|i do not like|my preference is)\\s+(.{4,220})$"),
-            Regex("(?i)^(?:moi|মই)\\s+(.{4,180})\\s+(?:bhal pau|ভাল পাওঁ|bisaru|বিচাৰোঁ|prefer koru)$")
+            Regex("(?i)^(?:from now on|going forward|always|please always|remember that|please remember|remember this|don't forget|do not forget|i prefer|i like|i love|i don't like|i do not like|my preference is)\\s+(.{4,220})$"),
+            Regex("(?i)^(?:moi|মই)\\s+(.{4,180})\\s+(?:bhal pau|ভাল পাওঁ|bisaru|বিচাৰোঁ|prefer koru)$"),
+            Regex("(?i)^(?:মনত ৰাখিবা|মনত ৰাখিব|এইটো মনত ৰাখিবা)\\s*[:,-]?\\s*(.{4,220})$"),
+            Regex("(?i)^(?:याद रखना|इसे याद रखना|हमेशा याद रखना)\\s*[:,-]?\\s*(.{4,220})$"),
+            Regex("(?i)^(?:mujhe pasand hai|mujhe pasand nahi hai|hamesha)\\s+(.{4,180})$")
         )
         val candidate = patterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.getOrNull(1) }?.trim()
             ?.trimEnd('.', '!', '?')
