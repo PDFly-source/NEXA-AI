@@ -22,7 +22,7 @@ object NexaAutomation {
 
         createRoutine(text)?.let { (name, steps) ->
             NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } +
-                "$"+"$name|"+steps.joinToString(";;")).takeLast(30)
+                "${name}|+steps.joinToString(";;")).takeLast(30)
             return "Routine $name saved. Say, run $name, whenever you want."
         }
         val routineName = text.removePrefix("run routine ").removePrefix("run ").removePrefix("execute ")
@@ -139,7 +139,7 @@ object NexaAutomation {
             val match = pm.getInstalledApplications(0).firstOrNull { app -> pm.getApplicationLabel(app).toString().equals(label, true) }
             val launch = match?.let { pm.getLaunchIntentForPackage(it.packageName) }
             if (launch != null) return try {
-                ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "$"+"$label opened."
+                ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "$label opened."
             } catch (_: Exception) { "Could not open $label." }
         }
         return null
