@@ -53,6 +53,12 @@ class NexaLiveSession(
     private var socket: WebSocket? = null
     private var modelIndex = 0
 
+    // Live transcription callbacks may arrive as partial chunks. Buffer one turn so
+    // on-device memory stores a coherent sentence once, not duplicated fragments.
+    private val transcriptLock = Any()
+    private val inputTranscript = StringBuilder()
+    private val outputTranscript = StringBuilder()
+
     @Volatile
     private var open = false
 
@@ -268,19 +274,15 @@ class NexaLiveSession(
             main.post { callbacks.onInterrupted() }
         }
         content.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let { text ->
-            // Keep the live-call memory path aligned with text chat. Store locally only.
-            try {
-                val memory = NexaMemory.get(ctx)
-                memory.addTurn("owner", text)
-                memory.learnFromOwnerTurn(text)
-            } catch (e: Exception) {
-                Log.w(TAG, "could not persist live owner turn", e)
+            synchronized(transcriptLock) {
+                if (inputTranscript.length < 6000) inputTranscript.append(text)
             }
             main.post { callbacks.onInputText(text) }
         }
         content.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let { text ->
-            try { NexaMemory.get(ctx).addTurn("nexa", text) }
-            catch (e: Exception) { Log.w(TAG, "could not persist live NEXA turn", e) }
+            synchronized(transcriptLock) {
+                if (outputTranscript.length < 6000) outputTranscript.append(text)
+            }
             main.post { callbacks.onOutputText(text) }
         }
         val turn = content.optJSONObject("modelTurn")
@@ -302,6 +304,23 @@ class NexaLiveSession(
             }
         }
         if (content.optBoolean("turnComplete", false)) {
+            val (ownerTurn, nexaTurn) = synchronized(transcriptLock) {
+                val owner = inputTranscript.toString().trim()
+                val nexa = outputTranscript.toString().trim()
+                inputTranscript.setLength(0)
+                outputTranscript.setLength(0)
+                owner to nexa
+            }
+            try {
+                val memory = NexaMemory.get(ctx)
+                if (ownerTurn.isNotBlank()) {
+                    memory.addTurn("owner", ownerTurn)
+                    memory.learnFromOwnerTurn(ownerTurn)
+                }
+                if (nexaTurn.isNotBlank()) memory.addTurn("nexa", nexaTurn)
+            } catch (e: Exception) {
+                Log.w(TAG, "could not persist completed live turn", e)
+            }
             main.post { callbacks.onTurnComplete() }
         }
     }
