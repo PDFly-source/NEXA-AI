@@ -108,7 +108,8 @@ class NexaTts(context: Context) {
         try {
             // Presets must change the actual local preview even on Android engines whose
             // installed voice catalogue exposes only one gender-labelled voice.
-            val (pitch, rate) = profileForPreset(NexaPrefs.voicePreset)
+            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
+            val (pitch, rate) = profileForPreset(preset)
             engine.setPitch(pitch)
             engine.setSpeechRate(rate)
 
