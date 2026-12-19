@@ -1004,3 +1004,85 @@ internal fun WakeModelDownload(context: Context) {
         }
     }
 }
+
+
+/** NEXA automations: native offline controls plus explicitly-confirmed external actions. */
+@Composable
+internal fun NexaAutomationsPanel(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var routineName by remember { mutableStateOf("") }
+    var routineSteps by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    val routines = NexaPrefs.routineList
+    SheetScrim(onClose = onClose) {
+        GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
+            Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
+                SheetHeader("NEXA Automations", Color(0xFF22D3EE), onClose)
+                Spacer(Modifier.height(8.dp))
+                Text("Say “Hey NEXA” and give a command. English, Hindi and Hinglish are supported by the offline command router.", color = NexaMuted, fontSize = 12.sp)
+                Spacer(Modifier.height(14.dp))
+                Text("On this phone · Local", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                val localActions = listOf(
+                    "Volume" to "“Volume 30 percent kar do” · “volume badhao” · “phone mute karo”",
+                    "Flashlight" to "“Flashlight on karo” · “torch band karo”",
+                    "Open apps" to "“YouTube kholo” · “open Calendar”",
+                    "Time, date, battery" to "“Kitne baje hain?” · “aaj ki date” · “battery kitni hai”",
+                    "Timers and alarms" to "“5 minute ka timer” · “subah 6:30 ka alarm”"
+                )
+                localActions.forEach { (title, description) ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                        Text(title, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(description, color = NexaMuted, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Routines", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Create a routine with a name and simple phone actions. Say “run good night” to execute it.", color = NexaMuted, fontSize = 12.sp)
+                NexaField(value = routineName, onValueChange = { routineName = it }, placeholder = "Routine name")
+                Spacer(Modifier.height(6.dp))
+                NexaField(value = routineSteps, onValueChange = { routineSteps = it }, placeholder = "Steps, separated by commas")
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF22D3EE).copy(alpha = 0.15f)).clickable {
+                    val name = routineName.trim()
+                    val steps = routineSteps.split(",").map { it.trim() }.filter { it.isNotBlank() }.take(10)
+                    if (name.isBlank() || steps.isEmpty()) status = "Enter a routine name and at least one step."
+                    else {
+                        NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } + "$"+"$name|"+steps.joinToString(";;")).takeLast(30)
+                        routineName = ""; routineSteps = ""; status = "Routine saved."
+                    }
+                }.padding(12.dp), contentAlignment = Alignment.Center) {
+                    Text("Save routine", color = NexaText, fontWeight = FontWeight.SemiBold)
+                }
+                if (routines.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    routines.forEach { saved ->
+                        val name = saved.substringBefore('|')
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = NexaText, modifier = Modifier.weight(1f))
+                            Text("Run", color = Color(0xFF22D3EE), modifier = Modifier.clickable {
+                                val steps = saved.substringAfter('|', "").split(";;").filter { it.isNotBlank() }
+                                status = steps.mapNotNull { ai.nexa.personal.ai.NexaAutomation.route(context, it) }.joinToString(". ").ifBlank { "No supported action in this routine." }
+                            })
+                            Spacer(Modifier.width(14.dp))
+                            Text("Delete", color = NexaAmber, modifier = Modifier.clickable {
+                                NexaPrefs.routineList = NexaPrefs.routineList.filterNot { it == saved }
+                                status = "Routine deleted."
+                            })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Tasks with your OK", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.", color = NexaMuted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("With Gemini / online AI", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Songs, screen questions, research and reminders can use connected services. Internet and configured provider access may be required.", color = NexaMuted, fontSize = 12.sp)
+                if (status.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(status, color = NexaGreen, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
