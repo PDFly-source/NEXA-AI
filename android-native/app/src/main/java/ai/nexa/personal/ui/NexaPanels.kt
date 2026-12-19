@@ -525,7 +525,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
             Label("Voice")
-            Text("Choose and preview one of six voices. Availability and sound depend on the speech engine and language installed on this phone.", color = NexaMuted, fontSize = 12.sp)
+            Text("Choose and preview one of seven voices. Availability and sound depend on the speech engine and language installed on this phone.", color = NexaMuted, fontSize = 12.sp)
             val voiceGroups = listOf(
                 "Male voice" to listOf(
                     Triple("Classic", "male", "male_classic"),
