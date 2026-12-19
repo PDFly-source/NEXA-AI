@@ -50,6 +50,7 @@ import ai.nexa.personal.core.NexaState
 class NexaWakeService : Service(), NexaBubble.Host {
 
     private val main = Handler(Looper.getMainLooper())
+    private val clearRecognizedSpeech = Runnable { NexaBus.clearRecognizedSpeech() }
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
     private var wakeEngine: NexaWakeWord? = null
@@ -392,8 +393,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 if (state == NexaState.FOLLOWUP_4S) closeSession() else teardown("empty result")
                 return
             }
+            main.removeCallbacks(clearRecognizedSpeech)
             NexaBus.setRecognizedSpeech(text)
-            main.postDelayed({ NexaBus.clearRecognizedSpeech() }, 3_500L)
+            main.postDelayed(clearRecognizedSpeech, 3_500L)
             handleCommand(text, speak = true, typed = false)
         }
 
