@@ -643,15 +643,24 @@ class NexaWakeService : Service(), NexaBubble.Host {
             source = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
             frameSamples = LIVE_FRAME_SAMPLES
         )
-        if (mic.start()) liveAudio = mic
+        if (!mic.start()) {
+            Log.w(TAG, "live microphone could not start; switching to system speech recogniser")
+            NexaBus.setStatus("Microphone unavailable for live voice; trying speech fallback")
+            stopLiveMic()
+            stopLive()
+            startRecogniser()
+            return
+        }
+        liveAudio = mic
         setState(NexaState.ACTIVE_LISTENING)
         NexaBus.setStatus("Listening")
     }
 
     private fun stopLiveMic() {
-        live?.endAudioStream()
+        // Stop the producer first so no more PCM frames race the end-of-stream marker.
         liveAudio?.stop()
         liveAudio = null
+        live?.endAudioStream()
     }
 
     private fun stopLive() {
