@@ -237,7 +237,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
         callSession?.begin()
         if (NexaPrefs.bubbleOnHey) {
             if (NexaPerms.overlay(this)) {
-                NexaBubble.show(this, this)
+                if (!NexaBubble.show(this, this)) {
+                    NexaBus.setStatus("NEXA bubble could not attach. Recheck Display over other apps permission and battery restrictions.")
+                }
             } else {
                 NexaBus.setStatus("Allow Display over other apps to show the NEXA bubble")
             }
