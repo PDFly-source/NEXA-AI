@@ -30,7 +30,9 @@ NEXA improves how it understands and assists its owner over repeated conversatio
 ## Future work
 
 - Add export for learned preferences and research notes, plus a complete privacy/retention controls page.
-- Improve Assamese/Hindi/Roman Assamese/Hinglish preference extraction with tests and confidence scoring.
+- Add a richer multilingual correction/feedback classifier; current extraction is deliberately conservative and pattern-based.
+- Add database migration, correction/forget redaction and live voice transcript-buffer instrumentation tests.
+- Improve Roman Assamese/Hinglish preference extraction and confidence scoring; current unit tests cover explicit English, Assamese and Hindi statements plus sensitive-content exclusions.
 - Add explicit "remember this research" flow with source URL, title, retrieval date and confidence.
 - Add local feedback signals (helpful/not helpful/correction) without silently uploading user content.
 - Improve correction semantics for natural-language rephrasing and add tests to verify that forget/correction redaction covers all retained context.
