@@ -85,6 +85,7 @@ fun NexaApp() {
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
@@ -97,8 +98,8 @@ fun NexaApp() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { tick++ }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal) {
-        while (showSettings || showProfile || showSelfTest || showHeyModal) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
+        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
             tick++
             delay(900)
         }
@@ -127,7 +128,7 @@ fun NexaApp() {
             NexaTopBar(
                 accent = accent,
                 wakeRunning = wakeRunning,
-                onHistory = { showType = true },
+                onHistory = { showAutomations = true },
                 onType = { showType = !showType },
                 onSettings = { showSettings = !showSettings },
                 onProfile = { showProfile = true }
@@ -217,6 +218,10 @@ fun NexaApp() {
                 },
                 onClose = { showType = false }
             )
+        }
+
+        if (showAutomations) {
+            NexaAutomationsPanel(onClose = { showAutomations = false })
         }
 
         if (showSettings) {
