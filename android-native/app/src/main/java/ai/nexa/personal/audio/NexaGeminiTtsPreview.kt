@@ -137,10 +137,18 @@ object NexaGeminiTtsPreview {
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
         synchronized(lock) { activeTrack = track }
-        val written = track.write(pcm, 0, pcm.size)
-        if (written < 0) {
+        var offset = 0
+        while (offset < pcm.size && !Thread.currentThread().isInterrupted) {
+            val written = track.write(pcm, offset, pcm.size - offset)
+            if (written <= 0) {
+                stop()
+                throw IllegalStateException("Android audio output rejected the preview ($written)")
+            }
+            offset += written
+        }
+        if (offset < pcm.size) {
             stop()
-            throw IllegalStateException("Android audio output rejected the preview ($written)")
+            throw InterruptedException("Voice preview was stopped")
         }
         track.play()
         val frames = pcm.size / (2 * channels)
