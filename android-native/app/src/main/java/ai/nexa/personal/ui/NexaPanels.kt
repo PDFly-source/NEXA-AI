@@ -1940,7 +1940,7 @@ internal fun NexaReferenceProfileScreen(
         Spacer(Modifier.height(8.dp))
         Text("Reminders", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
         val reminderItems = NexaPrefs.reminderList
-        Text(if (reminderItems.isEmpty()) "No upcoming reminders" else reminderItems.joinToString("\\n"), color=NexaMuted, fontSize=11.sp)
+        Text(if (reminderItems.isEmpty()) "No upcoming reminders" else reminderItems.joinToString("\n"), color=NexaMuted, fontSize=11.sp)
         Spacer(Modifier.height(12.dp))
         Choice("Save", true) {
             NexaPrefs.firstName=first
