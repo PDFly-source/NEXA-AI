@@ -61,12 +61,13 @@ object NexaTools {
     const val NETWORK_STATUS = "network_status"
     const val SET_BRIGHTNESS = "set_brightness"
     const val SET_DND = "set_dnd"
+    const val ORB_REACTION = "orb_reaction"
 
     fun names(): List<String> = listOf(
         OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, SET_ALARM,
         SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
         RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, OPEN_URL, WEB_SEARCH,
-        MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND
+        MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION
     )
 
     /** Gemini function declarations for every action NEXA can really perform. */
@@ -100,6 +101,7 @@ object NexaTools {
         tools.put(fn(SET_BRIGHTNESS, "Sets screen brightness 0-100.", obj("percent" to num("Brightness percent")), listOf("percent")))
         tools.put(fn(SET_DND, "Turns Do Not Disturb on or off.", obj("state" to str("on or off")), listOf("state")))
         tools.put(fn(SAVE_CONTACT, "Saves a contact name to a phone number.", obj("name" to str("Name the owner uses"), "number" to str("Phone number")), listOf("name", "number")))
+        tools.put(fn(ORB_REACTION, "Make the NEXA orb show an expressive visual reaction and a short personalised note. Use when the owner asks for a hug, kiss, love, like, celebration, encouragement, joke, or asks NEXA to react. Choose reaction from love, hug, kiss, like, thanks, celebrate, laugh, comfort, cheer, surprise, thinking, heart. Include a short natural note in the owner's language. This is a visual in-app response only; never claim physical contact.", obj("reaction" to str("love, hug, kiss, like, thanks, celebrate, laugh, comfort, cheer, surprise, thinking, heart"), "note" to str("Short playful or supportive note in the owner's language")), listOf("reaction", "note")))
         return tools
     }
 
@@ -313,6 +315,7 @@ object NexaTools {
                 REMEMBER -> remember(app, a.optString("name"), a.optString("value"))
                 RECALL -> recall(app, a.optString("name"))
                 SAVE_CONTACT -> saveContact(app, a.optString("name"), a.optString("number"))
+                ORB_REACTION -> orbReaction(a.optString("reaction"), a.optString("note"))
                 READ_SCREEN -> readScreen()
                 TAP_TEXT -> tapText(a.optString("text"))
                 TYPE_TEXT -> typeText(a.optString("text"))
@@ -331,6 +334,14 @@ object NexaTools {
             Log.w(TAG, "execute $name failed", e)
             "Woh kaam nahi ho paya."
         }
+    }
+
+    private fun orbReaction(raw: String, note: String): String {
+        val allowed = setOf("love", "hug", "kiss", "like", "thanks", "celebrate", "laugh", "comfort", "cheer", "surprise", "thinking", "heart")
+        val reaction = raw.lowercase(Locale.US).trim().takeIf { it in allowed } ?: "heart"
+        val cleanNote = note.replace(Regex("\\s+"), " ").trim().take(160)
+        ai.nexa.personal.core.NexaBus.showOrbReaction("$reaction|$cleanNote")
+        return "Displayed the $reaction reaction on the NEXA orb. Keep the voice conversation going. Do not claim physical contact."
     }
 
     // ------------------------------------------------------------------ apps
