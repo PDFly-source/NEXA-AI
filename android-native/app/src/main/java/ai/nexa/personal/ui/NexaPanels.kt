@@ -1214,7 +1214,7 @@ internal fun MemoryLearningScreen(onClose: () -> Unit) {
 /* ------------------------------------------------------------------ self test */
 
 @Composable
-internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit) {
+internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit, tick: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var keyState by remember { mutableStateOf("Not checked") }
