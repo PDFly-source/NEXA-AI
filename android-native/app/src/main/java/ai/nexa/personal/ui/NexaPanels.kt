@@ -1214,7 +1214,7 @@ internal fun MemoryLearningScreen(onClose: () -> Unit) {
 /* ------------------------------------------------------------------ self test */
 
 @Composable
-internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit, tick: Int) {
+internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var keyState by remember { mutableStateOf("Not checked") }
@@ -1226,7 +1226,7 @@ internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit, tick:
         ActivityResultContracts.RequestMultiplePermissions()
     ) { refresh++ }
 
-    LaunchedEffect(refresh, tick) {
+    LaunchedEffect(refresh) {
         if (checking) return@LaunchedEffect
         checking = true
         keyState = "Verifying live connection..."
@@ -1241,10 +1241,14 @@ internal fun SelfTestScreen(onClose: () -> Unit, onRequestMic: () -> Unit, tick:
             }
             keyOk = verdict.startsWith("Connected")
             keyState = if (keyOk) "Connected \u2713" else verdict
-        } catch (t: Throwable) {
+        } catch (t: kotlinx.coroutines.TimeoutCancellationException) {
             keyOk = false
-            val name = if (t is kotlinx.coroutines.TimeoutCancellationException) "Timeout" else (t::class.simpleName ?: "Error")
-            keyState = name + ": " + (t.message ?: "no detail")
+            keyState = "Timeout: Gemini connection check took too long"
+        } catch (t: kotlinx.coroutines.CancellationException) {
+            throw t
+        } catch (t: Exception) {
+            keyOk = false
+            keyState = (t::class.simpleName ?: "Error") + ": " + (t.message ?: "no detail")
         } finally {
             checking = false
         }
@@ -1981,11 +1985,24 @@ internal fun NexaReferenceProfileScreen(
                 }
             },
             confirmButton={ TextButton(onClick={
-                if(reportTitle.trim().length<3 || reportDescription.trim().length<10) NexaBus.setStatus("Enter a 3–100 character title and 10–2000 character description.")
-                else {
-                    val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_SUBJECT, "NEXA: "+reportTitle.trim()); putExtra(Intent.EXTRA_TEXT, reportDescription.trim()) }
-                    runCatching { context.startActivity(Intent.createChooser(send, "Send NEXA report")) }
-                    reportOpen=false; reportTitle=""; reportDescription=""
+                if(reportTitle.trim().length<3 || reportDescription.trim().length<10) {
+                    NexaBus.setStatus("Enter a 3–100 character title and 10–2000 character description.")
+                } else {
+                    val send=Intent(Intent.ACTION_SEND).apply {
+                        type="text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "NEXA: " + reportTitle.trim())
+                        putExtra(Intent.EXTRA_TEXT, "Title: \${reportTitle.trim()}\n\nDescription:\n\${reportDescription.trim()}")
+                    }
+                    val launched = runCatching {
+                        context.startActivity(Intent.createChooser(send, "Send NEXA report"))
+                    }
+                    if (launched.isSuccess) {
+                        reportOpen=false
+                        reportTitle=""
+                        reportDescription=""
+                    } else {
+                        NexaBus.setStatus("Could not open the report share sheet. Please try again.")
+                    }
                 }
             }) { Text("Submit", color=Color(0xFF22D3EE)) } },
             dismissButton={ TextButton(onClick={reportOpen=false}) { Text("Cancel", color=NexaText) } },
