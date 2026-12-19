@@ -1,6 +1,11 @@
 package ai.nexa.personal.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -1024,6 +1029,62 @@ internal fun WakeModelDownload(context: Context) {
 }
 
 
+/** Launch only explicit, user-initiated Android intents. */
+private data class NexaQuickTool(val title: String, val detail: String, val intent: () -> Intent)
+
+private fun launchNexaTool(context: Context, intent: Intent): String {
+    return try {
+        if (intent.resolveActivity(context.packageManager) == null) "No compatible app is installed for this action."
+        else {
+            context.startActivity(Intent.createChooser(intent, "Continue with"))
+            "Opened. Review and confirm in the selected app."
+        }
+    } catch (t: Throwable) {
+        "Could not open this tool: " + (t.message ?: "device restriction")
+    }
+}
+
+@Composable
+private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
+    val tools = listOf(
+        NexaQuickTool("Email", "Compose an email in your mail app", { Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) }),
+        NexaQuickTool("Calendar", "Create an event in your calendar", { Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI) }),
+        NexaQuickTool("Camera", "Open the device camera", { Intent(MediaStore.ACTION_IMAGE_CAPTURE) }),
+        NexaQuickTool("Maps & Navigation", "Search a place or route", { Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")) }),
+        NexaQuickTool("Web Search", "Search the web in your browser", { Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", "") }),
+        NexaQuickTool("SMS Draft", "Open a message draft; you send it", { Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")) }),
+        NexaQuickTool("Phone Dialler", "Open dialler; you place the call", { Intent(Intent.ACTION_DIAL) }),
+        NexaQuickTool("Set Alarm", "Create an alarm in the clock app", { Intent(AlarmClock.ACTION_SET_ALARM) }),
+        NexaQuickTool("Timer", "Create a timer in the clock app", { Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, 60) }),
+        NexaQuickTool("Device Settings", "Open Android system settings", { Intent(android.provider.Settings.ACTION_SETTINGS) }),
+        NexaQuickTool("Share", "Choose an app to share text or a link", { Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shared from NEXA") }),
+        NexaQuickTool("Choose File", "Pick a document from device storage", { Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*") })
+    )
+    Column {
+        Text("Everyday tools", color = NexaText, fontWeight = FontWeight.SemiBold)
+        Text("12 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        tools.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { tool ->
+                    Column(
+                        Modifier.weight(1f).padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.055f))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .clickable { onStatus(launchNexaTool(context, tool.intent())) }
+                            .padding(11.dp)
+                    ) {
+                        Text(tool.title, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tool.detail, color = NexaMuted, fontSize = 10.sp)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 /** NEXA automations: native offline controls plus explicitly-confirmed external actions. */
 @Composable
 internal fun NexaAutomationsPanel(onClose: () -> Unit) {
@@ -1055,6 +1116,9 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+                NexaQuickTools(context) { status = it }
+                Spacer(Modifier.height(14.dp))
                 Text("Routines", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("Create a routine with a name and simple phone actions. Say “run good night” to execute it.", color = NexaMuted, fontSize = 12.sp)
                 OutlinedTextField(value = routineName, onValueChange = { routineName = it }, label = { Text("Routine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
