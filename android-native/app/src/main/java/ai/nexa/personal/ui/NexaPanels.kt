@@ -1067,11 +1067,25 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
         NexaQuickTool("Wi-Fi Settings", "Manage Wi-Fi in Android settings", { Intent(android.provider.Settings.ACTION_WIFI_SETTINGS) }),
         NexaQuickTool("Bluetooth Settings", "Manage Bluetooth in Android settings", { Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) }),
         NexaQuickTool("App Settings", "Review NEXA permissions and storage", { Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)) }),
-        NexaQuickTool("Display Settings", "Adjust display and brightness settings", { Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS) })
+        NexaQuickTool("Display Settings", "Adjust display and brightness settings", { Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS) }),
+        NexaQuickTool("Video Camera", "Record a video in your camera app", { Intent(MediaStore.ACTION_VIDEO_CAPTURE) }),
+        NexaQuickTool("Calendar Agenda", "View your calendar events", { Intent(Intent.ACTION_VIEW).setData(CalendarContract.Events.CONTENT_URI) }),
+        NexaQuickTool("Email Inbox", "Open an installed email app", { Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL) }),
+        NexaQuickTool("Music Player", "Open a music player app", { Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC) }),
+        NexaQuickTool("Voice Assistant", "Open the device voice-assist surface", { Intent(Intent.ACTION_ASSIST) }),
+        NexaQuickTool("Translate", "Open an online translation page", { Intent(Intent.ACTION_VIEW, Uri.parse("https://translate.google.com")) }),
+        NexaQuickTool("Notification Settings", "Manage app notification access", { Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName) }),
+        NexaQuickTool("Accessibility Settings", "Manage installed accessibility services", { Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) }),
+        NexaQuickTool("Battery Saver", "Open battery and power settings", { Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS) }),
+        NexaQuickTool("Date & Time", "Manage date, time and time zone", { Intent(android.provider.Settings.ACTION_DATE_SETTINGS) }),
+        NexaQuickTool("Sound Settings", "Adjust ringtone and audio settings", { Intent(android.provider.Settings.ACTION_SOUND_SETTINGS) }),
+        NexaQuickTool("Create PDF", "Choose a location to create or save a PDF", { Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, "NEXA-document.pdf") }),
+        NexaQuickTool("Pick Image", "Select an image for a supported action", { Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*") }),
+        NexaQuickTool("Manage Apps", "Review installed apps and app permissions", { Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) })
     )
     Column {
         Text("Everyday tools", color = NexaText, fontWeight = FontWeight.SemiBold)
-        Text("22 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
+        Text("36 native Android actions · open in the relevant app; review before sending or saving.", color = NexaMuted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         tools.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
