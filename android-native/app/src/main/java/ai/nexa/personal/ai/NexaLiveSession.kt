@@ -338,8 +338,8 @@ class NexaLiveSession(
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
         // Gemini Developer API native-audio Live model. Keep the supported v1beta WebSocket path.
-        const val MODEL_PRIMARY = "models/gemini-3.8-live"
-        const val MODEL_FALLBACK = "models/gemini-live-2.5-flash-native-audio"
+        const val MODEL_PRIMARY = "models/gemini-4-live"
+        const val MODEL_FALLBACK = "models/gemini-3.8-live"
         val MODELS = listOf(MODEL_PRIMARY, MODEL_FALLBACK)
 
         const val VOICE_FEMALE = "Aoede"
