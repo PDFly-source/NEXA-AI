@@ -46,6 +46,11 @@ class NexaBubble private constructor(
         val minutes = NexaPrefs.bubbleAutoCloseMinutes
         if (minutes > 0 && view != null) main.postDelayed(autoClose, minutes * 60_000L)
     }
+
+    /** Apply a changed idle timeout immediately without touching the active voice session. */
+    fun refreshAutoClose() {
+        main.post { resetAutoClose() }
+    }
     private var manager: WindowManager? = null
     private var view: BubbleView? = null
     private var params: WindowManager.LayoutParams? = null
@@ -380,6 +385,11 @@ class NexaBubble private constructor(
 
         fun update(state: NexaState, amplitude: Float, muted: Boolean) {
             instance?.update(state, amplitude, muted)
+        }
+
+        /** Reschedule the visible bubble after the owner changes its auto-close preference. */
+        fun refreshAutoClose() {
+            instance?.refreshAutoClose()
         }
 
         fun visible(): Boolean = instance != null
