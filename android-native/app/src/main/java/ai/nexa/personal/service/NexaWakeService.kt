@@ -412,10 +412,31 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun missingAnswer(): String {
-        if (NexaPrefs.geminiKey.isBlank()) return "Gemini key add karo AI connections me, phir main jawab dungi."
+        // Report the selected brain's actual configuration. Local GGUF and Ollama must
+        // never send owners to Gemini settings when their own runtime is the failing path.
+        if (NexaPrefs.localModelEnabled) {
+            val why = NexaAiClient.lastError
+            return if (why.isNullOrBlank()) {
+                "Local Brain is enabled, but no usable GGUF model is selected. Open Profile and import a compatible model."
+            } else {
+                "Local Brain could not answer: $why"
+            }
+        }
+        if (NexaPrefs.ollamaEnabled) {
+            val why = NexaAiClient.lastError
+            return if (why.isNullOrBlank()) {
+                "Ollama is selected but unavailable. Check the Ollama host and selected model."
+            } else {
+                "Ollama could not answer: $why"
+            }
+        }
+        if (NexaPrefs.geminiKey.isBlank()) {
+            return "No cloud AI key is configured. Add an optional AI provider in Profile, or enable Local Brain with a GGUF model."
+        }
         /* Show the real cause instead of blaming the owner's connection. */
         val why = NexaAiClient.lastError
-        return if (why.isNullOrBlank()) "Abhi jawab nahi mila. Internet check karo." else "Abhi jawab nahi mila: $why"
+        return if (why.isNullOrBlank()) "Abhi jawab nahi mila. Check the network and try again."
+        else "Abhi jawab nahi mila: $why"
     }
 
     private fun finishTurn(answer: String, speak: Boolean, typed: Boolean) {
