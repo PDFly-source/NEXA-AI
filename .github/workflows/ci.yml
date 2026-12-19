@@ -100,10 +100,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure preinstalled Android SDK
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
       - name: Install pinned Android NDK and CMake
-        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
+             sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Check out pinned llama.cpp source
         uses: actions/checkout@v4
         with:
