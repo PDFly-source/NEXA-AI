@@ -11,12 +11,13 @@ import android.util.Log
  * Contact numbers are resolved here, on the phone, and never placed in a model request.
  */
 class NexaMemory private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB, null, 1) {
+    SQLiteOpenHelper(context.applicationContext, DB, null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS aliases (name TEXT PRIMARY KEY, target TEXT NOT NULL, at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS learned_preferences (name TEXT PRIMARY KEY, body TEXT NOT NULL, confidence INTEGER NOT NULL, at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = onCreate(db)
@@ -62,6 +63,11 @@ class NexaMemory private constructor(context: Context) :
             if (builder.isNotEmpty()) builder.append('\n')
             builder.append("Saved facts: ").append(facts)
         }
+        val learned = learnedPreferencesBlock()
+        if (learned.isNotEmpty()) {
+            if (builder.isNotEmpty()) builder.append('\n')
+            builder.append("Owner preferences learned from explicit statements: ").append(learned)
+        }
         return builder.toString()
     }
 
@@ -88,6 +94,60 @@ class NexaMemory private constructor(context: Context) :
             Log.w(TAG, "fact failed", e)
         }
         return ""
+    }
+
+    /**
+     * Learn only durable preferences explicitly expressed by the owner.
+     * Conversation turns remain local; arbitrary assistant output/research is never promoted
+     * to trusted knowledge automatically. Sensitive strings are excluded from this extractor.
+     */
+    fun learnFromOwnerTurn(raw: String): Int {
+        val text = raw.trim().replace(Regex("\\s+"), " ").take(1200)
+        if (text.length < 8 || text.length > 1200) return 0
+        val lower = text.lowercase()
+        val sensitive = listOf("password", "passcode", "pin number", "otp", "one time password",
+            "credit card", "debit card", "cvv", "bank account", "account number", "aadhaar",
+            "pan number", "medical", "diagnosis", "medicine")
+        if (sensitive.any { lower.contains(it) }) return 0
+
+        val patterns = listOf(
+            Regex("(?i)^(?:from now on|going forward|always|please always|remember that|i prefer|i like|i love|i don't like|i do not like|my preference is)\\s+(.{4,220})$"),
+            Regex("(?i)^(?:moi|মই)\\s+(.{4,180})\\s+(?:bhal pau|ভাল পাওঁ|bisaru|বিচাৰোঁ|prefer koru)$")
+        )
+        val candidate = patterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.getOrNull(1) }?.trim()
+            ?.trimEnd('.', '!', '?')
+        if (candidate.isNullOrBlank()) return 0
+        val key = candidate.lowercase().replace(Regex("[^a-z0-9\\u0980-\\u09FF]+"), "_").trim('_').take(64)
+        if (key.length < 4) return 0
+        return try {
+            writableDatabase.insertWithOnConflict("learned_preferences", null, ContentValues().apply {
+                put("name", key)
+                put("body", candidate.take(220))
+                put("confidence", 1)
+                put("at", System.currentTimeMillis())
+            }, SQLiteDatabase.CONFLICT_REPLACE).let { if (it == -1L) 0 else 1 }
+        } catch (e: Exception) {
+            Log.w(TAG, "learnFromOwnerTurn failed", e)
+            0
+        }
+    }
+
+    fun learnedPreferencesBlock(limit: Int = 20): String {
+        val out = StringBuilder()
+        try {
+            readableDatabase.rawQuery(
+                "SELECT body FROM learned_preferences ORDER BY at DESC LIMIT ?",
+                arrayOf(limit.coerceIn(1, 30).toString())
+            ).use { c ->
+                while (c.moveToNext()) {
+                    if (out.isNotEmpty()) out.append("; ")
+                    out.append(c.getString(0))
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "learnedPreferencesBlock failed", e)
+        }
+        return out.toString()
     }
 
     fun factsBlock(): String {
@@ -155,6 +215,7 @@ class NexaMemory private constructor(context: Context) :
             db.delete("turns", null, null)
             db.delete("facts", null, null)
             db.delete("aliases", null, null)
+            db.delete("learned_preferences", null, null)
         } catch (e: Exception) {
             Log.w(TAG, "clearAll failed", e)
         }
