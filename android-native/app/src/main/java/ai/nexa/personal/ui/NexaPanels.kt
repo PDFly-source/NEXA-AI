@@ -501,7 +501,9 @@ internal fun TypeModePanel(
 internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettings: () -> Unit, onMemoryLearning: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf(NexaPrefs.userName) }
+    var firstName by remember { mutableStateOf(NexaPrefs.firstName.ifBlank { NexaPrefs.userName }) }
+    var lastName by remember { mutableStateOf(NexaPrefs.lastName) }
+    var backupKey by remember { mutableStateOf(NexaPrefs.backUpKeyToAccount) }
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
     var voicePreset by remember { mutableStateOf(NexaPrefs.voicePreset) }
     var headsetAutoRoute by remember { mutableStateOf(NexaPrefs.headsetAutoRoute) }
@@ -609,13 +611,16 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
             }
             Spacer(Modifier.height(14.dp))
 
-            Label("Your name")
-            NexaField(
-                value = name,
-                onValueChange = { name = it; NexaPrefs.userName = it },
-                placeholder = "Your name",
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Label("First Name")
+                    NexaField(firstName, { firstName = it; NexaPrefs.firstName = it; NexaPrefs.userName = it }, "First name", modifier = Modifier.fillMaxWidth())
+                }
+                Column(Modifier.weight(1f)) {
+                    Label("Last Name")
+                    NexaField(lastName, { lastName = it; NexaPrefs.lastName = it }, "Last name", modifier = Modifier.fillMaxWidth())
+                }
+            }
 
             Spacer(Modifier.height(14.dp))
             Label("Voice")
@@ -738,6 +743,14 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                 Text("Remember API key", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Switch(checked = rememberKey, onCheckedChange = { rememberKey = it })
             }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Back up key to my account", color = NexaText, fontSize = 12.sp)
+                    Text("Account backup is not connected yet. Keep this off to store the key only on this device.", color = NexaMuted, fontSize = 10.sp)
+                }
+                Switch(checked = backupKey, onCheckedChange = { backupKey = false; NexaPrefs.backUpKeyToAccount = false }, enabled = false)
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 /* The save is explicit: trim, persist to the same store every AI path reads, confirm. */
@@ -857,6 +870,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
 
             Spacer(Modifier.height(14.dp))
             Label("Memory")
+            Text("Always remembered", color = NexaMuted, fontSize = 11.sp)
             Text(
                 "Write anything you want NEXA to always remember about you",
                 color = NexaMuted,
@@ -870,6 +884,8 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                 singleLine = false,
                 minHeight = 90
             )
+            Spacer(Modifier.height(6.dp))
+            Text("Backed up to this device · Account backup is not connected", color = NexaMuted, fontSize = 10.sp)
 
             Spacer(Modifier.height(14.dp))
             Label("Remote config (optional)")
@@ -1018,7 +1034,8 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettin
                             putExtra(Intent.EXTRA_SUBJECT, "NEXA: " + reportTitle.trim())
                             putExtra(Intent.EXTRA_TEXT, "Title: ${reportTitle.trim()}\\nDescription: ${reportDescription.trim()}\\nApp: 1.0.10\\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
                         }
-                        runCatching { context.startActivity(Intent.createChooser(report, "Send NEXA report")) }
+                        val chooser = Intent.createChooser(report, "Send NEXA report")
+                        runCatching { context.startActivity(chooser) }
                         reportTitle = ""; reportDescription = ""; showReport = false
                     }
                 }) { Text("Submit", color = Color(0xFF22D3EE)) }
