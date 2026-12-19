@@ -137,6 +137,8 @@ internal fun SettingsPopover(
     var bubble by remember(tick) { mutableStateOf(NexaPrefs.bubbleOnHey) }
     var callAssistant by remember(tick) { mutableStateOf(NexaPrefs.callAssistant) }
     var notifAccess by remember(tick) { mutableStateOf(NexaPerms.notificationAccess(context)) }
+    var autoCycle by remember(tick) { mutableStateOf(NexaPrefs.orbAutoCycle) }
+    val accessibilityAllowed = NexaPerms.accessibility(context)
 
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.92f), accent = accent) {
@@ -183,11 +185,21 @@ internal fun SettingsPopover(
                 }
 
                 Spacer(Modifier.height(6.dp))
+                SwitchRow(
+                    "Automatic mixed-colour cycle",
+                    "Rotate through the expanded orb palette every few seconds",
+                    autoCycle,
+                    accent
+                ) { enabled ->
+                    autoCycle = enabled
+                    NexaPrefs.orbAutoCycle = enabled
+                }
+                Spacer(Modifier.height(6.dp))
 
                 SwitchRow(
                     "Screen reading",
                     "NEXA can see what is on your screen",
-                    screenReading,
+                    screenReading && accessibilityAllowed,
                     accent
                 ) { on ->
                     screenReading = on
@@ -197,7 +209,7 @@ internal fun SettingsPopover(
                 SwitchRow(
                     "Screen control",
                     "NEXA can tap, type and scroll for you",
-                    screenControl,
+                    screenControl && accessibilityAllowed,
                     accent
                 ) { on ->
                     screenControl = on
@@ -475,7 +487,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             .padding(18.dp)
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SheetHeader("Profile & Settings", Color(0xFFA855F7), onClose)
+            SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
             Spacer(Modifier.height(12.dp))
 
             Label("Your name")
@@ -750,7 +762,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
 
             Spacer(Modifier.height(18.dp))
             Text(
-                "Created by Prasanta (PKD) • NEXA Developer",
+                "Created by Prasanta • PKD Developer",
                 color = NexaMuted,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth()
