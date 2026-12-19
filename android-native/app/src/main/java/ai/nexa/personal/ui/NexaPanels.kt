@@ -1142,6 +1142,43 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 NexaQuickTools(context) { status = it }
                 Spacer(Modifier.height(14.dp))
+                Text("Smart routine templates", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Add a ready-made routine, then review its steps before running. Actions stay on-device and unsupported steps are reported.", color = NexaMuted, fontSize = 11.sp)
+                val smartTemplates = listOf(
+                    "Good Morning" to listOf("What time is it?", "What is today's date?", "How much battery is left?", "Open Calendar"),
+                    "Focus Time" to listOf("Mute phone", "Volume 20 percent", "Open Calendar"),
+                    "Study Session" to listOf("Volume 30 percent", "Set a 25 minute timer", "Open YouTube"),
+                    "Meeting Prep" to listOf("What time is it?", "Open Calendar", "Open Gmail"),
+                    "Travel Prep" to listOf("How much battery is left?", "Open Maps", "Open Weather"),
+                    "Quick Capture" to listOf("Open Camera", "Open Voice Recorder"),
+                    "Wind Down" to listOf("Volume 10 percent", "Set a 10 minute timer"),
+                    "Wake Up" to listOf("What time is it?", "Open Calendar", "Volume 40 percent"),
+                    "Battery Check" to listOf("How much battery is left?", "Open Battery Settings"),
+                    "Communication" to listOf("Open Gmail", "Open Messages", "Open Contacts"),
+                    "Research Mode" to listOf("Open Browser", "Open Calendar", "Open Notes"),
+                    "Document Mode" to listOf("Choose File", "Create PDF", "Open Gmail")
+                )
+                smartTemplates.forEach { (templateName, steps) ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.045f))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(templateName, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(steps.joinToString(" · "), color = NexaMuted, fontSize = 10.sp, maxLines = 2)
+                        }
+                        Text("Add", color = Color(0xFF22D3EE), modifier = Modifier.clickable {
+                            val encoded = steps.joinToString(";;")
+                            NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(templateName, true) } + "$templateName|$encoded").takeLast(30)
+                            routines = NexaPrefs.routineList
+                            status = "$templateName template added. Review steps before running."
+                        }.padding(8.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("Routines", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("Create a routine with a name and simple phone actions. Say “run good night” to execute it.", color = NexaMuted, fontSize = 12.sp)
                 OutlinedTextField(value = routineName, onValueChange = { routineName = it }, label = { Text("Routine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
