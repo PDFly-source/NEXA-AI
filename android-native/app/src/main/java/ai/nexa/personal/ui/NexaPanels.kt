@@ -1991,7 +1991,7 @@ internal fun NexaReferenceProfileScreen(
                     val send=Intent(Intent.ACTION_SEND).apply {
                         type="text/plain"
                         putExtra(Intent.EXTRA_SUBJECT, "NEXA: " + reportTitle.trim())
-                        putExtra(Intent.EXTRA_TEXT, "Title: \${reportTitle.trim()}\n\nDescription:\n\${reportDescription.trim()}")
+                        putExtra(Intent.EXTRA_TEXT, "Title: ${reportTitle.trim()}\n\nDescription:\n${reportDescription.trim()}")
                     }
                     val launched = runCatching {
                         context.startActivity(Intent.createChooser(send, "Send NEXA report"))
