@@ -39,7 +39,7 @@ Java_ai_nexa_personal_ai_NexaLlamaCppRuntime_nativeLoad(JNIEnv *env, jobject, js
     llama_backend_init();
 
     llama_model_params mp = llama_model_default_params();
-    mp.use_mmap = true;
+    // Current pinned llama.cpp configures mmap through its default model params.
     g_model = llama_model_load_from_file(jstring_utf8(env, path).c_str(), mp);
     if (!g_model) return JNI_FALSE;
 
