@@ -203,6 +203,12 @@ internal fun SettingsPopover(
                 }
                 Spacer(Modifier.height(6.dp))
 
+                Text(
+                    "If Android says the setting is blocked, open NEXA App info, tap the three-dot menu and choose Allow restricted settings if Android offers it. Then return to Accessibility and enable NEXA. Android requires this user confirmation for some sideloaded apps; NEXA cannot bypass the security check.",
+                    color = NexaMuted,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(6.dp))
                 SwitchRow(
                     "Screen reading",
                     if (accessibilityAllowed) "NEXA can read visible screen text when you explicitly ask"
