@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -148,8 +151,14 @@ internal fun SettingsPopover(
     val accessibilityAllowed = NexaPerms.accessibility(context)
 
     SheetScrim(onClose = onClose) {
-        GlassCard(modifier = Modifier.fillMaxWidth(0.92f), accent = accent) {
-            Column {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.88f),
+            accent = accent
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp)
+            ) {
                 SheetHeader("Settings", accent, onClose)
                 Spacer(Modifier.height(8.dp))
 
@@ -487,7 +496,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
+internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onSettings: () -> Unit, onMemoryLearning: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
@@ -524,6 +533,51 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
             Spacer(Modifier.height(12.dp))
 
+            // Keep the three sibling sections visible directly below Profile & Memory.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Permissions", "Report", "Settings").forEach { section ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                            .background(Color(0xFF20272B))
+                            .border(1.dp, Color(0xFF3B454B), RoundedCornerShape(13.dp))
+                            .clickable {
+                                when (section) {
+                                    "Permissions" -> onSelfTest()
+                                    "Settings" -> onSettings()
+                                    "Report" -> {
+                                        val report = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "NEXA feedback / bug report")
+                                            putExtra(Intent.EXTRA_TEXT, "NEXA version: 1.0.9\\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\\n\\nDescribe the issue or suggestion:\\n")
+                                        }
+                                        try { context.startActivity(Intent.createChooser(report, "Send NEXA report")) } catch (_: Exception) { }
+                                    }
+                                }
+                            }
+                            .padding(vertical = 12.dp, horizontal = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(section, color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF282033)).border(1.dp, Color(0xFFA855F7).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .clickable { onMemoryLearning() }.padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Memory & Learning", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("See what NEXA learned, correct or forget it, and manage research notes.", color = NexaMuted, fontSize = 11.sp)
+                    }
+                    Text("Open  ›", color = Color(0xFFC084FC), fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+
             Label("Your name")
             NexaField(
                 value = name,
@@ -544,7 +598,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                 "Female voice" to listOf(
                     Triple("Classic", "female", "female_classic"),
                     Triple("Sweet", "female", "female_sweet"),
-                    Triple("Playful", "female", "female_playful"),
+                    Triple("Fun", "female", "female_playful"),
                     Triple("Bold", "female", "female_bold")
                 )
             )
@@ -890,6 +944,143 @@ private fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 9.dp)
     ) {
         Text(text, color = NexaText, fontSize = 12.sp)
+    }
+}
+
+/* ------------------------------------------------------------------ memory & learning */
+
+@Composable
+internal fun MemoryLearningScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val memory = remember(context) { NexaMemory.get(context) }
+    var learningEnabled by remember { mutableStateOf(NexaPrefs.continuousLearningEnabled) }
+    var preferences by remember { mutableStateOf(memory.learnedPreferences()) }
+    var notes by remember { mutableStateOf(memory.researchNotes()) }
+    var editingKey by remember { mutableStateOf<String?>(null) }
+    var editingValue by remember { mutableStateOf("") }
+    var researchTitle by remember { mutableStateOf("") }
+    var researchBody by remember { mutableStateOf("") }
+    var researchUrl by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var confirmClearLearned by remember { mutableStateOf(false) }
+
+    fun refresh() {
+        preferences = memory.learnedPreferences()
+        notes = memory.researchNotes()
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(NexaBackground.copy(alpha = 0.98f))
+            .systemBarsPadding().padding(18.dp)
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            SheetHeader("Memory & Learning", Color(0xFFA855F7), onClose)
+            Spacer(Modifier.height(10.dp))
+            Text("NEXA learns your durable preferences on this device. This does not retrain or update the APK.", color = NexaMuted, fontSize = 12.sp)
+            SwitchRow(
+                "Continuous preference learning",
+                "Pause new preference extraction without deleting existing memory.",
+                learningEnabled, Color(0xFF22D3EE)
+            ) {
+                learningEnabled = it
+                NexaPrefs.continuousLearningEnabled = it
+                message = if (it) "Learning resumed." else "Learning paused. Existing memory is kept."
+            }
+            if (message.isNotBlank()) Text(message, color = NexaGreen, fontSize = 12.sp)
+            Spacer(Modifier.height(14.dp))
+            Text("Learned preferences", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (preferences.isEmpty()) Text("No explicit preferences learned yet.", color = NexaMuted, fontSize = 12.sp)
+            preferences.forEach { (key, value) ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFF20272B)).padding(10.dp)) {
+                    if (editingKey == key) {
+                        NexaField(value = editingValue, onValueChange = { editingValue = it },
+                            placeholder = "Correct this preference", modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Choice("Save correction", false) {
+                                if (memory.updateLearnedPreference(key, editingValue)) message = "Preference corrected."
+                                editingKey = null
+                                refresh()
+                            }
+                            Choice("Cancel", false) { editingKey = null }
+                        }
+                    } else {
+                        Text(value, color = NexaText, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Choice("Correct", false) { editingKey = key; editingValue = value }
+                            Choice("Forget", false) {
+                                memory.deleteLearnedPreference(key)
+                                refresh()
+                                message = "Preference forgotten."
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Research knowledge (save only when you ask NEXA to remember it)", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            NexaField(value = researchTitle, onValueChange = { researchTitle = it }, placeholder = "Research title", modifier = Modifier.fillMaxWidth())
+            NexaField(value = researchBody, onValueChange = { researchBody = it }, placeholder = "Short researched finding", modifier = Modifier.fillMaxWidth(), singleLine = false, minHeight = 72)
+            NexaField(value = researchUrl, onValueChange = { researchUrl = it }, placeholder = "HTTPS source URL", modifier = Modifier.fillMaxWidth())
+            Choice("Save source-attributed note", false) {
+                val saved = memory.rememberResearch(researchTitle, researchBody, researchUrl)
+                message = if (saved) "Research note saved locally." else "Could not save. Add a title, finding and HTTPS source."
+                if (saved) { researchTitle = ""; researchBody = ""; researchUrl = ""; refresh() }
+            }
+            notes.forEach { (id, title, details) ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFF20272B)).padding(10.dp)) {
+                    Text(title, color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(details, color = NexaMuted, fontSize = 11.sp)
+                    Choice("Forget note", false) { memory.deleteResearchNote(id); refresh() }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Choice("Export learned memory", false) {
+                val exportText = buildString {
+                    appendLine("NEXA Memory Export")
+                    appendLine("Only learned preferences and owner-approved research notes are included.")
+                    appendLine("Conversation transcripts, contacts, credentials and device activity are not included.")
+                    appendLine()
+                    appendLine("LEARNED PREFERENCES")
+                    if (preferences.isEmpty()) appendLine("(none)")
+                    preferences.forEach { (key, value) -> appendLine("- $key: $value") }
+                    appendLine()
+                    appendLine("OWNER-APPROVED RESEARCH NOTES")
+                    if (notes.isEmpty()) appendLine("(none)")
+                    notes.forEach { (_, title, details) ->
+                        appendLine("- $title: $details")
+                    }
+                }
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "NEXA Memory Export")
+                    putExtra(Intent.EXTRA_TEXT, exportText)
+                }
+                context.startActivity(Intent.createChooser(share, "Export NEXA memory"))
+            }
+            Choice("Clear learned memory", false) { confirmClearLearned = true }
+            Choice("Refresh memory", false) { refresh() }
+            Spacer(Modifier.height(24.dp))
+        }
+        if (confirmClearLearned) {
+            AlertDialog(
+                onDismissRequest = { confirmClearLearned = false },
+                title = { Text("Clear learned memory?") },
+                text = { Text("This permanently deletes learned preferences and saved research notes on this device. Chat history, saved facts and contact aliases are kept.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        memory.clearLearnedMemory()
+                        confirmClearLearned = false
+                        refresh()
+                        message = "Learned preferences and research notes cleared."
+                    }) { Text("Clear learned memory") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearLearned = false }) { Text("Cancel") }
+                }
+            )
+        }
     }
 }
 

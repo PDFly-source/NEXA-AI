@@ -90,6 +90,7 @@ fun NexaApp() {
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showMemoryLearning by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -144,8 +145,8 @@ fun NexaApp() {
     }
     LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
-        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations, showMemoryLearning) {
+        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations || showMemoryLearning) {
             tick++
             delay(900)
         }
@@ -349,8 +350,20 @@ fun NexaApp() {
                 onSelfTest = {
                     showProfile = false
                     showSelfTest = true
+                },
+                onSettings = {
+                    showProfile = false
+                    showSettings = true
+                },
+                onMemoryLearning = {
+                    showProfile = false
+                    showMemoryLearning = true
                 }
             )
+        }
+
+        if (showMemoryLearning) {
+            MemoryLearningScreen(onClose = { showMemoryLearning = false })
         }
 
         if (showSelfTest) {

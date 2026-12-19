@@ -159,6 +159,12 @@ object NexaPrefs {
         get() = p().getString("memory_text", "").orEmpty()
         set(value) = p().edit().putString("memory_text", value).apply()
 
+    /** On-device continuous personalization; can be paused without clearing existing memory. */
+    var continuousLearningEnabled: Boolean
+        get() = p().getBoolean("continuous_learning_enabled", true)
+        set(value) = p().edit().putBoolean("continuous_learning_enabled", value).apply()
+
+
     var reminderList: List<String>
         get() = (p().getString("reminders", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("reminders", value.joinToString("\n")).apply()

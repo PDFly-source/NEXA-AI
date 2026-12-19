@@ -2,7 +2,7 @@ name: NEXA CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/nexa-ondevice-mobile-engine-20261218]
   push:
     branches: [main]
   workflow_dispatch:
@@ -30,15 +30,17 @@ jobs:
       - name: Version and package identity
         run: |
           set -e
-          grep -q 'versionCode = 10009' android-native/app/build.gradle.kts
-          grep -q 'versionName = "1.0.9"' android-native/app/build.gradle.kts
+          grep -q 'versionCode = 10010' android-native/app/build.gradle.kts
+          grep -q 'versionName = "1.0.10"' android-native/app/build.gradle.kts
           grep -q 'applicationId = "ai.nexa.personal"' android-native/app/build.gradle.kts
           grep -q 'android:name=".service.NexaWakeService"' android-native/app/src/main/AndroidManifest.xml
           grep -q 'android:foregroundServiceType="microphone"' android-native/app/src/main/AndroidManifest.xml
           grep -q 'FOREGROUND_SERVICE_MICROPHONE' android-native/app/src/main/AndroidManifest.xml
           grep -q 'SYSTEM_ALERT_WINDOW' android-native/app/src/main/AndroidManifest.xml
           grep -q 'RECORD_AUDIO' android-native/app/src/main/AndroidManifest.xml
-          echo "manifest and version facts verified"
+          grep -q 'compileSdk = 36' android-native/app/build.gradle.kts
+          grep -q 'targetSdk = 36' android-native/app/build.gradle.kts
+          echo "manifest, version and API 36 facts verified"
 
       - name: State machine, call style and AEC are present
         run: |
@@ -112,7 +114,7 @@ jobs:
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
       - name: Install pinned Android NDK and CMake
         run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
-             sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+             sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Check out pinned llama.cpp source
         uses: actions/checkout@v4
         with:
@@ -126,7 +128,7 @@ jobs:
           gradle-version: "8.9"
       - name: Compile native Android debug APK
         working-directory: android-native
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Verify debug APK exists
         run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload native debug APK artifact

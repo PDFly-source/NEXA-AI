@@ -106,15 +106,30 @@ class NexaTts(context: Context) {
             engine.setLanguage(Locale.getDefault())
         }
         try {
+            // Presets must change the actual local preview even on Android engines whose
+            // installed voice catalogue exposes only one gender-labelled voice.
+            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
+            val (pitch, rate) = profileForPreset(preset)
+            engine.setPitch(pitch)
+            engine.setSpeechRate(rate)
+
             val wantFemale = gender != "male"
             val voices = engine.voices?.filter { it.locale.language == locale.language }?.sortedBy { it.name.lowercase(Locale.US) }
                 ?: return
             if (voices.isEmpty()) return
-            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
+            // IMPORTANT: "female" contains the substring "male". A plain contains("male")
+            // therefore classified many female engine voices as male and caused every male
+            // preset/preview to sound female. Match explicit voice-name tokens instead.
             val genderMatches = voices.filter { voice ->
                 val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
-                else name.contains("male") || name.contains("man")
+                val femaleName = name.contains("female") || name.contains("woman") ||
+                    Regex("(^|[^a-z])fem([_-]|$)").containsMatchIn(name)
+                val maleName = !femaleName && (
+                    Regex("(^|[^a-z])male([_-]|$)").containsMatchIn(name) ||
+                    name.contains("#male_") || name.contains("-male_") ||
+                    Regex("(^|[^a-z])man([_-]|$)").containsMatchIn(name)
+                )
+                if (wantFemale) femaleName else maleName
             }
             val candidates = genderMatches.ifEmpty { voices }
             // Prefer a voice whose engine name advertises the selected character. Android
@@ -189,6 +204,18 @@ class NexaTts(context: Context) {
     companion object {
         private const val TAG = "NexaTts"
         private const val MAX_CHUNK = 160
+
+        internal fun profileForPreset(presetValue: String): Pair<Float, Float> =
+            when (presetValue.lowercase(Locale.US)) {
+                "male_classic" -> 0.82f to 0.98f
+                "male_deep" -> 0.66f to 0.90f
+                "male_fun" -> 0.96f to 1.12f
+                "female_classic" -> 1.08f to 1.00f
+                "female_sweet" -> 1.20f to 0.94f
+                "female_playful" -> 1.16f to 1.12f
+                "female_bold" -> 1.02f to 1.08f
+                else -> 1.0f to 1.0f
+            }
 
         fun localeOf(lang: String): Locale {
             if (lang.isBlank()) return Locale.getDefault()
