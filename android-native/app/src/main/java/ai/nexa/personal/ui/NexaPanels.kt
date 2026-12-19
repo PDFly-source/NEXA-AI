@@ -1013,7 +1013,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var routineName by remember { mutableStateOf("") }
     var routineSteps by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
-    val routines = NexaPrefs.routineList
+    var routines by remember { mutableStateOf(NexaPrefs.routineList) }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
@@ -1048,7 +1048,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     val steps = routineSteps.split(",").map { it.trim() }.filter { it.isNotBlank() }.take(10)
                     if (name.isBlank() || steps.isEmpty()) status = "Enter a routine name and at least one step."
                     else {
-                        NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } + "$"+"$name|"+steps.joinToString(";;")).takeLast(30)
+                        NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } + "${name}|+steps.joinToString(";;")).takeLast(30)
                         routineName = ""; routineSteps = ""; status = "Routine saved."
                     }
                 }.padding(12.dp), contentAlignment = Alignment.Center) {
@@ -1067,6 +1067,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                             Spacer(Modifier.width(14.dp))
                             Text("Delete", color = NexaAmber, modifier = Modifier.clickable {
                                 NexaPrefs.routineList = NexaPrefs.routineList.filterNot { it == saved }
+                                routines = NexaPrefs.routineList
                                 status = "Routine deleted."
                             })
                         }
