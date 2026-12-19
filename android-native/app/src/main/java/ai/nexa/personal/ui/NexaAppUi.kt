@@ -353,24 +353,12 @@ fun NexaApp() {
         }
 
         if (showProfile) {
-            ProfileScreen(
+            NexaReferenceProfileScreen(
                 onClose = { showProfile = false },
-                onPermissions = {
-                    showProfile = false
-                    showPermissions = true
-                },
-                onSelfTest = {
-                    showProfile = false
-                    showSelfTest = true
-                },
-                onSettings = {
-                    showProfile = false
-                    showOwnerSettings = true
-                },
-                onMemoryLearning = {
-                    showProfile = false
-                    showMemoryLearning = true
-                }
+                onPermissions = { showProfile = false; showPermissions = true },
+                onSelfTest = { showProfile = false; showSelfTest = true },
+                onSettings = { showProfile = false; showOwnerSettings = true },
+                onMemoryLearning = { showProfile = false; showMemoryLearning = true }
             )
         }
 
