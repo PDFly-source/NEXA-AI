@@ -83,7 +83,7 @@ object NexaTools {
         tools.put(fn(OPEN_APP, "Opens an installed app by name on this phone.", obj("app_name" to str("App name as the owner said it"), ), listOf("app_name")))
         tools.put(fn(TORCH, "Turns the phone flashlight on or off.", obj("state" to str("on or off")), listOf("state")))
         tools.put(fn(SET_VOLUME, "Sets the media volume, or steps it up, down or mute.", obj("level" to num("Target media volume 0-100"), "direction" to str("up, down or mute")), listOf()))
-        tools.put(fn(SEND_WHATSAPP, "Sends a WhatsApp message to a contact on this phone.", obj("contact" to str("Contact name or number"), "message" to str("Exact message text")), listOf("contact", "message")))
+        tools.put(fn(SEND_WHATSAPP, "Opens WhatsApp with a prefilled message draft. The owner must review and tap Send; never send automatically.", obj("contact" to str("Contact name or number"), "message" to str("Exact message text")), listOf("contact", "message")))
         tools.put(fn(PLAY_YOUTUBE, "Searches YouTube and starts the first result.", obj("query" to str("What to play")), listOf("query")))
         tools.put(fn(CALL_CONTACT, "Places a phone call to a contact after the owner explicitly asks.", obj("contact" to str("Contact name or number")), listOf("contact")))
         tools.put(fn(READ_CALL_LOG, "Reads up to five recent call log entries on request, only with Android call-log permission.", JSONObject(), listOf()))
@@ -687,13 +687,9 @@ object NexaTools {
         } catch (e: Exception) {
             return "WhatsApp nahi khul paya."
         }
-        val service = NexaAccessibilityService.instance
-        if (service == null) return "WhatsApp khol diya, message typed hai. Send tap karna hai (accessibility off hai)."
-        repeat(10) {
-            Thread.sleep(450)
-            if (service.clickSendButton()) return "$contact ko WhatsApp message bhej diya."
-        }
-        return "WhatsApp khol diya, message typed hai. Send tap nahi kar payi."
+        // Safety: never press Send automatically. Accessibility is only used for
+        // owner-requested screen actions; messaging always requires a human review/tap.
+        return "WhatsApp draft opened for $contact. Please review the exact recipient and message, then tap Send yourself."
     }
 
     private fun youtube(ctx: Context, query: String): String {
