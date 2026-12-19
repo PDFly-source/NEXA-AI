@@ -349,6 +349,10 @@ fun NexaApp() {
                 onSelfTest = {
                     showProfile = false
                     showSelfTest = true
+                },
+                onSettings = {
+                    showProfile = false
+                    showSettings = true
                 }
             )
         }
