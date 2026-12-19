@@ -617,10 +617,11 @@ object NexaTools {
         val number = resolveNumber(ctx, contact)
         if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
         return try {
-            val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number"))
+            val canCall = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+            val intent = Intent(if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$number"))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
-            "$contact ko call kar rahi hoon."
+            if (canCall) "$contact ko call kar rahi hoon." else "Dialer opened for $contact. Please tap the call button to place the call."
         } catch (e: Exception) {
             try {
                 val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
