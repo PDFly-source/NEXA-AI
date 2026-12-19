@@ -33,7 +33,7 @@ internal object NexaPreferenceExtractor {
             else -> value
         }
         val key = keySource.lowercase()
-            .replace(Regex("[^a-z0-9\\u0980-\\u09FF]+"), "_")
+            .replace(Regex("[^a-z0-9\\u0900-\\u097F\\u0980-\\u09FF]+"), "_")
             .trim('_').take(64)
         if (key.length < 4) return null
         if (value.startsWith("don't ", ignoreCase = true)) value = value.removePrefix("don't ").trim()
