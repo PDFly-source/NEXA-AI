@@ -22,7 +22,6 @@ class NexaAudioRoute(context: Context) {
     private val manager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
-    private var previousMode = AudioManager.MODE_NORMAL
     private var focusRequest: AudioFocusRequest? = null
     private var callbackRegistered = false
 
@@ -37,10 +36,9 @@ class NexaAudioRoute(context: Context) {
 
     fun start(): Boolean {
         if (started) return true
-        previousMode = manager.mode
-        // Never take over Android telephony's active call audio mode.
-        if (previousMode == AudioManager.MODE_IN_CALL || previousMode == AudioManager.MODE_IN_COMMUNICATION) return false
-        manager.mode = AudioManager.MODE_IN_COMMUNICATION
+        // Do not set MODE_IN_COMMUNICATION globally: some OEM Settings apps interpret
+        // that mode as an active call and block Accessibility consent even when no call exists.
+        if (manager.mode == AudioManager.MODE_IN_CALL) return false
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -58,7 +56,6 @@ class NexaAudioRoute(context: Context) {
             manager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
         if (!granted) {
-            manager.mode = previousMode
             return false
         }
         try {
@@ -135,7 +132,6 @@ class NexaAudioRoute(context: Context) {
             }
         } catch (_: Exception) { }
         focusRequest = null
-        manager.mode = previousMode
     }
 
     companion object {
