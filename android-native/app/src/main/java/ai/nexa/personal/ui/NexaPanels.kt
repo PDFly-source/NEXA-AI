@@ -60,6 +60,7 @@ import ai.nexa.personal.ai.NexaLocalModelStore
 import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
 import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.audio.NexaTts
+import ai.nexa.personal.audio.NexaGeminiTtsPreview
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
