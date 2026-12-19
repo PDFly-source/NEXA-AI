@@ -923,6 +923,100 @@ private fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/* ------------------------------------------------------------------ memory & learning */
+
+@Composable
+internal fun MemoryLearningScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val memory = remember(context) { NexaMemory.get(context) }
+    var learningEnabled by remember { mutableStateOf(NexaPrefs.continuousLearningEnabled) }
+    var preferences by remember { mutableStateOf(memory.learnedPreferences()) }
+    var notes by remember { mutableStateOf(memory.researchNotes()) }
+    var editingKey by remember { mutableStateOf<String?>(null) }
+    var editingValue by remember { mutableStateOf("") }
+    var researchTitle by remember { mutableStateOf("") }
+    var researchBody by remember { mutableStateOf("") }
+    var researchUrl by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+
+    fun refresh() {
+        preferences = memory.learnedPreferences()
+        notes = memory.researchNotes()
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(NexaBackground.copy(alpha = 0.98f))
+            .systemBarsPadding().padding(18.dp)
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            SheetHeader("Memory & Learning", Color(0xFFA855F7), onClose)
+            Spacer(Modifier.height(10.dp))
+            Text("NEXA learns your durable preferences on this device. This does not retrain or update the APK.", color = NexaMuted, fontSize = 12.sp)
+            SwitchRow(
+                "Continuous preference learning",
+                "Pause new preference extraction without deleting existing memory.",
+                learningEnabled, Color(0xFF22D3EE)
+            ) {
+                learningEnabled = it
+                NexaPrefs.continuousLearningEnabled = it
+                message = if (it) "Learning resumed." else "Learning paused. Existing memory is kept."
+            }
+            if (message.isNotBlank()) Text(message, color = NexaGreen, fontSize = 12.sp)
+            Spacer(Modifier.height(14.dp))
+            Text("Learned preferences", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (preferences.isEmpty()) Text("No explicit preferences learned yet.", color = NexaMuted, fontSize = 12.sp)
+            preferences.forEach { (key, value) ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFF20272B)).padding(10.dp)) {
+                    if (editingKey == key) {
+                        NexaField(value = editingValue, onValueChange = { editingValue = it },
+                            placeholder = "Correct this preference", modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Choice("Save correction", false) {
+                                if (memory.updateLearnedPreference(key, editingValue)) message = "Preference corrected."
+                                editingKey = null
+                                refresh()
+                            }
+                            Choice("Cancel", false) { editingKey = null }
+                        }
+                    } else {
+                        Text(value, color = NexaText, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Choice("Correct", false) { editingKey = key; editingValue = value }
+                            Choice("Forget", false) {
+                                memory.deleteLearnedPreference(key)
+                                refresh()
+                                message = "Preference forgotten."
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Research knowledge (save only when you ask NEXA to remember it)", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            NexaField(value = researchTitle, onValueChange = { researchTitle = it }, placeholder = "Research title", modifier = Modifier.fillMaxWidth())
+            NexaField(value = researchBody, onValueChange = { researchBody = it }, placeholder = "Short researched finding", modifier = Modifier.fillMaxWidth(), singleLine = false, minHeight = 72)
+            NexaField(value = researchUrl, onValueChange = { researchUrl = it }, placeholder = "HTTPS source URL", modifier = Modifier.fillMaxWidth())
+            Choice("Save source-attributed note", false) {
+                val saved = memory.rememberResearch(researchTitle, researchBody, researchUrl)
+                message = if (saved) "Research note saved locally." else "Could not save. Add a title, finding and HTTPS source."
+                if (saved) { researchTitle = ""; researchBody = ""; researchUrl = ""; refresh() }
+            }
+            notes.forEach { (id, title, details) ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFF20272B)).padding(10.dp)) {
+                    Text(title, color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(details, color = NexaMuted, fontSize = 11.sp)
+                    Choice("Forget note", false) { memory.deleteResearchNote(id); refresh() }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Choice("Refresh memory", false) { refresh() }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ self test */
 
 @Composable
