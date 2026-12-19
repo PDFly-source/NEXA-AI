@@ -1103,26 +1103,32 @@ private fun NexaLocalModelManagerPanel() {
     var selected by remember { mutableStateOf(NexaLocalModelRuntimeManager.selectedPath(context)) }
     var enabled by remember { mutableStateOf(NexaLocalModelRuntimeManager.isEnabled(context)) }
     var status by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            status = "Importing model…"
-            runCatching { NexaLocalModelStore.import(context, uri) }
-                .onSuccess { model ->
-                    models = NexaLocalModelStore.list(context)
-                    selected = model.file.absolutePath
-                    NexaLocalModelRuntimeManager.setSelectedPath(context, selected)
-                    NexaLocalModelRuntimeManager.setEnabled(context, false)
-                    enabled = false
-                    status = "Imported and SHA-256 checked: " + model.file.name
-                }
-                .onFailure { status = it.message ?: "Model import failed." }
+        if (uri != null && !importing) {
+            importing = true
+            status = "Importing model in background…"
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { NexaLocalModelStore.import(context, uri) } }
+                    .onSuccess { model ->
+                        models = NexaLocalModelStore.list(context)
+                        selected = model.file.absolutePath
+                        NexaLocalModelRuntimeManager.setSelectedPath(context, selected)
+                        NexaLocalModelRuntimeManager.setEnabled(context, false)
+                        enabled = false
+                        status = "Imported and SHA-256 checked: " + model.file.name
+                    }
+                    .onFailure { status = it.message ?: "Model import failed." }
+                importing = false
+            }
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF22D3EE).copy(alpha = 0.15f)).clickable {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF22D3EE).copy(alpha = 0.15f)).clickable(enabled = !importing) {
             picker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*"))
         }.padding(12.dp), contentAlignment = Alignment.Center) {
-            Text("Import GGUF model", color = NexaText, fontWeight = FontWeight.SemiBold)
+            Text(if (importing) "Importing model…" else "Import GGUF model", color = NexaText, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(8.dp))
         if (models.isEmpty()) Text("No local models imported yet.", color = NexaMuted, fontSize = 12.sp)
