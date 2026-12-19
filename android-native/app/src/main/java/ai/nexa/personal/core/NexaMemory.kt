@@ -167,10 +167,34 @@ class NexaMemory private constructor(context: Context) :
         return out
     }
 
+    private fun redactLearnedTextFromTurns(oldText: String) {
+        if (oldText.isBlank()) return
+        try {
+            val db = writableDatabase
+            db.rawQuery("SELECT id, body FROM turns", null).use { c ->
+                val updates = ArrayList<Pair<Long, String>>()
+                while (c.moveToNext()) {
+                    val body = c.getString(1)
+                    if (body.contains(oldText, ignoreCase = true)) {
+                        updates.add(c.getLong(0) to Regex(Regex.escape(oldText), RegexOption.IGNORE_CASE)
+                            .replace(body, "[preference updated or forgotten]"))
+                    }
+                }
+                updates.forEach { (id, body) ->
+                    db.update("turns", ContentValues().apply { put("body", body) }, "id = ?", arrayOf(id.toString()))
+                }
+            }
+        } catch (e: Exception) { Log.w(TAG, "redactLearnedTextFromTurns failed", e) }
+    }
+
     fun updateLearnedPreference(key: String, body: String): Boolean {
         if (key.isBlank() || body.isBlank()) return false
         return try {
-            writableDatabase.update("learned_preferences", ContentValues().apply {
+            val db = writableDatabase
+            val old = readableDatabase.rawQuery("SELECT body FROM learned_preferences WHERE name = ?", arrayOf(key))
+                .use { c -> if (c.moveToFirst()) c.getString(0) else "" }
+            redactLearnedTextFromTurns(old)
+            db.update("learned_preferences", ContentValues().apply {
                 put("body", body.trim().take(220))
                 put("at", System.currentTimeMillis())
             }, "name = ?", arrayOf(key)) > 0
@@ -178,8 +202,13 @@ class NexaMemory private constructor(context: Context) :
     }
 
     fun deleteLearnedPreference(key: String) {
-        try { writableDatabase.delete("learned_preferences", "name = ?", arrayOf(key)) }
-        catch (e: Exception) { Log.w(TAG, "deleteLearnedPreference failed", e) }
+        try {
+            val db = writableDatabase
+            val old = readableDatabase.rawQuery("SELECT body FROM learned_preferences WHERE name = ?", arrayOf(key))
+                .use { c -> if (c.moveToFirst()) c.getString(0) else "" }
+            redactLearnedTextFromTurns(old)
+            db.delete("learned_preferences", "name = ?", arrayOf(key))
+        } catch (e: Exception) { Log.w(TAG, "deleteLearnedPreference failed", e) }
     }
 
     /** Save a researched fact only when the owner explicitly asks to remember it. */
