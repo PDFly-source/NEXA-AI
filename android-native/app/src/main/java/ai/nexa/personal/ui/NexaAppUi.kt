@@ -730,7 +730,7 @@ private fun CircleAction(kind: NexaGlyphKind, tint: Color, size: androidx.compos
 @Composable
 internal fun GlassCard(
     modifier: Modifier = Modifier,
-    accent: Color = Color(0xFFA855F7),
+    accent: Color = LocalNexaAccent.current,
     content: @Composable () -> Unit
 ) {
     Box(
