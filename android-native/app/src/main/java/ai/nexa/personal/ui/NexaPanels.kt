@@ -1674,8 +1674,11 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
         Spacer(Modifier.height(12.dp))
         items.forEach { item ->
             val granted = NexaPerms.allowed(context, item.id)
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF20272B)).padding(12.dp),
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .55f))))
+                .border(1.dp, Color(0xFF22D3EE).copy(alpha = .18f), RoundedCornerShape(15.dp))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(item.label, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -1706,6 +1709,15 @@ internal fun ReportScreen(onBack: () -> Unit, onClose: () -> Unit) {
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Report", onBack, onClose)
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF22D3EE).copy(alpha = .16f), Color.White.copy(alpha = .035f))))
+            .border(1.dp, Color(0xFF22D3EE).copy(alpha = .20f), RoundedCornerShape(18.dp)).padding(14.dp)) {
+            Text("HELP IMPROVE NEXA", color = Color(0xFF22D3EE), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("Tell us what happened.", color = NexaText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Your report stays a local draft until a reporting service is configured.", color = NexaMuted, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(12.dp))
         Label("Title · 3 to 100 characters")
         OutlinedTextField(value = title, onValueChange = { if (it.length <= 100) { title = it; status = "" } },
@@ -1784,7 +1796,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
 }
 
 @Composable
-private fun SettingsInfoCard(content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.055f)).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
+private fun SettingsInfoCard(content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .50f)))).border(1.dp, Color(0xFF7DE7E0).copy(alpha = .17f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
 @Composable
 private fun SettingsStatusIcon(value: String) { Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF27C99A).copy(alpha = 0.10f)).border(1.dp, Color(0xFF27C99A).copy(alpha = 0.7f), CircleShape), contentAlignment = Alignment.Center) { Text(value, color = NexaGreen, fontSize = 22.sp) } }
 @Composable
