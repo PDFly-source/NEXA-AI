@@ -486,7 +486,6 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     var remotePill by remember { mutableStateOf("") }
     var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
     var routines by remember { mutableStateOf(NexaPrefs.routineList) }
-    var selectedTab by remember { mutableStateOf("Automations") }
     var newReminder by remember { mutableStateOf("") }
     var newRoutine by remember { mutableStateOf("") }
 
@@ -1318,6 +1317,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var routineSteps by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var routines by remember { mutableStateOf(NexaPrefs.routineList) }
+    var selectedTab by remember { mutableStateOf("Automations") }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
