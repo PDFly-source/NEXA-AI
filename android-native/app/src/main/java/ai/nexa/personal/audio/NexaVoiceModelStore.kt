@@ -60,12 +60,19 @@ data class NexaVoiceModelManifest(
  * use the default HTTPS URLConnection implementation.
  */
 class NexaVoiceModelStore internal constructor(
-    context: Context,
+    filesDirectory: File,
     private val openConnection: (URL) -> HttpURLConnection = { url ->
         url.openConnection() as? HttpURLConnection ?: error("Unsupported model connection")
     }
 ) {
-    private val filesRoot = context.filesDir.canonicalFile
+    internal constructor(
+        context: Context,
+        openConnection: (URL) -> HttpURLConnection = { url ->
+            url.openConnection() as? HttpURLConnection ?: error("Unsupported model connection")
+        }
+    ) : this(context.filesDir, openConnection)
+
+    private val filesRoot = filesDirectory.canonicalFile
     private val root = File(filesRoot, "nexa-one").canonicalFile
     private val active = File(root, NexaVoiceModelManifest.FILE_NAME)
     private val staging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.part")
