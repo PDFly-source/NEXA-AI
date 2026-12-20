@@ -407,7 +407,7 @@ fun NexaApp() {
             ProfileSettingsScreen(
                 onBack = { showProfileSettings = false; showProfile = true },
                 onClose = { showProfileSettings = false },
-                onRunAgain = { tick++ },
+                onRunAgain = { showProfileSettings = false; showSelfTest = true; tick++ },
                 onFeedback = { showProfileSettings = false; showReport = true }
             )
         }
