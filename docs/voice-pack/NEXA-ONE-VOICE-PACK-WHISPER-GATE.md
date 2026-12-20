@@ -143,3 +143,13 @@ A further edge-case review found that a voiced first read larger than the pre-ro
 A follow-up audit compared the exact candidate Whisper and NEXA llama.cpp revisions. The Whisper top-level CMake uses the existing parent `ggml` target when present; it does not add a second GGML directory in that case. A scan of candidate `src/whisper.cpp` found 104 distinct GGML call names, all with declarations in the five checked llama.cpp public headers. This is only a source-level declaration signal: it does not prove full translation-unit coverage, struct/enum compatibility, ABI, or successful Android linking. See `docs/voice-pack/WHISPER-GGML-COMPATIBILITY-AUDIT.md` for exact revisions, scope, and the required native compile/link proof.
 
 Decision: proceed to a disposable shared-GGML Android CMake build harness. Keep JNI implementation and voice-path replacement blocked until that build and link probe pass.
+
+
+## Initial JNI runtime skeleton added (2026-12-20)
+
+- Added a pinned whisper.cpp FetchContent dependency to the Android app's existing native CMake project, after the existing llama.cpp subdirectory. The existing Llama library remains separate; Whisper is exposed as a separate `nexa-whisper` JNI shared library.
+- Added `NexaWhisperRuntime.kt` and `nexa_whisper_jni.cpp`. The API loads a caller-supplied model path, accepts complete 16 kHz mono PCM16 utterances, converts samples to float, serializes access to the Whisper context, and supports `auto`, English (`en`), Hindi (`hi`), and Assamese (`as`) language selection.
+- This is an initial compile-oriented runtime skeleton. It is not connected to `NexaWakeService`, `NexaAudio`, or `NexaPcmUtteranceBuffer`; it does not perform wake phrase filtering, model downloading, or any automatic fallback.
+- No model URL, checksum, redistribution license, or binary is bundled. The existing Vosk wake path and Android SpeechRecognizer command path remain unchanged.
+- The PR-head Android CI is now compiling this app-level CMake/JNI integration. The earlier disposable shared-GGML harness PASS does not by itself prove this new JNI target compiles or that inference works.
+- Remaining gates: app-level JNI compile/link CI, Kotlin/native lifecycle tests, PCM buffer integration, reviewed single multilingual model selection and licensing, offline language accuracy/performance measurements, then Android 16 physical-device QA.
