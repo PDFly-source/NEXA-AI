@@ -1,6 +1,11 @@
 package ai.nexa.personal.ui
 
 import android.content.Context
+import androidx.camera.core.ImageAnalysis
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.objects.ObjectDetection
+import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
+import java.util.concurrent.Executors
 import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
@@ -1352,36 +1357,74 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
         .background(Color(0xFF071317)).border(1.dp, Color(0xFF22D3EE).copy(alpha = .35f), RoundedCornerShape(18.dp)).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("NEXA LIVE CAMERA", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold)
+            Text("NEXA LIVE VISION", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text("✕", color = NexaText, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
         }
         Spacer(Modifier.height(8.dp))
         if (granted) {
+            val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+            val detector = remember {
+                ObjectDetection.getClient(
+                    ObjectDetectorOptions.Builder()
+                        .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
+                        .enableMultipleObjects()
+                        .enableClassification()
+                        .build()
+                )
+            }
+            DisposableEffect(Unit) {
+                onDispose {
+                    detector.close()
+                    analysisExecutor.shutdown()
+                }
+            }
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(14.dp)),
                 factory = { ctx ->
                     val previewView = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
-                    val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                    cameraProviderFuture.addListener({
+                    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                    providerFuture.addListener({
                         runCatching {
-                            val provider = cameraProviderFuture.get()
+                            val provider = providerFuture.get()
                             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                            val analysis = ImageAnalysis.Builder()
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .build()
+                            analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                val mediaImage = imageProxy.image
+                                if (mediaImage == null) {
+                                    imageProxy.close()
+                                } else {
+                                    val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                    detector.process(input)
+                                        .addOnSuccessListener { detected ->
+                                            val summary = if (detected.isEmpty()) "No object detected" else detected.joinToString(" · ") { obj ->
+                                                obj.labels.firstOrNull()?.text ?: "Object"
+                                            }.take(100)
+                                            visionStatus = "$summary (${detected.size})"
+                                        }
+                                        .addOnFailureListener { error -> visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}" }
+                                        .addOnCompleteListener { imageProxy.close() }
+                                }
+                            }
                             provider.unbindAll()
-                            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
-                        }
+                            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                        }.onFailure { error -> visionStatus = "Camera could not start: ${error.localizedMessage ?: "unknown error"}" }
                     }, ContextCompat.getMainExecutor(ctx))
                     previewView
                 }
             )
-            Text("Live preview stays on this device. Camera analysis and object recognition are not enabled yet.", color = NexaMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+            Text(visionStatus, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("On-device ML Kit object detection · camera frames are processed locally.", color = NexaMuted, fontSize = 9.sp)
         } else {
-            Text("Camera permission is required for the live preview.", color = NexaMuted, fontSize = 12.sp)
+            Text("Camera permission is required for live vision.", color = NexaMuted, fontSize = 12.sp)
             Text("Grant camera permission", color = Color(0xFF22D3EE), modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
         }
     }
