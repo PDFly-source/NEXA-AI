@@ -26,6 +26,18 @@ class NexaPcmUtteranceBufferTest {
     }
 
     @Test
+    fun preservesFullSpeechOnsetWhenFrameExceedsPreRollWindow() {
+        val buffer = NexaPcmUtteranceBuffer(
+            preRollMs = 10, trailingSilenceMs = 10,
+            minimumSpeechMs = 10, maximumUtteranceMs = 500
+        )
+        assertNull(buffer.accept(voiced(640), 640))
+        val result = buffer.accept(silence(), 160)
+        // 40 ms speech onset + 10 ms trailing silence, not truncated to 10 ms.
+        assertEquals(800, result!!.size)
+    }
+
+    @Test
     fun rejectsSpeechShorterThanMinimumDuration() {
         val buffer = NexaPcmUtteranceBuffer(
             preRollMs = 0, trailingSilenceMs = 20,
