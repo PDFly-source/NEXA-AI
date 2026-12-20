@@ -95,7 +95,7 @@ object NexaTools {
         tools.put(fn(READ_CALL_LOG, "Reads up to five recent call log entries on request, only with Android call-log permission.", JSONObject(), listOf()))
         tools.put(fn(SET_ALARM, "Sets an alarm at a clock time.", obj("hour" to num("24-hour hour"), "minute" to num("Minute 0-59")), listOf("hour", "minute")))
         tools.put(fn(SET_TIMER, "Starts a countdown timer.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
-        tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, date, language")), listOf("panel")))
+        tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, mobile data, hotspot, tethering, airplane, rotation, auto rotate, notifications, storage, date, language")), listOf("panel")))
         tools.put(fn(MEDIA_CONTROL, "Controls media playback.", obj("action" to str("play, pause, next, previous, stop")), listOf("action")))
         tools.put(fn(DEVICE_STATUS, "Reports battery, charging state, time and screen state.", JSONObject(), listOf()))
         tools.put(fn(SCREEN_ACTION, "Controls the screen through accessibility.", obj("action" to str("back, home, recents, screenshot, notifications, scroll_down, scroll_up")), listOf("action")))
@@ -809,6 +809,11 @@ object NexaTools {
         val action = when {
             key.contains("wifi") -> Settings.ACTION_WIFI_SETTINGS
             key.contains("blue") -> Settings.ACTION_BLUETOOTH_SETTINGS
+            key.contains("hotspot") || key.contains("tether") -> "android.settings.TETHER_SETTINGS"
+            key.contains("airplane") || key.contains("flight") -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
+            key.contains("mobile") || key.contains("cellular") -> Settings.ACTION_DATA_USAGE_SETTINGS
+            key.contains("rotation") || key.contains("rotate") -> Settings.ACTION_DISPLAY_SETTINGS
+            key.contains("storage") -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
             key.contains("battery") -> Settings.ACTION_BATTERY_SAVER_SETTINGS
             key.contains("display") -> Settings.ACTION_DISPLAY_SETTINGS
             key.contains("sound") -> Settings.ACTION_SOUND_SETTINGS
@@ -819,7 +824,7 @@ object NexaTools {
             key.contains("data") -> Settings.ACTION_DATA_USAGE_SETTINGS
             key.contains("date") || key.contains("time") -> Settings.ACTION_DATE_SETTINGS
             key.contains("language") -> Settings.ACTION_LOCALE_SETTINGS
-            key.contains("notif") -> "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+            key.contains("notif") -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
             else -> Settings.ACTION_SETTINGS
         }
         return try {
