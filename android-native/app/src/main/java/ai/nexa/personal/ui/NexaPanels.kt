@@ -365,7 +365,7 @@ private fun WakeSetupRow(icon:String,title:String,detail:String,ready:Boolean,on
 @Composable
 internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
     val context=LocalContext.current
-    val accent=Color(0xFFFF7043)
+    val accent=LocalNexaAccent.current
     var phoneState by remember(tick){mutableStateOf(NexaPerms.phoneState(context))}
     var callPhone by remember(tick){mutableStateOf(NexaPerms.phone(context))}
     var contacts by remember(tick){mutableStateOf(NexaPerms.contacts(context))}
