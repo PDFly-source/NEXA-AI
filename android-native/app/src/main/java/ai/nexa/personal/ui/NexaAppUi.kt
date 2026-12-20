@@ -355,6 +355,7 @@ fun NexaApp() {
         if (showProfile) {
             NexaReferenceProfileScreen(
                 onClose = { showProfile = false },
+                tick = tick,
                 onPermissions = { showProfile = false; showPermissions = true },
                 onSelfTest = { showProfile = false; showSelfTest = true },
                 onSettings = { showProfile = false; showOwnerSettings = true },
