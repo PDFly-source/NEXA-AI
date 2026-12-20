@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import ai.nexa.personal.core.NexaBus
+import ai.nexa.personal.core.NexaPrefs
 
 /** Explicit owner-tap actions from NEXA's incoming-call assistant notification. */
 class NexaCallActionReceiver : BroadcastReceiver() {
