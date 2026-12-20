@@ -1833,8 +1833,7 @@ internal fun NexaOwnerSettingsScreen(onClose: () -> Unit, onOpenProfile: () -> U
 }
 
 
-/* Compact owner-supplied Profile & Memory reference, reproduced with native Compose. */
-@Composable
+/* Decode the profile photo off the Compose UI path. */
 private fun loadNexaProfileBitmap(context: Context, photoUri: String): android.graphics.Bitmap? {
     if (photoUri.isBlank()) return null
     return runCatching {
@@ -1850,6 +1849,7 @@ private fun loadNexaProfileBitmap(context: Context, photoUri: String): android.g
     }.getOrNull()
 }
 
+@Composable
 internal fun NexaReferenceProfileScreen(
     onClose: () -> Unit,
     onPermissions: () -> Unit,
