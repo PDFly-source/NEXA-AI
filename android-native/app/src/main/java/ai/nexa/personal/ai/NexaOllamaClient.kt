@@ -49,10 +49,16 @@ object NexaOllamaClient {
         }
     }
 
-    /** Extract one text delta from Ollama's newline-delimited /api/chat stream. */
+    /**
+     * Extract one text delta from Ollama's newline-delimited /api/chat stream.
+     *
+     * Whitespace-only chunks are meaningful: Ollama commonly streams a space as its own
+     * delta between words. Dropping those chunks silently concatenates adjacent words and
+     * also changes what the sentence-buffered TTS receives.
+     */
     internal fun parseStreamLine(line: String): String? = try {
         val root = JSONObject(line)
-        root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+        root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotEmpty() }
     } catch (_: Exception) {
         null
     }
