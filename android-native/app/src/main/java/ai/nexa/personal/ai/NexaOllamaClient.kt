@@ -50,11 +50,47 @@ object NexaOllamaClient {
     }
 
     /** Extract one text delta from Ollama's newline-delimited /api/chat stream. */
-    internal fun parseStreamLine(line: String): String? = try {
-        val root = JSONObject(line)
-        root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
-        null
+    internal fun parseStreamLine(line: String): String? {
+        // Keep this parser JVM-testable: Android's mocked org.json implementation returns
+        // default values in local unit tests. Ollama emits one JSON object per line.
+        val raw = Regex("""\"message\"\\s*:\\s*\\{[\\s\\S]*?\"content\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"""")
+            .find(line)?.groupValues?.getOrNull(1) ?: return null
+        return decodeJsonString(raw).takeIf { it.isNotEmpty() }
+    }
+
+    private fun decodeJsonString(raw: String): String {
+        val out = StringBuilder(raw.length)
+        var index = 0
+        while (index < raw.length) {
+            val ch = raw[index++]
+            if (ch != '\\\\' || index >= raw.length) {
+                out.append(ch)
+                continue
+            }
+            when (val escaped = raw[index++]) {
+                '\"' -> out.append('\"')
+                '\\\\' -> out.append('\\\\')
+                '/' -> out.append('/')
+                'b' -> out.append('\\b')
+                'f' -> out.append('\\u000C')
+                'n' -> out.append('\\n')
+                'r' -> out.append('\\r')
+                't' -> out.append('\\t')
+                'u' -> {
+                    if (index + 4 <= raw.length) {
+                        val code = raw.substring(index, index + 4).toIntOrNull(16)
+                        if (code != null) {
+                            out.append(code.toChar())
+                            index += 4
+                        } else {
+                            out.append('u')
+                        }
+                    } else out.append('u')
+                }
+                else -> out.append(escaped)
+            }
+        }
+        return out.toString()
     }
 
     fun chat(system: String, prompt: String, onToken: (String) -> Unit = {}): String? {
