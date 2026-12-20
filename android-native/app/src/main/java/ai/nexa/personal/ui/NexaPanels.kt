@@ -494,7 +494,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+            .background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -1042,7 +1042,7 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+            .background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -1337,7 +1337,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Control Center", "Automations", "Tools", "Routines", "Local Brain").forEach { tab ->
                         Box(Modifier.clip(RoundedCornerShape(22.dp))
-                            .background(if (selectedTab == tab) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.055f))
+                            .background(if (selectedTab == tab) Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF0E9FAF))) else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))))
                             .border(1.dp, if (selectedTab == tab) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
                             .clickable { selectedTab = tab }.padding(horizontal = 12.dp, vertical = 9.dp)) {
                             Text(tab, color = if (selectedTab == tab) Color(0xFF071317) else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -1622,7 +1622,7 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRefresh() }
     Column(
-        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+        Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Permissions", onBack, onClose)
@@ -1662,7 +1662,7 @@ internal fun ReportScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+        Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Report", onBack, onClose)
@@ -1709,7 +1709,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
     val reminders = NexaPrefs.reminderList
     val savedFacts = NexaMemory.get(context).factsBlock()
     val savedCount = NexaMemory.get(context).learnedPreferences().size + savedFacts.lineSequence().count { it.isNotBlank() }
-    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f)))).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Settings", onBack, onClose)
         Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("Coming soon", color = NexaMuted, fontSize = 13.sp) } }
@@ -1744,12 +1744,12 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
 }
 
 @Composable
-private fun SettingsInfoCard(content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF172629), Color(0xFF1B2529)))).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
+private fun SettingsInfoCard(content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.055f)).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
 @Composable
 private fun SettingsStatusIcon(value: String) { Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF27C99A).copy(alpha = 0.10f)).border(1.dp, Color(0xFF27C99A).copy(alpha = 0.7f), CircleShape), contentAlignment = Alignment.Center) { Text(value, color = NexaGreen, fontSize = 22.sp) } }
 @Composable
 private fun SettingsActionCard(icon: String, title: String, subtitle: String, count: Int, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF172629)).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp)).clickable { onClick() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF1B3438).copy(alpha = 0.78f), Color(0xFF132226).copy(alpha = 0.72f)))).border(1.dp, Color(0xFF7DE7E0).copy(alpha = 0.18f), RoundedCornerShape(22.dp)).clickable { onClick() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(icon, fontSize = 25.sp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(title, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = NexaMuted, fontSize = 11.sp) }; Text(count.toString(), color = NexaText, fontSize = 13.sp); Spacer(Modifier.width(8.dp)); Text("›", color = NexaMuted, fontSize = 20.sp)
     }
 }
@@ -1773,7 +1773,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var drafts by remember { mutableStateOf(learned.associate { it.first to it.second }) }
     var editing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f)))).systemBarsPadding()
+    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding()
         .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Choice("← Back",false,onBack); Spacer(Modifier.weight(1f))
