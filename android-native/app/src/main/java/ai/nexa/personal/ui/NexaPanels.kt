@@ -485,6 +485,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     var remotePill by remember { mutableStateOf("") }
     var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
     var routines by remember { mutableStateOf(NexaPrefs.routineList) }
+    var selectedTab by remember { mutableStateOf("Automations") }
     var newReminder by remember { mutableStateOf("") }
     var newRoutine by remember { mutableStateOf("") }
 
@@ -1323,9 +1324,26 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text("Say “Hey NEXA” and give a command. English, Hindi and Hinglish are supported by the offline command router.", color = NexaMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
-                Text("CONTROL CENTER", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Text("Your automation hub · local-first controls", color = NexaMuted, fontSize = 11.sp)
+                Text("Settings, automations and tools", color = NexaMuted, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Control Center", "Automations", "Tools", "Routines", "Local Brain").forEach { tab ->
+                        Box(Modifier.clip(RoundedCornerShape(22.dp))
+                            .background(if (selectedTab == tab) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.055f))
+                            .border(1.dp, if (selectedTab == tab) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
+                            .clickable { selectedTab = tab }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                            Text(tab, color = if (selectedTab == tab) Color(0xFF071317) else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                if (selectedTab == "Control Center") {
+                    Text("Accessibility & screen actions", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Open Android Accessibility settings to enable NEXA screen reading and control.", color = NexaMuted, fontSize = 11.sp)
+                    Choice("Open accessibility settings", false) { NexaPerms.openAccessibility(context) }
+                }
+                if (selectedTab == "Automations") {
+                if (selectedTab == "Automations") {
                 Text("On this phone · Local", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 val localActions = listOf(
@@ -1343,9 +1361,13 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(12.dp))
+                }
+                if (selectedTab == "Tools") {
                 Text("TOOLS", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 NexaQuickTools(context) { status = it }
                 Spacer(Modifier.height(14.dp))
+                }
+                if (selectedTab == "Routines") {
                 Text("AUTOMATIONS", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Text("Smart routine templates", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("Add a ready-made routine, then review its steps before running. Actions stay on-device and unsupported steps are reported.", color = NexaMuted, fontSize = 11.sp)
@@ -1422,13 +1444,16 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                         }
                     }
                 }
+                }
                 Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(16.dp))
+                if (selectedTab == "Local Brain") {
                 Text("LOCAL BRAIN", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Text("Local Brain · On this phone", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
                 Text("Import a GGUF model. NEXA stores it privately and runs it with embedded llama.cpp; no Ollama server is required.", color = NexaMuted, fontSize = 12.sp)
                 NexaLocalModelManagerPanel()
                 Spacer(Modifier.height(12.dp))
+                }
                 Text("Tasks with your OK", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.", color = NexaMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
