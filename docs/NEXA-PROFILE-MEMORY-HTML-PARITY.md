@@ -14,7 +14,7 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 
 ## Implemented in the current draft
 
-- Native profile photo picker with persisted URI.
+- Native profile photo picker with persisted URI; replacement now uses an atomic move with a replace-existing fallback so selecting a second photo does not depend on `File.renameTo` overwriting an existing destination.
 - First Name and Last Name preference fields.
 - Seven voice choices and Gemini TTS preview path; selected prebuilt voice is passed explicitly. The profile voice selector now follows the HTML's Male/Female segmented control, showing three male presets or four female presets, with select and preview actions.
 - Voice ID mapping is shared with the Live voice setup.
@@ -33,6 +33,8 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Profile photos are copied to app-private storage through a temporary file, validated as image data, and atomically promoted; display decoding is downsampled to a bounded 768 px edge.
 - Profile facts/reminders are read when the Profile screen is opened rather than querying SQLite on the 900 ms visual refresh loop.
 - Profile now exposes a manual refresh action for Saved by NEXA facts and reminder rows, so updates made elsewhere can be re-read without closing the screen.
+- The profile voice tab initializes from the saved voice preset, preventing a previously selected male preset from reopening under the Female tab when the gender preference was stale.
+- Voice preview now exposes a Stop preview action while generation/playback is active.
 - API Key now has the HTML reference's Clear key action, which clears the persisted key as well as the visible field.
 
 ## Still required before claiming 100% parity or release readiness
@@ -42,7 +44,7 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Exercise all seven Gemini voice IDs using a real owner-provided API key and verify audible output on the physical handset; do not expose the key in logs.
 - Confirm reminder facts refresh after writes from every app entry point, not only when the settings screen recomposes.
 - CI run #538 passed for commit `08c0155df31899764ab59673075ad4f68de4b279` (`:app:compileDebugKotlin`, `:app:testDebugUnitTest`, and native guards); it published no APK artifact. This result does not validate later commits.
-- Current source updates in this continuation: voice selector/clear-key changes committed as `51e5058ab53f474642cf696f24f2f007268b1648`; saved-facts/reminder refresh committed as `54001561c1e21d918fc9998d1b35b1b0c4a7ed1e`. No CI run or status check is recorded for the latest commit; a fresh run on the latest PR head is required before treating the branch as build-verified.
+- Current source updates in this continuation: voice selector/clear-key changes committed as `51e5058ab53f474642cf696f24f2f007268b1648`; saved-facts/reminder refresh committed as `54001561c1e21d918fc9998d1b35b1b0c4a7ed1e`; photo replacement safety `8687566e5638bf3f587bf321c2de9f52d8d93032`; saved-preset gender tab `251040eb8792ff2065ba860336ddde528470af9f`; preview stop action `ebfe97afcf63737e841e6791f241497b158e9c32`. No CI run or status check is recorded for the latest commit; a fresh run on the latest PR head is required before treating the branch as build-verified.
 - Perform Android 16 device tests for permissions, overlay/bubble visibility, background microphone service, voice interruption, continuous call-style conversation, and Orb reactions.
 - Account backup remains unavailable until an authenticated backup service is designed and approved; keep the UI honest about local-only storage.
 
