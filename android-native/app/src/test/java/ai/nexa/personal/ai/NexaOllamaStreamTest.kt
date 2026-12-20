@@ -11,7 +11,7 @@ class NexaOllamaStreamTest {
 
     @Test fun preservesWhitespaceOnlyDeltas() {
         val space = """{"message":{"role":"assistant","content":" "},"done":false}"""
-        val newline = """{"message":{"role":"assistant","content":"\n"},"done":false}"""
+        val newline = """{"message":{"role":"assistant","content":"\\n"},"done":false}"""
         assertEquals(" ", NexaOllamaClient.parseStreamLine(space))
         assertEquals("\n", NexaOllamaClient.parseStreamLine(newline))
     }
@@ -23,13 +23,19 @@ class NexaOllamaStreamTest {
     }
 
     @Test fun decodesJsonEscapesWithoutLosingContent() {
-        val line = """{"message":{"role":"assistant","content":"He said \"hello\"\nNext \u263A"},"done":false}"""
-        assertEquals("He said \"hello\"\nNext ☺", NexaOllamaClient.parseStreamLine(line))
+        val line = """{"message":{"role":"assistant","content":"He said \\"hello\\"\\nNext \\u263A"},"done":false}"""
+        assertEquals("He said \\"hello\\"\nNext ☺", NexaOllamaClient.parseStreamLine(line))
     }
 
-    @Test fun joinsIndependentDeltasWithoutDroppingSpaces() {
-        val deltas = listOf("Assamese", " ", "English", "\n", "Hindi")
-        assertEquals("Assamese English\nHindi", deltas.joinToString("") { it })
+    @Test fun joinsParsedAssameseEnglishHindiDeltasWithoutDroppingSpaces() {
+        val ndjson = listOf(
+            """{"message":{"content":"অসমীয়া"},"done":false}""",
+            """{"message":{"content":" "},"done":false}""",
+            """{"message":{"content":"English"},"done":false}""",
+            """{"message":{"content":"\\n"},"done":false}""",
+            """{"message":{"content":"हिन्दी"},"done":false}"""
+        )
+        val reply = ndjson.mapNotNull(NexaOllamaClient::parseStreamLine).joinToString("")
+        assertEquals("অসমীয়া English\nहिन्दी", reply)
     }
-
 }
