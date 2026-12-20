@@ -368,22 +368,21 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
     val accent=Color(0xFFFF7043)
     var phoneState by remember(tick){mutableStateOf(NexaPerms.phoneState(context))}
     var contacts by remember(tick){mutableStateOf(NexaPerms.contacts(context))}
-    var callPhone by remember(tick){mutableStateOf(NexaPerms.phone(context))}
     var overlay by remember(tick){mutableStateOf(NexaPerms.overlay(context))}
     var notifications by remember(tick){mutableStateOf(NexaPerms.notificationAccess(context))}
     var fullScreen by remember(tick){mutableStateOf(NexaPerms.fullScreenIntent(context))}
     var callRole by remember(tick){mutableStateOf(NexaPerms.callScreeningRole(context))}
-    val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){phoneState=NexaPerms.phoneState(context);contacts=NexaPerms.contacts(context);callPhone=NexaPerms.phone(context);onRefresh()}
+    val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){phoneState=NexaPerms.phoneState(context);contacts=NexaPerms.contacts(context);onRefresh()}
     GlassCard(modifier=Modifier.fillMaxWidth(.96f)){
         Column(Modifier.fillMaxWidth().heightIn(max=760.dp).verticalScroll(rememberScrollState()).padding(2.dp)){
             SheetHeader("Turn on Call assistant",accent,onClose)
             Text("When Android posts an incoming-call notification, NEXA can announce the caller text exposed by that notification. NEXA does not record the call or take its microphone. Answer/reject and speaker controls require separate supported Android call-role integration and are not enabled by this setup.",color=NexaMuted,fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.045f)).padding(12.dp)){
-                CallPermissionLine("Phone state (detect ringing calls)",phoneState)
-                CallPermissionLine("Contacts (announce caller name)",contacts)
-                CallPermissionLine("Notification access (caller announcement)",notifications,"Reads caller details from Android call notifications only")
-                Text("Allow call permissions",color=NexaText,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent).clickable{launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE,android.Manifest.permission.READ_CONTACTS,android.Manifest.permission.CALL_PHONE))}.padding(13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                CallPermissionLine("Phone state (detect ringing calls)",phoneState,"Needed to observe call state"){NexaPerms.fix(context,"phone_state")}
+                CallPermissionLine("Contacts (announce caller name)",contacts,"Optional caller-name lookup"){NexaPerms.fix(context,"contacts")}
+                CallPermissionLine("Notification access (caller announcement)",notifications,"Reads caller details from Android call notifications only"){NexaPerms.openNotificationAccess(context)}
+                Text("Allow call permissions",color=NexaText,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent).clickable{launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE,android.Manifest.permission.READ_CONTACTS))}.padding(13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
             CallPermissionLine("Display over other apps",overlay){NexaPerms.openOverlay(context)}
             CallPermissionLine("Call screening role (optional)",callRole,"Only needed for supported screening features"){NexaPerms.requestCallScreeningRole(context)}
