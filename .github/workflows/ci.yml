@@ -98,7 +98,7 @@ jobs:
           grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           echo "MainActivity is a pure ComponentActivity rendering Compose"
 
-  android-debug-build:
+  android-compile-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -126,6 +126,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Run unit tests and compile Kotlin without building an APK
+      - name: Run unit tests and compile Kotlin (no APK)
         working-directory: android-native
         run: gradle --no-daemon :app:testDebugUnitTest :app:compileDebugKotlin
