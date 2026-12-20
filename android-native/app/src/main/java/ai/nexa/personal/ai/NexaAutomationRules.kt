@@ -67,4 +67,14 @@ object NexaAutomationRules {
     }
 
     fun supportsBackgroundAction(action: String): Boolean = action in actions
+
+    /** Treat null/blank results and explicit failure language as failed executions. */
+    fun isFailureResult(result: String?): Boolean {
+        if (result.isNullOrBlank()) return true
+        val normalized = result.lowercase()
+        return listOf(
+            "could not", "couldn't", "not available", "not installed",
+            "permission", "failed", "failure", "unavailable", "error"
+        ).any { normalized.contains(it) }
+    }
 }
