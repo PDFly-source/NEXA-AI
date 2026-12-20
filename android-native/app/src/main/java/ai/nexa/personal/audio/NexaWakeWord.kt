@@ -184,7 +184,8 @@ object NexaWakeModel {
                 if (entries > 20_000) throw IllegalStateException("Too many model archive entries")
                 val name = entry.name.replace('\\', '/')
                 if (name.startsWith("/") || Regex("^[A-Za-z]:").containsMatchIn(name) ||
-                    name.split('/').any { it == ".." }) {
+                    name.split('/').any { it == ".." } || name.contains(':') ||
+                    name.any { it.code < 0x20 }) {
                     throw IllegalStateException("Unsafe model archive path")
                 }
                 val file = File(root, name).canonicalFile
