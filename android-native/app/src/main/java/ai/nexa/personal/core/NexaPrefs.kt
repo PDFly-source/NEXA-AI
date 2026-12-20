@@ -127,6 +127,11 @@ object NexaPrefs {
         get() = p().getBoolean("call_assistant", false)
         set(value) = p().edit().putBoolean("call_assistant", value).apply()
 
+    /** Local consent switch for reading notification contents on explicit owner request. */
+    var notificationReading: Boolean
+        get() = p().getBoolean("notification_reading", false)
+        set(value) = p().edit().putBoolean("notification_reading", value).apply()
+
     var silentTypeMode: Boolean
         get() = p().getBoolean("silent_type_mode", false)
         set(value) = p().edit().putBoolean("silent_type_mode", value).apply()
