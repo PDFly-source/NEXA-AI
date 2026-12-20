@@ -7,6 +7,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.graphics.Path
 import java.util.Locale
+import ai.nexa.personal.core.NexaPrefs
 
 /**
  * Screen reading and screen control, on request only.
@@ -45,6 +46,7 @@ class NexaAccessibilityService : AccessibilityService() {
     }
 
     fun readScreenText(): String {
+        if (!NexaPrefs.screenReading) return ""
         val root = activeRoot() ?: return ""
         val builder = StringBuilder()
         val counter = intArrayOf(0)
@@ -80,6 +82,7 @@ class NexaAccessibilityService : AccessibilityService() {
     // ------------------------------------------------------------------ control
 
     fun clickText(query: String?): Boolean {
+        if (!NexaPrefs.screenControl) return false
         if (query.isNullOrBlank()) return false
         val root = activeRoot() ?: return false
         val match = find(root, query.trim(), 0, intArrayOf(0)) ?: return false
@@ -87,6 +90,7 @@ class NexaAccessibilityService : AccessibilityService() {
     }
 
     fun typeText(text: String?): Boolean {
+        if (!NexaPrefs.screenControl) return false
         if (text == null) return false
         val root = activeRoot() ?: return false
         var target = try {
@@ -106,6 +110,7 @@ class NexaAccessibilityService : AccessibilityService() {
     }
 
     fun scroll(forward: Boolean): Boolean {
+        if (!NexaPrefs.screenControl) return false
         val root = activeRoot() ?: return false
         val target = findScrollable(root, 0, intArrayOf(0)) ?: return false
         return try {
@@ -130,6 +135,7 @@ class NexaAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchGesture(path: Path, durationMs: Long): Boolean {
+        if (!NexaPrefs.screenControl) return false
         if (android.os.Build.VERSION.SDK_INT < 24) return false
         return try {
             dispatchGesture(
@@ -154,6 +160,7 @@ class NexaAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchMultiTap(x: Float, y: Float, count: Int): Boolean {
+        if (!NexaPrefs.screenControl) return false
         if (android.os.Build.VERSION.SDK_INT < 24) return false
         val builder = android.accessibilityservice.GestureDescription.Builder()
         repeat(count) { index ->
@@ -171,7 +178,7 @@ class NexaAccessibilityService : AccessibilityService() {
     fun screenshot(): Boolean =
         if (android.os.Build.VERSION.SDK_INT < 28) false else global(GLOBAL_ACTION_TAKE_SCREENSHOT)
 
-    private fun global(action: Int): Boolean = try {
+    private fun global(action: Int): Boolean = if (!NexaPrefs.screenControl) false else try {
         performGlobalAction(action)
     } catch (_: Exception) {
         false
@@ -179,6 +186,7 @@ class NexaAccessibilityService : AccessibilityService() {
 
     /** WhatsApp's send button: the view id first, the content description second. */
     fun clickSendButton(): Boolean {
+        if (!NexaPrefs.screenControl) return false
         val root = activeRoot() ?: return false
         val button = findByIdContains(root, "send", 0, intArrayOf(0))
             ?: find(root, "send", 0, intArrayOf(0))
@@ -188,6 +196,7 @@ class NexaAccessibilityService : AccessibilityService() {
 
     /** The first video card in a YouTube result list. */
     fun clickFirstVideoResult(): Boolean {
+        if (!NexaPrefs.screenControl) return false
         val root = activeRoot() ?: return false
         val card = findVideoCard(root, 0, intArrayOf(0)) ?: return false
         return clickNode(card)
