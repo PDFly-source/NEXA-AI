@@ -250,6 +250,10 @@ class NexaTts(context: Context) {
         generation++
         queue = emptyList()
         index = 0
+        streamActive = false
+        streamComplete = true
+        streamBuffer.setLength(0)
+        utteranceInFlight = false
         onAllDone = null
         try {
             tts?.stop()
