@@ -27,6 +27,17 @@ import java.util.concurrent.TimeUnit
  * The endpoint, models and voices are constants on purpose: the release report has to name
  * exactly what the app talks to.
  */
+internal fun geminiVoiceNameForPreset(preset: String, gender: String): String = when (preset.lowercase()) {
+    "male_classic" -> "Puck"
+    "male_deep" -> "Charon"
+    "male_fun" -> "Fenrir"
+    "female_classic" -> "Kore"
+    "female_sweet" -> "Aoede"
+    "female_playful" -> "Leda"
+    "female_bold" -> "Zephyr"
+    else -> if (gender.equals("male", true)) VOICE_MALE else "Kore"
+}
+
 class NexaLiveSession(
     private val ctx: Context,
     private val callbacks: Callbacks
@@ -145,18 +156,8 @@ class NexaLiveSession(
 
     }
 
-    /** Map the owner's selected character to a distinct supported Gemini Live voice. */
-    private fun voiceName(): String = when (NexaPrefs.voicePreset.lowercase()) {
-        // Keep these IDs aligned with the exact Profile & Memory HTML reference.
-        "male_classic" -> "Puck"
-        "male_deep" -> "Charon"
-        "male_fun" -> "Fenrir"
-        "female_classic" -> "Kore"
-        "female_sweet" -> "Aoede"
-        "female_playful" -> "Leda"
-        "female_bold" -> "Zephyr"
-        else -> if (NexaPrefs.voiceGender.equals("male", true)) VOICE_MALE else "Kore"
-    }
+    /** Map the owner's selected character to the same voice used by Profile preview. */
+    private fun voiceName(): String = geminiVoiceNameForPreset(NexaPrefs.voicePreset, NexaPrefs.voiceGender)
 
     /** Streams one 16 kHz frame up. Frames are ~20 ms, so the turn feels continuous. */
     fun sendAudio(pcm: ShortArray, read: Int) {
