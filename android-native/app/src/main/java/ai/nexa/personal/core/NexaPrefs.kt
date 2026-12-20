@@ -213,6 +213,11 @@ object NexaPrefs {
         get() = (p().getString("smart_rule_fired", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("smart_rule_fired", value.joinToString("\n")).apply()
 
+    /** Bounded local execution history: epochMillis|ruleName|status|detail. */
+    var smartRuleHistory: List<String>
+        get() = (p().getString("smart_rule_history", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("smart_rule_history", value.takeLast(50).joinToString("\n")).apply()
+
     var routineList: List<String>
         get() = (p().getString("routines", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("routines", value.joinToString("\n")).apply()
