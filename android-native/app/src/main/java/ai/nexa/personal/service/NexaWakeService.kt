@@ -445,7 +445,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 Log.w(TAG, "ai failed", e)
                 null
             }
-            val finalAnswer = answer?.takeIf { it.isNotBlank() } ?: missingAnswer()
+            // If the local stream produced useful text before a transport interruption,
+            // keep and speak that partial answer instead of replacing it with a generic error.
+            val finalAnswer = answer?.takeIf { it.isNotBlank() }
+                ?: streamed.toString().trim().takeIf { it.isNotBlank() }
+                ?: missingAnswer()
             main.post {
                 NexaBus.setExecuting(false)
                 if (streamSpeech && streamed.isNotEmpty()) {
