@@ -1358,15 +1358,16 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
 @Composable
 private fun NexaNativeCamera(onClose: () -> Unit) {
     val context = LocalContext.current
+    val accent = LocalNexaAccent.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-        .background(Color(0xFF071317)).border(1.dp, Color(0xFF22D3EE).copy(alpha = .35f), RoundedCornerShape(18.dp)).padding(12.dp)) {
+        .background(Brush.linearGradient(listOf(accent.copy(alpha = .16f), Color(0xFF071317), accent.copy(alpha = .08f)))).border(1.dp, accent.copy(alpha = .42f), RoundedCornerShape(18.dp)).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("NEXA LIVE VISION", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold)
+            Text("NEXA LIVE VISION", color = accent, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text("✕", color = NexaText, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
         }
@@ -1454,7 +1455,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             Text("On-device ML Kit object detection · camera frames are processed locally.", color = NexaMuted, fontSize = 9.sp)
         } else {
             Text("Camera permission is required for live vision.", color = NexaMuted, fontSize = 12.sp)
-            Text("Grant camera permission", color = Color(0xFF22D3EE), modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
+            Text("Grant camera permission", color = accent, modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
         }
     }
 }
@@ -1992,12 +1993,13 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
 }
 
 @Composable
-private fun SettingsInfoCard(content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .50f)))).border(1.dp, Color(0xFF7DE7E0).copy(alpha = .17f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
+private fun SettingsInfoCard(content: @Composable () -> Unit) { val accent = LocalNexaAccent.current; Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), accent.copy(alpha = .12f), Color(0xFF0B1018).copy(alpha = .62f)))).border(1.dp, accent.copy(alpha = .24f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
 @Composable
 private fun SettingsStatusIcon(value: String) { Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF27C99A).copy(alpha = 0.10f)).border(1.dp, Color(0xFF27C99A).copy(alpha = 0.7f), CircleShape), contentAlignment = Alignment.Center) { Text(value, color = NexaGreen, fontSize = 22.sp) } }
 @Composable
 private fun SettingsActionCard(icon: String, title: String, subtitle: String, count: Int, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF1B3438).copy(alpha = 0.78f), Color(0xFF132226).copy(alpha = 0.72f)))).border(1.dp, Color(0xFF7DE7E0).copy(alpha = 0.18f), RoundedCornerShape(22.dp)).clickable { onClick() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val accent = LocalNexaAccent.current
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(accent.copy(alpha = 0.20f), Color(0xFF101720).copy(alpha = 0.82f)))).border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(22.dp)).clickable { onClick() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(icon, fontSize = 25.sp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(title, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = NexaMuted, fontSize = 11.sp) }; Text(count.toString(), color = NexaText, fontSize = 13.sp); Spacer(Modifier.width(8.dp)); Text("›", color = NexaMuted, fontSize = 20.sp)
     }
 }
