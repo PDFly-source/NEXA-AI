@@ -26,6 +26,15 @@ class NexaAutomationRulesTest {
         assertFalse(NexaAutomationRules.matches(unplugged, NexaRuleSnapshot(100, false, true)))
     }
 
+    @Test fun distinguishesActionFailureFromSuccess() {
+        assertTrue(NexaAutomationRules.isFailureResult(null))
+        assertTrue(NexaAutomationRules.isFailureResult(""))
+        assertTrue(NexaAutomationRules.isFailureResult("Permission or hardware is unavailable."))
+        assertTrue(NexaAutomationRules.isFailureResult("Action failed: error"))
+        assertFalse(NexaAutomationRules.isFailureResult("Media volume updated."))
+        assertFalse(NexaAutomationRules.isFailureResult("Flashlight on."))
+    }
+
     @Test fun rejectsInvalidRulesAndEncodesNonBatteryTriggers() {
         assertNull(NexaAutomationRules.parse("bad|battery_below|200|Mute media"))
         assertNull(NexaAutomationRules.parse("bad|unknown|-|Mute media"))
