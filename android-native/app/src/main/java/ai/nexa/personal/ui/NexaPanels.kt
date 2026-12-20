@@ -1756,6 +1756,15 @@ private fun SettingsActionCard(icon: String, title: String, subtitle: String, co
 internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val memory = remember { NexaMemory.get(context) }
+    // Seed the requested app-feature preferences once; never overwrite owner edits.
+    remember(memory) {
+        if (memory.fact("app_feature_preferences").isBlank()) {
+            memory.rememberFact(
+                "app_feature_preferences",
+                "User likes app features: rich text, images, drawing, voice notes, categories/tags, search, passkey, local backup, markdown, custom layouts, export, and more."
+            )
+        }
+    }
     var facts by remember { mutableStateOf(memory.factsList()) }
     var learned by remember { mutableStateOf(memory.learnedPreferences()) }
     var factDrafts by remember { mutableStateOf(facts.associate { it.first to it.second }) }
