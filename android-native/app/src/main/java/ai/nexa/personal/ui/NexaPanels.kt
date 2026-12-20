@@ -557,7 +557,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                 val uri = Uri.parse(profilePhotoUri)
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                val sample = maxOf(1, minOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1) / 512)
+                val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1) / 512)
                 val options = BitmapFactory.Options().apply { inSampleSize = sample }
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options)?.asImageBitmap() }
             }.getOrNull()
