@@ -69,6 +69,7 @@ object NexaWakeModel {
         }, "nexa-wake-model-install").start()
     }
 
+    @Synchronized
     private fun installModel(ctx: Context, onProgress: (Int) -> Unit): Boolean {
         if (ready(ctx)) {
             onProgress(100)
@@ -229,11 +230,16 @@ class NexaWakeWord(private val ctx: Context) {
     fun accept(buffer: ShortArray, read: Int): Boolean {
         val engine = recognizer ?: return false
         val matched = try {
-            engine.acceptWaveForm(buffer, read)
-            val partial = engine.partialResult
-            val text = JSONObject(partial).optString("partial", "").lowercase()
-            val finalText = JSONObject(engine.finalResult).optString("text", "").lowercase()
-            NexaWakeMatchPolicy.matches(text, finalText, NexaPrefs.wakeSensitivity)
+            // Vosk's finalResult getter consumes/resets the completed utterance. Only read
+            // it when acceptWaveForm reports an endpoint; otherwise keep reading partialResult.
+            val utteranceComplete = engine.acceptWaveForm(buffer, read)
+            if (utteranceComplete) {
+                val finalText = JSONObject(engine.finalResult).optString("text", "").lowercase()
+                NexaWakeMatchPolicy.matches("", finalText, NexaPrefs.wakeSensitivity)
+            } else {
+                val partialText = JSONObject(engine.partialResult).optString("partial", "").lowercase()
+                NexaWakeMatchPolicy.matches(partialText, "", NexaPrefs.wakeSensitivity)
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "accept failed", t)
             false
