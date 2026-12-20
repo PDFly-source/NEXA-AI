@@ -321,7 +321,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning) {
                 if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
             }
-            WakeSetupRow("⇩","Voice model downloaded","About 50 MB (needs internet once)",modelReady) { WakeModelDownload(context) }
+            WakeSetupRow("⇩","Voice model downloaded","About 50 MB (needs internet once)",modelReady) { NexaBus.setStatus("Use the Download voice model control below.") }
+            if (!modelReady) WakeModelDownload(context)
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
             WakeSetupRow("♧","Notifications","Lets NEXA keep listening reliably and notify you when needed",notices) { NexaPerms.fix(context,"notifications") }
