@@ -119,40 +119,55 @@ object NexaTools {
     // ------------------------------------------------------------------ screen, web, misc
 
     private fun readScreen(): String {
-        val text = NexaAccessibilityService.instance?.readScreenText()
-        if (text.isNullOrBlank()) return "Screen reading is off or the screen is empty."
+        if (!NexaPrefs.screenReading) return "Screen Reading is off. Enable it in NEXA Control Studio first."
+        val service = NexaAccessibilityService.instance
+            ?: return "NEXA Accessibility service is not connected yet. Open Android Accessibility Settings and enable NEXA."
+        val text = service.readScreenText()
+        if (text.isBlank()) return "No readable text is available on this screen. Password and protected screens are intentionally blocked."
         val short = text.replace(Regex("\\s+"), " ").trim()
         return if (short.length > 600) short.take(600) + "..." else short
     }
 
     private fun tapText(query: String): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (query.isBlank()) return "Which control should I tap?"
         val ok = NexaAccessibilityService.instance?.clickText(query) == true
         return if (ok) "Tapped $query." else "I could not find \"$query\" on this screen."
     }
 
     private fun typeText(text: String): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (text.isBlank()) return "What should I type?"
         val ok = NexaAccessibilityService.instance?.typeText(text) == true
         return if (ok) "Typed it." else "No text field is focused on this screen."
     }
     private fun tapCoordinate(x: Float, y: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
         val ok = NexaAccessibilityService.instance?.tapAt(x, y) == true
         return if (ok) "Tapped that screen position." else "Screen gesture unavailable. Check NEXA Accessibility."
     }
 
     private fun swipeScreen(fromX: Float, fromY: Float, toX: Float, toY: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (listOf(fromX, fromY, toX, toY).any { it < 0f }) return "Give me valid start and end coordinates."
         val ok = NexaAccessibilityService.instance?.swipe(fromX, fromY, toX, toY) == true
         return if (ok) "Swiped the screen." else "Screen swipe unavailable. Check NEXA Accessibility."
     }
     private fun doubleTap(x: Float, y: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
         return if (NexaAccessibilityService.instance?.doubleTap(x, y) == true) "Double tapped." else "Double tap unavailable. Check NEXA Accessibility."
     }
 
     private fun longPress(x: Float, y: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
         return if (NexaAccessibilityService.instance?.longPress(x, y) == true) "Long pressed." else "Long press unavailable. Check NEXA Accessibility."
     }
