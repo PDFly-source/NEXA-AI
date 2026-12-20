@@ -38,6 +38,7 @@ object NexaAutomation {
         }
 
         if (text in setOf("read notifications", "read my notifications", "show notifications", "what are my notifications", "নোটিফিকেচন পঢ়া", "নোটিফিকেচন দেখুওৱা")) {
+            if (!NexaPrefs.notificationReading) return "Notification reading is off. Enable it in NEXA Control Studio first."
             if (!NexaPerms.notificationAccess(ctx)) {
                 return "Notification access is off. Open NEXA Control Studio and enable Notification Access in Android Settings first."
             }
