@@ -50,6 +50,8 @@ class NexaPcmUtteranceBuffer(
             preRoll.forEach { append(it, countSpeech = false) }
             preRoll.clear()
             preRollSamples = 0
+            // The current voiced frame is already included in the pre-roll snapshot.
+            return null
         }
 
         append(copy, countSpeech = voiced)
