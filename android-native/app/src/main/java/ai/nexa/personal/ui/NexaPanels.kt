@@ -2019,6 +2019,13 @@ internal fun NexaReferenceProfileScreen(
             Spacer(Modifier.width(6.dp))
             Choice(if(showKey) "Hide" else "Show", false) { showKey=!showKey }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Choice("Clear key", false) {
+                apiKey = ""
+                NexaPrefs.clearKey()
+                NexaBus.setStatus("API key cleared from this device")
+            }
+        }
         Text("Get a free key at aistudio.google.com/apikey", color=Color(0xFF22D3EE), fontSize=11.sp, modifier=Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) } })
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment=Alignment.CenterVertically) {
