@@ -196,6 +196,10 @@ object NexaPrefs {
         get() = (p().getString("reminders", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("reminders", value.joinToString("\n")).apply()
 
+    var smartRuleList: List<String>
+        get() = (p().getString("smart_rules", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("smart_rules", value.joinToString("\n")).apply()
+
     var routineList: List<String>
         get() = (p().getString("routines", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("routines", value.joinToString("\n")).apply()
