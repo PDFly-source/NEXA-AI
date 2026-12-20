@@ -374,3 +374,20 @@ Decision: proceed to a disposable shared-GGML Android CMake build harness. Keep 
 - No model URL, checksum, redistribution license, or binary is bundled. The existing Vosk wake path and Android SpeechRecognizer command path remain unchanged.
 - The PR-head Android CI is now compiling this app-level CMake/JNI integration. The earlier disposable shared-GGML harness PASS does not by itself prove this new JNI target compiles or that inference works.
 - Remaining gates: app-level JNI compile/link CI, Kotlin/native lifecycle tests, PCM buffer integration, reviewed single multilingual model selection and licensing, offline language accuracy/performance measurements, then Android 16 physical-device QA.
+
+
+## sherpa-onnx Android release pin research (2026-12-21)
+
+Inspected the official upstream sherpa-onnx GitHub release metadata for tag `v2.0.4` and its Android AAR asset.
+
+- Upstream release: https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4
+- Android AAR: `sherpa-onnx-2.0.4.aar`
+- Published byte size: `58,117,176`
+- GitHub asset SHA-256: `1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`
+- Release metadata reports the tag/release as not immutable. Therefore, the release tag alone is not a sufficient supply-chain pin; any future CI fetch must verify the exact asset SHA-256 before using it.
+- Upstream Android sample at the same tag constructs `OnlineRecognizer` from `OnlineRecognizerConfig` and consumes 16 kHz float samples through an `OnlineStream`. The sample owns its own `AudioRecord`; NEXA must not copy that microphone code. NEXA's existing `NexaAudio` remains the only microphone owner.
+- The AAR is a runtime library artifact, not a speech model. Its presence does not select, download, or validate Omnilingual/IndicConformer model files.
+
+### Decision
+
+Pin `v2.0.4` as the first candidate for a disposable Android API compile spike only, with the AAR digest above enforced. Do not yet add the AAR to the production app dependency graph or package it into the normal APK: its 58 MB size has packaging impact, and the production model family/runtime choice remains unapproved. Next engineering proof is an isolated compile-only spike against the exact AAR and an API wrapper that accepts PCM from NEXA's existing microphone owner. No model manifest or production voice-path change is authorized by this research.
