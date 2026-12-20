@@ -63,6 +63,16 @@ class NexaCallScreeningService : CallScreeningService() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val answer = PendingIntent.getBroadcast(
+            this, 501,
+            Intent(this, NexaCallActionReceiver::class.java).setAction(NexaCallActionReceiver.ACTION_ANSWER),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val reject = PendingIntent.getBroadcast(
+            this, 502,
+            Intent(this, NexaCallActionReceiver::class.java).setAction(NexaCallActionReceiver.ACTION_REJECT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Incoming caller")
@@ -73,6 +83,8 @@ class NexaCallScreeningService : CallScreeningService() {
             .setAutoCancel(true)
             .setOngoing(false)
             .setFullScreenIntent(alert, true)
+            .addAction(0, "Answer", answer)
+            .addAction(0, "Reject", reject)
             .build()
         try {
             manager.notify(NOTIFICATION_ID, notification)
