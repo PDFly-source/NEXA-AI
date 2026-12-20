@@ -72,14 +72,14 @@ class NexaPcmUtteranceBufferTest {
     }
 
     @Test
-    fun handlesFrameLargerThanPreRollWindowWithoutExceedingBound() {
+    fun retainsSpeechFrameLargerThanPreRollWindow() {
         val buffer = NexaPcmUtteranceBuffer(
             preRollMs = 10, trailingSilenceMs = 10,
             minimumSpeechMs = 10, maximumUtteranceMs = 500
         )
         assertNull(buffer.accept(voiced(640), 640))
         val result = buffer.accept(silence(), 160)
-        assertEquals(320, result!!.size)
+        assertEquals(800, result!!.size)
     }
 
     @Test
