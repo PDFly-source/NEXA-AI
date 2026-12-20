@@ -21,14 +21,16 @@ object NexaPerms {
 
     fun phoneState(ctx: Context): Boolean = granted(ctx, Manifest.permission.READ_PHONE_STATE)
 
-    fun fullScreenIntent(ctx: Context): Boolean = if (Build.VERSION.SDK_INT < 34) true else {
+    fun fullScreenIntent(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return true
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return false
-        nm.canUseFullScreenIntent()
+        return nm.canUseFullScreenIntent()
     }
 
-    fun callScreeningRole(ctx: Context): Boolean = if (Build.VERSION.SDK_INT < 29) false else {
+    fun callScreeningRole(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
         val rm = ctx.getSystemService(Context.ROLE_SERVICE) as? android.app.role.RoleManager ?: return false
-        rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) && rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
+        return rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) && rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
     }
 
     fun requestCallScreeningRole(ctx: Context) {
