@@ -11,7 +11,7 @@ class NexaOllamaStreamTest {
 
     @Test fun preservesWhitespaceOnlyDeltas() {
         val space = """{"message":{"role":"assistant","content":" "},"done":false}"""
-        val newline = """{"message":{"role":"assistant","content":"\\n"},"done":false}"""
+        val newline = """{"message":{"role":"assistant","content":"\n"},"done":false}"""
         assertEquals(" ", NexaOllamaClient.parseStreamLine(space))
         assertEquals("\n", NexaOllamaClient.parseStreamLine(newline))
     }
