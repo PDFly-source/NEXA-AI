@@ -64,6 +64,7 @@ import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
 import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaGeminiTtsPreview
+import ai.nexa.personal.audio.geminiVoiceNameForPreset
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
@@ -1994,10 +1995,7 @@ internal fun NexaReferenceProfileScreen(
                         voice = id
                         NexaPrefs.voicePreset = id
                         NexaPrefs.voiceGender = voiceGender.lowercase()
-                        val selectedVoice = when(id) {
-                            "male_classic" -> "Puck"; "male_deep" -> "Charon"; "male_fun" -> "Fenrir"
-                            "female_classic" -> "Kore"; "female_sweet" -> "Aoede"; "female_playful" -> "Leda"; else -> "Zephyr"
-                        }
+                        val selectedVoice = geminiVoiceNameForPreset(id, voiceGender.lowercase())
                         if(apiKey.isBlank()) previewStatus = "API Key is required for voice preview."
                         else {
                             busy = true
