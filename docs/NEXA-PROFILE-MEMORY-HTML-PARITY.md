@@ -30,6 +30,8 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Bubble auto-close is suppressed outside PASSIVE_WAKE so active voice sessions are not hidden by the idle timer.
 - Report submission keeps its draft if the native share chooser cannot be opened, and includes the entered title and description in the share text.
 - Gemini voice preview uses streaming AudioTrack output and its in-flight HTTP connection can be cancelled when preview is stopped.
+- Profile photos are copied to app-private storage through a temporary file, validated as image data, and atomically promoted; display decoding is downsampled to a bounded 768 px edge.
+- Profile facts/reminders are read when the Profile screen is opened rather than querying SQLite on the 900 ms visual refresh loop.
 
 ## Still required before claiming 100% parity or release readiness
 
