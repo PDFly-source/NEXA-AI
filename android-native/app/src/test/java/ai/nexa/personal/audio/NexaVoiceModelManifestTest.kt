@@ -7,9 +7,9 @@ import org.junit.Test
 class NexaVoiceModelManifestTest {
     private fun manifest(
         modelId: String = NexaVoiceModelManifest.MODEL_ID,
-        revision: String = "reviewed-revision",
+        revision: String = "0123456789abcdef0123456789abcdef01234567",
         sourceUrl: String = "https://models.example.invalid/nexa-one.ggml",
-        license: String = "review-required",
+        license: String = "MIT",
         expectedBytes: Long = 1024L,
         sha256: String = "a".repeat(64)
     ) = NexaVoiceModelManifest(modelId, revision, sourceUrl, license, expectedBytes, sha256)
@@ -36,8 +36,9 @@ class NexaVoiceModelManifestTest {
 
     @Test
     fun requiresPinnedRevisionAndLicense() {
-        assertThrows(IllegalArgumentException::class.java) { manifest(revision = " ") }
+        assertThrows(IllegalArgumentException::class.java) { manifest(revision = "not-a-commit") }
         assertThrows(IllegalArgumentException::class.java) { manifest(license = "") }
+        assertThrows(IllegalArgumentException::class.java) { manifest(license = "review-required") }
     }
 
     @Test
