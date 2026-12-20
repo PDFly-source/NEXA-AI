@@ -42,7 +42,7 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
         val physicallyPlugged = pluggedFlags != 0
-        val snapshot = NexaRuleSnapshot(level, physicallyPlugged)
+        val snapshot = NexaRuleSnapshot(level, charging, physicallyPlugged)
         val fired = NexaPrefs.smartRuleFiredList.toMutableSet()
         var changed = false
 
