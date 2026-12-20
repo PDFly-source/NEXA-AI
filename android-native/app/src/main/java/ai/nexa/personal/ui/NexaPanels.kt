@@ -2041,12 +2041,16 @@ internal fun NexaReferenceProfileScreen(
         NexaField(memory, { memory=it }, "Write anything you want NEXA to always remember", modifier=Modifier.fillMaxWidth(), singleLine=false, minHeight=95)
         Spacer(Modifier.height(6.dp))
         Text("Saved by NEXA", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
-        val savedMemory = remember { NexaMemory.get(context).factsBlock() }
+        var savedMemory by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
         Text(if (savedMemory.isBlank()) "Nothing saved yet." else savedMemory, color=NexaMuted, fontSize=11.sp)
         Spacer(Modifier.height(8.dp))
         Text("Reminders", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
-        val reminderItems = remember { NexaPrefs.reminderList }
+        var reminderItems by remember { mutableStateOf(NexaPrefs.reminderList) }
         Text(if (reminderItems.isEmpty()) "No upcoming reminders" else reminderItems.joinToString("\n"), color=NexaMuted, fontSize=11.sp)
+        Choice("Refresh saved memory & reminders", false) {
+            savedMemory = NexaMemory.get(context).factsBlock()
+            reminderItems = NexaPrefs.reminderList
+        }
         Spacer(Modifier.height(12.dp))
         Choice("Save", true) {
             NexaPrefs.firstName=first
