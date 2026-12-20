@@ -80,6 +80,7 @@ fun NexaApp() {
     val state by NexaBus.state.collectAsState()
     val amplitude by NexaBus.amplitude.collectAsState()
     val status by NexaBus.status.collectAsState()
+    val recognizedSpeech by NexaBus.recognizedSpeech.collectAsState()
     val messages by NexaBus.messages.collectAsState()
     val muted by NexaBus.muted.collectAsState()
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
@@ -252,6 +253,19 @@ fun NexaApp() {
                 }
             }
 
+            if (NexaPrefs.showWhatNexaHeard && recognizedSpeech.isNotBlank()) {
+                Text(
+                    "Heard: $recognizedSpeech",
+                    color = NexaText,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             StatusRow(status = status, accent = accent, state = state)
 
             Spacer(Modifier.height(12.dp))
