@@ -358,6 +358,7 @@ fun NexaApp() {
                     NexaPrefs.orbColor = it
                 },
                 onClose = { showSettings = false },
+                onOpenProfile = { showSettings = false; showProfile = true },
                 onHeyModal = { showHeyModal = true },
                 tick = tick
             )
