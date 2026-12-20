@@ -9,6 +9,13 @@ class NexaOllamaStreamTest {
         assertEquals("Hello", NexaOllamaClient.parseStreamLine(line))
     }
 
+    @Test fun preservesWhitespaceOnlyDeltas() {
+        val space = """{"message":{"role":"assistant","content":" "},"done":false}"""
+        val newline = """{"message":{"role":"assistant","content":"\\n"},"done":false}"""
+        assertEquals(" ", NexaOllamaClient.parseStreamLine(space))
+        assertEquals("\n", NexaOllamaClient.parseStreamLine(newline))
+    }
+
     @Test fun ignoresKeepAliveAndMalformedLines() {
         assertEquals(null, NexaOllamaClient.parseStreamLine(""))
         assertEquals(null, NexaOllamaClient.parseStreamLine("not-json"))
