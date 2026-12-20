@@ -49,15 +49,15 @@ class NexaVoiceModelStoreTest {
         val original = "known good model".toByteArray()
         val replacement = "untrusted replacement".toByteArray()
         val originalManifest = manifest(original)
-        val store = store { url -> FakeConnection(url, original) }
+        var response = original
+        val store = store { url -> FakeConnection(url, response) }
         val active = store.install(originalManifest)
 
+        response = replacement
         val badManifest = manifest(replacement).copy(sha256 = "0".repeat(64))
-        // A data-class copy re-runs manifest validation but retains a syntactically valid hash.
-        val failingStore = store { url -> FakeConnection(url, replacement) }
 
         try {
-            failingStore.install(badManifest)
+            store.install(badManifest)
             throw AssertionError("Expected hash verification to reject the replacement")
         } catch (expected: IllegalArgumentException) {
             assertTrue(expected.message.orEmpty().contains("SHA-256"))
