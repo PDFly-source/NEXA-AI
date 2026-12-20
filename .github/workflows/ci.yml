@@ -136,3 +136,46 @@ jobs:
           path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+  whisper-ggml-compat:
+    name: Whisper Android arm64 shared-GGML compile and link
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout NEXA
+        uses: actions/checkout@v4
+
+      - name: Check out pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
+          path: android-native/llama.cpp
+          persist-credentials: false
+
+      - name: Check out pinned whisper.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: c331e9ca30b539cb5104150cabd654b6d6cd011c
+          path: .deps/whisper.cpp
+          persist-credentials: false
+
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Configure shared-GGML Android harness
+        run: |
+          set -euo pipefail
+          test -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+          cmake -S android-native/whisper-compat -B build/whisper-compat \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DLLAMA_CPP_DIR="$GITHUB_WORKSPACE/android-native/llama.cpp" \
+            -DWHISPER_CPP_DIR="$GITHUB_WORKSPACE/.deps/whisper.cpp"
+
+      - name: Compile and link Whisper probe
+        run: cmake --build build/whisper-compat --target nexa-whisper-link-probe --parallel 2
