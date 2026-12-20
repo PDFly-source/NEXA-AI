@@ -70,6 +70,8 @@ import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.service.NexaWakeService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -1317,6 +1319,8 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var routineSteps by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var routines by remember { mutableStateOf(NexaPrefs.routineList) }
+    var routineJob by remember { mutableStateOf<Job?>(null) }
+    var routineRunReport by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedTab by remember { mutableStateOf("Automations") }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
@@ -1431,16 +1435,69 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                         val name = saved.substringBefore('|')
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(name, color = NexaText, modifier = Modifier.weight(1f))
-                            Text("Run", color = Color(0xFF22D3EE), modifier = Modifier.clickable {
-                                val steps = saved.substringAfter('|', "").split(";;").filter { it.isNotBlank() }
-                                status = steps.mapNotNull { ai.nexa.personal.ai.NexaAutomation.route(context, it) }.joinToString(". ").ifBlank { "No supported action in this routine." }
-                            })
+                            Text(if (routineJob?.isActive == true) "Running…" else "Run", color = Color(0xFF22D3EE),
+                                modifier = Modifier.clickable(enabled = routineJob?.isActive != true) {
+                                    val steps = saved.substringAfter('|', "").split(";;").map { it.trim() }.filter { it.isNotBlank() }
+                                    if (steps.isEmpty()) {
+                                        routineRunReport = listOf("Failed · Routine has no steps.")
+                                        status = "Routine could not start."
+                                    } else {
+                                        routineRunReport = emptyList()
+                                        status = "Running $name…"
+                                        routineJob = rememberCoroutineScope().launch {
+                                            val report = mutableListOf<String>()
+                                            try {
+                                                steps.forEachIndexed { index, step ->
+                                                    val result = runCatching {
+                                                        ai.nexa.personal.ai.NexaAutomation.route(context, step)
+                                                    }.getOrElse { error ->
+                                                        report += "${index + 1}. Failed · $step — ${error.message ?: "Action error"}"
+                                                        return@forEachIndexed
+                                                    }
+                                                    if (result == null) {
+                                                        report += "${index + 1}. Unsupported · $step"
+                                                    } else {
+                                                        val lower = result.lowercase()
+                                                        val failed = listOf("could not", "couldn't", "not available", "not installed", "permission or hardware", "valid alarm").any(lower::contains)
+                                                        report += "${index + 1}. ${if (failed) "Failed" else "Completed"} · $step — $result"
+                                                    }
+                                                    routineRunReport = report.toList()
+                                                    delay(250)
+                                                }
+                                                val completed = report.count { it.contains(". Completed ·") }
+                                                val failed = report.count { it.contains(". Failed ·") }
+                                                val unsupported = report.count { it.contains(". Unsupported ·") }
+                                                status = "Routine finished · $completed completed · $failed failed · $unsupported unsupported."
+                                            } finally {
+                                                routineJob = null
+                                            }
+                                        }
+                                    }
+                                })
+                            if (routineJob?.isActive == true) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("Stop", color = NexaAmber, modifier = Modifier.clickable {
+                                    routineJob?.cancel()
+                                    routineJob = null
+                                    status = "Routine stopped. Completed steps were not rolled back."
+                                })
+                            }
                             Spacer(Modifier.width(14.dp))
                             Text("Delete", color = NexaAmber, modifier = Modifier.clickable {
                                 NexaPrefs.routineList = NexaPrefs.routineList.filterNot { it == saved }
                                 routines = NexaPrefs.routineList
                                 status = "Routine deleted."
                             })
+                        }
+                    }
+                    if (routineRunReport.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        routineRunReport.forEach { line ->
+                            Text(line, color = when {
+                                line.contains(". Failed ·") -> NexaRed
+                                line.contains(". Unsupported ·") -> NexaAmber
+                                else -> NexaGreen
+                            }, fontSize = 10.sp, modifier = Modifier.padding(vertical = 2.dp))
                         }
                     }
                 }
