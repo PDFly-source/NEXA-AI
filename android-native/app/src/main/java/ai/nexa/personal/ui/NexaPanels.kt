@@ -1,6 +1,7 @@
 package ai.nexa.personal.ui
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
@@ -8,6 +9,7 @@ import android.provider.CalendarContract
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +58,8 @@ import ai.nexa.personal.ai.NexaOllamaClient
 import ai.nexa.personal.ai.NexaLocalModelStore
 import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
 import ai.nexa.personal.audio.NexaWakeModel
-import ai.nexa.personal.audio.NexaTts
+import ai.nexa.personal.audio.NexaGeminiTtsPreview
+import ai.nexa.personal.audio.geminiVoiceNameForPreset
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
@@ -500,12 +505,41 @@ internal fun TypeModePanel(
 internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermissions: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf(NexaPrefs.userName) }
+    var firstName by remember { mutableStateOf(NexaPrefs.firstName.ifBlank {
+        NexaPrefs.userName.substringBefore(" ").takeIf { NexaPrefs.userName.isNotBlank() }.orEmpty()
+    }) }
+    var lastName by remember { mutableStateOf(NexaPrefs.lastName.ifBlank {
+        NexaPrefs.userName.substringAfter(" ", "").trim()
+    }) }
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
     var voicePreset by remember { mutableStateOf(NexaPrefs.voicePreset) }
     var headsetAutoRoute by remember { mutableStateOf(NexaPrefs.headsetAutoRoute) }
-    val voicePreview = remember(context) { NexaTts(context).also { it.prepare() } }
-    DisposableEffect(voicePreview) { onDispose { voicePreview.stop(); voicePreview.shutdown() } }
+    var voicePreviewStatus by remember { mutableStateOf("") }
+    var voicePreviewRunning by remember { mutableStateOf(false) }
+    var profilePhotoUri by remember { mutableStateOf(NexaPrefs.profilePhotoUri) }
+    var profilePhoto by remember { mutableStateOf<ImageBitmap?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            profilePhotoUri = uri.toString()
+            NexaPrefs.profilePhotoUri = profilePhotoUri
+        }
+    }
+    LaunchedEffect(profilePhotoUri) {
+        profilePhoto = withContext(Dispatchers.IO) {
+            if (profilePhotoUri.isBlank()) null else runCatching {
+                val uri = Uri.parse(profilePhotoUri)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                val sample = maxOf(1, minOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1) / 512)
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options)?.asImageBitmap() }
+            }.getOrNull()
+        }
+    }
+    DisposableEffect(Unit) { onDispose { NexaGeminiTtsPreview.stop() } }
     var key by remember { mutableStateOf(NexaPrefs.geminiKey) }
     var showKey by remember { mutableStateOf(false) }
     var rememberKey by remember { mutableStateOf(true) }
@@ -536,13 +570,66 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
             Spacer(Modifier.height(12.dp))
 
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(88.dp).clip(CircleShape)
+                        .background(Color(0xFF26383A))
+                        .border(1.dp, Color(0xFF36C9B0).copy(alpha = 0.55f), CircleShape)
+                        .clickable { photoPicker.launch(arrayOf("image/*")) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (profilePhoto != null) {
+                        Image(
+                            bitmap = profilePhoto!!,
+                            contentDescription = "Profile photo",
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    } else {
+                        Text("＋", color = NexaText, fontSize = 30.sp)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Profile photo", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tap to choose or replace a photo. Stored locally on this device.", color = NexaMuted, fontSize = 11.sp)
+                    if (profilePhotoUri.isNotBlank()) {
+                        Text("Remove photo", color = NexaRed, fontSize = 11.sp,
+                            modifier = Modifier.clickable {
+                                profilePhotoUri = ""
+                                profilePhoto = null
+                                NexaPrefs.profilePhotoUri = ""
+                            }.padding(top = 5.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
             Label("Your name")
-            NexaField(
-                value = name,
-                onValueChange = { name = it; NexaPrefs.userName = it },
-                placeholder = "Your name",
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NexaField(
+                    value = firstName,
+                    onValueChange = {
+                        firstName = it
+                        NexaPrefs.firstName = it
+                        NexaPrefs.userName = listOf(it.trim(), lastName.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
+                    },
+                    placeholder = "First Name",
+                    modifier = Modifier.weight(1f)
+                )
+                NexaField(
+                    value = lastName,
+                    onValueChange = {
+                        lastName = it
+                        NexaPrefs.lastName = it
+                        NexaPrefs.userName = listOf(firstName.trim(), it.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
+                    },
+                    placeholder = "Last Name",
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             Spacer(Modifier.height(14.dp))
             Label("Voice")
@@ -581,14 +668,28 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                                         NexaPrefs.voiceGender = option.second
                                         NexaPrefs.voicePreset = option.third
                                     }.padding(vertical = 5.dp))
-                                Text("▶ Preview", color = Color(0xFF28D6AE), fontSize = 11.sp,
-                                    modifier = Modifier.clickable {
+                                Text(
+                                    if (voicePreviewRunning && voicePreset == option.third) "Playing…" else "▶ Preview",
+                                    color = Color(0xFF28D6AE), fontSize = 11.sp,
+                                    modifier = Modifier.clickable(enabled = !voicePreviewRunning) {
                                         voice = option.second
                                         voicePreset = option.third
                                         NexaPrefs.voiceGender = option.second
                                         NexaPrefs.voicePreset = option.third
-                                        voicePreview.speak("Hello. I am NEXA, your personal assistant, created by PKD Developer.", NexaPrefs.language, option.second)
-                                    }.padding(top = 3.dp))
+                                        voicePreviewStatus = "Generating Gemini voice preview…"
+                                        scope.launch {
+                                            voicePreviewRunning = true
+                                            voicePreviewStatus = withContext(Dispatchers.IO) {
+                                                NexaGeminiTtsPreview.speak(
+                                                    key.trim(),
+                                                    "Hello. I am NEXA, your personal assistant. Created by PKD, NEXA Developer.",
+                                                    geminiVoiceNameForPreset(option.third, option.second)
+                                                )
+                                            }
+                                            voicePreviewRunning = false
+                                        }
+                                    }.padding(top = 3.dp)
+                                )
                             }
                         }
                     }
@@ -596,6 +697,10 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                 }
             }
 
+            if (voicePreviewStatus.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(voicePreviewStatus, color = NexaMuted, fontSize = 11.sp)
+            }
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -610,6 +715,17 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     headsetAutoRoute = it
                     NexaPrefs.headsetAutoRoute = it
                 })
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Label("Back up key to my account")
+            Text(
+                "Account backup is not connected yet. Your API key stays in encrypted app storage on this device; no account upload or cloud backup is performed.",
+                color = NexaMuted, fontSize = 11.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Account backup unavailable", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Switch(checked = false, onCheckedChange = {}, enabled = false)
             }
 
             Spacer(Modifier.height(14.dp))
