@@ -174,6 +174,37 @@ Sherpa-onnx has an Android AAR / Kotlin API and the official Android guide docum
 - https://k2-fsa.github.io/sherpa/onnx/java-api/android.html
 - https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
 
+## Single-model alternative discovered: Omnilingual ASR CTC 300M int8 (2026-12-21)
+
+A better candidate for the strict **one acoustic model / one pack** interpretation has been identified:
+
+- Meta Omnilingual ASR CTC 300M is documented for 1,600+ languages.
+- The official language-ID source explicitly lists Assamese as `asm_Beng`, Hindi as `hin_Deva`, and English as `eng_Latn`.
+- sherpa-onnx publishes an Android-compatible CTC runtime path and an int8 model export.
+- A converted v2 int8 archive is listed at approximately **235 MB**, with SHA-256:
+  `b72bef9be75862684098e722d79fefecf9f10fefd3a0b2950738977b4c6b4147`.
+- Candidate archive: `sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05.tar.bz2`.
+- Converted model repository: https://huggingface.co/Edison2ST/sherpa-onnx-omnilingual-asr-1600-languages-ctc-v2
+- Meta source model/license: https://huggingface.co/facebook/omniASR-CTC-300M (Apache-2.0).
+- sherpa-onnx Android docs: https://k2-fsa.github.io/sherpa/onnx/omnilingual-asr/index.html
+
+This candidate can potentially replace the earlier 3-engine ~571 MB IndicConformer/NeMo bundle with one ~235 MB acoustic model plus one tokens file. It better matches the user's one-pack and one-runtime preference.
+
+### Critical limitations — candidate, not approved
+
+- The CTC model does **not** support language conditioning or context examples. A sherpa-onnx maintainer explicitly confirmed that a language hint cannot be passed for this model. Language/script selection must therefore be evaluated as an application-level strategy, not assumed to work.
+- Presence of `asm_Beng`, `hin_Deva`, and `eng_Latn` in the language inventory proves coverage metadata only; it does not establish acceptable Assamese, Hindi, or English accuracy on NEXA's use cases.
+- The published checksum above is from the converted v2 archive README; it still needs an independent download-and-hash verification against the exact immutable artifact before it can enter the signed NEXA manifest.
+- Validate Android runtime model configuration, archive contents, memory footprint, inference latency, wake-word precision, and real Guwahati Assamese speech on the Android 16 target device.
+- Test code-switching (Assamese-English and Hindi-English), Assamese-script output, Hindi Devanagari, and English separately. The CTC model's lack of language conditioning may be a blocker if it mixes scripts or language outputs.
+
+References:
+- Official language IDs: https://github.com/facebookresearch/omnilingual-asr/blob/main/src/omnilingual_asr/models/wav2vec2_llama/lang_ids.py
+- sherpa-onnx Omnilingual model docs and Android examples: https://k2-fsa.github.io/sherpa/onnx/omnilingual-asr/models.html
+- Maintainer response on lack of CTC language conditioning: https://github.com/k2-fsa/sherpa-onnx/issues/2812
+
+Decision: benchmark this single-model candidate first. Do not proceed with the 3-engine IndicConformer bundle unless the one-model candidate fails a documented quality or device-performance gate. Do not yet remove the Whisper spike or activate a model download in NEXA.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
