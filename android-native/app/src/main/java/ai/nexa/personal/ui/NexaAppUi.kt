@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -201,6 +203,8 @@ fun NexaApp() {
         )
     }
 
+    CompositionLocalProvider(LocalNexaAccent provides accent) {
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = accent, tertiary = accent)) {
     Box(modifier = Modifier.fillMaxSize().background(NexaBackground)) {
         AmbientGlow(accent = accent, state = state)
 
@@ -450,6 +454,8 @@ fun NexaApp() {
                 onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
             )
         }
+    }
+    }
     }
 }
 
@@ -727,7 +733,7 @@ private fun CircleAction(kind: NexaGlyphKind, tint: Color, size: androidx.compos
 @Composable
 internal fun GlassCard(
     modifier: Modifier = Modifier,
-    accent: Color = Color(0xFFA855F7),
+    accent: Color = LocalNexaAccent.current,
     content: @Composable () -> Unit
 ) {
     Box(

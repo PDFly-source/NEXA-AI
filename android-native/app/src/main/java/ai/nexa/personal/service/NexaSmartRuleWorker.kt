@@ -1,0 +1,82 @@
+package ai.nexa.personal.service
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import ai.nexa.personal.ai.NexaAutomation
+import ai.nexa.personal.ai.NexaAutomationRules
+import ai.nexa.personal.ai.NexaRuleSnapshot
+import ai.nexa.personal.core.NexaPrefs
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+
+/** Evaluates saved local rules. Android may defer periodic work under Doze/battery restrictions. */
+class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        NexaPrefs.init(applicationContext)
+        val battery = applicationContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (level !in 0..100) return Result.retry()
+
+        val sticky = runCatching {
+            applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val status = sticky?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val rules = NexaPrefs.smartRuleList.mapNotNull(NexaAutomationRules::parse)
+        val chargingStateKnown = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL ||
+            status == BatteryManager.BATTERY_STATUS_DISCHARGING ||
+            status == BatteryManager.BATTERY_STATUS_NOT_CHARGING
+        // Never treat an unavailable battery status as "unplugged"; retry rather than firing
+        // a false charging/unplugged automation.
+        if (!chargingStateKnown && rules.any {
+                it.trigger == NexaAutomationRules.CHARGING || it.trigger == NexaAutomationRules.UNPLUGGED
+            }) return Result.retry()
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        val snapshot = NexaRuleSnapshot(level, charging)
+        val fired = NexaPrefs.smartRuleFiredList.toMutableSet()
+        var changed = false
+
+        rules.forEach { rule ->
+            val encoded = rule.encoded
+            val matches = NexaAutomationRules.matches(rule, snapshot)
+            if (matches && encoded !in fired) {
+                // Background work only runs actions explicitly allow-listed as safe, local audio changes.
+                if (NexaAutomationRules.supportsBackgroundAction(rule.action)) {
+                    val result = runCatching { NexaAutomation.route(applicationContext, rule.action) }.getOrNull()
+                    if (result != null) {
+                        fired.add(encoded)
+                        changed = true
+                    }
+                }
+            } else if (!matches && encoded in fired) {
+                fired.remove(encoded)
+                changed = true
+            }
+        }
+        if (changed) NexaPrefs.smartRuleFiredList = fired.toList()
+        return Result.success()
+    }
+}
+
+object NexaSmartRuleScheduler {
+    private const val UNIQUE_WORK = "nexa-smart-rule-periodic-check"
+
+    fun sync(context: Context) {
+        val app = context.applicationContext
+        NexaPrefs.init(app)
+        val manager = WorkManager.getInstance(app)
+        if (NexaPrefs.smartRuleList.none { NexaAutomationRules.parse(it) != null }) {
+            manager.cancelUniqueWork(UNIQUE_WORK)
+            return
+        }
+        val request = PeriodicWorkRequestBuilder<NexaSmartRuleWorker>(15, TimeUnit.MINUTES).build()
+        manager.enqueueUniquePeriodicWork(UNIQUE_WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+}

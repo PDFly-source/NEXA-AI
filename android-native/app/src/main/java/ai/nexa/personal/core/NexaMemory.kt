@@ -123,6 +123,16 @@ class NexaMemory private constructor(context: Context) :
         } catch (e: Exception) { Log.w(TAG, "updateFact failed", e); false }
     }
 
+    fun deleteFact(name: String): Boolean {
+        if (name.isBlank()) return false
+        return try {
+            writableDatabase.delete("facts", "name = ?", arrayOf(name.trim().lowercase())) > 0
+        } catch (e: Exception) {
+            Log.w(TAG, "deleteFact failed", e)
+            false
+        }
+    }
+
     /**
      * Learn only durable preferences explicitly expressed by the owner.
      * Conversation turns remain local; arbitrary assistant output/research is never promoted
