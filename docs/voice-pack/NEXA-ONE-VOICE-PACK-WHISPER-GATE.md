@@ -158,6 +158,22 @@ The Hugging Face repository metadata says Apache-2.0 for the packaging repositor
 
 The owner-facing UX remains exactly one "Download NEXA multilingual voice pack" action. Internally it installs the three language models and their matching token files into one atomic versioned pack directory; the app must not show three independent language-pack install flows.
 
+## Clarify "one pack" versus internal recognizer models (2026-12-21)
+
+The owner-facing requirement is **one pack / one download / one setup flow**; it does not require forcing three languages through one acoustic model. The reviewed candidate uses three CTC recognizer models internally:
+
+- Assamese IndicConformer CTC model + shared Indic tokens;
+- Hindi IndicConformer CTC model + the same shared Indic tokens;
+- English NeMo Fast-Conformer CTC model + its English token file.
+
+NEXA must wrap these behind one `NexaVoiceEngine` / session API and one microphone owner. The language router selects the appropriate already-installed recognizer. To control RAM on the target handset, recognizers should be loaded lazily and released when switching language if device benchmarks show simultaneous residency is too expensive. Do not create three user-visible pack downloads or three permission/microphone flows.
+
+The model repository's own documentation describes these as separate CTC model files and explicitly says Android clients configure `OfflineNemoEncDecCtcModelConfig` for the Indic and English models. The candidate README also identifies a separate English token file. This is the correct architecture to test; do not claim a single shared neural network handles all three languages.
+
+Sherpa-onnx has an Android AAR / Kotlin API and the official Android guide documents JitPack integration. NEXA's current Gradle repositories do not include JitPack, so dependency adoption requires an explicit repository + AAR compile spike and native ABI-size review before changing app dependencies. References:
+- https://k2-fsa.github.io/sherpa/onnx/java-api/android.html
+- https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
