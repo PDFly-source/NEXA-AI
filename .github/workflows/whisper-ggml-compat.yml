@@ -37,10 +37,15 @@ jobs:
           git -C .deps/whisper.cpp checkout --detach c331e9ca30b539cb5104150cabd654b6d6cd011c
           test "$(git -C .deps/whisper.cpp rev-parse HEAD)" = "c331e9ca30b539cb5104150cabd654b6d6cd011c"
 
-      - name: Install Android NDK
-        uses: android-actions/setup-android@v3
-      - name: Install pinned NDK
-        run: sdkmanager "ndk;27.2.12479018"
+      - name: Install pinned Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Configure shared-GGML Android harness
         run: |
