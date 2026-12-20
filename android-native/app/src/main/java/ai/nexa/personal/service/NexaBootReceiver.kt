@@ -10,6 +10,7 @@ import ai.nexa.personal.core.NexaPrefs
 class NexaBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         NexaPrefs.init(context)
+        NexaSmartRuleScheduler.sync(context)
         if (!NexaPrefs.heyNexa) return
         try {
             NexaWakeService.start(context)

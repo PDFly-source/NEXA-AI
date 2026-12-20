@@ -1,6 +1,13 @@
 package ai.nexa.personal.ui
 
 import android.content.Context
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ExperimentalGetImage
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.objects.ObjectDetection
+import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
@@ -50,6 +57,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+
+
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -162,9 +177,29 @@ internal fun SettingsPopover(
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             GlassCard(Modifier.fillMaxWidth(0.94f).heightIn(max = maxHeight * 0.96f), accent = accent) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(2.dp)) {
-                    SheetHeader("Settings", accent, onClose)
-                    Text("Personalize NEXA", color = NexaMuted, fontSize = 11.sp)
+                    SheetHeader("NEXA Control Studio", accent, onClose)
+                    Text("Your personal command centre", color = NexaMuted, fontSize = 11.sp)
                     Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(Brush.linearGradient(listOf(accent.copy(alpha = .24f), Color(0xFF102B31).copy(alpha = .88f), Color.White.copy(alpha = .035f))))
+                            .border(1.dp, accent.copy(alpha = .28f), RoundedCornerShape(20.dp))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(44.dp).clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(accent.copy(alpha = .55f), accent.copy(alpha = .12f)))),
+                            contentAlignment = Alignment.Center) {
+                            Text("N", color = NexaText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("NEXA is ready", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Appearance · Voice · Device controls", color = NexaMuted, fontSize = 10.sp)
+                        }
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF34D399)))
+                    }
+                    Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
                         .background(Brush.linearGradient(listOf(accent.copy(alpha=.22f), Color.White.copy(alpha=.045f))))
                         .border(1.dp, Color.White.copy(alpha=.12f), RoundedCornerShape(17.dp))
@@ -181,8 +216,9 @@ internal fun SettingsPopover(
                     }
                     Spacer(Modifier.height(14.dp))
                     Text("APPEARANCE", color=NexaMuted, fontSize=10.sp, letterSpacing=1.4.sp)
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color.White.copy(alpha=.045f))
-                        .border(1.dp, Color.White.copy(alpha=.10f), RoundedCornerShape(17.dp)).padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
+                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .085f), Color.White.copy(alpha = .025f))))
+                        .border(1.dp, accent.copy(alpha = .20f), RoundedCornerShape(17.dp)).padding(12.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text("Colour", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold, modifier=Modifier.weight(1f))
                             Text("Auto cycle", color=NexaMuted, fontSize=11.sp)
@@ -203,8 +239,8 @@ internal fun SettingsPopover(
                             pair.forEach { (name,sub) ->
                                 val enabled=when(name){"Hey NEXA"->heyNexa||wakeRunning;"Bubble"->bubble;"Show heard"->showHeard;"Screen reading"->screenReading&&access;"Screen control"->screenControl&&access;"Call assistant"->callAssistant;else->notifAccess}
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                                    .background(if(enabled) accent.copy(alpha=.17f) else Color.White.copy(alpha=.045f))
-                                    .border(1.dp,if(enabled) accent.copy(alpha=.65f) else Color.White.copy(alpha=.10f),RoundedCornerShape(15.dp))
+                                    .background(Brush.linearGradient(if (enabled) listOf(accent.copy(alpha = .25f), Color(0xFF173238).copy(alpha = .78f)) else listOf(Color.White.copy(alpha = .075f), Color.White.copy(alpha = .025f))))
+                                    .border(1.dp,if(enabled) accent.copy(alpha=.65f) else Color.White.copy(alpha=.12f),RoundedCornerShape(15.dp))
                                     .clickable {
                                         when(name) {
                                             "Hey NEXA"->{heyNexa=!heyNexa;NexaPrefs.heyNexa=heyNexa;if(heyNexa){NexaWakeService.start(context);onHeyModal()}else NexaWakeService.stop(context)}
@@ -231,8 +267,9 @@ internal fun SettingsPopover(
                         }
                         Spacer(Modifier.height(8.dp))
                     }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.045f))
-                        .border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(16.dp)).padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(accent.copy(alpha = .12f), Color.White.copy(alpha = .035f))))
+                        .border(1.dp,accent.copy(alpha=.20f),RoundedCornerShape(16.dp)).padding(12.dp)) {
                         Text("Bubble auto-close",color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
                         Text("Hide the floating bubble after inactivity. Voice session stays active.",color=NexaMuted,fontSize=10.sp)
                         Spacer(Modifier.height(8.dp))
@@ -494,7 +531,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+            .background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -1042,7 +1079,7 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+            .background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -1071,7 +1108,11 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
             items.forEach { item ->
                 val ok = NexaPerms.allowed(context, item.id)
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .065f), Color.White.copy(alpha = .025f))))
+                        .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 11.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -1116,20 +1157,20 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
 @Composable
 private fun StatusLine(title: String, value: String, ok: Boolean) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .55f))))
+            .border(1.dp, (if (ok) NexaGreen else NexaAmber).copy(alpha = .24f), RoundedCornerShape(15.dp))
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier
-                .size(9.dp)
-                .clip(CircleShape)
-                .background(if (ok) NexaGreen else NexaAmber)
-        )
+        Box(Modifier.size(9.dp).clip(CircleShape).background(if (ok) NexaGreen else NexaAmber))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(title, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(value, color = NexaMuted, fontSize = 11.sp)
         }
+        Text(if (ok) "READY" else "CHECK", color = if (ok) NexaGreen else NexaAmber, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1313,6 +1354,126 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalGetImage::class)
+@Composable
+private fun NexaNativeCamera(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        visionStatus = if (it) "Starting live camera…" else "Camera permission denied. Allow Camera in Android Settings to use Live Vision."
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        .background(Color(0xFF071317)).border(1.dp, Color(0xFF22D3EE).copy(alpha = .35f), RoundedCornerShape(18.dp)).padding(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("NEXA LIVE VISION", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("✕", color = NexaText, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        if (granted) {
+            val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+            var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+            val cameraDisposed = remember { AtomicBoolean(false) }
+            val detector = remember {
+                ObjectDetection.getClient(
+                    ObjectDetectorOptions.Builder()
+                        .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
+                        .enableMultipleObjects()
+                        .enableClassification()
+                        .build()
+                )
+            }
+            DisposableEffect(Unit) {
+                cameraDisposed.set(false)
+                onDispose {
+                    // The provider future may complete after the user closes this panel.
+                    // Mark disposal first so its listener cannot bind a camera to a dead screen.
+                    cameraDisposed.set(true)
+                    cameraProvider?.unbindAll()
+                    detector.close()
+                    analysisExecutor.shutdown()
+                }
+            }
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(14.dp)),
+                factory = { ctx ->
+                    val previewView = PreviewView(ctx).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    }
+                    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                    providerFuture.addListener({
+                        try {
+                            val provider = providerFuture.get()
+                            if (cameraDisposed.get()) return@addListener
+                            cameraProvider = provider
+                            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                            val analysis = ImageAnalysis.Builder()
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .build()
+                            analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                if (cameraDisposed.get()) {
+                                    imageProxy.close()
+                                    return@setAnalyzer
+                                }
+                                val mediaImage = imageProxy.image
+                                if (mediaImage == null) {
+                                    imageProxy.close()
+                                } else {
+                                    try {
+                                        val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                        detector.process(input)
+                                            .addOnSuccessListener { detected ->
+                                                if (!cameraDisposed.get()) {
+                                                    val summary = if (detected.isEmpty()) "No object detected" else detected.joinToString(" · ") { obj ->
+                                                        obj.labels.firstOrNull()?.text ?: "Object"
+                                                    }.take(100)
+                                                    visionStatus = "$summary (${detected.size})"
+                                                }
+                                            }
+                                            .addOnFailureListener { error ->
+                                                if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
+                                            }
+                                            .addOnCompleteListener { imageProxy.close() }
+                                    } catch (error: Exception) {
+                                        // ML Kit can fail before returning a Task; never leak the camera frame.
+                                        imageProxy.close()
+                                        if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
+                                    }
+                                }
+                            }
+                            provider.unbindAll()
+                            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                        } catch (error: Exception) {
+                            if (!cameraDisposed.get()) visionStatus = "Camera could not start: ${error.localizedMessage ?: error.javaClass.simpleName}. Check camera access and close other camera apps."
+                        }
+                    }, ContextCompat.getMainExecutor(ctx))
+                    previewView
+                }
+            )
+            Text(visionStatus, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Live preview and ML Kit object detection run on-device; camera frames are not uploaded.", color = NexaMuted, fontSize = 9.sp)
+        } else {
+            Text("Camera permission is required for live vision.", color = NexaMuted, fontSize = 12.sp)
+            Text("Grant camera permission", color = Color(0xFF22D3EE), modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
+        }
+    }
+}
+
 /** NEXA automations: native offline controls plus explicitly-confirmed external actions. */
 @Composable
 internal fun NexaAutomationsPanel(onClose: () -> Unit) {
@@ -1325,11 +1486,25 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var routineJob by remember { mutableStateOf<Job?>(null) }
     var routineRunReport by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedTab by remember { mutableStateOf("Automations") }
+    var smartRuleName by remember { mutableStateOf("") }
+    var smartThreshold by remember { mutableStateOf("30") }
+    var smartAction by remember { mutableStateOf("Mute media") }
+    var smartRules by remember { mutableStateOf(NexaPrefs.smartRuleList) }
+    var showNativeCamera by remember { mutableStateOf(false) }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
-                SheetHeader("NEXA Automations", Color(0xFF22D3EE), onClose)
+                SheetHeader("NEXA Mission Studio", Color(0xFF22D3EE), onClose)
                 Spacer(Modifier.height(8.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF22D3EE).copy(alpha = .18f), Color(0xFF112B30).copy(alpha = .88f), Color.White.copy(alpha = .025f))))
+                    .border(1.dp, Color(0xFF22D3EE).copy(alpha = .24f), RoundedCornerShape(19.dp)).padding(14.dp)) {
+                    Text("AUTOMATE YOUR DAY", color = Color(0xFF22D3EE), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text("One command. Multiple actions.", color = NexaText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Use voice commands, build routines and manage your local AI tools.", color = NexaMuted, fontSize = 11.sp)
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("Say “Hey NEXA” and give a command. English, Hindi and Hinglish are supported by the offline command router.", color = NexaMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
                 Text("Settings, automations and tools", color = NexaMuted, fontSize = 11.sp)
@@ -1337,7 +1512,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Control Center", "Automations", "Tools", "Routines", "Local Brain").forEach { tab ->
                         Box(Modifier.clip(RoundedCornerShape(22.dp))
-                            .background(if (selectedTab == tab) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.055f))
+                            .background(if (selectedTab == tab) Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF0E9FAF))) else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))))
                             .border(1.dp, if (selectedTab == tab) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
                             .clickable { selectedTab = tab }.padding(horizontal = 12.dp, vertical = 9.dp)) {
                             Text(tab, color = if (selectedTab == tab) Color(0xFF071317) else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -1351,6 +1526,69 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Choice("Open accessibility settings", false) { NexaPerms.openAccessibility(context) }
                 }
                 if (selectedTab == "Automations") {
+                Text("SMART IF → THEN", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Build a local condition", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Example: IF battery is below 30% THEN mute phone. Rules are stored on this device; automatic background checks run about every 15 minutes when Android allows; Check now evaluates immediately.", color = NexaMuted, fontSize = 11.sp)
+                OutlinedTextField(value = smartRuleName, onValueChange = { smartRuleName = it.take(40) }, label = { Text("Rule name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = smartThreshold, onValueChange = { smartThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("IF battery is below (%)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Mute media", "Volume 20 percent", "Open Calendar").forEach { action ->
+                        Text(action, color = if (smartAction == action) Color(0xFF22D3EE) else NexaMuted,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = if (smartAction == action) .10f else .035f))
+                                .clickable { smartAction = action }.padding(9.dp), fontSize = 11.sp)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(13.dp))
+                    .background(Color(0xFF22D3EE).copy(alpha = .15f))
+                    .clickable {
+                        val name = smartRuleName.trim()
+                        val threshold = smartThreshold.toIntOrNull()
+                        if (name.isBlank() || threshold == null || threshold !in 1..99) status = "Enter a rule name and battery threshold from 1 to 99."
+                        else if (smartRules.any { it.substringBefore('|').equals(name, true) }) status = "A rule with this name already exists."
+                        else {
+                            smartRules = (smartRules + "$name|battery_below|$threshold|$smartAction").takeLast(30)
+                            NexaPrefs.smartRuleList = smartRules
+                            ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
+                            smartRuleName = ""
+                            status = "Smart rule saved on this device."
+                        }
+                    }.padding(12.dp), contentAlignment = Alignment.Center) {
+                    Text("Save IF → THEN rule", color = NexaText, fontWeight = FontWeight.SemiBold)
+                }
+                if (smartRules.isNotEmpty()) {
+                    Text("SAVED RULES · BACKGROUND CHECK", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 12.dp))
+                    smartRules.forEach { rule ->
+                        val fields = rule.split("|", limit = 4)
+                        if (fields.size == 4 && fields[1] == "battery_below") {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = .045f))
+                                .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(fields[0], color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text("IF battery < ${fields[2]}% THEN ${fields[3]}", color = NexaMuted, fontSize = 10.sp)
+                                }
+                                Text("Check now", color = Color(0xFF22D3EE), fontSize = 10.sp, modifier = Modifier.clickable {
+                                    val battery = context.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
+                                    val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                    val threshold = fields[2].toIntOrNull() ?: 101
+                                    if (level >= 0 && level < threshold.coerceIn(1, 100)) {
+                                        val result = runCatching { ai.nexa.personal.ai.NexaAutomation.route(context, fields[3]) }.getOrNull()
+                                        status = if (result == null) "Condition matched ($level%); action is unsupported."
+                                            else "Condition matched ($level%). $result"
+                                    } else status = "Condition not met: battery is $level% (rule threshold < ${fields[2]}%)."
+                                }.padding(horizontal = 6.dp, vertical = 8.dp))
+                                Text("×", color = NexaAmber, modifier = Modifier.clickable {
+                                    smartRules = smartRules.filterNot { it == rule }
+                                    NexaPrefs.smartRuleList = smartRules
+                                    ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
+                                }.padding(6.dp))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Text("On this phone · Local", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 val localActions = listOf(
@@ -1369,8 +1607,16 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(12.dp))
                 }
+                if (showNativeCamera) NexaNativeCamera { showNativeCamera = false }
                 if (selectedTab == "Tools") {
                 Text("TOOLS", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                    .background(Color(0xFF22D3EE).copy(alpha = .10f))
+                    .border(1.dp, Color(0xFF22D3EE).copy(alpha = .28f), RoundedCornerShape(15.dp))
+                    .clickable { showNativeCamera = true }.padding(12.dp)) {
+                    Text("NEXA LIVE CAMERA", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Open native in-app camera preview", color = NexaMuted, fontSize = 10.sp)
+                }
                 NexaQuickTools(context) { status = it }
                 Spacer(Modifier.height(14.dp))
                 }
@@ -1380,7 +1626,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Text("Add a ready-made routine, then review its steps before running. Actions stay on-device and unsupported steps are reported.", color = NexaMuted, fontSize = 11.sp)
                 val smartTemplates = listOf(
                     "Good Morning" to listOf("What time is it?", "What is today's date?", "How much battery is left?", "Open Calendar"),
-                    "Focus Time" to listOf("Mute phone", "Volume 20 percent", "Open Calendar"),
+                    "Focus Time" to listOf("Mute media", "Volume 20 percent", "Open Calendar"),
                     "Study Session" to listOf("Volume 30 percent", "Set a 25 minute timer", "Open YouTube"),
                     "Meeting Prep" to listOf("What time is it?", "Open Calendar", "Open Gmail"),
                     "Travel Prep" to listOf("How much battery is left?", "Open Maps", "Open Weather"),
@@ -1394,10 +1640,11 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 )
                 smartTemplates.forEach { (templateName, steps) ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.045f))
-                            .padding(10.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .55f))))
+                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = .18f), RoundedCornerShape(16.dp))
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -1436,8 +1683,12 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     routines.forEach { saved ->
                         val name = saved.substringBefore('|')
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, color = NexaText, modifier = Modifier.weight(1f))
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .065f), Color.White.copy(alpha = .025f))))
+                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = .16f), RoundedCornerShape(15.dp))
+                            .padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = NexaText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Text(if (routineJob?.isActive == true) "Running…" else "Run", color = Color(0xFF22D3EE),
                                 modifier = Modifier.clickable(enabled = routineJob?.isActive != true) {
                                     val steps = saved.substringAfter('|', "").split(";;").map { it.trim() }.filter { it.isNotBlank() }
@@ -1622,7 +1873,7 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRefresh() }
     Column(
-        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+        Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Permissions", onBack, onClose)
@@ -1634,8 +1885,11 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
         Spacer(Modifier.height(12.dp))
         items.forEach { item ->
             val granted = NexaPerms.allowed(context, item.id)
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF20272B)).padding(12.dp),
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .55f))))
+                .border(1.dp, Color(0xFF22D3EE).copy(alpha = .18f), RoundedCornerShape(15.dp))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(item.label, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -1662,10 +1916,19 @@ internal fun ReportScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
+        Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Report", onBack, onClose)
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF22D3EE).copy(alpha = .16f), Color.White.copy(alpha = .035f))))
+            .border(1.dp, Color(0xFF22D3EE).copy(alpha = .20f), RoundedCornerShape(18.dp)).padding(14.dp)) {
+            Text("HELP IMPROVE NEXA", color = Color(0xFF22D3EE), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("Tell us what happened.", color = NexaText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Your report stays a local draft until a reporting service is configured.", color = NexaMuted, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(12.dp))
         Label("Title · 3 to 100 characters")
         OutlinedTextField(value = title, onValueChange = { if (it.length <= 100) { title = it; status = "" } },
@@ -1709,7 +1972,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
     val reminders = NexaPrefs.reminderList
     val savedFacts = NexaMemory.get(context).factsBlock()
     val savedCount = NexaMemory.get(context).learnedPreferences().size + savedFacts.lineSequence().count { it.isNotBlank() }
-    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f)))).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Settings", onBack, onClose)
         Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("Coming soon", color = NexaMuted, fontSize = 13.sp) } }
@@ -1744,12 +2007,12 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
 }
 
 @Composable
-private fun SettingsInfoCard(content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF172629), Color(0xFF1B2529)))).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
+private fun SettingsInfoCard(content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .50f)))).border(1.dp, Color(0xFF7DE7E0).copy(alpha = .17f), RoundedCornerShape(22.dp)).padding(16.dp)) { content() } }
 @Composable
 private fun SettingsStatusIcon(value: String) { Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF27C99A).copy(alpha = 0.10f)).border(1.dp, Color(0xFF27C99A).copy(alpha = 0.7f), CircleShape), contentAlignment = Alignment.Center) { Text(value, color = NexaGreen, fontSize = 22.sp) } }
 @Composable
 private fun SettingsActionCard(icon: String, title: String, subtitle: String, count: Int, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF172629)).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp)).clickable { onClick() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF1B3438).copy(alpha = 0.78f), Color(0xFF132226).copy(alpha = 0.72f)))).border(1.dp, Color(0xFF7DE7E0).copy(alpha = 0.18f), RoundedCornerShape(22.dp)).clickable { onClick() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(icon, fontSize = 25.sp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(title, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = NexaMuted, fontSize = 11.sp) }; Text(count.toString(), color = NexaText, fontSize = 13.sp); Spacer(Modifier.width(8.dp)); Text("›", color = NexaMuted, fontSize = 20.sp)
     }
 }
@@ -1758,7 +2021,6 @@ private fun SettingsActionCard(icon: String, title: String, subtitle: String, co
 internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val memory = remember { NexaMemory.get(context) }
-    // Seed the requested app-feature preferences once; never overwrite owner edits.
     remember(memory) {
         if (memory.fact("app_feature_preferences").isBlank()) {
             memory.rememberFact(
@@ -1772,8 +2034,16 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var factDrafts by remember { mutableStateOf(facts.associate { it.first to it.second }) }
     var drafts by remember { mutableStateOf(learned.associate { it.first to it.second }) }
     var editing by remember { mutableStateOf(false) }
+    var newFactKey by remember { mutableStateOf("") }
+    var newFactValue by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f)))).systemBarsPadding()
+    fun refreshMemory() {
+        facts = memory.factsList()
+        learned = memory.learnedPreferences()
+        factDrafts = facts.associate { it.first to it.second }
+        drafts = learned.associate { it.first to it.second }
+    }
+    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding()
         .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Choice("← Back",false,onBack); Spacer(Modifier.weight(1f))
@@ -1789,54 +2059,71 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Choice(if(editing)"Save" else "✎ Edit",editing) {
                 if(editing) {
                     val hasBlank = drafts.values.any { it.isBlank() } || factDrafts.values.any { it.isBlank() }
-                    if (hasBlank) {
-                        status = "Saved items cannot be empty. Add text or cancel the edit."
-                    } else {
-                        // Evaluate both collections independently. Using "prefsSaved && factsSaved"
-                        // would short-circuit and skip fact writes when a preference write fails.
+                    if (hasBlank) status = "Saved items cannot be empty. Add text or cancel the edit."
+                    else {
                         var prefsSaved = true
                         drafts.forEach { (key,value) ->
                             val original = learned.firstOrNull { it.first == key }?.second
-                            if (original != value) {
-                                val saved = memory.updateLearnedPreference(key,value)
-                                prefsSaved = saved && prefsSaved
-                            }
+                            if (original != value) prefsSaved = memory.updateLearnedPreference(key,value) && prefsSaved
                         }
                         var factsSaved = true
                         factDrafts.forEach { (key,value) ->
                             val original = facts.firstOrNull { it.first == key }?.second
-                            if (original != value) {
-                                val saved = memory.updateFact(key,value)
-                                factsSaved = saved && factsSaved
-                            }
+                            if (original != value) factsSaved = memory.updateFact(key,value) && factsSaved
                         }
                         if (prefsSaved && factsSaved) {
-                            learned=memory.learnedPreferences()
-                            drafts=learned.associate { it.first to it.second }
-                            facts=memory.factsList()
-                            factDrafts=facts.associate { it.first to it.second }
+                            refreshMemory()
                             status="Memory updates saved."
                             editing=false
                         } else {
-                            // Keep the user's unsaved text visible so a failed write can be retried.
                             status="Some changes could not be saved. Your edits are still here; try Save again."
                             editing=true
                         }
                     }
                 } else {
-                    drafts=learned.associate { it.first to it.second }
                     factDrafts=facts.associate { it.first to it.second }
+                    drafts=learned.associate { it.first to it.second }
                     status=""
                     editing=true
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        if(facts.isEmpty() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
+        SettingsInfoCard {
+            Text("ADD A MEMORY",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
+            Spacer(Modifier.height(7.dp))
+            NexaField(value=newFactKey,onValueChange={newFactKey=it},placeholder="Memory title (e.g. favourite_format)",modifier=Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            NexaField(value=newFactValue,onValueChange={newFactValue=it},placeholder="What should NEXA remember?",modifier=Modifier.fillMaxWidth(),singleLine=false)
+            Spacer(Modifier.height(8.dp))
+            Choice("＋ Add memory",false) {
+                val key=newFactKey.trim().lowercase().replace(Regex("[^a-z0-9_ -]"),"").replace(Regex("[ -]+"),"_").take(60)
+                val value=newFactValue.trim()
+                when {
+                    key.isBlank() || value.isBlank() -> status="Enter both a title and memory."
+                    value.length > 1000 -> status="Memory text must be 1,000 characters or fewer."
+                    facts.any { it.first == key } -> status="A memory with that title already exists."
+                    facts.size >= 100 -> status="Memory limit reached. Delete an item first."
+                    else -> {
+                        memory.rememberFact(key,value)
+                        refreshMemory()
+                        newFactKey=""; newFactValue=""
+                        status="Memory added."
+                    }
+                }
+            }
+        }
+        if(facts.isEmpty() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Add a memory above or tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
         if(facts.isNotEmpty()) {
             Text("SAVED FACTS",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
             facts.forEach { (key,value) -> SettingsInfoCard {
-                Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                    Choice("Delete",false) {
+                        if(memory.deleteFact(key)) { refreshMemory(); status="Memory deleted." }
+                        else status="Could not delete this memory. Try again."
+                    }
+                }
                 if(editing) {
                     Spacer(Modifier.height(6.dp))
                     NexaField(value=factDrafts[key].orEmpty(),onValueChange={factDrafts=factDrafts+(key to it)},
@@ -1848,7 +2135,14 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Text("LEARNED PREFERENCES",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
             learned.forEach { (key,value) ->
                 SettingsInfoCard {
-                    Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                        Choice("Delete",false) {
+                            memory.deleteLearnedPreference(key)
+                            refreshMemory()
+                            status="Learned preference deleted."
+                        }
+                    }
                     if(editing) {
                         Spacer(Modifier.height(6.dp))
                         NexaField(value=drafts[key].orEmpty(),onValueChange={drafts=drafts+(key to it)},
