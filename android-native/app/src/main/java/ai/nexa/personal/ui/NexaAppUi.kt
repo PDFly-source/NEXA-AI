@@ -149,7 +149,7 @@ fun NexaApp() {
 
     LaunchedEffect(Unit) {
         while (true) {
-            if (NexaPrefs.orbAutoCycle && !showSettings) {
+            if (NexaPrefs.orbAutoCycle) {
                 val current = NexaPalette.indexOf(accentValue).let { if (it < 0) 0 else it }
                 accentValue = NexaPalette[(current + 1) % NexaPalette.size]
                 NexaPrefs.orbColor = accentValue
@@ -207,7 +207,18 @@ fun NexaApp() {
 
     CompositionLocalProvider(LocalNexaAccent provides accent) {
     MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = accent, tertiary = accent)) {
-    Box(modifier = Modifier.fillMaxSize().background(NexaBackground)) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.22f),
+                    Color(0xFF10141A).copy(alpha = 0.94f),
+                    NexaBackground
+                ),
+                radius = 1450f
+            )
+        )
+    ) {
         AmbientGlow(accent = accent, state = state)
 
         Column(
