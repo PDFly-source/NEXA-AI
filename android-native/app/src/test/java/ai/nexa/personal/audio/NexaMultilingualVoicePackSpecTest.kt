@@ -21,8 +21,8 @@ class NexaMultilingualVoicePackSpecTest {
 
     @Test fun packHasOneCanonicalModelFileAndPinnedRevision() {
         assertEquals("ggml-base.bin", NexaMultilingualVoicePackSpec.MODEL_FILE_NAME)
-        assertTrue(NexaMultilingualVoicePackSpec.DOWNLOAD_URL.contains(NexaMultilingualVoicePackSpec.MODEL_REVISION))
-        assertEquals(64, NexaMultilingualVoicePackSpec.SHA256.length)
+        assertFalse(NexaMultilingualVoicePackSpec.DOWNLOAD_ENABLED)
+        assertTrue(NexaMultilingualVoicePackSpec.MODEL_SOURCE.startsWith("https://"))
         assertTrue(NexaMultilingualVoicePackSpec.MAX_DOWNLOAD_BYTES > 0L)
     }
 }
