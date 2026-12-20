@@ -6,11 +6,11 @@ import org.junit.Test
 class NexaGeminiVoiceMappingTest {
     @Test fun allSevenProfilePresetsMatchGeminiLiveVoices() {
         val expected = mapOf(
-            "male_classic" to "Fenrir",
-            "male_deep" to "Orus",
-            "male_fun" to "Puck",
-            "female_classic" to "Aoede",
-            "female_sweet" to "Kore",
+            "male_classic" to "Puck",
+            "male_deep" to "Charon",
+            "male_fun" to "Fenrir",
+            "female_classic" to "Kore",
+            "female_sweet" to "Aoede",
             "female_playful" to "Leda",
             "female_bold" to "Zephyr"
         )
@@ -21,7 +21,7 @@ class NexaGeminiVoiceMappingTest {
     }
 
     @Test fun legacyUnknownPresetFallsBackByGender() {
-        assertEquals("Fenrir", geminiVoiceNameForPreset("unknown", "male"))
-        assertEquals("Aoede", geminiVoiceNameForPreset("unknown", "female"))
+        assertEquals("Puck", geminiVoiceNameForPreset("unknown", "male"))
+        assertEquals("Kore", geminiVoiceNameForPreset("unknown", "female"))
     }
 }
