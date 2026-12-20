@@ -21,7 +21,9 @@ class NexaAutomationRulesTest {
         assertTrue(NexaAutomationRules.matches(charging, NexaRuleSnapshot(40, true)))
         assertFalse(NexaAutomationRules.matches(charging, NexaRuleSnapshot(40, false)))
         val unplugged = NexaAutomationRules.parse("Unplugged|unplugged|-|Mute media")!!
-        assertTrue(NexaAutomationRules.matches(unplugged, NexaRuleSnapshot(40, false)))
+        assertTrue(NexaAutomationRules.matches(unplugged, NexaRuleSnapshot(40, false, false)))
+        // A fully charged device can be plugged in without actively charging.
+        assertFalse(NexaAutomationRules.matches(unplugged, NexaRuleSnapshot(100, false, true)))
     }
 
     @Test fun rejectsInvalidRulesAndEncodesNonBatteryTriggers() {
