@@ -103,10 +103,11 @@ private fun Context.openIntent(action: String) {
 
 @Composable
 internal fun SheetScrim(onClose: () -> Unit, content: @Composable () -> Unit) {
+    val accent = LocalNexaAccent.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
+            .background(Brush.radialGradient(listOf(accent.copy(alpha = .22f), Color.Black.copy(alpha = .82f), Color.Black.copy(alpha = .94f))))
             .clickable { onClose() },
         contentAlignment = Alignment.Center
     ) {
@@ -531,7 +532,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f))
+            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.30f), LocalNexaAccent.current.copy(alpha = 0.10f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -1478,7 +1479,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var smartRules by remember { mutableStateOf(NexaPrefs.smartRuleList) }
     var showNativeCamera by remember { mutableStateOf(false) }
     SheetScrim(onClose = onClose) {
-        GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
+        GlassCard(modifier = Modifier.fillMaxWidth(0.94f), accent = LocalNexaAccent.current) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
                 SheetHeader("NEXA Mission Studio", Color(0xFF22D3EE), onClose)
                 Spacer(Modifier.height(8.dp))
