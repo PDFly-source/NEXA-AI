@@ -27,9 +27,9 @@ data class NexaVoiceModelManifest(
 ) {
     init {
         require(modelId == MODEL_ID) { "Only the single NEXA ONE model is supported" }
-        require(revision.isNotBlank()) { "Pinned model revision is required" }
+        require(revision.matches(Regex("[a-fA-F0-9]{40,64}"))) { "Revision must be a pinned 40-64 character commit hash" }
         require(sourceUrl.startsWith("https://", ignoreCase = true)) { "Model URL must use HTTPS" }
-        require(license.isNotBlank()) { "Model license must be documented" }
+        require(license.matches(Regex("[A-Za-z0-9.+-]{2,64}")) && license != "review-required") { "A concrete license identifier is required" }
         require(expectedBytes in 1..MAX_MODEL_BYTES) { "Invalid model size" }
         require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "A pinned SHA-256 is required" }
     }
@@ -99,9 +99,21 @@ class NexaVoiceModelStore(context: Context) {
             require(copied == manifest.expectedBytes) { "Model download was truncated" }
             require(sha256(staging).equals(manifest.sha256, ignoreCase = true)) { "Model SHA-256 mismatch" }
 
-            // Both files are in the same app-private directory. Rename is atomic on this filesystem.
-            if (active.exists() && !active.delete()) error("Cannot replace previous model")
-            check(staging.renameTo(active)) { "Could not atomically activate verified model" }
+            // Preserve the last known-good model if promotion fails. API 24 support
+            // requires same-directory rename plus rollback instead of Files.move (API 26+).
+            val backup = File(root, "${NexaVoiceModelManifest.FILE_NAME}.previous")
+            if (backup.exists() && !backup.delete()) error("Cannot clear stale model backup")
+            val hadActive = active.exists()
+            if (hadActive && !active.renameTo(backup)) error("Cannot preserve previous model")
+            if (!staging.renameTo(active)) {
+                if (hadActive && !backup.renameTo(active)) {
+                    error("Model promotion failed and previous model restoration also failed")
+                }
+                error("Could not activate verified model")
+            }
+            if (backup.exists() && !backup.delete()) {
+                Log.w(TAG, "Verified model activated; previous model backup remains")
+            }
             return active
         } catch (error: Exception) {
             staging.delete()
