@@ -547,6 +547,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         firstName = it
                         NexaPrefs.firstName = it
                         NexaPrefs.userName = listOf(it.trim(), lastName.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
+                        if (NexaPrefs.userName.isNotBlank()) NexaMemory.get(context).rememberFact("preferred_name", NexaPrefs.userName)
                     },
                     placeholder = "First Name",
                     modifier = Modifier.weight(1f)
@@ -557,6 +558,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         lastName = it
                         NexaPrefs.lastName = it
                         NexaPrefs.userName = listOf(firstName.trim(), it.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
+                        if (NexaPrefs.userName.isNotBlank()) NexaMemory.get(context).rememberFact("preferred_name", NexaPrefs.userName)
                     },
                     placeholder = "Last Name",
                     modifier = Modifier.weight(1f)
