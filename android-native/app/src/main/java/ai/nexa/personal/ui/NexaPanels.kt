@@ -1810,7 +1810,6 @@ private fun SettingsActionCard(icon: String, title: String, subtitle: String, co
 internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val memory = remember { NexaMemory.get(context) }
-    // Seed the requested app-feature preferences once; never overwrite owner edits.
     remember(memory) {
         if (memory.fact("app_feature_preferences").isBlank()) {
             memory.rememberFact(
@@ -1824,7 +1823,15 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var factDrafts by remember { mutableStateOf(facts.associate { it.first to it.second }) }
     var drafts by remember { mutableStateOf(learned.associate { it.first to it.second }) }
     var editing by remember { mutableStateOf(false) }
+    var newFactKey by remember { mutableStateOf("") }
+    var newFactValue by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    fun refreshMemory() {
+        facts = memory.factsList()
+        learned = memory.learnedPreferences()
+        factDrafts = facts.associate { it.first to it.second }
+        drafts = learned.associate { it.first to it.second }
+    }
     Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF075B60).copy(alpha = 0.42f), Color(0xFF102326).copy(alpha = 0.98f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding()
         .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -1841,54 +1848,71 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Choice(if(editing)"Save" else "✎ Edit",editing) {
                 if(editing) {
                     val hasBlank = drafts.values.any { it.isBlank() } || factDrafts.values.any { it.isBlank() }
-                    if (hasBlank) {
-                        status = "Saved items cannot be empty. Add text or cancel the edit."
-                    } else {
-                        // Evaluate both collections independently. Using "prefsSaved && factsSaved"
-                        // would short-circuit and skip fact writes when a preference write fails.
+                    if (hasBlank) status = "Saved items cannot be empty. Add text or cancel the edit."
+                    else {
                         var prefsSaved = true
                         drafts.forEach { (key,value) ->
                             val original = learned.firstOrNull { it.first == key }?.second
-                            if (original != value) {
-                                val saved = memory.updateLearnedPreference(key,value)
-                                prefsSaved = saved && prefsSaved
-                            }
+                            if (original != value) prefsSaved = memory.updateLearnedPreference(key,value) && prefsSaved
                         }
                         var factsSaved = true
                         factDrafts.forEach { (key,value) ->
                             val original = facts.firstOrNull { it.first == key }?.second
-                            if (original != value) {
-                                val saved = memory.updateFact(key,value)
-                                factsSaved = saved && factsSaved
-                            }
+                            if (original != value) factsSaved = memory.updateFact(key,value) && factsSaved
                         }
                         if (prefsSaved && factsSaved) {
-                            learned=memory.learnedPreferences()
-                            drafts=learned.associate { it.first to it.second }
-                            facts=memory.factsList()
-                            factDrafts=facts.associate { it.first to it.second }
+                            refreshMemory()
                             status="Memory updates saved."
                             editing=false
                         } else {
-                            // Keep the user's unsaved text visible so a failed write can be retried.
                             status="Some changes could not be saved. Your edits are still here; try Save again."
                             editing=true
                         }
                     }
                 } else {
-                    drafts=learned.associate { it.first to it.second }
                     factDrafts=facts.associate { it.first to it.second }
+                    drafts=learned.associate { it.first to it.second }
                     status=""
                     editing=true
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        if(facts.isEmpty() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
+        SettingsInfoCard {
+            Text("ADD A MEMORY",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
+            Spacer(Modifier.height(7.dp))
+            NexaField(value=newFactKey,onValueChange={newFactKey=it},placeholder="Memory title (e.g. favourite_format)",modifier=Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            NexaField(value=newFactValue,onValueChange={newFactValue=it},placeholder="What should NEXA remember?",modifier=Modifier.fillMaxWidth(),singleLine=false)
+            Spacer(Modifier.height(8.dp))
+            Choice("＋ Add memory",false) {
+                val key=newFactKey.trim().lowercase().replace(Regex("[^a-z0-9_ -]"),"").replace(Regex("[ -]+"),"_").take(60)
+                val value=newFactValue.trim()
+                when {
+                    key.isBlank() || value.isBlank() -> status="Enter both a title and memory."
+                    value.length > 1000 -> status="Memory text must be 1,000 characters or fewer."
+                    facts.any { it.first == key } -> status="A memory with that title already exists."
+                    facts.size >= 100 -> status="Memory limit reached. Delete an item first."
+                    else -> {
+                        memory.rememberFact(key,value)
+                        refreshMemory()
+                        newFactKey=""; newFactValue=""
+                        status="Memory added."
+                    }
+                }
+            }
+        }
+        if(facts.isEmpty() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Add a memory above or tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
         if(facts.isNotEmpty()) {
             Text("SAVED FACTS",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
             facts.forEach { (key,value) -> SettingsInfoCard {
-                Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                    Choice("Delete",false) {
+                        if(memory.deleteFact(key)) { refreshMemory(); status="Memory deleted." }
+                        else status="Could not delete this memory. Try again."
+                    }
+                }
                 if(editing) {
                     Spacer(Modifier.height(6.dp))
                     NexaField(value=factDrafts[key].orEmpty(),onValueChange={factDrafts=factDrafts+(key to it)},
@@ -1900,7 +1924,14 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Text("LEARNED PREFERENCES",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
             learned.forEach { (key,value) ->
                 SettingsInfoCard {
-                    Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                        Choice("Delete",false) {
+                            memory.deleteLearnedPreference(key)
+                            refreshMemory()
+                            status="Learned preference deleted."
+                        }
+                    }
                     if(editing) {
                         Spacer(Modifier.height(6.dp))
                         NexaField(value=drafts[key].orEmpty(),onValueChange={drafts=drafts+(key to it)},
