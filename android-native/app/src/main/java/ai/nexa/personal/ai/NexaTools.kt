@@ -42,6 +42,7 @@ object NexaTools {
     const val PLAY_YOUTUBE = "play_youtube"
     const val CALL_CONTACT = "call_contact"
     const val READ_CALL_LOG = "read_call_log"
+    const val READ_NOTIFICATIONS = "read_notifications"
     const val SET_ALARM = "set_alarm"
     const val SET_TIMER = "set_timer"
     const val OPEN_SETTINGS = "open_settings"
@@ -87,6 +88,7 @@ object NexaTools {
         tools.put(fn(PLAY_YOUTUBE, "Searches YouTube and starts the first result.", obj("query" to str("What to play")), listOf("query")))
         tools.put(fn(CALL_CONTACT, "Places a phone call to a contact after the owner explicitly asks.", obj("contact" to str("Contact name or number")), listOf("contact")))
         tools.put(fn(READ_CALL_LOG, "Reads up to five recent call log entries on request, only with Android call-log permission.", JSONObject(), listOf()))
+        tools.put(fn(READ_NOTIFICATIONS, "Reads recent notification titles and text only when the owner explicitly asks and Notification Access plus the NEXA notification-reading switch are enabled.", JSONObject(), listOf()))
         tools.put(fn(SET_ALARM, "Sets an alarm at a clock time.", obj("hour" to num("24-hour hour"), "minute" to num("Minute 0-59")), listOf("hour", "minute")))
         tools.put(fn(SET_TIMER, "Starts a countdown timer.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
         tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, date, language")), listOf("panel")))
@@ -353,6 +355,7 @@ object NexaTools {
                 PLAY_YOUTUBE -> youtube(app, a.optString("query"))
                 CALL_CONTACT -> call(app, a.optString("contact"))
                 READ_CALL_LOG -> readRecentCalls(app)
+                READ_NOTIFICATIONS -> readRecentNotifications(app)
                 SET_ALARM -> alarm(app, a.optInt("hour", -1), a.optInt("minute", 0))
                 SET_TIMER -> timer(app, a.optInt("seconds", 0))
                 OPEN_SETTINGS -> settings(app, a.optString("panel"))
@@ -615,6 +618,19 @@ object NexaTools {
             Log.w(TAG, "contact lookup failed", e)
         }
         return ""
+    }
+
+    private fun readRecentNotifications(ctx: Context): String {
+        if (!NexaPrefs.notificationReading) return "Notification reading is off. Enable it in NEXA Control Studio first."
+        if (!ai.nexa.personal.core.NexaPerms.notificationAccess(ctx)) return "Notification Access is not enabled. Open Android Notification Access settings and allow NEXA."
+        val entries = ai.nexa.personal.service.NexaNotificationListener.latest(8)
+        if (entries.isEmpty()) return "No recent notifications are available yet. New notifications will appear after Notification Access is enabled."
+        return entries.joinToString("\\n") { entry ->
+            val app = entry.app.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+            val title = entry.title.take(120)
+            val body = entry.text.take(240)
+            "$app: " + listOf(title, body).filter { it.isNotBlank() }.joinToString(" — ")
+        }.take(1800)
     }
 
     private fun readRecentCalls(ctx: Context): String {
