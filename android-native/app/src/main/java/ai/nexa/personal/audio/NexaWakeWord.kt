@@ -102,22 +102,41 @@ object NexaWakeModel {
 
     private fun unzip(zip: File, into: File) {
         into.mkdirs()
+        val root = into.canonicalFile
+        var expandedBytes = 0L
+        var entries = 0
         ZipInputStream(zip.inputStream().buffered()).use { input ->
-            var entry = input.nextEntry
-            while (entry != null) {
-                val name = entry.name
-                if (name.contains("..")) {
-                    entry = input.nextEntry
-                    continue
+            while (true) {
+                val entry = input.nextEntry ?: break
+                entries++
+                if (entries > 20_000) throw IllegalStateException("Too many model archive entries")
+                val name = entry.name.replace('\\\\', '/')
+                if (name.startsWith("/") || Regex("^[A-Za-z]:").containsMatchIn(name) ||
+                    name.split('/').any { it == ".." }) {
+                    throw IllegalStateException("Unsafe model archive path")
                 }
-                val file = File(into, name)
+                val file = File(root, name).canonicalFile
+                if (file.path != root.path && !file.path.startsWith(root.path + File.separator)) {
+                    throw IllegalStateException("Model archive path escaped destination")
+                }
                 if (entry.isDirectory) {
                     file.mkdirs()
                 } else {
                     file.parentFile?.mkdirs()
-                    file.outputStream().use { output -> input.copyTo(output) }
+                    file.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            expandedBytes += count
+                            if (expandedBytes > 220L * 1024L * 1024L) {
+                                throw IllegalStateException("Expanded model exceeds safety limit")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                    }
                 }
-                entry = input.nextEntry
+                input.closeEntry()
             }
         }
     }
