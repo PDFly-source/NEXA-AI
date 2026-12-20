@@ -88,11 +88,11 @@ fun NexaOrb(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFF0ABFC),
+                    Color.White.copy(alpha = 0.92f),
+                    Color.lerp(accent, Color.White, 0.18f),
                     accent,
-                    Color(0xFF7C3AED),
-                    Color(0xFF3B0764),
-                    Color(0xFF1A0B2E)
+                    Color.lerp(accent, Color.Black, 0.34f),
+                    Color.lerp(accent, Color.Black, 0.68f)
                 ),
                 center = Offset(center.x - core * 0.18f, center.y - core * 0.22f),
                 radius = core * 1.25f
@@ -108,7 +108,7 @@ fun NexaOrb(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFF5D0FE).copy(alpha = 0.55f), Color.Transparent),
+                colors = listOf(Color.lerp(accent, Color.White, 0.58f).copy(alpha = 0.62f), Color.Transparent),
                 center = swirlCenter,
                 radius = core * 0.72f
             ),
@@ -117,7 +117,7 @@ fun NexaOrb(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF67E8F9).copy(alpha = 0.30f), Color.Transparent),
+                colors = listOf(Color.lerp(accent, Color.White, 0.30f).copy(alpha = 0.34f), Color.Transparent),
                 center = Offset(center.x + core * 0.30f, center.y + core * 0.34f),
                 radius = core * 0.60f
             ),
