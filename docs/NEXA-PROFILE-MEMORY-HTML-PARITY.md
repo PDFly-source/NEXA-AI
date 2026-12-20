@@ -36,10 +36,11 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 ## Still required before claiming 100% parity or release readiness
 
 - Compare every screen's spacing, typography, colors, text, controls, and navigation against the actual owner-supplied HTML in a visual review. The source checklist records the reference filename, but the HTML itself is not present in this repository snapshot.
-- Validate profile photo URI persistence across process death and Android 16 storage/provider behavior.
+- Validate profile photo persistence across process death and Android 16 storage/provider behavior.
 - Exercise all seven Gemini voice IDs using a real owner-provided API key and verify audible output on the physical handset; do not expose the key in logs.
 - Confirm reminder facts refresh after writes from every app entry point, not only when the settings screen recomposes.
-- Android CI run #538 succeeded for the PR head `08c0155df31899764ab59673075ad4f68de4b279`: `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, and all native guard jobs passed. The run published no artifacts. Any later source commit must be revalidated.
+- CI run #538 passed for commit `08c0155df31899764ab59673075ad4f68de4b279` (`:app:compileDebugKotlin`, `:app:testDebugUnitTest`, and native guards); it published no APK artifact. This result does not validate later commits.
+- Current PR head at the time of this checklist update: `67f3b8e8bebd24ffa9246fe7caaa6817af4f233c`. No CI run or status check is recorded for that head. A fresh run on the current head is required before treating the branch as build-verified.
 - Perform Android 16 device tests for permissions, overlay/bubble visibility, background microphone service, voice interruption, continuous call-style conversation, and Orb reactions.
 - Account backup remains unavailable until an authenticated backup service is designed and approved; keep the UI honest about local-only storage.
 
@@ -50,3 +51,4 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - No claim that a report was delivered until the user completes the chosen send/share target.
 - Shared Learning Backend remains deferred until the owner supplies its specification.
 - No production deployment or secret changes.
+- Do not build or distribute an APK from this continuation without explicit owner approval.
