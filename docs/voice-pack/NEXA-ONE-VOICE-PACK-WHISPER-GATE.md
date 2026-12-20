@@ -128,6 +128,36 @@ This can still meet the product requirement of **one installable NEXA voice pack
 
 This is a correction to the model-selection direction, not a completed model pack or runtime integration. The existing Whisper JNI compile spike may remain useful research, but the user-facing one-pack implementation should not proceed with Whisper as the Assamese engine unless NEXA's own measured tests overturn the evidence above.
 
+## IndicConformer candidate inventory and redistribution review (2026-12-20)
+
+The current candidate repository README and file listings were reviewed. The proposed **single user-facing pack** is a coordinated bundle, not one universal acoustic model:
+
+| Pack file | Language | Published size | Source-model licence |
+|---|---|---:|---|
+| `as/model.int8.onnx` | Assamese | 198 MB | AI4Bharat MIT |
+| `hi/model.int8.onnx` | Hindi | 198 MB | AI4Bharat MIT |
+| `tokens.txt` | Shared Assamese/Hindi vocabulary | 67.6 kB | AI4Bharat MIT |
+| `en/model.int8.onnx` | English | 175 MB | NVIDIA NeMo CC-BY-4.0 |
+| `en/tokens.txt` | English vocabulary | 11.4 kB | NVIDIA NeMo / sherpa-onnx attribution to be retained |
+
+Approximate total is **571 MB**, before manifest, license notices, and archive overhead. These are published rounded file sizes, not exact byte counts. This pack is larger than a typical small model download; storage and data-use UX must disclose the size before the single download starts.
+
+Repository: https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
+Observed current README revision at review: short commit `9721eb7` (full immutable commit ID still must be retrieved and pinned before release).
+
+### Important license distinction
+
+The Hugging Face repository metadata says Apache-2.0 for the packaging repository, but its README explicitly says each exported model retains its upstream source-model license: AI4Bharat Indian models MIT and English NeMo model CC-BY-4.0. Do not apply the packaging repository's Apache-2.0 label to all model weights. Ship the correct license texts, notices, attributions, and any required source references alongside the downloaded files.
+
+### Current release blockers
+
+- Exact immutable full commit SHA and per-file LFS SHA-256 / byte counts are not yet independently verified for all four model/token files.
+- The README's Android instructions establish use of sherpa-onnx `OfflineRecognizer` with `OfflineNemoEncDecCtcModelConfig`; exact AAR version/API compatibility with this NEXA Gradle/Kotlin toolchain still needs a compile spike.
+- The candidate's claims of Android use do not replace NEXA target-device measurements. Assamese and Hindi must be evaluated with natural Guwahati/Assam speech, code-switching, and varied speakers, not only read test utterances.
+- This inventory is not yet an active manifest. No downloader or recognizer must treat the candidate as approved until all hashes, licenses, and device tests pass.
+
+The owner-facing UX remains exactly one "Download NEXA multilingual voice pack" action. Internally it installs the three language models and their matching token files into one atomic versioned pack directory; the app must not show three independent language-pack install flows.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
