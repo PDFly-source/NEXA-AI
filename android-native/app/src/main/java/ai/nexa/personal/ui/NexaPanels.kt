@@ -396,7 +396,7 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
     GlassCard(modifier=Modifier.fillMaxWidth(.96f)){
         Column(Modifier.fillMaxWidth().heightIn(max=760.dp).verticalScroll(rememberScrollState()).padding(2.dp)){
             SheetHeader("Turn on Call assistant",accent,onClose)
-            Text("Caller ID receives the incoming number directly from Android Call Screening when NEXA is selected as your default Caller ID & spam app. This caller-ID workflow never reads call logs. The separate optional Call Logs permission is only for recent-call context. Full-screen alerts use Android 14+ special access and appear over the lock screen when Android permits. NEXA lets every call ring normally; it does not block or reject callers automatically.",color=NexaMuted,fontSize=12.sp)
+            Text("Caller ID receives the incoming number directly from Android Call Screening when NEXA is selected as your default Caller ID & spam app. This caller-ID workflow never reads call logs. The separate optional Call Logs permission is only for recent-call context. Full-screen alerts use Android 14+ special access and appear over the lock screen when Android permits. NEXA lets every call ring normally; Answer/Reject buttons act only after your tap and only when Android Telecom permits.",color=NexaMuted,fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.045f)).padding(12.dp)){
                 CallPermissionLine("Phone (place calls)",callPhone,"Needed for direct call commands when supported"){launcher.launch(arrayOf(android.Manifest.permission.CALL_PHONE))}
@@ -424,7 +424,7 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
             Text("NEXA does not replace your Phone app. Android supplies the caller number through CallScreeningService only while the Call Screening role is granted; this service never queries call logs. The separate optional Call Logs row is user-controlled. Full-screen alert access is checked directly from Android settings; if denied, NEXA falls back to a normal notification.",color=NexaMuted,fontSize=10.sp)
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()){
                 Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
-                Text("Turn on Call assistant",color=if(phoneState&&notifications)accent else NexaMuted,
+                Text("Turn on Call assistant",color=if(phoneState&&notifications&&postNotifications)accent else NexaMuted,
                     modifier=Modifier.clickable(enabled=phoneState&&notifications&&postNotifications){NexaPrefs.callAssistant=true;NexaBus.setStatus("Call Assistant enabled: caller announcements and available Telecom actions are ready.");onRefresh();onClose()}.padding(12.dp))
             }
         }
