@@ -1604,6 +1604,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var smartTrigger by remember { mutableStateOf(ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW) }
     var smartAction by remember { mutableStateOf("Mute media") }
     var smartRules by remember { mutableStateOf(NexaPrefs.smartRuleList) }
+    var historyRevision by remember { mutableStateOf(0) }
     var showNativeCamera by remember { mutableStateOf(false) }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f), accent = LocalNexaAccent.current) {
@@ -1756,9 +1757,14 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     }.padding(12.dp), contentAlignment = Alignment.Center) {
                     Text("Save automation", color = NexaText, fontWeight = FontWeight.SemiBold)
                 }
-                val executionHistory = NexaPrefs.smartRuleHistory.reversed()
-                Text("RECENT EXECUTION HISTORY", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 12.dp))
+                val executionHistory = remember(historyRevision) { NexaPrefs.smartRuleHistory.reversed() }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("RECENT EXECUTION HISTORY", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    Text("Refresh", color = ruleAccent, fontSize = 10.sp, modifier = Modifier.clickable {
+                        historyRevision++
+                    }.padding(6.dp))
+                }
                 if (executionHistory.isEmpty()) {
                     Text("No automation runs recorded yet.", color = NexaMuted, fontSize = 11.sp)
                 } else {
@@ -1781,6 +1787,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     }
                     Text("Clear history", color = NexaMuted, fontSize = 10.sp, modifier = Modifier.clickable {
                         NexaPrefs.smartRuleHistory = emptyList()
+                        historyRevision++
                         status = "Automation history cleared."
                     }.padding(vertical = 6.dp))
                 }
