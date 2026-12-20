@@ -25,6 +25,10 @@ class NexaTts(context: Context) {
     private var index = 0
     private var generation = 0
     private var onAllDone: (() -> Unit)? = null
+    private val streamBuffer = StringBuilder()
+    private var streamActive = false
+    private var streamComplete = false
+    private var utteranceInFlight = false
     private var lang = "en-IN"
     private var gender = "female"
 
@@ -33,11 +37,16 @@ class NexaTts(context: Context) {
     fun prepare() {
         if (tts != null) return
         tts = TextToSpeech(app) { status ->
-            ready = status == TextToSpeech.SUCCESS
-            if (ready) {
-                applyVoice(lang, gender)
-            } else {
-                main.post { finish(generation, false) }
+            main.post {
+                ready = status == TextToSpeech.SUCCESS
+                if (ready) {
+                    applyVoice(lang, gender)
+                    // Streaming can begin before Android finishes loading its TTS engine.
+                    // Drain any sentences that arrived during initialization immediately.
+                    if (queue.isNotEmpty() && !utteranceInFlight) speakNext(generation)
+                } else {
+                    finish(generation, false)
+                }
             }
         }
     }
@@ -62,8 +71,59 @@ class NexaTts(context: Context) {
         speakNext(generation)
     }
 
+    /** Sentence-buffered local speech for token-streaming Ollama / embedded GGUF replies. */
+    fun beginStreaming(lang: String, gender: String) {
+        main.post {
+            stopQueueOnly()
+            this.lang = lang
+            this.gender = gender
+            streamBuffer.setLength(0)
+            streamActive = true
+            streamComplete = false
+            prepare()
+        }
+    }
+
+    fun appendStreaming(token: String) {
+        if (token.isEmpty()) return
+        main.post {
+            if (!streamActive || streamComplete) return@post
+            streamBuffer.append(token)
+            enqueueCompleteStreamSentences()
+        }
+    }
+
+    fun finishStreaming(onDone: (() -> Unit)? = null) {
+        main.post {
+            if (!streamActive) { onDone?.invoke(); return@post }
+            streamComplete = true
+            val tail = streamBuffer.toString().trim()
+            streamBuffer.setLength(0)
+            if (tail.isNotEmpty()) queue = queue + chunk(tail)
+            onAllDone = onDone
+            if (!utteranceInFlight && index < queue.size) speakNext(generation)
+            else if (index >= queue.size && ready) speakNext(generation)
+            else if (index >= queue.size && tts == null) finish(generation, false)
+        }
+    }
+
+    private fun enqueueCompleteStreamSentences() {
+        while (streamBuffer.isNotEmpty()) {
+            val text = streamBuffer.toString()
+            val boundary = text.indexOfFirst { it == '.' || it == '!' || it == '?' || it == '\u0964' || it == '\u0965' || it == '\n' }
+            if (boundary < 0 && text.length < MAX_CHUNK) return
+            val end = if (boundary >= 0) boundary + 1 else {
+                val space = text.lastIndexOf(' ', MAX_CHUNK)
+                if (space > 40) space else MAX_CHUNK
+            }
+            val part = text.substring(0, end).trim()
+            streamBuffer.delete(0, end)
+            if (part.isNotEmpty()) queue = queue + chunk(part)
+            if (index < queue.size && !utteranceInFlight) speakNext(generation)
+        }
+    }
     private fun speakNext(turn: Int) {
-        if (turn != generation) return
+        if (turn != generation || utteranceInFlight) return
         val engine = tts ?: run {
             finish(turn, false)
             return
@@ -76,6 +136,7 @@ class NexaTts(context: Context) {
             return
         }
         if (index >= queue.size) {
+            if (streamActive && !streamComplete) return
             finish(turn, true)
             return
         }
@@ -86,14 +147,16 @@ class NexaTts(context: Context) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                main.post { if (turn == generation) speakNext(turn) }
+                main.post { if (turn == generation) { utteranceInFlight = false; speakNext(turn) } }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                main.post { finish(turn, false) }
+                main.post { utteranceInFlight = false; finish(turn, false) }
             }
         })
-        if (engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
+        utteranceInFlight = true
+        if (engine.speak(line, TextToSpeech.QUEUE_ADD, null, id) == TextToSpeech.ERROR) {
+            utteranceInFlight = false
             finish(turn, false)
         }
     }
@@ -163,6 +226,10 @@ class NexaTts(context: Context) {
         if (turn != generation) return
         queue = emptyList()
         index = 0
+        streamActive = false
+        streamComplete = true
+        streamBuffer.setLength(0)
+        utteranceInFlight = false
         val done = onAllDone
         onAllDone = null
         done?.invoke()
@@ -173,6 +240,10 @@ class NexaTts(context: Context) {
         generation++
         queue = emptyList()
         index = 0
+        streamActive = false
+        streamComplete = true
+        streamBuffer.setLength(0)
+        utteranceInFlight = false
         onAllDone = null
         try {
             tts?.stop()
@@ -184,6 +255,10 @@ class NexaTts(context: Context) {
         generation++
         queue = emptyList()
         index = 0
+        streamActive = false
+        streamComplete = true
+        streamBuffer.setLength(0)
+        utteranceInFlight = false
         onAllDone = null
         try {
             tts?.stop()

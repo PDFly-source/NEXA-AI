@@ -50,6 +50,7 @@ import ai.nexa.personal.core.NexaState
 class NexaWakeService : Service(), NexaBubble.Host {
 
     private val main = Handler(Looper.getMainLooper())
+    private val clearRecognizedSpeech = Runnable { NexaBus.clearRecognizedSpeech() }
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
     private var wakeEngine: NexaWakeWord? = null
@@ -382,7 +383,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
         override fun onPartialResults(partialResults: android.os.Bundle?) {
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull().orEmpty()
-            if (text.isNotBlank()) NexaBus.setStatus(text)
+            if (text.isNotBlank()) {
+                main.removeCallbacks(clearRecognizedSpeech)
+                NexaBus.setStatus("Listening")
+                NexaBus.setRecognizedSpeech(text)
+            }
         }
 
         override fun onResults(results: android.os.Bundle?) {
@@ -392,6 +397,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 if (state == NexaState.FOLLOWUP_4S) closeSession() else teardown("empty result")
                 return
             }
+            main.removeCallbacks(clearRecognizedSpeech)
+            NexaBus.setRecognizedSpeech(text)
+            main.postDelayed(clearRecognizedSpeech, 3_500L)
             handleCommand(text, speak = true, typed = false)
         }
 
@@ -405,6 +413,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
         setState(NexaState.THINKING_OR_EXECUTING)
         NexaBus.setExecuting(true)
         NexaBus.setStatus("Working on it")
+        val streamSpeech = speak && (NexaPrefs.ollamaEnabled || NexaPrefs.localModelEnabled)
+        if (streamSpeech) tts?.beginStreaming(NexaPrefs.language, NexaPrefs.voiceGender)
         Thread({
             val local = try {
                 NexaRouter.route(this, text)
@@ -416,17 +426,43 @@ class NexaWakeService : Service(), NexaBubble.Host {
             val answer = local ?: try {
                 NexaAiClient.ask(this, text, NexaPrefs.language) { token ->
                     streamed.append(token)
-                    val partial = streamed.toString()
-                    main.post { NexaBus.setStatus(partial) }
+                    if (streamSpeech) {
+                        tts?.appendStreaming(token)
+                        main.post {
+                            if (state != NexaState.SPEAKING_WITH_BARGE_IN) {
+                                setState(NexaState.SPEAKING_WITH_BARGE_IN)
+                                speechStartedAt = System.currentTimeMillis()
+                                startBargeMonitor()
+                            }
+                            NexaBus.setStatus(streamed.toString())
+                        }
+                    } else {
+                        val partial = streamed.toString()
+                        main.post { NexaBus.setStatus(partial) }
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "ai failed", e)
                 null
             }
-            val finalAnswer = answer?.takeIf { it.isNotBlank() } ?: missingAnswer()
+            // If the local stream produced useful text before a transport interruption,
+            // keep and speak that partial answer instead of replacing it with a generic error.
+            val finalAnswer = answer?.takeIf { it.isNotBlank() }
+                ?: streamed.toString().trim().takeIf { it.isNotBlank() }
+                ?: missingAnswer()
             main.post {
                 NexaBus.setExecuting(false)
-                finishTurn(finalAnswer, speak, typed)
+                if (streamSpeech && streamed.isNotEmpty()) {
+                    NexaBus.add(NexaMessage("nexa", finalAnswer))
+                    NexaBus.setStatus(finalAnswer)
+                    tts?.finishStreaming {
+                        stopBargeMonitor()
+                        scheduleFollowup()
+                    } ?: scheduleFollowup()
+                } else {
+                    if (streamSpeech) tts?.stop()
+                    finishTurn(finalAnswer, speak, typed)
+                }
             }
         }, "nexa-turn").start()
     }
@@ -536,6 +572,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private fun teardown(why: String) {
         setState(NexaState.TEARDOWN_TO_WAKE)
         main.removeCallbacksAndMessages(null)
+        NexaBus.clearRecognizedSpeech()
         stopRecognizer()
         stopBargeMonitor()
         stopLive()

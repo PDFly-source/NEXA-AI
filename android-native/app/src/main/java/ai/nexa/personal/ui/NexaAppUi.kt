@@ -84,12 +84,15 @@ fun NexaApp() {
     val muted by NexaBus.muted.collectAsState()
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
     val orbReaction by NexaBus.orbReaction.collectAsState()
+    val recognizedSpeech by NexaBus.recognizedSpeech.collectAsState()
 
     var accentValue by remember { mutableLongStateOf(NexaPrefs.orbColor) }
     var showSettings by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showPermissions by remember { mutableStateOf(false) }
+    var showOwnerSettings by remember { mutableStateOf(false) }
     var showMemoryLearning by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
@@ -145,8 +148,8 @@ fun NexaApp() {
     }
     LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations, showMemoryLearning) {
-        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations || showMemoryLearning) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showPermissions, showOwnerSettings, showHeyModal, showAutomations, showMemoryLearning) {
+        while (showSettings || showProfile || showSelfTest || showPermissions || showOwnerSettings || showHeyModal || showAutomations || showMemoryLearning) {
             tick++
             delay(900)
         }
@@ -252,6 +255,11 @@ fun NexaApp() {
             }
 
             StatusRow(status = status, accent = accent, state = state)
+            if (NexaPrefs.showWhatNexaHeard && recognizedSpeech.isNotBlank()) {
+                Spacer(Modifier.height(5.dp))
+                Text(recognizedSpeech, color = NexaMuted, fontSize = 11.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            }
 
             Spacer(Modifier.height(12.dp))
 
@@ -345,20 +353,12 @@ fun NexaApp() {
         }
 
         if (showProfile) {
-            ProfileScreen(
+            NexaReferenceProfileScreen(
                 onClose = { showProfile = false },
-                onSelfTest = {
-                    showProfile = false
-                    showSelfTest = true
-                },
-                onSettings = {
-                    showProfile = false
-                    showSettings = true
-                },
-                onMemoryLearning = {
-                    showProfile = false
-                    showMemoryLearning = true
-                }
+                onPermissions = { showProfile = false; showPermissions = true },
+                onSelfTest = { showProfile = false; showSelfTest = true },
+                onSettings = { showProfile = false; showOwnerSettings = true },
+                onMemoryLearning = { showProfile = false; showMemoryLearning = true }
             )
         }
 
@@ -370,6 +370,21 @@ fun NexaApp() {
             SelfTestScreen(
                 onClose = { showSelfTest = false },
                 onRequestMic = { askPermissions() },
+                tick = tick
+            )
+        }
+
+        if (showPermissions) {
+            NexaPermissionsScreen(
+                onClose = { showPermissions = false },
+                onRefresh = { tick++ }
+            )
+        }
+
+        if (showOwnerSettings) {
+            NexaOwnerSettingsScreen(
+                onClose = { showOwnerSettings = false },
+                onOpenProfile = { showOwnerSettings = false; showProfile = true },
                 tick = tick
             )
         }

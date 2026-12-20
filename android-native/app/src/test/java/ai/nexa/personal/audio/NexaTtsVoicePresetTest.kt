@@ -32,4 +32,24 @@ class NexaTtsVoicePresetTest {
     @Test fun unknownPresetUsesNeutralProfile() {
         assertEquals(1.0f to 1.0f, NexaTts.profileForPreset("unknown"))
     }
+    @Test fun geminiPresetIdsMatchTheSevenProfileChoices() {
+        val expected = mapOf(
+            "male_classic" to "Puck",
+            "male_deep" to "Charon",
+            "male_fun" to "Fenrir",
+            "female_classic" to "Kore",
+            "female_sweet" to "Aoede",
+            "female_playful" to "Leda",
+            "female_bold" to "Zephyr"
+        )
+        expected.forEach { (preset, voice) ->
+            assertEquals(voice, geminiVoiceNameForPreset(preset, if (preset.startsWith("male")) "male" else "female"))
+        }
+    }
+
+    @Test fun unknownGeminiPresetUsesGenderFallback() {
+        assertEquals("Fenrir", geminiVoiceNameForPreset("unknown", "male"))
+        assertEquals("Kore", geminiVoiceNameForPreset("unknown", "female"))
+    }
+
 }

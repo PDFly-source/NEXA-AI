@@ -40,6 +40,17 @@ class NexaBubble private constructor(
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private val autoClose = Runnable { hide() }
+    private fun resetAutoClose() {
+        main.removeCallbacks(autoClose)
+        val minutes = NexaPrefs.bubbleAutoCloseMinutes
+        if (minutes > 0 && view != null && state == NexaState.PASSIVE_WAKE) main.postDelayed(autoClose, minutes * 60_000L)
+    }
+
+    /** Apply a changed idle timeout immediately without touching the active voice session. */
+    fun refreshAutoClose() {
+        main.post { resetAutoClose() }
+    }
     private var manager: WindowManager? = null
     private var view: BubbleView? = null
     private var params: WindowManager.LayoutParams? = null
@@ -87,10 +98,12 @@ class NexaBubble private constructor(
         bubble.state = state
         bubble.amplitude = amplitude
         bubble.muted = muted
+        resetAutoClose()
         return true
     }
 
     fun hide() {
+        main.removeCallbacks(autoClose)
         val bubble = view ?: return
         try {
             manager?.removeView(bubble)
@@ -102,10 +115,16 @@ class NexaBubble private constructor(
     }
 
     fun update(state: NexaState, amplitude: Float, muted: Boolean) {
+        val previousState = this.state
         this.state = state
         this.amplitude = amplitude
         this.muted = muted
         main.post {
+            if (state != NexaState.PASSIVE_WAKE) {
+                main.removeCallbacks(autoClose)
+            } else if (previousState != NexaState.PASSIVE_WAKE) {
+                resetAutoClose()
+            }
             view?.let {
                 it.state = state
                 it.amplitude = amplitude
@@ -290,6 +309,7 @@ class NexaBubble private constructor(
             val layout = params ?: return false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    resetAutoClose()
                     downX = event.rawX
                     downY = event.rawY
                     startX = layout.x
@@ -312,6 +332,7 @@ class NexaBubble private constructor(
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
+                    resetAutoClose()
                     if (!dragging) {
                         val size = dp(BUBBLE_SIZE).toFloat()
                         if (menuOpen) {
@@ -370,6 +391,11 @@ class NexaBubble private constructor(
 
         fun update(state: NexaState, amplitude: Float, muted: Boolean) {
             instance?.update(state, amplitude, muted)
+        }
+
+        /** Reschedule the visible bubble after the owner changes its auto-close preference. */
+        fun refreshAutoClose() {
+            instance?.refreshAutoClose()
         }
 
         fun visible(): Boolean = instance != null

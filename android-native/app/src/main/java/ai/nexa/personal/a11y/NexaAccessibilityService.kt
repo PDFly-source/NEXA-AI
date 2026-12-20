@@ -167,6 +167,12 @@ class NexaAccessibilityService : AccessibilityService() {
     fun home(): Boolean = global(GLOBAL_ACTION_HOME)
     fun recents(): Boolean = global(GLOBAL_ACTION_RECENTS)
     fun notifications(): Boolean = global(GLOBAL_ACTION_NOTIFICATIONS)
+    fun quickSettings(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 17) global(GLOBAL_ACTION_QUICK_SETTINGS) else false
+    fun lockScreen(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 28) global(GLOBAL_ACTION_LOCK_SCREEN) else false
+    fun powerMenu(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 21) global(GLOBAL_ACTION_POWER_DIALOG) else false
 
     fun screenshot(): Boolean =
         if (android.os.Build.VERSION.SDK_INT < 28) false else global(GLOBAL_ACTION_TAKE_SCREENSHOT)

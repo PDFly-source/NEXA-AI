@@ -68,12 +68,17 @@ object NexaTools {
     const val SET_BRIGHTNESS = "set_brightness"
     const val SET_DND = "set_dnd"
     const val ORB_REACTION = "orb_reaction"
+    const val QUICK_SETTINGS = "quick_settings"
+    const val LOCK_SCREEN = "lock_screen"
+    const val POWER_MENU = "power_menu"
+    const val SET_AUDIO_STREAM = "set_audio_stream"
 
     fun names(): List<String> = listOf(
         OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG, SET_ALARM,
         SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
         RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, TAP_COORDINATE, SWIPE_SCREEN, DOUBLE_TAP, LONG_PRESS, OPEN_URL, WEB_SEARCH,
-        MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION
+        MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION,
+        QUICK_SETTINGS, LOCK_SCREEN, POWER_MENU, SET_AUDIO_STREAM
     )
 
     /** Gemini function declarations for every action NEXA can really perform. */
@@ -90,7 +95,7 @@ object NexaTools {
         tools.put(fn(READ_CALL_LOG, "Reads up to five recent call log entries on request, only with Android call-log permission.", JSONObject(), listOf()))
         tools.put(fn(SET_ALARM, "Sets an alarm at a clock time.", obj("hour" to num("24-hour hour"), "minute" to num("Minute 0-59")), listOf("hour", "minute")))
         tools.put(fn(SET_TIMER, "Starts a countdown timer.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
-        tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, date, language")), listOf("panel")))
+        tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, mobile data, hotspot, tethering, airplane, rotation, auto rotate, notifications, storage, date, language")), listOf("panel")))
         tools.put(fn(MEDIA_CONTROL, "Controls media playback.", obj("action" to str("play, pause, next, previous, stop")), listOf("action")))
         tools.put(fn(DEVICE_STATUS, "Reports battery, charging state, time and screen state.", JSONObject(), listOf()))
         tools.put(fn(SCREEN_ACTION, "Controls the screen through accessibility.", obj("action" to str("back, home, recents, screenshot, notifications, scroll_down, scroll_up")), listOf("action")))
@@ -112,6 +117,10 @@ object NexaTools {
         tools.put(fn(NETWORK_STATUS, "Reports connection type and signal state.", JSONObject(), listOf()))
         tools.put(fn(SET_BRIGHTNESS, "Sets screen brightness 0-100.", obj("percent" to num("Brightness percent")), listOf("percent")))
         tools.put(fn(SET_DND, "Turns Do Not Disturb on or off.", obj("state" to str("on or off")), listOf("state")))
+        tools.put(fn(QUICK_SETTINGS, "Opens Android Quick Settings. The owner completes protected toggles there.", JSONObject(), listOf()))
+        tools.put(fn(LOCK_SCREEN, "Locks the screen using Android Accessibility global action when supported.", JSONObject(), listOf()))
+        tools.put(fn(POWER_MENU, "Opens Android power menu; the owner confirms any power action.", JSONObject(), listOf()))
+        tools.put(fn(SET_AUDIO_STREAM, "Sets one Android audio stream: media, ring, alarm, notification or voice call. Respect DND and system policy.", obj("stream" to str("media, ring, alarm, notification, call"), "percent" to num("Volume percent 0-100")), listOf("stream", "percent")))
         tools.put(fn(SAVE_CONTACT, "Saves a contact name to a phone number.", obj("name" to str("Name the owner uses"), "number" to str("Phone number")), listOf("name", "number")))
         tools.put(fn(ORB_REACTION, "Make the NEXA orb show an expressive visual reaction and a short personalised note. Use when the owner asks for a hug, kiss, love, like, celebration, encouragement, joke, or asks NEXA to react. Choose reaction from love, hug, kiss, like, thanks, celebrate, laugh, comfort, cheer, surprise, thinking, heart. Include a short natural note in the owner's language. This is a visual in-app response only; never claim physical contact.", obj("reaction" to str("love, hug, kiss, like, thanks, celebrate, laugh, comfort, cheer, surprise, thinking, heart"), "note" to str("Short playful or supportive note in the owner's language")), listOf("reaction", "note")))
         return tools
@@ -292,6 +301,45 @@ object NexaTools {
         }
     }
 
+    private fun accessibilityGlobalAction(action: String): String {
+        val service = NexaAccessibilityService.instance
+            ?: return "Enable NEXA Accessibility first. Android has not granted this action."
+        val ok = when (action) {
+            "quick_settings" -> service.quickSettings()
+            "lock_screen" -> service.lockScreen()
+            "power_menu" -> service.powerMenu()
+            else -> false
+        }
+        return if (ok) when (action) {
+            "quick_settings" -> "Quick Settings opened. Protected changes need your confirmation."
+            "lock_screen" -> "Screen locked."
+            else -> "Power menu opened. Choose an action yourself."
+        } else "Android or this device does not support that action right now."
+    }
+
+    private fun setAudioStream(app: Context, rawStream: String, percent: Int): String {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return "Audio service unavailable."
+        val stream = when (rawStream.lowercase(Locale.US)) {
+            "media", "music" -> AudioManager.STREAM_MUSIC
+            "ring", "ringtone" -> AudioManager.STREAM_RING
+            "alarm" -> AudioManager.STREAM_ALARM
+            "notification", "notifications" -> AudioManager.STREAM_NOTIFICATION
+            "call", "voice", "voice call" -> AudioManager.STREAM_VOICE_CALL
+            else -> return "Choose media, ring, alarm, notification or call volume."
+        }
+        return try {
+            val level = percent.coerceIn(0, 100)
+            val max = am.getStreamMaxVolume(stream)
+            am.setStreamVolume(stream, (max * level / 100f).toInt(), 0)
+            val actual = am.getStreamVolume(stream)
+            "The $rawStream volume is now ${actual * 100 / max.coerceAtLeast(1)} percent. Android may enforce DND or call-volume restrictions."
+        } catch (_: SecurityException) {
+            "Android blocked that volume change. Check system policy and DND access."
+        } catch (_: Exception) {
+            "Could not change the $rawStream volume."
+        }
+    }
     private fun setDnd(app: Context, state: String): String {
         return try {
             val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
@@ -371,6 +419,10 @@ object NexaTools {
                 NETWORK_STATUS -> networkStatus(app)
                 SET_BRIGHTNESS -> setBrightness(app, a.optInt("percent", 50))
                 SET_DND -> setDnd(app, a.optString("state"))
+                QUICK_SETTINGS -> accessibilityGlobalAction("quick_settings")
+                LOCK_SCREEN -> accessibilityGlobalAction("lock_screen")
+                POWER_MENU -> accessibilityGlobalAction("power_menu")
+                SET_AUDIO_STREAM -> setAudioStream(app, a.optString("stream"), a.optInt("percent", 50))
                 else -> "Woh kaam main nahi kar sakti."
             }
         } catch (e: Exception) {
@@ -757,6 +809,11 @@ object NexaTools {
         val action = when {
             key.contains("wifi") -> Settings.ACTION_WIFI_SETTINGS
             key.contains("blue") -> Settings.ACTION_BLUETOOTH_SETTINGS
+            key.contains("hotspot") || key.contains("tether") -> "android.settings.TETHER_SETTINGS"
+            key.contains("airplane") || key.contains("flight") -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
+            key.contains("mobile") || key.contains("cellular") -> Settings.ACTION_DATA_USAGE_SETTINGS
+            key.contains("rotation") || key.contains("rotate") -> Settings.ACTION_DISPLAY_SETTINGS
+            key.contains("storage") -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
             key.contains("battery") -> Settings.ACTION_BATTERY_SAVER_SETTINGS
             key.contains("display") -> Settings.ACTION_DISPLAY_SETTINGS
             key.contains("sound") -> Settings.ACTION_SOUND_SETTINGS
@@ -767,7 +824,7 @@ object NexaTools {
             key.contains("data") -> Settings.ACTION_DATA_USAGE_SETTINGS
             key.contains("date") || key.contains("time") -> Settings.ACTION_DATE_SETTINGS
             key.contains("language") -> Settings.ACTION_LOCALE_SETTINGS
-            key.contains("notif") -> "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+            key.contains("notif") -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
             else -> Settings.ACTION_SETTINGS
         }
         return try {
