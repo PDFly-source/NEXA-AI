@@ -385,7 +385,7 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
             }
             CallPermissionLine("Display over other apps",overlay){NexaPerms.openOverlay(context)}
             CallPermissionLine("Call screening (Caller ID)",callRole){NexaPerms.requestCallScreeningRole(context)}
-            CallPermissionLine("Full-screen call alerts",fullScreen&&notifications){NexaPerms.fix(context,"notifications")}
+            CallPermissionLine("Full-screen call alerts",fullScreen&&notifications){NexaPerms.openFullScreenIntentSettings(context)}
             Text("Android only permits answering/rejecting calls through supported dialer or call-role APIs. Controls remain unavailable until the required role and call service are implemented and granted.",color=NexaMuted,fontSize=10.sp)
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()){
                 Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
