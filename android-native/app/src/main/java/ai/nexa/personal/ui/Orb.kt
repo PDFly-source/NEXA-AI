@@ -20,6 +20,16 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import ai.nexa.personal.core.NexaState
 import kotlin.math.min
 
+private fun mixColor(from: Color, to: Color, fraction: Float): Color {
+    val t = fraction.coerceIn(0f, 1f)
+    return Color(
+        red = from.red + (to.red - from.red) * t,
+        green = from.green + (to.green - from.green) * t,
+        blue = from.blue + (to.blue - from.blue) * t,
+        alpha = from.alpha + (to.alpha - from.alpha) * t
+    )
+}
+
 /**
  * NEXA's own orb: a lit plasma sphere, not a black disc.
  *
@@ -88,11 +98,11 @@ fun NexaOrb(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFF0ABFC),
+                    Color.White.copy(alpha = 0.92f),
+                    mixColor(accent, Color.White, 0.18f),
                     accent,
-                    Color(0xFF7C3AED),
-                    Color(0xFF3B0764),
-                    Color(0xFF1A0B2E)
+                    mixColor(accent, Color.Black, 0.34f),
+                    mixColor(accent, Color.Black, 0.68f)
                 ),
                 center = Offset(center.x - core * 0.18f, center.y - core * 0.22f),
                 radius = core * 1.25f
@@ -108,7 +118,7 @@ fun NexaOrb(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFF5D0FE).copy(alpha = 0.55f), Color.Transparent),
+                colors = listOf(mixColor(accent, Color.White, 0.58f).copy(alpha = 0.62f), Color.Transparent),
                 center = swirlCenter,
                 radius = core * 0.72f
             ),
@@ -117,7 +127,7 @@ fun NexaOrb(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF67E8F9).copy(alpha = 0.30f), Color.Transparent),
+                colors = listOf(mixColor(accent, Color.White, 0.30f).copy(alpha = 0.34f), Color.Transparent),
                 center = Offset(center.x + core * 0.30f, center.y + core * 0.34f),
                 radius = core * 0.60f
             ),

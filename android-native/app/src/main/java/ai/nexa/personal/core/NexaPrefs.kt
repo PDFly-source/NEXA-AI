@@ -111,6 +111,10 @@ object NexaPrefs {
         get() = p().getBoolean("hey_nexa", false)
         set(value) = p().edit().putBoolean("hey_nexa", value).apply()
 
+    var wakeSensitivity: String
+        get() = p().getString("wake_sensitivity", "normal").orEmpty()
+        set(value) = p().edit().putString("wake_sensitivity", if (value == "high") "high" else "normal").apply()
+
     var bubbleOnHey: Boolean
         get() = p().getBoolean("bubble_on_hey", true)
         set(value) = p().edit().putBoolean("bubble_on_hey", value).apply()
@@ -126,6 +130,11 @@ object NexaPrefs {
     var callAssistant: Boolean
         get() = p().getBoolean("call_assistant", false)
         set(value) = p().edit().putBoolean("call_assistant", value).apply()
+
+    /** Local consent switch for reading notification contents on explicit owner request. */
+    var notificationReading: Boolean
+        get() = p().getBoolean("notification_reading", false)
+        set(value) = p().edit().putBoolean("notification_reading", value).apply()
 
     var silentTypeMode: Boolean
         get() = p().getBoolean("silent_type_mode", false)
@@ -195,6 +204,19 @@ object NexaPrefs {
     var reminderList: List<String>
         get() = (p().getString("reminders", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("reminders", value.joinToString("\n")).apply()
+
+    var smartRuleList: List<String>
+        get() = (p().getString("smart_rules", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("smart_rules", value.joinToString("\n")).apply()
+
+    var smartRuleFiredList: List<String>
+        get() = (p().getString("smart_rule_fired", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("smart_rule_fired", value.joinToString("\n")).apply()
+
+    /** Bounded local execution history: epochMillis|ruleName|status|detail. */
+    var smartRuleHistory: List<String>
+        get() = (p().getString("smart_rule_history", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("smart_rule_history", value.takeLast(50).joinToString("\n")).apply()
 
     var routineList: List<String>
         get() = (p().getString("routines", "") ?: "").split("\n").filter { it.isNotBlank() }

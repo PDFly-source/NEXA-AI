@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -18,6 +19,9 @@ val NexaMuted = Color(0xFF9CA3AF)
 val NexaGreen = Color(0xFF10B981)
 val NexaRed = Color(0xFFEF4444)
 val NexaAmber = Color(0xFFF59E0B)
+
+/** Current orb colour shared by every native overlay and glass surface. */
+val LocalNexaAccent = compositionLocalOf { Color(0xFFA855F7) }
 
 private val scheme = darkColorScheme(
     primary = Color(0xFFA855F7),

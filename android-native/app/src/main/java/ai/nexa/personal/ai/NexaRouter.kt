@@ -20,6 +20,12 @@ object NexaRouter {
 
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
+        if (text.contains("read my notifications") || text.contains("read notifications") ||
+            text.contains("what notifications") || text.contains("notification padh") ||
+            text.contains("messages aaye") || text.contains("missed notifications")) {
+            return run(ctx, NexaTools.READ_NOTIFICATIONS, JSONObject())
+        }
+
         torch(text)?.let { return it }
         alarm(text)?.let { return run(ctx, NexaTools.SET_ALARM, it) }
         timer(text)?.let { return run(ctx, NexaTools.SET_TIMER, it) }

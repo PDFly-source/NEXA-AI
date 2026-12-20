@@ -42,6 +42,7 @@ object NexaTools {
     const val PLAY_YOUTUBE = "play_youtube"
     const val CALL_CONTACT = "call_contact"
     const val READ_CALL_LOG = "read_call_log"
+    const val READ_NOTIFICATIONS = "read_notifications"
     const val SET_ALARM = "set_alarm"
     const val SET_TIMER = "set_timer"
     const val OPEN_SETTINGS = "open_settings"
@@ -70,7 +71,7 @@ object NexaTools {
     const val ORB_REACTION = "orb_reaction"
 
     fun names(): List<String> = listOf(
-        OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG, SET_ALARM,
+        OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG, READ_NOTIFICATIONS, SET_ALARM,
         SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
         RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, TAP_COORDINATE, SWIPE_SCREEN, DOUBLE_TAP, LONG_PRESS, OPEN_URL, WEB_SEARCH,
         MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION
@@ -87,6 +88,7 @@ object NexaTools {
         tools.put(fn(PLAY_YOUTUBE, "Searches YouTube and starts the first result.", obj("query" to str("What to play")), listOf("query")))
         tools.put(fn(CALL_CONTACT, "Places a phone call to a contact after the owner explicitly asks.", obj("contact" to str("Contact name or number")), listOf("contact")))
         tools.put(fn(READ_CALL_LOG, "Reads up to five recent call log entries on request, only with Android call-log permission.", JSONObject(), listOf()))
+        tools.put(fn(READ_NOTIFICATIONS, "Reads recent notification titles and text only when the owner explicitly asks and Notification Access plus the NEXA notification-reading switch are enabled.", JSONObject(), listOf()))
         tools.put(fn(SET_ALARM, "Sets an alarm at a clock time.", obj("hour" to num("24-hour hour"), "minute" to num("Minute 0-59")), listOf("hour", "minute")))
         tools.put(fn(SET_TIMER, "Starts a countdown timer.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
         tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, date, language")), listOf("panel")))
@@ -119,40 +121,55 @@ object NexaTools {
     // ------------------------------------------------------------------ screen, web, misc
 
     private fun readScreen(): String {
-        val text = NexaAccessibilityService.instance?.readScreenText()
-        if (text.isNullOrBlank()) return "Screen reading is off or the screen is empty."
+        if (!NexaPrefs.screenReading) return "Screen Reading is off. Enable it in NEXA Control Studio first."
+        val service = NexaAccessibilityService.instance
+            ?: return "NEXA Accessibility service is not connected yet. Open Android Accessibility Settings and enable NEXA."
+        val text = service.readScreenText()
+        if (text.isBlank()) return "No readable text is available on this screen. Password and protected screens are intentionally blocked."
         val short = text.replace(Regex("\\s+"), " ").trim()
         return if (short.length > 600) short.take(600) + "..." else short
     }
 
     private fun tapText(query: String): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (query.isBlank()) return "Which control should I tap?"
         val ok = NexaAccessibilityService.instance?.clickText(query) == true
         return if (ok) "Tapped $query." else "I could not find \"$query\" on this screen."
     }
 
     private fun typeText(text: String): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (text.isBlank()) return "What should I type?"
         val ok = NexaAccessibilityService.instance?.typeText(text) == true
         return if (ok) "Typed it." else "No text field is focused on this screen."
     }
     private fun tapCoordinate(x: Float, y: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
         val ok = NexaAccessibilityService.instance?.tapAt(x, y) == true
         return if (ok) "Tapped that screen position." else "Screen gesture unavailable. Check NEXA Accessibility."
     }
 
     private fun swipeScreen(fromX: Float, fromY: Float, toX: Float, toY: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (listOf(fromX, fromY, toX, toY).any { it < 0f }) return "Give me valid start and end coordinates."
         val ok = NexaAccessibilityService.instance?.swipe(fromX, fromY, toX, toY) == true
         return if (ok) "Swiped the screen." else "Screen swipe unavailable. Check NEXA Accessibility."
     }
     private fun doubleTap(x: Float, y: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
         return if (NexaAccessibilityService.instance?.doubleTap(x, y) == true) "Double tapped." else "Double tap unavailable. Check NEXA Accessibility."
     }
 
     private fun longPress(x: Float, y: Float): String {
+        if (!NexaPrefs.screenControl) return "Screen Control is off. Enable it in NEXA Control Studio first."
+        if (NexaAccessibilityService.instance == null) return "NEXA Accessibility service is not connected yet."
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
         return if (NexaAccessibilityService.instance?.longPress(x, y) == true) "Long pressed." else "Long press unavailable. Check NEXA Accessibility."
     }
@@ -338,6 +355,7 @@ object NexaTools {
                 PLAY_YOUTUBE -> youtube(app, a.optString("query"))
                 CALL_CONTACT -> call(app, a.optString("contact"))
                 READ_CALL_LOG -> readRecentCalls(app)
+                READ_NOTIFICATIONS -> readRecentNotifications(app)
                 SET_ALARM -> alarm(app, a.optInt("hour", -1), a.optInt("minute", 0))
                 SET_TIMER -> timer(app, a.optInt("seconds", 0))
                 OPEN_SETTINGS -> settings(app, a.optString("panel"))
@@ -600,6 +618,19 @@ object NexaTools {
             Log.w(TAG, "contact lookup failed", e)
         }
         return ""
+    }
+
+    private fun readRecentNotifications(ctx: Context): String {
+        if (!NexaPrefs.notificationReading) return "Notification reading is off. Enable it in NEXA Control Studio first."
+        if (!ai.nexa.personal.core.NexaPerms.notificationAccess(ctx)) return "Notification Access is not enabled. Open Android Notification Access settings and allow NEXA."
+        val entries = ai.nexa.personal.service.NexaNotificationListener.latest(8)
+        if (entries.isEmpty()) return "No recent notifications are available yet. New notifications will appear after Notification Access is enabled."
+        return entries.joinToString("\\n") { entry ->
+            val app = entry.app.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+            val title = entry.title.take(120)
+            val body = entry.text.take(240)
+            "$app: " + listOf(title, body).filter { it.isNotBlank() }.joinToString(" — ")
+        }.take(1800)
     }
 
     private fun readRecentCalls(ctx: Context): String {

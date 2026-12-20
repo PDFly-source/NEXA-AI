@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -107,6 +109,7 @@ fun NexaApp() {
     var showReminderDetail by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
+    var showCallModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
@@ -115,7 +118,7 @@ fun NexaApp() {
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showAutomations || showHeyModal || showReactionTray
+        showReminderDetail || showAutomations || showHeyModal || showCallModal || showReactionTray
     BackHandler(enabled = hasOverlay) {
         when {
             showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
@@ -127,6 +130,7 @@ fun NexaApp() {
             showProfile -> showProfile = false
             showAutomations -> showAutomations = false
             // Hey NEXA is rendered above Settings, so dismiss it first.
+            showCallModal -> showCallModal = false
             showHeyModal -> showHeyModal = false
             showSettings -> showSettings = false
             showType -> showType = false
@@ -145,7 +149,7 @@ fun NexaApp() {
 
     LaunchedEffect(Unit) {
         while (true) {
-            if (NexaPrefs.orbAutoCycle && !showSettings) {
+            if (NexaPrefs.orbAutoCycle) {
                 val current = NexaPalette.indexOf(accentValue).let { if (it < 0) 0 else it }
                 accentValue = NexaPalette[(current + 1) % NexaPalette.size]
                 NexaPrefs.orbColor = accentValue
@@ -181,8 +185,8 @@ fun NexaApp() {
     }
     LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showPermissions, showReport, showHeyModal, showAutomations) {
-        while (showSettings || showProfile || showSelfTest || showPermissions || showReport || showHeyModal || showAutomations) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showPermissions, showReport, showHeyModal, showCallModal, showAutomations) {
+        while (showSettings || showProfile || showSelfTest || showPermissions || showReport || showHeyModal || showCallModal || showAutomations) {
             tick++
             delay(900)
         }
@@ -201,7 +205,20 @@ fun NexaApp() {
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(NexaBackground)) {
+    CompositionLocalProvider(LocalNexaAccent provides accent) {
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = accent, tertiary = accent)) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.22f),
+                    Color(0xFF10141A).copy(alpha = 0.94f),
+                    NexaBackground
+                ),
+                radius = 1450f
+            )
+        )
+    ) {
         AmbientGlow(accent = accent, state = state)
 
         Column(
@@ -386,12 +403,16 @@ fun NexaApp() {
                 onClose = { showSettings = false },
                 onOpenProfile = { showSettings = false; showProfile = true },
                 onHeyModal = { showHeyModal = true },
+                onCallModal = { showCallModal = true },
                 tick = tick
             )
         }
 
         if (showHeyModal) {
             HeyNexaModal(onClose = { showHeyModal = false }, tick = tick)
+        }
+        if (showCallModal) {
+            CallAssistantModal(onClose = { showCallModal = false }, tick = tick, onRefresh = { tick++ })
         }
 
         if (showProfile) {
@@ -450,6 +471,8 @@ fun NexaApp() {
                 onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
             )
         }
+    }
+    }
     }
 }
 
@@ -727,7 +750,7 @@ private fun CircleAction(kind: NexaGlyphKind, tint: Color, size: androidx.compos
 @Composable
 internal fun GlassCard(
     modifier: Modifier = Modifier,
-    accent: Color = Color(0xFFA855F7),
+    accent: Color = LocalNexaAccent.current,
     content: @Composable () -> Unit
 ) {
     Box(

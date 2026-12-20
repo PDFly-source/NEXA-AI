@@ -8,6 +8,8 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.os.BatteryManager
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.core.NexaPerms
+import ai.nexa.personal.service.NexaNotificationListener
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -19,6 +21,40 @@ object NexaAutomation {
         val text = raw.trim().lowercase(Locale.ROOT)
         if (text.isBlank()) return null
         if (text in setOf("stop", "cancel", "bas", "never mind", "nevermind", "ruko")) return "Okay, stopped."
+
+        if (text in setOf("who is calling", "who's calling", "incoming call", "read caller", "কোনে ফোন কৰিছে", "কোনে কল কৰিছে")) {
+            if (!NexaPrefs.callAssistant) return "Call Assistant is off. Enable it in NEXA Control Studio first."
+            if (!NexaPerms.notificationAccess(ctx)) return "Notification Access is required. Enable it in Android Settings, then return to NEXA."
+            val call = NexaNotificationListener.latestCall()
+                ?: return "No incoming-call notification is currently available. Android or the phone app may hide caller details."
+            val label = runCatching {
+                ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(call.app, 0)).toString()
+            }.getOrDefault("Phone")
+            val caller = (call.title + " " + call.text).trim()
+                .replace(Regex("\\b\\d{6}\\b"), "[hidden]")
+                .take(180)
+            return if (caller.isBlank()) "An incoming call notification was detected from $label, but caller details are hidden."
+                else "Incoming call notification from $label: $caller. NEXA has not answered or rejected the call."
+        }
+
+        if (text in setOf("read notifications", "read my notifications", "show notifications", "what are my notifications", "নোটিফিকেচন পঢ়া", "নোটিফিকেচন দেখুওৱা")) {
+            if (!NexaPrefs.notificationReading) return "Notification reading is off. Enable it in NEXA Control Studio first."
+            if (!NexaPerms.notificationAccess(ctx)) {
+                return "Notification access is off. Open NEXA Control Studio and enable Notification Access in Android Settings first."
+            }
+            val entries = NexaNotificationListener.latest(5)
+            if (entries.isEmpty()) return "There are no recent notifications available to read."
+            return entries.joinToString(". ") { entry ->
+                val appLabel = runCatching {
+                    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(entry.app, 0)).toString()
+                }.getOrDefault(entry.app.substringAfterLast('.'))
+                val safeText = (entry.title + " " + entry.text)
+                    .replace(Regex("\\b\\d{6}\\b"), "[hidden]")
+                    .replace(Regex("(?i)\\b(otp|pin|password|cvv|verification code)\\s*[:\\-]?\\s*\\S+"), "[hidden]")
+                    .take(240)
+                "$appLabel: $safeText"
+            }
+        }
 
         NexaAutomationExtras.route(ctx, raw)?.let { return it }
 
@@ -80,8 +116,8 @@ object NexaAutomation {
             val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             when {
-                text.contains("mute") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
                 text.contains("unmute") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                text.contains("mute") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
                 text.contains("badhao") || text.contains("increase") || text.contains("up") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
                 text.contains("kam") || text.contains("decrease") || text.contains("down") -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
                 Regex("\\d{1,3}").containsMatchIn(text) -> {
