@@ -16,6 +16,7 @@ import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import java.util.Locale
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.core.NexaPerms
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Notification access, used only for "read my notifications" and the call assistant. */
@@ -79,7 +80,9 @@ class NexaNotificationListener : NotificationListenerService() {
                 lastAnnouncedCallKey = sbn.key
                 val caller = resolveContactName(rawCaller) ?: rawCaller
                 if (ttsReady) speakCaller(caller) else pendingAnnouncement = caller
-                postCallActionNotification(caller)
+                // The official CallScreeningService owns the full-screen notification and action buttons
+                // whenever NEXA holds the Caller ID role. Keep this notification fallback otherwise.
+                if (!NexaPerms.callScreeningRole(this)) postCallActionNotification(caller)
             }
         }
     }
