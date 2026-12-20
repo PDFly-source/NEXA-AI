@@ -114,3 +114,11 @@ A source-level integration check was performed against the existing NEXA native 
 The existing `NexaAudio` PCM callback and `NexaWakeService` single microphone/session owner remain the intended integration boundary. No second microphone service is needed. The JNI runtime must accept complete buffered utterances (not independent 20 ms frames), serialize access to one Whisper context, and expose separate wake-phrase and command-transcription operations over the same loaded model.
 
 No native source or Gradle dependency was changed in this spike because a naive CMake integration risks a GGML target/API collision. The upstream revision above is not yet a pinned production dependency. No model URL, license, checksum, APK, or device-performance claim is introduced by this research.
+
+## PCM utterance buffering groundwork (2026-12-20)
+
+- Added `NexaPcmUtteranceBuffer`, a bounded 16 kHz mono PCM segmenter with configurable pre-roll, trailing-silence termination, minimum speech duration, and a hard maximum utterance duration.
+- Added JVM unit-test source for pre-roll/onset capture, trailing silence, short-noise rejection, duration cap, and invalid frame lengths.
+- The segmenter is intentionally not wired into `NexaWakeService` yet. It does not own a microphone, load Whisper, or claim wake/command recognition. Integration waits for a reviewed native runtime and a tested shared engine lifecycle.
+- The PCM callback currently supplies 16 kHz mono frames from the single `NexaAudio` owner; this helper provides the complete-utterance boundary required by Whisper rather than passing independent short frames to inference.
+- Tests are source additions only and have not been executed in CI or on an Android 16 device.
