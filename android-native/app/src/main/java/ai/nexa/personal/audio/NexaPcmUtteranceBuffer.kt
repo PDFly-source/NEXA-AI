@@ -4,10 +4,7 @@ import kotlin.math.sqrt
 
 /**
  * Bounded 16 kHz mono PCM utterance segmenter for the future shared Whisper session.
- *
- * Audio ownership stays in NexaAudio/NexaWakeService. This class only copies incoming frames,
- * retains a short pre-roll, and emits complete utterances after trailing silence. It does not
- * open a microphone, load a model, or perform recognition.
+ * Audio ownership remains with NexaAudio/NexaWakeService; this class only segments copied frames.
  */
 class NexaPcmUtteranceBuffer(
     private val sampleRate: Int = SAMPLE_RATE,
@@ -17,7 +14,9 @@ class NexaPcmUtteranceBuffer(
     private val maximumUtteranceMs: Int = 12_000,
     private val speechRmsThreshold: Float = 0.012f
 ) {
-    private val preRoll = ArrayDeque<ShortArray>()
+    private data class Frame(val samples: ShortArray, val voiced: Boolean)
+
+    private val preRoll = ArrayDeque<Frame>()
     private val utterance = ArrayList<ShortArray>()
     private val preRollLimitSamples = sampleRate * preRollMs / 1000
     private val silenceLimitSamples = sampleRate * trailingSilenceMs / 1000
@@ -31,12 +30,13 @@ class NexaPcmUtteranceBuffer(
 
     init {
         require(sampleRate == SAMPLE_RATE) { "NEXA ONE currently requires 16 kHz PCM" }
-        require(preRollMs >= 0 && trailingSilenceMs > 0 && minimumSpeechMs > 0)
+        require(preRollMs >= 0 && preRollMs < maximumUtteranceMs)
+        require(trailingSilenceMs > 0 && minimumSpeechMs > 0)
         require(maximumUtteranceMs > minimumSpeechMs)
         require(speechRmsThreshold in 0f..1f)
     }
 
-    /** Returns a complete utterance when trailing silence or the hard duration cap is reached. */
+    /** Returns a complete utterance after trailing silence or the hard duration cap. */
     @Synchronized
     fun accept(frame: ShortArray, read: Int): ShortArray? {
         require(read in 1..frame.size) { "read must describe a non-empty portion of the frame" }
@@ -44,30 +44,28 @@ class NexaPcmUtteranceBuffer(
         val voiced = rms(copy) >= speechRmsThreshold
 
         if (!active) {
-            addPreRoll(copy)
+            if (preRollLimitSamples > 0) addPreRoll(Frame(copy, voiced))
             if (!voiced) return null
+
             active = true
-            preRoll.forEach { append(it, countSpeech = false) }
-            preRoll.clear()
-            preRollSamples = 0
-            // The current voiced frame is already included in the pre-roll snapshot.
-            return null
+            if (preRollLimitSamples > 0) {
+                preRoll.forEach { buffered ->
+                    append(buffered.samples, countSpeech = buffered.voiced)
+                }
+                preRoll.clear()
+                preRollSamples = 0
+            } else {
+                append(copy, countSpeech = true)
+            }
+            silenceSamples = 0
+            return if (utteranceSamples >= maximumUtteranceSamples) finishIfValid() else null
         }
 
         append(copy, countSpeech = voiced)
-        if (voiced) {
-            silenceSamples = 0
-        } else {
-            silenceSamples += read
-        }
+        if (voiced) silenceSamples = 0 else silenceSamples += read
 
-        if (utteranceSamples >= maximumUtteranceSamples) return finish()
-        if (silenceSamples >= silenceLimitSamples) {
-            return if (speechSamples >= minimumSpeechSamples) finish() else {
-                reset()
-                null
-            }
-        }
+        if (utteranceSamples >= maximumUtteranceSamples) return finishIfValid()
+        if (silenceSamples >= silenceLimitSamples) return finishIfValid()
         return null
     }
 
@@ -82,12 +80,11 @@ class NexaPcmUtteranceBuffer(
         active = false
     }
 
-    private fun addPreRoll(frame: ShortArray) {
-        if (preRollLimitSamples == 0) return
+    private fun addPreRoll(frame: Frame) {
         preRoll.addLast(frame)
-        preRollSamples += frame.size
+        preRollSamples += frame.samples.size
         while (preRoll.isNotEmpty() && preRollSamples > preRollLimitSamples) {
-            preRollSamples -= preRoll.removeFirst().size
+            preRollSamples -= preRoll.removeFirst().samples.size
         }
     }
 
@@ -100,7 +97,11 @@ class NexaPcmUtteranceBuffer(
         if (countSpeech) speechSamples += accepted.size
     }
 
-    private fun finish(): ShortArray {
+    private fun finishIfValid(): ShortArray? {
+        if (speechSamples < minimumSpeechSamples) {
+            reset()
+            return null
+        }
         val result = ShortArray(utteranceSamples)
         var offset = 0
         utterance.forEach { part ->
