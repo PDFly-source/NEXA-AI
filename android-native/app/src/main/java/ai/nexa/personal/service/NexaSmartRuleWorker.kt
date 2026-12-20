@@ -28,7 +28,7 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
             if (level < threshold && rule !in fired) {
                 // Avoid launching activities from a background worker. Only execute supported,
                 // background-safe audio actions automatically.
-                if (fields[3] == "Mute phone" || fields[3] == "Volume 20 percent") {
+                if (fields[3] == "Mute media" || fields[3] == "Volume 20 percent") {
                     val result = runCatching { NexaAutomation.route(applicationContext, fields[3]) }.getOrNull()
                     if (result != null) { fired.add(rule); changed = true }
                 }
