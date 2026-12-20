@@ -70,7 +70,7 @@ object NexaAiClient {
         // Gemini if the owner-managed Ollama server is unavailable.
         if (NexaPrefs.ollamaEnabled) {
             val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
-            val answer = NexaOllamaClient.chat(systemPrompt(lang, memory), text) { token -> onLocalToken(token) }
+            val answer = NexaOllamaClient.chat(systemPrompt(ctx, lang, memory), text) { token -> onLocalToken(token) }
             if (!answer.isNullOrBlank()) {
                 remember(ctx, text, answer)
                 return answer.trim()
@@ -87,7 +87,7 @@ object NexaAiClient {
         } catch (e: Exception) {
             ""
         }
-        val system = systemPrompt(lang, memory)
+        val system = systemPrompt(ctx, lang, memory)
 
         lastError = null
         var lastModel = ""
@@ -198,7 +198,7 @@ object NexaAiClient {
         }
     }
 
-    private fun systemPrompt(lang: String, memory: String): String = buildString {
+    private fun systemPrompt(ctx: Context, lang: String, memory: String): String = buildString {
         append("Main hoon NEXA, ek smart AI companion jise Prasanta (PKD) ne banaya hai. ")
         append("Prasanta ek app aur website developer hain. ")
         append("Main tumhari dost aur assistant dono hoon: confident, warm, witty aur conversational. ")
@@ -206,6 +206,11 @@ object NexaAiClient {
         append("screen read aur control kar sakti hoon, aur live web search kar sakti hoon. ")
         append("Main tumhare personal facts Memory mein yaad rakhti hoon, lekin passwords ya sensitive details kabhi save nahi karti. ")
         append("Answer in ").append(languageName(lang)).append(". ")
+        val preferredName = runCatching { NexaMemory.get(ctx).fact("preferred_name") }.getOrDefault("")
+        if (preferredName.isNotBlank()) {
+            append("The owner's saved preferred name is ").append(preferredName)
+                .append(". Address the owner naturally by this name when it fits the conversation, especially greetings, but do not force the name into every reply and never ask them to repeat it. ")
+        }
         append("One or two short spoken sentences unless the owner asks for detail. ")
         append("No markdown, no asterisks, no bullet lists, no URLs, no emoji, no developer error strings. ")
         append("When the owner asks for something this phone can do, call the matching tool instead of describing it. ")
