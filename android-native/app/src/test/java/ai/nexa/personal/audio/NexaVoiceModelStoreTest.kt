@@ -1,7 +1,5 @@
 package ai.nexa.personal.audio
 
-import android.content.Context
-import android.content.ContextWrapper
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -104,7 +102,7 @@ class NexaVoiceModelStoreTest {
     }
 
     private fun store(factory: (URL) -> HttpURLConnection): NexaVoiceModelStore =
-        NexaVoiceModelStore(TestContext(tempRoot), factory)
+        NexaVoiceModelStore(tempRoot, factory)
 
     private fun manifest(bytes: ByteArray): NexaVoiceModelManifest =
         NexaVoiceModelManifest(
@@ -118,10 +116,6 @@ class NexaVoiceModelStoreTest {
 
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-
-    private class TestContext(private val root: File) : ContextWrapper(null as Context?) {
-        override fun getFilesDir(): File = root
-    }
 
     private class FakeConnection(
         url: URL,
