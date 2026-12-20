@@ -40,6 +40,7 @@ class NexaBubble private constructor(
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private val autoCloseRunnable = Runnable { hide() }
     private var manager: WindowManager? = null
     private var view: BubbleView? = null
     private var params: WindowManager.LayoutParams? = null
@@ -87,10 +88,20 @@ class NexaBubble private constructor(
         bubble.state = state
         bubble.amplitude = amplitude
         bubble.muted = muted
+        scheduleAutoClose()
         return true
     }
 
+    private fun scheduleAutoClose() {
+        main.removeCallbacks(autoCloseRunnable)
+        val minutes = NexaPrefs.bubbleAutoCloseMinutes.coerceIn(0, 10)
+        if (minutes > 0 && view != null) {
+            main.postDelayed(autoCloseRunnable, minutes * 60_000L)
+        }
+    }
+
     fun hide() {
+        main.removeCallbacks(autoCloseRunnable)
         val bubble = view ?: return
         try {
             manager?.removeView(bubble)
@@ -102,10 +113,12 @@ class NexaBubble private constructor(
     }
 
     fun update(state: NexaState, amplitude: Float, muted: Boolean) {
+        val stateChanged = this.state != state
         this.state = state
         this.amplitude = amplitude
         this.muted = muted
         main.post {
+            if (stateChanged) scheduleAutoClose()
             view?.let {
                 it.state = state
                 it.amplitude = amplitude
@@ -290,6 +303,7 @@ class NexaBubble private constructor(
             val layout = params ?: return false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    scheduleAutoClose()
                     downX = event.rawX
                     downY = event.rawY
                     startX = layout.x
