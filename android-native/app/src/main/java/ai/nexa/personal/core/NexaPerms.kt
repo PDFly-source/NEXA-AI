@@ -41,6 +41,14 @@ object NexaPerms {
         } catch (_: Exception) { }
     }
 
+    fun openFullScreenIntentSettings(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            open(ctx, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}")))
+        } else {
+            fix(ctx, "notifications")
+        }
+    }
+
     fun camera(ctx: Context): Boolean = granted(ctx, Manifest.permission.CAMERA)
 
     fun notifications(ctx: Context): Boolean =
