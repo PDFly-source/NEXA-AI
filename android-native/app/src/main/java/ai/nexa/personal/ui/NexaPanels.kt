@@ -162,9 +162,29 @@ internal fun SettingsPopover(
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             GlassCard(Modifier.fillMaxWidth(0.94f).heightIn(max = maxHeight * 0.96f), accent = accent) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(2.dp)) {
-                    SheetHeader("Settings", accent, onClose)
-                    Text("Personalize NEXA", color = NexaMuted, fontSize = 11.sp)
+                    SheetHeader("NEXA Control Studio", accent, onClose)
+                    Text("Your personal command centre", color = NexaMuted, fontSize = 11.sp)
                     Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(Brush.linearGradient(listOf(accent.copy(alpha = .24f), Color(0xFF102B31).copy(alpha = .88f), Color.White.copy(alpha = .035f))))
+                            .border(1.dp, accent.copy(alpha = .28f), RoundedCornerShape(20.dp))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(44.dp).clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(accent.copy(alpha = .55f), accent.copy(alpha = .12f)))),
+                            contentAlignment = Alignment.Center) {
+                            Text("N", color = NexaText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("NEXA is ready", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Appearance · Voice · Device controls", color = NexaMuted, fontSize = 10.sp)
+                        }
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF34D399)))
+                    }
+                    Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
                         .background(Brush.linearGradient(listOf(accent.copy(alpha=.22f), Color.White.copy(alpha=.045f))))
                         .border(1.dp, Color.White.copy(alpha=.12f), RoundedCornerShape(17.dp))
@@ -181,8 +201,9 @@ internal fun SettingsPopover(
                     }
                     Spacer(Modifier.height(14.dp))
                     Text("APPEARANCE", color=NexaMuted, fontSize=10.sp, letterSpacing=1.4.sp)
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color.White.copy(alpha=.045f))
-                        .border(1.dp, Color.White.copy(alpha=.10f), RoundedCornerShape(17.dp)).padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
+                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .085f), Color.White.copy(alpha = .025f))))
+                        .border(1.dp, accent.copy(alpha = .20f), RoundedCornerShape(17.dp)).padding(12.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text("Colour", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold, modifier=Modifier.weight(1f))
                             Text("Auto cycle", color=NexaMuted, fontSize=11.sp)
@@ -203,8 +224,8 @@ internal fun SettingsPopover(
                             pair.forEach { (name,sub) ->
                                 val enabled=when(name){"Hey NEXA"->heyNexa||wakeRunning;"Bubble"->bubble;"Show heard"->showHeard;"Screen reading"->screenReading&&access;"Screen control"->screenControl&&access;"Call assistant"->callAssistant;else->notifAccess}
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                                    .background(if(enabled) accent.copy(alpha=.17f) else Color.White.copy(alpha=.045f))
-                                    .border(1.dp,if(enabled) accent.copy(alpha=.65f) else Color.White.copy(alpha=.10f),RoundedCornerShape(15.dp))
+                                    .background(Brush.linearGradient(if (enabled) listOf(accent.copy(alpha = .25f), Color(0xFF173238).copy(alpha = .78f)) else listOf(Color.White.copy(alpha = .075f), Color.White.copy(alpha = .025f))))
+                                    .border(1.dp,if(enabled) accent.copy(alpha=.65f) else Color.White.copy(alpha=.12f),RoundedCornerShape(15.dp))
                                     .clickable {
                                         when(name) {
                                             "Hey NEXA"->{heyNexa=!heyNexa;NexaPrefs.heyNexa=heyNexa;if(heyNexa){NexaWakeService.start(context);onHeyModal()}else NexaWakeService.stop(context)}
@@ -231,8 +252,9 @@ internal fun SettingsPopover(
                         }
                         Spacer(Modifier.height(8.dp))
                     }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.045f))
-                        .border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(16.dp)).padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(accent.copy(alpha = .12f), Color.White.copy(alpha = .035f))))
+                        .border(1.dp,accent.copy(alpha=.20f),RoundedCornerShape(16.dp)).padding(12.dp)) {
                         Text("Bubble auto-close",color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
                         Text("Hide the floating bubble after inactivity. Voice session stays active.",color=NexaMuted,fontSize=10.sp)
                         Spacer(Modifier.height(8.dp))
