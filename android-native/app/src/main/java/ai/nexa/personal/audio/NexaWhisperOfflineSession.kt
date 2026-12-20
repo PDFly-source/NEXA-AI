@@ -1,6 +1,5 @@
 package ai.nexa.personal.audio
 
-import android.media.MediaRecorder
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -8,18 +7,17 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Opt-in offline utterance pipeline: one 16 kHz mic -> bounded VAD buffer -> one Whisper
- * context. The owner must ensure microphone permission and exclusive microphone ownership.
+ * Opt-in offline utterance pipeline over PCM supplied by NEXA's existing microphone owner.
  *
- * This class is intentionally not wired into NexaWakeService yet. A reviewed model manifest,
- * command-routing policy, wake handoff, and Android 16 device QA are prerequisites.
+ * This class deliberately does not create AudioRecord/NexaAudio. NexaWakeService remains the
+ * sole microphone/session owner and must forward its 16 kHz mono PCM frames here. Wake and
+ * command routing are still not wired; this adapter only prevents a competing mic capture path.
  */
 class NexaWhisperOfflineSession(
     private val modelFile: File,
     private val language: String = "auto",
     private val onTranscript: (String) -> Unit,
-    private val onError: (Throwable) -> Unit = {},
-    private val onAmplitude: (Float) -> Unit = {}
+    private val onError: (Throwable) -> Unit = {}
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val buffer = NexaPcmUtteranceBuffer()
@@ -27,39 +25,34 @@ class NexaWhisperOfflineSession(
         Thread(task, "nexa-whisper-inference").apply { isDaemon = true }
     }
     private val runtime = NexaWhisperRuntime()
-    private val microphone = NexaAudio(
-        onRms = onAmplitude,
-        onPcm = ::onPcmFrame,
-        source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
-        frameSamples = FRAME_SAMPLES
-    )
     @Volatile private var started = false
 
     init {
         require(language in SUPPORTED_LANGUAGES) { "Unsupported Whisper language code" }
     }
 
+    /** Loads the one model. Microphone permission/capture belongs to NexaWakeService. */
     @Synchronized
     fun start(): Boolean {
         check(!closed.get()) { "Whisper session is already closed" }
         if (started) return true
         return try {
             runtime.load(modelFile)
-            if (!microphone.start()) {
-                runtime.close()
-                false
-            } else {
-                started = true
-                true
-            }
+            started = true
+            true
         } catch (error: Throwable) {
             runtime.close()
             throw error
         }
     }
 
-    private fun onPcmFrame(frame: ShortArray, read: Int) {
-        if (closed.get()) return
+    /**
+     * Feed frames from the already-running NexaAudio callback (16 kHz mono PCM16).
+     * Call this from the single microphone owner; it never opens or takes ownership of a mic.
+     */
+    @Synchronized
+    fun acceptPcmFrame(frame: ShortArray, read: Int) {
+        if (!started || closed.get()) return
         val utterance = try {
             buffer.accept(frame, read)
         } catch (error: Throwable) {
@@ -78,7 +71,7 @@ class NexaWhisperOfflineSession(
                 }
             }
         } catch (_: RejectedExecutionException) {
-            // Session teardown won the race; discard this final frame safely.
+            // Session teardown won the race; discard this completed utterance safely.
         }
     }
 
@@ -95,7 +88,7 @@ class NexaWhisperOfflineSession(
     @Synchronized
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        microphone.stop()
+        started = false
         buffer.reset()
         // Queue native destruction after any inference already accepted by the executor.
         // This avoids freeing the Whisper context while a transcription is in progress.
@@ -106,11 +99,9 @@ class NexaWhisperOfflineSession(
         } finally {
             inference.shutdown()
         }
-        started = false
     }
 
     companion object {
-        private const val FRAME_SAMPLES = 320 // 20 ms at 16 kHz
         private val SUPPORTED_LANGUAGES = setOf("auto", "en", "hi", "as")
     }
 }
