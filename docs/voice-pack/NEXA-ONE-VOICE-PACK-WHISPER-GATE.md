@@ -122,3 +122,13 @@ No native source or Gradle dependency was changed in this spike because a naive 
 - The segmenter is intentionally not wired into `NexaWakeService` yet. It does not own a microphone, load Whisper, or claim wake/command recognition. Integration waits for a reviewed native runtime and a tested shared engine lifecycle.
 - The PCM callback currently supplies 16 kHz mono frames from the single `NexaAudio` owner; this helper provides the complete-utterance boundary required by Whisper rather than passing independent short frames to inference.
 - Tests are source additions only and have not been executed in CI or on an Android 16 device.
+
+## PCM segmenter correctness hardening (2026-12-20)
+
+A follow-up source review found and fixed three edge cases in `NexaPcmUtteranceBuffer`:
+
+- The first voiced frame was being included in the pre-roll audio but not counted toward minimum speech duration. Pre-roll entries now retain their voiced classification, and the minimum-duration check counts the actual voiced samples.
+- With pre-roll disabled, the onset frame was not appended. It is now appended directly.
+- A microphone read can be larger than the configured pre-roll window. The ring buffer now trims to the exact sample bound, including partial-frame trimming, rather than retaining an oversized frame or losing the onset.
+
+The JVM test source now covers voiced pre-roll, minimum speech rejection, zero-pre-roll onset, maximum utterance cap, oversized input frame trimming, and invalid frame lengths. These are source-level tests only; CI/device execution remains outstanding.
