@@ -164,13 +164,7 @@ class NexaWakeWord(private val ctx: Context) {
             val partial = engine.partialResult
             val text = JSONObject(partial).optString("partial", "").lowercase()
             val finalText = JSONObject(engine.finalResult).optString("text", "").lowercase()
-            val sensitivity = NexaPrefs.wakeSensitivity
-            if (sensitivity == "high") {
-                text.contains("nexa") || finalText.contains("nexa")
-            } else {
-                // Normal mode requires the complete wake phrase; High mode accepts the shorter match.
-                text.contains("hey nexa") || finalText.contains("hey nexa")
-            }
+            NexaWakeMatchPolicy.matches(text, finalText, NexaPrefs.wakeSensitivity)
         } catch (t: Throwable) {
             Log.w(TAG, "accept failed", t)
             false
