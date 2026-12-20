@@ -112,12 +112,19 @@ class NexaWhisperOfflineSession(
         // the microphone/service teardown thread while a potentially long decode completes.
         inference.shutdown()
         Thread({
+            var interrupted = false
             try {
-                inference.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
+                // Do not free the native context while a queued/running decode still uses it.
+                while (true) {
+                    try {
+                        if (inference.awaitTermination(1, TimeUnit.DAYS)) break
+                    } catch (_: InterruptedException) {
+                        interrupted = true
+                    }
+                }
             } finally {
                 runtime.close()
+                if (interrupted) Thread.currentThread().interrupt()
             }
         }, "nexa-whisper-release").apply { isDaemon = true }.start()
     }
