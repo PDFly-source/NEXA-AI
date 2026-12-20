@@ -8,6 +8,8 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.os.BatteryManager
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.core.NexaPerms
+import ai.nexa.personal.service.NexaNotificationListener
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -19,6 +21,24 @@ object NexaAutomation {
         val text = raw.trim().lowercase(Locale.ROOT)
         if (text.isBlank()) return null
         if (text in setOf("stop", "cancel", "bas", "never mind", "nevermind", "ruko")) return "Okay, stopped."
+
+        if (text in setOf("read notifications", "read my notifications", "show notifications", "what are my notifications", "নোটিফিকেচন পঢ়া", "নোটিফিকেচন দেখুওৱা")) {
+            if (!NexaPerms.notificationAccess(ctx)) {
+                return "Notification access is off. Open NEXA Control Studio and enable Notification Access in Android Settings first."
+            }
+            val entries = NexaNotificationListener.latest(5)
+            if (entries.isEmpty()) return "There are no recent notifications available to read."
+            return entries.joinToString(". ") { entry ->
+                val appLabel = runCatching {
+                    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(entry.app, 0)).toString()
+                }.getOrDefault(entry.app.substringAfterLast('.'))
+                val safeText = (entry.title + " " + entry.text)
+                    .replace(Regex("\\b\\d{6}\\b"), "[hidden]")
+                    .replace(Regex("(?i)\\b(otp|pin|password|cvv|verification code)\\s*[:\\-]?\\s*\\S+"), "[hidden]")
+                    .take(240)
+                "$appLabel: $safeText"
+            }
+        }
 
         NexaAutomationExtras.route(ctx, raw)?.let { return it }
 
