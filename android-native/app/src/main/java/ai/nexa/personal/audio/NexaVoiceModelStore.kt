@@ -1,7 +1,6 @@
 package ai.nexa.personal.audio
 
 import android.content.Context
-import android.util.Log
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -146,12 +145,13 @@ class NexaVoiceModelStore internal constructor(
                 error("Could not activate verified model")
             }
             if (backup.exists() && !backup.delete()) {
-                Log.w(TAG, "Verified model activated; previous model backup remains")
+                // Keep the verified active model; stale backup cleanup can be retried later.
             }
             return active
         } catch (error: Exception) {
             staging.delete()
-            Log.w(TAG, "NEXA ONE model installation rejected", error)
+            // Propagate the original validation/I/O error without relying on Android Log
+            // so the storage lifecycle remains testable in the local JVM environment.
             throw error
         } finally {
             connection?.disconnect()
@@ -182,7 +182,6 @@ class NexaVoiceModelStore internal constructor(
     }
 
     companion object {
-        private const val TAG = "NexaVoiceModelStore"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 60_000
     }
