@@ -115,7 +115,7 @@ fun NexaApp() {
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showAutomations || showHeyModal
+        showReminderDetail || showAutomations || showHeyModal || showReactionTray
     BackHandler(enabled = hasOverlay) {
         when {
             showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
@@ -130,6 +130,7 @@ fun NexaApp() {
             showHeyModal -> showHeyModal = false
             showSettings -> showSettings = false
             showType -> showType = false
+            showReactionTray -> showReactionTray = false
         }
     }
     var reactionEmoji by remember { mutableStateOf("❤️") }
