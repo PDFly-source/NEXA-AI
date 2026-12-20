@@ -205,6 +205,31 @@ References:
 
 Decision: benchmark this single-model candidate first. Do not proceed with the 3-engine IndicConformer bundle unless the one-model candidate fails a documented quality or device-performance gate. Do not yet remove the Whisper spike or activate a model download in NEXA.
 
+## Correction: Omnilingual CTC artifact size and verified language inventory (2026-12-21)
+
+The earlier note describing the Omnilingual v2 candidate as a verified ~235 MB archive with a verified checksum was too strong. That figure came from a third-party converted mirror and is not yet independently verified against the official sherpa-onnx release. Do not use that size or hash in a NEXA release manifest.
+
+The official sherpa-onnx model page currently documents the v1 int8 CTC release as:
+- `model.int8.onnx`: approximately 348 MB;
+- `tokens.txt`: approximately 84 KB;
+- unpacked directory total shown as 713,792 KB, including README, license, and test audio fixtures. NEXA should not ship the test audio fixtures unless required.
+- Official model documentation: https://k2-fsa.github.io/sherpa/onnx/omnilingual-asr/models.html
+
+The Meta supported-language inventory explicitly contains `asm_Beng` (Assamese), `hin_Deva` (Hindi), and `eng_Latn` (English). This is a stronger language-coverage signal than a generic claim of "1600+ languages", but remains metadata coverage, not an accuracy guarantee.
+- Exact language inventory: https://github.com/facebookresearch/omnilingual-asr/blob/main/src/omnilingual_asr/models/wav2vec2_llama/lang_ids.py
+
+The official sherpa-onnx docs include an Omnilingual Android APK section and Kotlin API examples. The CTC 300M model accepts mono PCM16 audio and its documented CTC configuration does not expose a language-conditioning field. The CTC path therefore must be evaluated for script/language confusion and code-switching rather than assuming language can be forced at decode time.
+
+The upstream Meta repository states Apache-2.0 for its code and models. NEXA must preserve the upstream license and the sherpa-onnx export's own license/notice files in the pack.
+
+### Updated model decision
+
+- Prefer a single Omnilingual CTC acoustic model as the first candidate to benchmark, because it aligns with one model file + one tokenizer + one installer.
+- Do not adopt the third-party ~235 MB size/hash as verified.
+- Before adding a downloader manifest, retrieve the official release asset at an immutable version, independently calculate archive and extracted-file SHA-256 values, exact byte sizes, and license notices.
+- Compile the official sherpa-onnx Android Kotlin API in a throwaway NEXA branch/CI spike before wiring production code.
+- Confirm target-device RAM, cold-load time, RTF, thermal/battery use, and accuracy on Guwahati Assamese, Hindi, English, and code-switched speech. No physical QA is claimed yet.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
