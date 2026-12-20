@@ -1,75 +1,117 @@
 package ai.nexa.personal.ui
 
-import android.app.Activity
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.graphics.Color
-import android.graphics.Typeface
-import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ai.nexa.personal.core.NexaPrefs
 
-/** Lock-screen-safe caller-ID surface launched only by NEXA's incoming-call notification. */
-class NexaCallAlertActivity : Activity() {
+/** Full-screen incoming caller surface; accent and ambient glow follow the configured NEXA orb. */
+class NexaCallAlertActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NexaPrefs.init(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.rgb(8, 10, 18)
-        window.navigationBarColor = Color.rgb(8, 10, 18)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 48, 32, 48)
-            setBackgroundColor(Color.rgb(8, 10, 18))
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val accent = Color(NexaPrefs.orbColor.toULong())
+        val callerNumber = intent.getStringExtra(EXTRA_CALLER) ?: "Unknown caller"
+        setContent {
+            NexaTheme {
+                CompositionLocalProvider(LocalNexaAccent provides accent) {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF05050B))) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth(.95f)
+                                .height(380.dp)
+                                .blur(90.dp)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(accent.copy(alpha = .48f), accent.copy(alpha = .12f), Color.Transparent)
+                                    )
+                                )
+                        )
+                        Column(
+                            Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 34.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                "NEXA  •  CALL ASSISTANT",
+                                color = accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.sp
+                            )
+                            Spacer(Modifier.height(34.dp))
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(Color.White.copy(alpha = .075f), RoundedCornerShape(30.dp))
+                                    .border(1.dp, accent.copy(alpha = .38f), RoundedCornerShape(30.dp))
+                                    .padding(horizontal = 22.dp, vertical = 34.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("INCOMING CALL", color = Color.White.copy(alpha = .62f), fontSize = 11.sp, letterSpacing = 2.sp)
+                                Spacer(Modifier.height(18.dp))
+                                Text("Caller ID", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    callerNumber,
+                                    color = Color.White,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    "Caller details supplied by Android Call Screening",
+                                    color = Color.White.copy(alpha = .58f),
+                                    fontSize = 11.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Spacer(Modifier.height(34.dp))
+                            Button(
+                                onClick = { finish() },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Dismiss", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 5.dp))
+                            }
+                        }
+                    }
+                }
+            }
         }
-        val eyebrow = TextView(this).apply {
-            text = "NEXA  •  CALL ASSISTANT"
-            setTextColor(Color.rgb(70, 224, 190))
-            textSize = 13f
-            gravity = Gravity.CENTER
-        }
-        val title = TextView(this).apply {
-            text = "Incoming call"
-            setTextColor(Color.WHITE)
-            textSize = 28f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, 28, 0, 12)
-        }
-        val caller = TextView(this).apply {
-            text = intent.getStringExtra(EXTRA_CALLER) ?: "Unknown caller"
-            setTextColor(Color.WHITE)
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 36)
-        }
-        val note = TextView(this).apply {
-            text = "Caller ID provided by Android Call Screening"
-            setTextColor(Color.LTGRAY)
-            textSize = 12f
-            gravity = Gravity.CENTER
-        }
-        val dismiss = Button(this).apply {
-            text = "Dismiss"
-            setOnClickListener { finish() }
-        }
-        root.addView(eyebrow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(caller, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(note, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(dismiss, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 40 })
-        setContentView(root)
     }
 
     companion object { const val EXTRA_CALLER = "nexa.extra.CALLER_NUMBER" }
