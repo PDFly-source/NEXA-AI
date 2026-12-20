@@ -96,7 +96,8 @@ class NexaTts(context: Context) {
             streamBuffer.setLength(0)
             if (tail.isNotEmpty()) queue = queue + chunk(tail)
             onAllDone = onDone
-            if (index >= queue.size && ready) speakNext(generation)
+            if (!utteranceInFlight && index < queue.size) speakNext(generation)
+            else if (index >= queue.size && ready) speakNext(generation)
             else if (index >= queue.size && tts == null) finish(generation, false)
         }
     }
