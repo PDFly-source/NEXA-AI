@@ -1,3 +1,15 @@
+/** Single source of truth for the seven Gemini voices shown in Profile and used by Live. */
+internal fun geminiVoiceNameForPreset(preset: String, gender: String): String = when (preset.lowercase()) {
+    "male_classic" -> "Puck"
+    "male_deep" -> "Charon"
+    "male_fun" -> "Fenrir"
+    "female_classic" -> "Kore"
+    "female_sweet" -> "Aoede"
+    "female_playful" -> "Leda"
+    "female_bold" -> "Zephyr"
+    else -> if (gender.equals("male", true)) "Fenrir" else "Kore"
+}
+
 package ai.nexa.personal.audio
 
 import android.media.AudioAttributes
