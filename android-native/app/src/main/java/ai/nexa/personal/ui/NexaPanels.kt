@@ -158,7 +158,7 @@ internal fun SwitchRow(
 internal fun SettingsPopover(
     accent: Color, accentValue: Long, wakeRunning: Boolean,
     onAccent: (Long) -> Unit, onClose: () -> Unit, onOpenProfile: () -> Unit,
-    onHeyModal: () -> Unit, tick: Int
+    onHeyModal: () -> Unit, onCallModal: () -> Unit, tick: Int
 ) {
     val context = LocalContext.current
     var screenReading by remember(tick) { mutableStateOf(NexaPrefs.screenReading) }
@@ -250,7 +250,7 @@ internal fun SettingsPopover(
                                             "Show heard"->{showHeard=!showHeard;NexaPrefs.showWhatNexaHeard=showHeard}
                                             "Screen reading"->{if(screenReading){screenReading=false;NexaPrefs.screenReading=false}else if(!access){NexaPerms.openAccessibility(context)}else{screenReading=true;NexaPrefs.screenReading=true}}
                                             "Screen control"->{if(screenControl){screenControl=false;NexaPrefs.screenControl=false}else if(!access){NexaPerms.openAccessibility(context)}else{screenControl=true;NexaPrefs.screenControl=true}}
-                                            "Call assistant"->{if(callAssistant){callAssistant=false;NexaPrefs.callAssistant=false}else if(!notifAccess){NexaPerms.openNotificationAccess(context);NexaBus.setStatus("Enable Notification Access, return to NEXA, then enable Call Assistant.")}else{callAssistant=true;NexaPrefs.callAssistant=true}}
+                                            "Call assistant"->{onCallModal()}
                                             "Notifications"->{if(notificationReading){notificationReading=false;NexaPrefs.notificationReading=false}else if(!notifAccess){NexaPerms.openNotificationAccess(context);NexaBus.setStatus("Enable Notification Access in Android Settings, then return to NEXA.")}else{notificationReading=true;NexaPrefs.notificationReading=true}}
                                         }
                                     }.padding(11.dp)) {
@@ -285,49 +285,125 @@ internal fun SettingsPopover(
         }
     }
 }
+
 @Composable
 internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     val context = LocalContext.current
-    GlassCard(modifier = Modifier.fillMaxWidth(0.9f)) {
-        Column {
-            SheetHeader("Turn on Hey NEXA", Color(0xFFA855F7), onClose)
-            Spacer(Modifier.height(10.dp))
-            val rows = listOf(
-                "Voice model" to NexaPrefs.wakeModelReady,
-                "Notifications" to NexaPerms.notifications(context),
-                "Display over other apps" to NexaPerms.overlay(context),
-                "Battery Unrestricted" to NexaPerms.batteryExempt(context)
-            )
-            rows.forEach { (label, ok) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(label, color = NexaText, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Text(
-                        text = if (ok) "Allowed" else "Ready",
-                        color = if (ok) NexaGreen else NexaAmber,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+    val accent = Color(0xFFFF7043)
+    var sensitivity by remember { mutableStateOf(NexaPrefs.wakeSensitivity) }
+    var testStarted by remember { mutableStateOf(false) }
+    val wakeRunning by NexaBus.wakeRunning.collectAsState()
+    val modelReady = NexaWakeModel.ready(context)
+    val mic = NexaPerms.mic(context)
+    val notices = NexaPerms.notifications(context)
+    val overlay = NexaPerms.overlay(context)
+    val battery = NexaPerms.batteryExempt(context)
+    GlassCard(modifier = Modifier.fillMaxWidth(.96f)) {
+        Column(Modifier.fillMaxWidth().heightIn(max=760.dp).verticalScroll(rememberScrollState()).padding(2.dp)) {
+            SheetHeader("Turn on Hey NEXA",accent,onClose)
+            Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("NEXA listens on your phone for 'Hey NEXA'. Audio is analysed on-device and is not saved or sent. Your phone shows the mic indicator and uses some battery.",color=NexaMuted,fontSize=12.sp)
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
+                Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                Text("High: activates faster on the first match",color=NexaMuted,fontSize=11.sp)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Choice("Normal",sensitivity=="normal"){sensitivity="normal";NexaPrefs.wakeSensitivity="normal"}
+                    Choice("High",sensitivity=="high"){sensitivity="high";NexaPrefs.wakeSensitivity="high"}
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            WakeModelDownload(context)
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                    .clickable { NexaPerms.openBattery(context) }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Open battery & auto-start settings", color = NexaText, fontSize = 13.sp)
+            WakeSetupRow("⏻","Hey NEXA switch on","Keeps Hey NEXA active across restarts",NexaPrefs.heyNexa) {
+                NexaPrefs.heyNexa=!NexaPrefs.heyNexa
+                if(NexaPrefs.heyNexa && mic && modelReady) NexaWakeService.start(context) else if(!NexaPrefs.heyNexa) NexaWakeService.stop(context)
+            }
+            WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning) {
+                if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
+            }
+            WakeSetupRow("⇩","Voice model downloaded","About 50 MB (needs internet once)",modelReady) { WakeModelDownload(context) }
+            WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
+            WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
+            WakeSetupRow("♧","Notifications","Lets NEXA keep listening reliably and notify you when needed",notices) { NexaPerms.fix(context,"notifications") }
+            WakeSetupRow("ϟ","Battery unrestricted","Prevents Android from pausing Hey NEXA in background",battery) { NexaPerms.openBattery(context) }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.05f)).padding(12.dp)) {
+                Text("Infinix / Tecno background steps",color=NexaText,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                Text("• Enable Auto-start / Background running for NEXA in Phone Master → App management.\n\n• Set Battery optimization to Don't optimize for NEXA.",color=NexaMuted,fontSize=11.sp)
+            }
+            Text("Open Infinix / Tecno background settings",color=NexaText,fontSize=12.sp,modifier=Modifier.clickable{NexaPerms.openAppInfo(context)}.padding(10.dp))
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Open battery & auto-start settings",color=NexaText,fontSize=12.sp,modifier=Modifier.weight(1f).clickable{NexaPerms.openBattery(context)}.padding(8.dp))
+                Text("Open App info",color=NexaText,fontSize=12.sp,modifier=Modifier.clickable{NexaPerms.openAppInfo(context)}.padding(8.dp))
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.05f)).padding(12.dp)) {
+                Text("Test Hey NEXA",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                Text(if(testStarted)"Listener test started — say 'Hey NEXA'." else "Checks mic & detection here without opening NEXA",color=NexaMuted,fontSize=11.sp)
+                NexaGlassButton(NexaGlyphKind.MIC,accent,42.dp) {
+                    if(mic && modelReady){NexaPrefs.heyNexa=true;NexaWakeService.start(context);testStarted=true;NexaBus.setStatus("Test active. Say Hey NEXA.")} else NexaBus.setStatus("Enable microphone and download the voice model first.")
+                }
+            }
+            Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()) {
+                Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
+                Text("Turn on Hey NEXA",color=if(modelReady&&mic&&notices&&overlay&&battery)accent else NexaMuted,
+                    modifier=Modifier.clickable(enabled=modelReady&&mic&&notices&&overlay&&battery){NexaPrefs.heyNexa=true;NexaWakeService.start(context);onClose()}.padding(12.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun WakeSetupRow(icon:String,title:String,detail:String,ready:Boolean,onFix:()->Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(icon,color=NexaMuted,fontSize=18.sp,modifier=Modifier.width(34.dp))
+        Column(Modifier.weight(1f)){Text(title,color=NexaText,fontSize=13.sp,fontWeight=FontWeight.Medium);Text(detail,color=NexaMuted,fontSize=10.sp)}
+        if(ready) Text("✓ Allowed",color=NexaGreen,fontSize=11.sp)
+        else Text("Fix",color=NexaText,modifier=Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.10f)).clickable{onFix()}.padding(horizontal=16.dp,vertical=9.dp))
+    }
+}
+
+@Composable
+internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
+    val context=LocalContext.current
+    val accent=Color(0xFFFF7043)
+    var phoneState by remember(tick){mutableStateOf(NexaPerms.phoneState(context))}
+    var contacts by remember(tick){mutableStateOf(NexaPerms.contacts(context))}
+    var callPhone by remember(tick){mutableStateOf(NexaPerms.phone(context))}
+    var overlay by remember(tick){mutableStateOf(NexaPerms.overlay(context))}
+    var notifications by remember(tick){mutableStateOf(NexaPerms.notifications(context))}
+    var fullScreen by remember(tick){mutableStateOf(NexaPerms.fullScreenIntent(context))}
+    var callRole by remember(tick){mutableStateOf(NexaPerms.callScreeningRole(context))}
+    val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){phoneState=NexaPerms.phoneState(context);contacts=NexaPerms.contacts(context);callPhone=NexaPerms.phone(context);onRefresh()}
+    GlassCard(modifier=Modifier.fillMaxWidth(.96f)){
+        Column(Modifier.fillMaxWidth().heightIn(max=760.dp).verticalScroll(rememberScrollState()).padding(2.dp)){
+            SheetHeader("Turn on Call assistant",accent,onClose)
+            Text("When an incoming call rings, NEXA announces who is calling and asks if you want to answer, reject, or switch speaker on. As soon as the call is answered or ends, NEXA stops immediately so the call has the microphone.",color=NexaMuted,fontSize=12.sp)
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.045f)).padding(12.dp)){
+                CallPermissionLine("Phone state (detect ringing calls)",phoneState)
+                CallPermissionLine("Contacts (announce caller name)",contacts)
+                CallPermissionLine("Answer & reject phone calls",callRole,"Android call-screening role is needed for supported call control")
+                Text("Allow call permissions",color=NexaText,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent).clickable{launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE,android.Manifest.permission.READ_CONTACTS,android.Manifest.permission.CALL_PHONE))}.padding(13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            CallPermissionLine("Display over other apps",overlay){NexaPerms.openOverlay(context)}
+            CallPermissionLine("Call screening (Caller ID)",callRole){NexaPerms.requestCallScreeningRole(context)}
+            CallPermissionLine("Full-screen call alerts",fullScreen&&notifications){NexaPerms.fix(context,"notifications")}
+            Text("Android only permits answering/rejecting calls through supported dialer or call-role APIs. Controls remain unavailable until the required role and call service are implemented and granted.",color=NexaMuted,fontSize=10.sp)
+            Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()){
+                Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
+                Text("Turn on Call assistant",color=if(phoneState&&contacts&&overlay&&notifications)accent else NexaMuted,
+                    modifier=Modifier.clickable(enabled=phoneState&&contacts&&overlay&&notifications){NexaPrefs.callAssistant=true;NexaBus.setStatus("Call Assistant enabled for caller alerts. Call answering is unavailable until call-service integration is complete.");onRefresh();onClose()}.padding(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallPermissionLine(title:String,ready:Boolean,detail:String?=null,onFix:(()->Unit)?=null){
+    Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
+        Text("◯",color=if(ready)NexaGreen else NexaMuted,fontSize=16.sp,modifier=Modifier.width(28.dp))
+        Column(Modifier.weight(1f)){Text(title,color=NexaText,fontSize=12.sp);if(detail!=null)Text(detail,color=NexaMuted,fontSize=10.sp)}
+        if(ready)Text("Allowed",color=NexaGreen,fontSize=11.sp)
+        else if(onFix!=null)Text("Allow",color=NexaText,modifier=Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.10f)).clickable{onFix()}.padding(horizontal=15.dp,vertical=9.dp))
+        else Text("Needed",color=NexaMuted,fontSize=11.sp)
     }
 }
 
