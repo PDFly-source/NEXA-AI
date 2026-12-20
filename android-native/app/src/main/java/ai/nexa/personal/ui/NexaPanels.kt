@@ -1723,13 +1723,23 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     if (hasBlank) {
                         status = "Saved items cannot be empty. Add text or cancel the edit."
                     } else {
-                        val prefsSaved = drafts.all { (key,value) ->
+                        // Evaluate both collections independently. Using "prefsSaved && factsSaved"
+                        // would short-circuit and skip fact writes when a preference write fails.
+                        var prefsSaved = true
+                        drafts.forEach { (key,value) ->
                             val original = learned.firstOrNull { it.first == key }?.second
-                            original == value || memory.updateLearnedPreference(key,value)
+                            if (original != value) {
+                                val saved = memory.updateLearnedPreference(key,value)
+                                prefsSaved = saved && prefsSaved
+                            }
                         }
-                        val factsSaved = factDrafts.all { (key,value) ->
+                        var factsSaved = true
+                        factDrafts.forEach { (key,value) ->
                             val original = facts.firstOrNull { it.first == key }?.second
-                            original == value || memory.updateFact(key,value)
+                            if (original != value) {
+                                val saved = memory.updateFact(key,value)
+                                factsSaved = saved && factsSaved
+                            }
                         }
                         learned=memory.learnedPreferences(); drafts=learned.associate { it.first to it.second }
                         facts=memory.factsList(); factDrafts=facts.associate { it.first to it.second }
