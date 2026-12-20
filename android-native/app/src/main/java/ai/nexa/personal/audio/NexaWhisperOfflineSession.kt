@@ -1,10 +1,13 @@
 package ai.nexa.personal.audio
 
 import java.io.File
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Opt-in offline utterance pipeline over PCM supplied by NEXA's existing microphone owner.
@@ -21,11 +24,24 @@ class NexaWhisperOfflineSession(
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val buffer = NexaPcmUtteranceBuffer()
-    private val inference: ExecutorService = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "nexa-whisper-inference").apply { isDaemon = true }
-    }
+    private val dropped = AtomicLong(0)
+    private val inference = ThreadPoolExecutor(
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(1),
+        ThreadFactory { task ->
+            Thread(task, "nexa-whisper-inference").apply { isDaemon = true }
+        },
+        ThreadPoolExecutor.AbortPolicy()
+    )
     private val runtime = NexaWhisperRuntime()
     @Volatile private var started = false
+
+    /** Number of completed utterances dropped because inference could not keep up. */
+    val droppedUtteranceCount: Long
+        get() = dropped.get()
 
     init {
         require(language in SUPPORTED_LANGUAGES) { "Unsupported Whisper language code" }
@@ -71,7 +87,9 @@ class NexaWhisperOfflineSession(
                 }
             }
         } catch (_: RejectedExecutionException) {
-            // Session teardown won the race; discard this completed utterance safely.
+            // Keep microphone capture real-time: at most one utterance waits behind inference.
+            // Drop excess work rather than allowing an unbounded PCM/model-inference queue.
+            dropped.incrementAndGet()
         }
     }
 
@@ -90,15 +108,18 @@ class NexaWhisperOfflineSession(
         if (!closed.compareAndSet(false, true)) return
         started = false
         buffer.reset()
-        // Queue native destruction after any inference already accepted by the executor.
-        // This avoids freeing the Whisper context while a transcription is in progress.
-        try {
-            inference.execute { runtime.close() }
-        } catch (_: RejectedExecutionException) {
-            runtime.close()
-        } finally {
-            inference.shutdown()
-        }
+        // Let accepted inference finish before freeing its native context. Do not block
+        // the microphone/service teardown thread while a potentially long decode completes.
+        inference.shutdown()
+        Thread({
+            try {
+                inference.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            } finally {
+                runtime.close()
+            }
+        }, "nexa-whisper-release").apply { isDaemon = true }.start()
     }
 
     companion object {
