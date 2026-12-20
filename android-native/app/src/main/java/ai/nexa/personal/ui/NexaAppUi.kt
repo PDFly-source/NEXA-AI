@@ -101,6 +101,7 @@ fun NexaApp() {
     var showSelfTest by remember { mutableStateOf(false) }
     var showPermissions by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
+    var showProfileSettings by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -377,12 +378,13 @@ fun NexaApp() {
                 },
                 onPermissions = { showProfile = false; showPermissions = true },
                 onReport = { showProfile = false; showReport = true },
-                onSettings = { showProfile = false; showSettings = true }
+                onSettings = { showProfile = false; showProfileSettings = true }
             )
         }
 
         if (showSelfTest) {
             SelfTestScreen(
+                onBack = { showSelfTest = false; showProfile = true },
                 onClose = { showSelfTest = false },
                 onRequestMic = { askPermissions() },
                 tick = tick
@@ -391,6 +393,7 @@ fun NexaApp() {
 
         if (showPermissions) {
             PermissionsScreen(
+                onBack = { showPermissions = false; showProfile = true },
                 onClose = { showPermissions = false },
                 tick = tick,
                 onRefresh = { tick++ }
@@ -398,7 +401,15 @@ fun NexaApp() {
         }
 
         if (showReport) {
-            ReportScreen(onClose = { showReport = false })
+            ReportScreen(onBack = { showReport = false; showProfile = true }, onClose = { showReport = false })
+        }
+        if (showProfileSettings) {
+            ProfileSettingsScreen(
+                onBack = { showProfileSettings = false; showProfile = true },
+                onClose = { showProfileSettings = false },
+                onRunAgain = { tick++ },
+                onFeedback = { showProfileSettings = false; showReport = true }
+            )
         }
     }
 }
