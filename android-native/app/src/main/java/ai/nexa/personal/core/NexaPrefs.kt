@@ -111,6 +111,10 @@ object NexaPrefs {
         get() = p().getBoolean("hey_nexa", false)
         set(value) = p().edit().putBoolean("hey_nexa", value).apply()
 
+    var wakeSensitivity: String
+        get() = p().getString("wake_sensitivity", "normal").orEmpty()
+        set(value) = p().edit().putString("wake_sensitivity", if (value == "high") "high" else "normal").apply()
+
     var bubbleOnHey: Boolean
         get() = p().getBoolean("bubble_on_hey", true)
         set(value) = p().edit().putBoolean("bubble_on_hey", value).apply()
