@@ -167,6 +167,7 @@ internal fun SettingsPopover(
     var bubble by remember(tick) { mutableStateOf(NexaPrefs.bubbleOnHey) }
     var callAssistant by remember(tick) { mutableStateOf(NexaPrefs.callAssistant) }
     var notifAccess by remember(tick) { mutableStateOf(NexaPerms.notificationAccess(context)) }
+    var notificationReading by remember(tick) { mutableStateOf(NexaPrefs.notificationReading) }
     var autoCycle by remember(tick) { mutableStateOf(NexaPrefs.orbAutoCycle) }
     var showHeard by remember(tick) { mutableStateOf(NexaPrefs.showWhatNexaHeard) }
     var bubbleAutoClose by remember(tick) { mutableStateOf(NexaPrefs.bubbleAutoCloseMinutes) }
@@ -238,7 +239,7 @@ internal fun SettingsPopover(
                     controls.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             pair.forEach { (name,sub) ->
-                                val enabled=when(name){"Hey NEXA"->heyNexa||wakeRunning;"Bubble"->bubble;"Show heard"->showHeard;"Screen reading"->screenReading&&access;"Screen control"->screenControl&&access;"Call assistant"->callAssistant;else->notifAccess}
+                                val enabled=when(name){"Hey NEXA"->heyNexa||wakeRunning;"Bubble"->bubble;"Show heard"->showHeard;"Screen reading"->screenReading&&access;"Screen control"->screenControl&&access;"Call assistant"->callAssistant;else->notificationReading&&notifAccess}
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
                                     .background(Brush.linearGradient(if (enabled) listOf(accent.copy(alpha = .25f), Color(0xFF173238).copy(alpha = .78f)) else listOf(Color.White.copy(alpha = .075f), Color.White.copy(alpha = .025f))))
                                     .border(1.dp,if(enabled) accent.copy(alpha=.65f) else Color.White.copy(alpha=.12f),RoundedCornerShape(15.dp))
@@ -247,10 +248,10 @@ internal fun SettingsPopover(
                                             "Hey NEXA"->{heyNexa=!heyNexa;NexaPrefs.heyNexa=heyNexa;if(heyNexa){NexaWakeService.start(context);onHeyModal()}else NexaWakeService.stop(context)}
                                             "Bubble"->{bubble=!bubble;NexaPrefs.bubbleOnHey=bubble;if(bubble&&!NexaPerms.overlay(context)){NexaBus.setStatus("Allow Display over other apps, then return to NEXA");NexaPerms.openOverlay(context)}}
                                             "Show heard"->{showHeard=!showHeard;NexaPrefs.showWhatNexaHeard=showHeard}
-                                            "Screen reading"->{if(!access){NexaPerms.openAccessibility(context)}else{screenReading=!screenReading;NexaPrefs.screenReading=screenReading}}
-                                            "Screen control"->{if(!access){NexaPerms.openAccessibility(context)}else{screenControl=!screenControl;NexaPrefs.screenControl=screenControl}}
-                                            "Call assistant"->{callAssistant=!callAssistant;NexaPrefs.callAssistant=callAssistant}
-                                            "Notifications"->{if(!notifAccess)NexaPerms.openNotificationAccess(context)else NexaBus.setStatus("Notification access is managed in Android Settings.")}
+                                            "Screen reading"->{if(screenReading){screenReading=false;NexaPrefs.screenReading=false}else if(!access){NexaPerms.openAccessibility(context)}else{screenReading=true;NexaPrefs.screenReading=true}}
+                                            "Screen control"->{if(screenControl){screenControl=false;NexaPrefs.screenControl=false}else if(!access){NexaPerms.openAccessibility(context)}else{screenControl=true;NexaPrefs.screenControl=true}}
+                                            "Call assistant"->{if(callAssistant){callAssistant=false;NexaPrefs.callAssistant=false}else if(!notifAccess){NexaPerms.openNotificationAccess(context);NexaBus.setStatus("Enable Notification Access, return to NEXA, then enable Call Assistant.")}else{callAssistant=true;NexaPrefs.callAssistant=true}}
+                                            "Notifications"->{if(!notifAccess){NexaPerms.openNotificationAccess(context);NexaBus.setStatus("Enable Notification Access in Android Settings, then return to NEXA.")}else{notificationReading=!notificationReading;NexaPrefs.notificationReading=notificationReading}}
                                         }
                                     }.padding(11.dp)) {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
