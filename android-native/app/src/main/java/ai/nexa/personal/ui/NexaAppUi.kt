@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -201,6 +202,7 @@ fun NexaApp() {
         )
     }
 
+    CompositionLocalProvider(LocalNexaAccent provides accent) {
     Box(modifier = Modifier.fillMaxSize().background(NexaBackground)) {
         AmbientGlow(accent = accent, state = state)
 
@@ -450,6 +452,7 @@ fun NexaApp() {
                 onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
             )
         }
+    }
     }
 }
 
