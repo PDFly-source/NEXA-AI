@@ -160,7 +160,7 @@ object NexaWakeModel {
                 val entry = input.nextEntry ?: break
                 entries++
                 if (entries > 20_000) throw IllegalStateException("Too many model archive entries")
-                val name = entry.name.replace('\\\\', '/')
+                val name = entry.name.replace('\\', '/')
                 if (name.startsWith("/") || Regex("^[A-Za-z]:").containsMatchIn(name) ||
                     name.split('/').any { it == ".." }) {
                     throw IllegalStateException("Unsafe model archive path")
