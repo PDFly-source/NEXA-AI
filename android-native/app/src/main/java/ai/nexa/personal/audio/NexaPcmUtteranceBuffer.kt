@@ -44,19 +44,20 @@ class NexaPcmUtteranceBuffer(
         val voiced = rms(copy) >= speechRmsThreshold
 
         if (!active) {
-            if (preRollLimitSamples > 0) addPreRoll(Frame(copy, voiced))
-            if (!voiced) return null
+            if (!voiced) {
+                if (preRollLimitSamples > 0) addPreRoll(Frame(copy, voiced = false))
+                return null
+            }
 
             active = true
-            if (preRollLimitSamples > 0) {
-                preRoll.forEach { buffered ->
-                    append(buffered.samples, countSpeech = buffered.voiced)
-                }
-                preRoll.clear()
-                preRollSamples = 0
-            } else {
-                append(copy, countSpeech = true)
+            // Pre-roll contains only frames before speech onset. Preserve the complete
+            // onset frame even when a single AudioRecord read is larger than the pre-roll.
+            preRoll.forEach { buffered ->
+                append(buffered.samples, countSpeech = buffered.voiced)
             }
+            preRoll.clear()
+            preRollSamples = 0
+            append(copy, countSpeech = true)
             silenceSamples = 0
             return if (utteranceSamples >= maximumUtteranceSamples) finishIfValid() else null
         }
