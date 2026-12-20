@@ -258,6 +258,31 @@ Sources:
 - https://github.com/k2-fsa/sherpa-onnx/issues/2812
 - https://ai.meta.com/research/publications/omnilingual-asr-open-source-multilingual-speech-recognition-for-1600-languages/
 
+## Final candidate comparison update (2026-12-21)
+
+The official Meta model documentation clarifies that Omnilingual has two different decoder families:
+
+- **CTC 300M v2:** supports parallel decoding and is fast, but explicitly has no language conditioning or context examples. The official reference model is 1.3 GiB FP32; sherpa-onnx offers an int8 export around 348 MB. It can only be accepted if automatic language/script selection and code-switching pass NEXA's own tests.
+- **LLM-ASR 300M v2:** supports optional language conditioning, but the model card lists 1,627,603,584 parameters and 6.1 GiB FP32 download size, with ~5 GiB inference VRAM on A100. This is not a realistic default for the current Android target without a separately verified quantized mobile export and memory benchmark.
+
+Sources:
+- Meta model specifications: https://huggingface.co/facebook/omniASR-CTC-300M
+- Official inference guide: https://github.com/facebookresearch/omnilingual-asr/blob/main/src/omnilingual_asr/models/inference/README.md
+- Meta launch explanation: https://ai.meta.com/blog/omnilingual-asr-advancing-automatic-speech-recognition/
+
+The sherpa-onnx Android API is available through JitPack; current official docs show Android dependency `com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5`. Current upstream release notes list a prebuilt Android AAR for sherpa-onnx v2.0.4 at 55.4 MB. Do not assume the older JitPack demo version and newer AAR are API/binary interchangeable; choose one pinned release and compile against it. NEXA is arm64-only today, so the final package should avoid shipping unused ABIs where possible.
+- Android Java/Kotlin API guide: https://k2-fsa.github.io/sherpa/onnx/java-api/android.html
+- Android release assets: https://github.com/k2-fsa/sherpa-onnx/releases
+
+### Current selection stance
+
+For a phone-first, no-paid, one-download experience:
+1. Keep the **one user-visible pack** requirement.
+2. Benchmark the 348 MB Omnilingual CTC int8 single-model candidate first because it best fits one acoustic model and one runtime; its lack of language hint is a hard risk, not a solved problem.
+3. In parallel retain the ~571 MB IndicConformer/NeMo bundle as the fallback candidate; it uses language-specific internal engines but can still be delivered as exactly one atomic pack and one install action.
+4. Do not select the large Omnilingual LLM-ASR model for this Android target unless an actual mobile quantized artifact and measured memory/latency prove viable.
+5. Do not ship any candidate until exact immutable artifact revision, byte counts, SHA-256, license notices, Kotlin API compile, and physical Android 16 multilingual tests pass.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
