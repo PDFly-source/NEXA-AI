@@ -1,6 +1,7 @@
 package ai.nexa.personal.ui
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -110,6 +111,26 @@ fun NexaApp() {
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
     var reactionNote by remember { mutableStateOf("") }
+
+    // Keep Android system Back consistent with the visible in-app navigation.
+    val hasOverlay = showSettings || showType || showProfile || showSelfTest ||
+        showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
+        showReminderDetail || showAutomations || showHeyModal
+    BackHandler(enabled = hasOverlay) {
+        when {
+            showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
+            showReminderDetail -> { showReminderDetail = false; showProfileSettings = true }
+            showProfileSettings -> { showProfileSettings = false; showProfile = true }
+            showSelfTest -> { showSelfTest = false; showProfile = true }
+            showPermissions -> { showPermissions = false; showProfile = true }
+            showReport -> { showReport = false; showProfile = true }
+            showProfile -> showProfile = false
+            showAutomations -> showAutomations = false
+            showSettings -> showSettings = false
+            showType -> showType = false
+            showHeyModal -> showHeyModal = false
+        }
+    }
     var reactionEmoji by remember { mutableStateOf("❤️") }
 
     val accent = Color(accentValue.toInt())
