@@ -7,6 +7,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
+import ai.nexa.personal.core.NexaPrefs
 import java.io.File
 import java.util.zip.ZipInputStream
 
@@ -163,7 +164,13 @@ class NexaWakeWord(private val ctx: Context) {
             val partial = engine.partialResult
             val text = JSONObject(partial).optString("partial", "").lowercase()
             val finalText = JSONObject(engine.finalResult).optString("text", "").lowercase()
-            text.contains("nexa") || finalText.contains("nexa")
+            val sensitivity = NexaPrefs.wakeSensitivity
+            if (sensitivity == "high") {
+                text.contains("nexa") || finalText.contains("nexa")
+            } else {
+                // Normal mode requires the complete wake phrase; High mode accepts the shorter match.
+                text.contains("hey nexa") || finalText.contains("hey nexa")
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "accept failed", t)
             false
