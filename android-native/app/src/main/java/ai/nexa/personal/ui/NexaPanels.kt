@@ -1315,6 +1315,7 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
 @Composable
 internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     val context = LocalContext.current
+    val routineScope = rememberCoroutineScope()
     var routineName by remember { mutableStateOf("") }
     var routineSteps by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
@@ -1444,7 +1445,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                                     } else {
                                         routineRunReport = emptyList()
                                         status = "Running $name…"
-                                        routineJob = rememberCoroutineScope().launch {
+                                        routineJob = routineScope.launch {
                                             val report = mutableListOf<String>()
                                             try {
                                                 steps.forEachIndexed { index, step ->
