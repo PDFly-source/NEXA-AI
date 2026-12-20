@@ -58,8 +58,7 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
                 if (NexaAutomationRules.supportsBackgroundAction(rule.action)) {
                     val result = runCatching { NexaAutomation.route(applicationContext, rule.action) }.getOrNull()
                     if (result != null) {
-                        val failed = listOf("could not", "not available", "not installed", "permission", "failed", "unavailable")
-                            .any { result.contains(it, ignoreCase = true) }
+                        val failed = NexaAutomationRules.isFailureResult(result)
                         history.add("${System.currentTimeMillis()}|${rule.name}|${if (failed) "failed" else "success"}|${result.take(180).replace("|", "/")}")
                         if (!failed) {
                             fired.add(encoded)
