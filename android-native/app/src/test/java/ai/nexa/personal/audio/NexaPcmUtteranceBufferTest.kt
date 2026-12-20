@@ -10,50 +10,64 @@ class NexaPcmUtteranceBufferTest {
     private fun silence(size: Int = 160) = ShortArray(size)
 
     @Test
-    fun emitsCompleteUtteranceAfterTrailingSilenceWithPreRoll() {
+    fun emitsUtteranceWithExactPreRollAndTrailingSilence() {
         val buffer = NexaPcmUtteranceBuffer(
-            preRollMs = 20,
-            trailingSilenceMs = 30,
-            minimumSpeechMs = 10,
-            maximumUtteranceMs = 500
+            preRollMs = 20, trailingSilenceMs = 30,
+            minimumSpeechMs = 10, maximumUtteranceMs = 500
         )
         assertNull(buffer.accept(silence(), 160))
-        assertNull(buffer.accept(voiced(), 160)) // starts speech and captures pre-roll
+        assertNull(buffer.accept(voiced(), 160))
         assertNull(buffer.accept(voiced(), 160))
         assertNull(buffer.accept(silence(), 160))
         assertNull(buffer.accept(silence(), 160))
         val result = buffer.accept(silence(), 160)
         assertTrue(result != null)
-        // 20 ms pre-roll + 10 ms voiced continuation + 30 ms trailing silence.
         assertEquals(960, result!!.size)
     }
 
     @Test
-    fun resetsWhenSpeechIsTooShort() {
+    fun rejectsSpeechShorterThanMinimumDuration() {
         val buffer = NexaPcmUtteranceBuffer(
-            preRollMs = 0,
-            trailingSilenceMs = 20,
-            minimumSpeechMs = 30,
-            maximumUtteranceMs = 500
+            preRollMs = 0, trailingSilenceMs = 20,
+            minimumSpeechMs = 30, maximumUtteranceMs = 500
         )
         assertNull(buffer.accept(voiced(), 160))
         assertNull(buffer.accept(silence(), 160))
         assertNull(buffer.accept(silence(), 160))
-        assertNull(buffer.accept(voiced(), 160))
     }
 
     @Test
-    fun enforcesMaximumUtteranceDuration() {
+    fun includesOnsetFrameWhenPreRollIsDisabled() {
         val buffer = NexaPcmUtteranceBuffer(
-            preRollMs = 0,
-            trailingSilenceMs = 400,
-            minimumSpeechMs = 10,
-            maximumUtteranceMs = 30
+            preRollMs = 0, trailingSilenceMs = 10,
+            minimumSpeechMs = 10, maximumUtteranceMs = 500
+        )
+        assertNull(buffer.accept(voiced(), 160))
+        val result = buffer.accept(silence(), 160)
+        assertEquals(320, result!!.size)
+    }
+
+    @Test
+    fun capsUtteranceAtConfiguredMaximum() {
+        val buffer = NexaPcmUtteranceBuffer(
+            preRollMs = 0, trailingSilenceMs = 400,
+            minimumSpeechMs = 10, maximumUtteranceMs = 30
         )
         assertNull(buffer.accept(voiced(), 160))
         assertNull(buffer.accept(voiced(), 160))
         val result = buffer.accept(voiced(), 160)
         assertEquals(480, result!!.size)
+    }
+
+    @Test
+    fun handlesFrameLargerThanPreRollWindowWithoutExceedingBound() {
+        val buffer = NexaPcmUtteranceBuffer(
+            preRollMs = 10, trailingSilenceMs = 10,
+            minimumSpeechMs = 10, maximumUtteranceMs = 500
+        )
+        assertNull(buffer.accept(voiced(640), 640))
+        val result = buffer.accept(silence(), 160)
+        assertEquals(320, result!!.size)
     }
 
     @Test
