@@ -251,7 +251,7 @@ internal fun SettingsPopover(
                                             "Screen reading"->{if(screenReading){screenReading=false;NexaPrefs.screenReading=false}else if(!access){NexaPerms.openAccessibility(context)}else{screenReading=true;NexaPrefs.screenReading=true}}
                                             "Screen control"->{if(screenControl){screenControl=false;NexaPrefs.screenControl=false}else if(!access){NexaPerms.openAccessibility(context)}else{screenControl=true;NexaPrefs.screenControl=true}}
                                             "Call assistant"->{if(callAssistant){callAssistant=false;NexaPrefs.callAssistant=false}else if(!notifAccess){NexaPerms.openNotificationAccess(context);NexaBus.setStatus("Enable Notification Access, return to NEXA, then enable Call Assistant.")}else{callAssistant=true;NexaPrefs.callAssistant=true}}
-                                            "Notifications"->{if(!notifAccess){NexaPerms.openNotificationAccess(context);NexaBus.setStatus("Enable Notification Access in Android Settings, then return to NEXA.")}else{notificationReading=!notificationReading;NexaPrefs.notificationReading=notificationReading}}
+                                            "Notifications"->{if(notificationReading){notificationReading=false;NexaPrefs.notificationReading=false}else if(!notifAccess){NexaPerms.openNotificationAccess(context);NexaBus.setStatus("Enable Notification Access in Android Settings, then return to NEXA.")}else{notificationReading=true;NexaPrefs.notificationReading=true}}
                                         }
                                     }.padding(11.dp)) {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
