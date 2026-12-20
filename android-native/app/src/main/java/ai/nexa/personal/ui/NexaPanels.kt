@@ -1454,11 +1454,13 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 NexaLocalModelManagerPanel()
                 Spacer(Modifier.height(12.dp))
                 }
-                Text("Tasks with your OK", color = NexaText, fontWeight = FontWeight.SemiBold)
-                Text("WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.", color = NexaMuted, fontSize = 12.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("With Gemini / online AI", color = NexaText, fontWeight = FontWeight.SemiBold)
-                Text("Songs, screen questions, research and reminders can use connected services. Internet and configured provider access may be required.", color = NexaMuted, fontSize = 12.sp)
+                if (selectedTab == "Automations") {
+                    Text("Tasks with your OK", color = NexaText, fontWeight = FontWeight.SemiBold)
+                    Text("WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.", color = NexaMuted, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("With Gemini / online AI", color = NexaText, fontWeight = FontWeight.SemiBold)
+                    Text("Songs, screen questions, research and reminders can use connected services. Internet and configured provider access may be required.", color = NexaMuted, fontSize = 12.sp)
+                }
                 if (status.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(status, color = NexaGreen, fontSize = 12.sp)
