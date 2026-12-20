@@ -246,7 +246,7 @@ internal fun SettingsPopover(
                                     .border(1.dp,if(enabled) accent.copy(alpha=.65f) else Color.White.copy(alpha=.12f),RoundedCornerShape(15.dp))
                                     .clickable {
                                         when(name) {
-                                            "Hey NEXA"->{heyNexa=!heyNexa;NexaPrefs.heyNexa=heyNexa;if(heyNexa){NexaWakeService.start(context);onHeyModal()}else NexaWakeService.stop(context)}
+                                            "Hey NEXA"->{if(heyNexa){heyNexa=false;NexaPrefs.heyNexa=false;NexaWakeService.stop(context)}else{onHeyModal()}}
                                             "Bubble"->{bubble=!bubble;NexaPrefs.bubbleOnHey=bubble;if(bubble&&!NexaPerms.overlay(context)){NexaBus.setStatus("Allow Display over other apps, then return to NEXA");NexaPerms.openOverlay(context)}}
                                             "Show heard"->{showHeard=!showHeard;NexaPrefs.showWhatNexaHeard=showHeard}
                                             "Screen reading"->{if(screenReading){screenReading=false;NexaPrefs.screenReading=false}else if(!access){NexaPerms.openAccessibility(context)}else{screenReading=true;NexaPrefs.screenReading=true}}
