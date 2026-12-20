@@ -96,6 +96,38 @@ Research references:
 - Added `NexaVoiceModelManifestTest` for the canonical single-model identity, rejection of language-specific model IDs, HTTPS-only URLs, required revision/license, SHA-256 shape, and model-size bounds.
 - These are unit-test source additions only. They have not been executed in CI or on a device in this workflow.
 
+## Assamese quality gate — Whisper is not approved (2026-12-20)
+
+A source review found a material risk that the earlier "one GGML model for all three languages" assumption does not satisfy the user's Assamese quality requirement:
+
+- OpenAI Whisper maintainer guidance says Whisper is not practically usable for Assamese in the reported low-resource-language discussion: https://github.com/openai/whisper/discussions/1791
+- A separate 30-clip Assamese evaluation reports very poor Large-v3 results; this is third-party evidence, not a NEXA benchmark: https://inferenceapis.com/speech-to-text/assamese
+- Therefore, Whisper's `as` language token and successful JNI compilation must not be treated as evidence of acceptable Assamese transcription.
+
+### Better candidate for one user-facing download
+
+Research found an Android-oriented sherpa-onnx model repository that documents:
+- Assamese and Hindi via language-specific, CTC-masked AI4Bharat IndicConformer int8 exports, sharing a common Indic token file;
+- English via an int8 NVIDIA NeMo Fast-Conformer CTC export;
+- direct Kotlin/Android use through sherpa-onnx `OfflineRecognizer`;
+- on-device operation after download, with no network required for inference;
+- repository metadata marked Apache-2.0, while the documented source-model attributions include AI4Bharat MIT and NVIDIA NeMo CC-BY-4.0.
+
+Reference: https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
+
+This can still meet the product requirement of **one installable NEXA voice pack**: one owner-visible download/install action and one verified archive containing the required English, Hindi, and Assamese assets plus their token/config files. The archive may contain different internal language engines; the user must never be asked to install three separate packs. One microphone owner and one voice-session API remain mandatory, with language routing inside that session.
+
+### Decision and remaining verification
+
+- Do not publish or activate a Whisper-only manifest for English/Hindi/Assamese.
+- Treat the sherpa-onnx multi-engine archive as the leading candidate, not yet approved.
+- Before implementation, pin a full repository commit, enumerate only the required files, independently verify each file's exact byte count and SHA-256, preserve all source licenses/attributions, and assemble a single deterministic archive with its own SHA-256.
+- Verify whether the published English and Indic model files support the same expected PCM format and streaming/endpointing behavior through the Android AAR version selected by NEXA.
+- Add CI checks for archive contents, per-file hashes, and license notices. Do not download the entire 10+ GB upstream repository.
+- Benchmark English, Hindi, and Assamese on the Android 16 target handset in airplane mode. No quality or performance claim is accepted from a model card alone.
+
+This is a correction to the model-selection direction, not a completed model pack or runtime integration. The existing Whisper JNI compile spike may remain useful research, but the user-facing one-pack implementation should not proceed with Whisper as the Assamese engine unless NEXA's own measured tests overturn the evidence above.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
