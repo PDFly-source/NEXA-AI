@@ -37,11 +37,16 @@ class NexaTts(context: Context) {
     fun prepare() {
         if (tts != null) return
         tts = TextToSpeech(app) { status ->
-            ready = status == TextToSpeech.SUCCESS
-            if (ready) {
-                applyVoice(lang, gender)
-            } else {
-                main.post { finish(generation, false) }
+            main.post {
+                ready = status == TextToSpeech.SUCCESS
+                if (ready) {
+                    applyVoice(lang, gender)
+                    // Streaming can begin before Android finishes loading its TTS engine.
+                    // Drain any sentences that arrived during initialization immediately.
+                    if (queue.isNotEmpty() && !utteranceInFlight) speakNext(generation)
+                } else {
+                    finish(generation, false)
+                }
             }
         }
     }
