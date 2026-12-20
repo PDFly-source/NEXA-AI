@@ -1421,20 +1421,26 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                                 if (mediaImage == null) {
                                     imageProxy.close()
                                 } else {
-                                    val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                                    detector.process(input)
-                                        .addOnSuccessListener { detected ->
-                                            if (!cameraDisposed.get()) {
-                                                val summary = if (detected.isEmpty()) "No object detected" else detected.joinToString(" · ") { obj ->
-                                                    obj.labels.firstOrNull()?.text ?: "Object"
-                                                }.take(100)
-                                                visionStatus = "$summary (${detected.size})"
+                                    try {
+                                        val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                        detector.process(input)
+                                            .addOnSuccessListener { detected ->
+                                                if (!cameraDisposed.get()) {
+                                                    val summary = if (detected.isEmpty()) "No object detected" else detected.joinToString(" · ") { obj ->
+                                                        obj.labels.firstOrNull()?.text ?: "Object"
+                                                    }.take(100)
+                                                    visionStatus = "$summary (${detected.size})"
+                                                }
                                             }
-                                        }
-                                        .addOnFailureListener { error ->
-                                            if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
-                                        }
-                                        .addOnCompleteListener { imageProxy.close() }
+                                            .addOnFailureListener { error ->
+                                                if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
+                                            }
+                                            .addOnCompleteListener { imageProxy.close() }
+                                    } catch (error: Exception) {
+                                        // ML Kit can fail before returning a Task; never leak the camera frame.
+                                        imageProxy.close()
+                                        if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
+                                    }
                                 }
                             }
                             provider.unbindAll()
