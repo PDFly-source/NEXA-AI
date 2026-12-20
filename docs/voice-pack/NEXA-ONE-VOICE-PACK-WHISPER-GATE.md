@@ -115,6 +115,13 @@ The existing `NexaAudio` PCM callback and `NexaWakeService` single microphone/se
 
 No native source or Gradle dependency was changed in this spike because a naive CMake integration risks a GGML target/API collision. The upstream revision above is not yet a pinned production dependency. No model URL, license, checksum, APK, or device-performance claim is introduced by this research.
 
+## Microphone ownership correction (2026-12-20)
+
+- Refactored `NexaWhisperOfflineSession` to accept PCM frames through `acceptPcmFrame` instead of constructing its own `NexaAudio` / `AudioRecord`.
+- This makes the future integration boundary explicit: `NexaWakeService` remains the sole microphone/session owner and can forward its existing 16 kHz PCM callback into the offline recognizer.
+- The session owns only bounded utterance segmentation and serialized Whisper inference. It does not start or stop microphone capture.
+- This is an ownership-safety correction, not end-to-end integration. `NexaWakeService` still uses Vosk for passive wake detection and Android `SpeechRecognizer` for its recognizer fallback; both must be deliberately migrated and regression-tested before the one-pack feature is complete.
+
 ## PCM utterance buffering groundwork (2026-12-20)
 
 - Added `NexaPcmUtteranceBuffer`, a bounded 16 kHz mono PCM segmenter with configurable pre-roll, trailing-silence termination, minimum speech duration, and a hard maximum utterance duration.
