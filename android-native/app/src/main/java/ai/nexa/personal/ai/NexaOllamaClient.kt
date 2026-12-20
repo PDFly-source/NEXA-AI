@@ -67,15 +67,15 @@ object NexaOllamaClient {
                 continue
             }
             when (raw[i++]) {
-                34 -> out.append(34.toChar())
-                92 -> out.append(92.toChar())
-                47 -> out.append('/'.toChar())
-                98 -> out.append(8.toChar())
-                102 -> out.append(12.toChar())
-                110 -> out.append(10.toChar())
-                114 -> out.append(13.toChar())
-                116 -> out.append(9.toChar())
-                117 -> {
+                '"' -> out.append('"')
+                '\\' -> out.append('\\')
+                '/' -> out.append('/')
+                'b' -> out.append(8.toChar())
+                'f' -> out.append(12.toChar())
+                'n' -> out.append(10.toChar())
+                'r' -> out.append(13.toChar())
+                't' -> out.append(9.toChar())
+                'u' -> {
                     if (i + 4 <= raw.length) {
                         val code = raw.substring(i, i + 4).toIntOrNull(16)
                         if (code != null) {
@@ -89,6 +89,7 @@ object NexaOllamaClient {
         }
         return out.toString()
     }
+
     fun chat(system: String, prompt: String, onToken: (String) -> Unit = {}): String? {
         val base = endpoint() ?: run {
             Log.w(TAG, "Ollama endpoint rejected; use HTTPS, or loopback HTTP for local testing")
