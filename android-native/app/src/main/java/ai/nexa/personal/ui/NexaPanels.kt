@@ -1414,12 +1414,9 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                     val previewView = PreviewView(ctx).apply {\n                        scaleType = PreviewView.ScaleType.FILL_CENTER\n                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE\n                    }
                     val providerFuture = ProcessCameraProvider.getInstance(ctx)
                     providerFuture.addListener({
-                        runCatching {
+                        try {
                             val provider = providerFuture.get()
-                            if (cameraDisposed.get()) {
-                                provider.unbindAll()
-                                return@runCatching
-                            }
+                            if (cameraDisposed.get()) return@addListener
                             cameraProvider = provider
                             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                             val analysis = ImageAnalysis.Builder()
@@ -1458,7 +1455,9 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                             }
                             provider.unbindAll()
                             provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-                        }.onFailure { error -> visionStatus = "Camera could not start: ${error.localizedMessage ?: "unknown error"}" }
+                        } catch (error: Exception) {
+                            if (!cameraDisposed.get()) visionStatus = "Camera could not start: ${error.localizedMessage ?: error.javaClass.simpleName}. Check camera access and close other camera apps."
+                        }
                     }, ContextCompat.getMainExecutor(ctx))
                     previewView
                 }
