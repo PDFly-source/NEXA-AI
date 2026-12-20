@@ -1916,10 +1916,12 @@ internal fun NexaReferenceProfileScreen(
         }
     }
     DisposableEffect(Unit) { onDispose { NexaGeminiTtsPreview.stop() } }
-    val voices = listOf(
-        "Male" to listOf("Classic" to "male_classic", "Deep" to "male_deep", "Fun" to "male_fun"),
-        "Female" to listOf("Classic" to "female_classic", "Sweet" to "female_sweet", "Playful" to "female_playful", "Bold" to "female_bold")
-    )
+    var voiceGender by remember { mutableStateOf(if (NexaPrefs.voiceGender.equals("male", true)) "Male" else "Female") }
+    val voices = if (voiceGender == "Male") {
+        listOf("Classic" to "male_classic", "Deep" to "male_deep", "Fun" to "male_fun")
+    } else {
+        listOf("Classic" to "female_classic", "Sweet" to "female_sweet", "Playful" to "female_playful", "Bold" to "female_bold")
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFF04040A)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp)) {
         SheetHeader("Profile & Memory", Color(0xFF22D3EE), onClose)
         Spacer(Modifier.height(5.dp))
@@ -1941,34 +1943,73 @@ internal fun NexaReferenceProfileScreen(
         }
         Spacer(Modifier.height(14.dp))
         Label("Voice")
-        voices.forEach { (group, options) ->
-            Text(group, color=NexaText, fontSize=12.sp, fontWeight=FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                options.forEach { (label, id) ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(voice==id) Color(0xFF123B3A) else Color(0xFF171B22)).border(1.dp, if(voice==id) Color(0xFF22D3EE) else Color.White.copy(alpha=.1f), RoundedCornerShape(12.dp)).padding(7.dp), horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(label, color=NexaText, fontSize=10.sp)
-                        Text(if(voice==id) "Selected" else "Select", color=Color(0xFF22D3EE), fontSize=9.sp, modifier=Modifier.clickable { voice=id; NexaPrefs.voicePreset=id; NexaPrefs.voiceGender=if(id.startsWith("male")) "male" else "female" }.padding(4.dp))
-                        Text("▶", color=Color(0xFF22D3EE), fontSize=12.sp, modifier=Modifier.clickable {
-                            NexaPrefs.voicePreset=id
-                            NexaPrefs.voiceGender=if(id.startsWith("male")) "male" else "female"
-                            voice=id
-                            val selectedVoice = when(id) {
-                                "male_classic" -> "Puck"; "male_deep" -> "Charon"; "male_fun" -> "Fenrir"
-                                "female_classic" -> "Kore"; "female_sweet" -> "Aoede"; "female_playful" -> "Leda"; else -> "Zephyr"
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.055f))
+                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Male", "Female").forEach { gender ->
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (voiceGender == gender) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable {
+                            voiceGender = gender
+                            NexaPrefs.voiceGender = gender.lowercase()
+                            val valid = if (gender == "Male") listOf("male_classic", "male_deep", "male_fun")
+                                else listOf("female_classic", "female_sweet", "female_playful", "female_bold")
+                            if (voice !in valid) {
+                                voice = valid.first()
+                                NexaPrefs.voicePreset = voice
                             }
-                            if(apiKey.isBlank()) previewStatus="API Key is required for voice preview."
-                            else {
-                                busy=true; previewStatus="Generating $label preview…"
-                                scope.launch {
-                                    previewStatus=withContext(Dispatchers.IO) { NexaGeminiTtsPreview.speak(apiKey.trim(), "Hello. I am NEXA, your personal assistant, created by PKD Developer.", selectedVoice) }
-                                    busy=false
-                                }
-                            }
-                        }.padding(3.dp))
-                    }
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(gender, color = if (voiceGender == gender) NexaText else NexaMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
-            Spacer(Modifier.height(7.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            voices.forEach { (label, id) ->
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                        .background(if (voice == id) Color(0xFF34D399).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.055f))
+                        .border(1.dp, if (voice == id) Color(0xFF34D399).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                        .padding(vertical = 10.dp, horizontal = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(label, color = NexaText, fontSize = 11.sp, textAlign = TextAlign.Center)
+                    Text(if (voice == id) "Selected" else "Select", color = if (voice == id) Color(0xFF6EE7B7) else NexaMuted, fontSize = 9.sp,
+                        modifier = Modifier.clickable {
+                            voice = id
+                            NexaPrefs.voicePreset = id
+                            NexaPrefs.voiceGender = voiceGender.lowercase()
+                        }.padding(vertical = 4.dp))
+                    Text("▶ Preview", color = Color(0xFF06B6D4), fontSize = 10.sp, modifier = Modifier.clickable {
+                        voice = id
+                        NexaPrefs.voicePreset = id
+                        NexaPrefs.voiceGender = voiceGender.lowercase()
+                        val selectedVoice = when(id) {
+                            "male_classic" -> "Puck"; "male_deep" -> "Charon"; "male_fun" -> "Fenrir"
+                            "female_classic" -> "Kore"; "female_sweet" -> "Aoede"; "female_playful" -> "Leda"; else -> "Zephyr"
+                        }
+                        if(apiKey.isBlank()) previewStatus = "API Key is required for voice preview."
+                        else {
+                            busy = true
+                            previewStatus = "Generating $label preview…"
+                            scope.launch {
+                                previewStatus = withContext(Dispatchers.IO) {
+                                    NexaGeminiTtsPreview.speak(apiKey.trim(), "Hello. I am NEXA, your personal assistant, created by PKD Developer.", selectedVoice)
+                                }
+                                busy = false
+                            }
+                        }
+                    }.padding(top = 3.dp))
+                }
+            }
         }
         if(previewStatus.isNotBlank()) Text(previewStatus, color=if(previewStatus.startsWith("Preview played")) NexaGreen else NexaMuted, fontSize=10.sp)
         Spacer(Modifier.height(10.dp))
