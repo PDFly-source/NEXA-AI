@@ -75,10 +75,15 @@ object NexaWakeModel {
             onProgress(100)
             return true
         }
+        val modelRoot = root(ctx)
+        if (!modelRoot.exists() && !modelRoot.mkdirs()) {
+            Log.w(TAG, "could not create model directory")
+            return false
+        }
         val archivePart = File(ctx.cacheDir, "$MODEL_NAME.zip.part")
         val archive = File(ctx.cacheDir, "$MODEL_NAME.zip")
-        val staging = File(root(ctx), "$MODEL_NAME.installing")
-        val backup = File(root(ctx), "$MODEL_NAME.previous")
+        val staging = File(modelRoot, "$MODEL_NAME.installing")
+        val backup = File(modelRoot, "$MODEL_NAME.previous")
         try {
             archivePart.delete()
             archive.delete()
