@@ -4,6 +4,10 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import ai.nexa.personal.core.NexaPrefs
 import java.util.concurrent.CopyOnWriteArrayList
@@ -12,12 +16,19 @@ import java.util.concurrent.CopyOnWriteArrayList
 class NexaNotificationListener : NotificationListenerService() {
     private var callerAnnouncer: TextToSpeech? = null
     private var lastAnnouncedCallKey: String? = null
+    private var ttsReady = false
+    private var pendingAnnouncement: String? = null
 
     override fun onCreate() {
         super.onCreate()
         NexaPrefs.init(this)
         callerAnnouncer = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) callerAnnouncer?.language = Locale.getDefault()
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                callerAnnouncer?.language = Locale.getDefault()
+                pendingAnnouncement?.let { speakCaller(it) }
+                pendingAnnouncement = null
+            }
         }
     }
 
@@ -25,6 +36,8 @@ class NexaNotificationListener : NotificationListenerService() {
         callerAnnouncer?.stop()
         callerAnnouncer?.shutdown()
         callerAnnouncer = null
+        ttsReady = false
+        pendingAnnouncement = null
         super.onDestroy()
     }
 
@@ -45,12 +58,34 @@ class NexaNotificationListener : NotificationListenerService() {
         // Opt-in: announce only caller text already exposed by Android's call notification.
         // This does not read call logs, record audio, or control the phone call.
         if (isCall && NexaPrefs.callAssistant && lastAnnouncedCallKey != sbn.key) {
-            lastAnnouncedCallKey = sbn.key
-            val caller = sequenceOf(title, text).firstOrNull { value ->
-                value.isNotBlank() && !value.equals("Incoming call", ignoreCase = true) && !value.equals("Ongoing call", ignoreCase = true)
-            } ?: "an unknown number"
-            callerAnnouncer?.speak("Incoming call from $caller", TextToSpeech.QUEUE_FLUSH, null, "nexa-incoming-call")
+            val rawCaller = sequenceOf(title, text).firstOrNull { value ->
+                value.isNotBlank() && !value.equals("Incoming call", ignoreCase = true) &&
+                    !value.equals("Ongoing call", ignoreCase = true) && !value.equals("Call in progress", ignoreCase = true)
+            }
+            if (rawCaller != null) {
+                lastAnnouncedCallKey = sbn.key
+                val caller = resolveContactName(rawCaller) ?: rawCaller
+                if (ttsReady) speakCaller(caller) else pendingAnnouncement = caller
+            }
         }
+    }
+
+    private fun speakCaller(caller: String) {
+        try {
+            callerAnnouncer?.speak("Incoming call from $caller", TextToSpeech.QUEUE_FLUSH, null, "nexa-incoming-call")
+        } catch (_: Exception) { }
+    }
+
+    /** Resolve a phone number only when the owner granted Contacts permission. */
+    private fun resolveContactName(value: String): String? {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+        val number = Regex("""\\+?[0-9][0-9 ()-]{5,}[0-9]""").find(value)?.value ?: return null
+        return try {
+            val uri = android.net.Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number))
+            contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            }
+        } catch (_: SecurityException) { null } catch (_: Exception) { null }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
