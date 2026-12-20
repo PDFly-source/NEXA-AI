@@ -1756,6 +1756,34 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     }.padding(12.dp), contentAlignment = Alignment.Center) {
                     Text("Save automation", color = NexaText, fontWeight = FontWeight.SemiBold)
                 }
+                val executionHistory = NexaPrefs.smartRuleHistory.reversed()
+                Text("RECENT EXECUTION HISTORY", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 12.dp))
+                if (executionHistory.isEmpty()) {
+                    Text("No automation runs recorded yet.", color = NexaMuted, fontSize = 11.sp)
+                } else {
+                    executionHistory.take(8).forEach { record ->
+                        val parts = record.split("|", limit = 4)
+                        if (parts.size == 4) {
+                            val timeLabel = runCatching {
+                                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                                    .format(java.util.Date(parts[0].toLong()))
+                            }.getOrDefault("Recent")
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(parts[1], color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("$timeLabel · ${parts[3]}", color = NexaMuted, fontSize = 9.sp, maxLines = 2)
+                                }
+                                Text(parts[2].uppercase(), color = if (parts[2] == "success") Color(0xFF63D9A0) else NexaAmber,
+                                    fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Text("Clear history", color = NexaMuted, fontSize = 10.sp, modifier = Modifier.clickable {
+                        NexaPrefs.smartRuleHistory = emptyList()
+                        status = "Automation history cleared."
+                    }.padding(vertical = 6.dp))
+                }
                 if (smartRules.isNotEmpty()) {
                     Text("SAVED AUTOMATIONS · BACKGROUND EVALUATION", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 12.dp))
