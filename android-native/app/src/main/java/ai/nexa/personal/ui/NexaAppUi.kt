@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -203,6 +204,7 @@ fun NexaApp() {
     }
 
     CompositionLocalProvider(LocalNexaAccent provides accent) {
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = accent, tertiary = accent)) {
     Box(modifier = Modifier.fillMaxSize().background(NexaBackground)) {
         AmbientGlow(accent = accent, state = state)
 
@@ -452,6 +454,7 @@ fun NexaApp() {
                 onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
             )
         }
+    }
     }
     }
 }
