@@ -315,8 +315,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 }
             }
             WakeSetupRow("⏻","Hey NEXA switch on","Keeps Hey NEXA active across restarts",NexaPrefs.heyNexa) {
-                NexaPrefs.heyNexa=!NexaPrefs.heyNexa
-                if(NexaPrefs.heyNexa && mic && modelReady) NexaWakeService.start(context) else if(!NexaPrefs.heyNexa) NexaWakeService.stop(context)
+                if (NexaPrefs.heyNexa) { NexaPrefs.heyNexa=false; NexaWakeService.stop(context) } else if (mic && modelReady && notices) { NexaPrefs.heyNexa=true; NexaWakeService.start(context) } else { NexaBus.setStatus("Enable microphone and notifications, then download the voice model before turning on Hey NEXA.") }
             }
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning) {
                 if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
@@ -390,8 +389,8 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
             Text("Caller announcement requires Notification Access and the Android phone-state permission. Answer/reject/speaker control is not included until a dedicated supported call-handling service is implemented and tested.",color=NexaMuted,fontSize=10.sp)
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()){
                 Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
-                Text("Turn on Call assistant",color=if(phoneState&&contacts&&overlay&&notifications)accent else NexaMuted,
-                    modifier=Modifier.clickable(enabled=phoneState&&contacts&&overlay&&notifications){NexaPrefs.callAssistant=true;NexaBus.setStatus("Call Assistant enabled: caller announcements use Android call notifications. Answer/reject is not available.");onRefresh();onClose()}.padding(12.dp))
+                Text("Turn on Call assistant",color=if(phoneState&&notifications)accent else NexaMuted,
+                    modifier=Modifier.clickable(enabled=phoneState&&notifications){NexaPrefs.callAssistant=true;NexaBus.setStatus("Call Assistant enabled: caller announcements use Android call notifications. Answer/reject is not available.");onRefresh();onClose()}.padding(12.dp))
             }
         }
     }
