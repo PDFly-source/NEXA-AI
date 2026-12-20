@@ -7,6 +7,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -28,7 +29,17 @@ data class NexaVoiceModelManifest(
     init {
         require(modelId == MODEL_ID) { "Only the single NEXA ONE model is supported" }
         require(revision.matches(Regex("[a-fA-F0-9]{40,64}"))) { "Revision must be a pinned 40-64 character commit hash" }
-        require(sourceUrl.startsWith("https://", ignoreCase = true)) { "Model URL must use HTTPS" }
+        val parsedUrl = try {
+            URI(sourceUrl)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Model URL must be a valid HTTPS URI")
+        }
+        require(
+            parsedUrl.scheme.equals("https", ignoreCase = true) &&
+                !parsedUrl.host.isNullOrBlank() &&
+                parsedUrl.userInfo == null &&
+                parsedUrl.fragment == null
+        ) { "Model URL must be HTTPS with a host and no embedded credentials or fragment" }
         require(license.matches(Regex("[A-Za-z0-9.+-]{2,64}")) && license != "review-required") { "A concrete license identifier is required" }
         require(expectedBytes in 1..MAX_MODEL_BYTES) { "Invalid model size" }
         require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "A pinned SHA-256 is required" }
