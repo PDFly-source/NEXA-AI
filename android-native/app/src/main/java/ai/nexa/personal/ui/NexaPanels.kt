@@ -323,7 +323,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
             }
             WakeSetupRow("⇩","Legacy English wake engine (temporary)",if(modelReady)"Legacy Vosk model installed · English wake only" else "Temporary compatibility engine · not the multilingual pack",modelReady) { NexaBus.setStatus("The legacy English-only Vosk engine is temporary. The single English + Hindi + Assamese Whisper pack is specified but not yet installed.") }
-            if (!modelReady) WakeModelDownload(context)
+            if (!modelReady) Text("The unified multilingual pack is not downloadable yet. The legacy English-only installer is intentionally hidden so NEXA does not offer a separate language pack. Wake listening becomes available after the single shared Whisper pack is integrated.", color = Color(0xFFFFC66D), fontSize = 11.sp)
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
             WakeSetupRow("♧","Notifications","Lets NEXA keep listening reliably and notify you when needed",notices) { NexaPerms.fix(context,"notifications") }
