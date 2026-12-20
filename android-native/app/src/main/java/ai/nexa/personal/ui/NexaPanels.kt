@@ -1361,7 +1361,20 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        visionStatus = if (it) "Starting live camera…" else "Camera permission denied. Allow Camera in Android Settings to use Live Vision."
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
         .background(Color(0xFF071317)).border(1.dp, Color(0xFF22D3EE).copy(alpha = .35f), RoundedCornerShape(18.dp)).padding(12.dp)) {
@@ -1398,7 +1411,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(14.dp)),
                 factory = { ctx ->
-                    val previewView = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+                    val previewView = PreviewView(ctx).apply {\n                        scaleType = PreviewView.ScaleType.FILL_CENTER\n                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE\n                    }
                     val providerFuture = ProcessCameraProvider.getInstance(ctx)
                     providerFuture.addListener({
                         runCatching {
@@ -1451,7 +1464,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                 }
             )
             Text(visionStatus, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-            Text("On-device ML Kit object detection · camera frames are processed locally.", color = NexaMuted, fontSize = 9.sp)
+            Text("Live preview and ML Kit object detection run on-device; camera frames are not uploaded.", color = NexaMuted, fontSize = 9.sp)
         } else {
             Text("Camera permission is required for live vision.", color = NexaMuted, fontSize = 12.sp)
             Text("Grant camera permission", color = Color(0xFF22D3EE), modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
