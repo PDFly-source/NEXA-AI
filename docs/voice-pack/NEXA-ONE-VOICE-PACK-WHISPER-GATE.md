@@ -136,3 +136,10 @@ The JVM test source now covers voiced pre-roll, minimum speech rejection, zero-p
 ## Speech-onset preservation correction (2026-12-20)
 
 A further edge-case review found that a voiced first read larger than the pre-roll window must not be truncated to the pre-roll duration. Pre-roll now stores only frames classified as silence before onset; when speech starts, the complete onset frame is appended separately. This preserves the user's first phoneme even when an AudioRecord read is larger than the pre-roll window. A regression test now expects the complete 40 ms onset plus 10 ms trailing silence. The PCM helper remains unconnected to the live microphone pipeline until the Whisper runtime and lifecycle are ready.
+
+
+## GGML compatibility source audit (2026-12-20)
+
+A follow-up audit compared the exact candidate Whisper and NEXA llama.cpp revisions. The Whisper top-level CMake uses the existing parent `ggml` target when present; it does not add a second GGML directory in that case. A scan of candidate `src/whisper.cpp` found 104 distinct GGML call names, all with declarations in the five checked llama.cpp public headers. This is only a source-level declaration signal: it does not prove full translation-unit coverage, struct/enum compatibility, ABI, or successful Android linking. See `docs/voice-pack/WHISPER-GGML-COMPATIBILITY-AUDIT.md` for exact revisions, scope, and the required native compile/link proof.
+
+Decision: proceed to a disposable shared-GGML Android CMake build harness. Keep JNI implementation and voice-path replacement blocked until that build and link probe pass.
