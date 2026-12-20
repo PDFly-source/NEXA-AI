@@ -173,7 +173,7 @@ internal fun SettingsPopover(
     var bubbleAutoClose by remember(tick) { mutableStateOf(NexaPrefs.bubbleAutoCloseMinutes) }
     val access = NexaPerms.accessibility(context)
     val controls = listOf("Hey NEXA" to "Wake word", "Bubble" to "Floating control", "Show heard" to "Speech under orb",
-        "Screen reading" to "Read visible screen", "Screen control" to "Tap and type", "Call assistant" to "Answer by voice",
+        "Screen reading" to "Read visible screen", "Screen control" to "Tap and type", "Call assistant" to "Caller alerts by voice",
         "Notifications" to "Read & music")
     SheetScrim(onClose = onClose) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
