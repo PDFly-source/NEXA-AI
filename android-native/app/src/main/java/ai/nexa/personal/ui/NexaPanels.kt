@@ -148,8 +148,17 @@ internal fun SettingsPopover(
     val accessibilityAllowed = NexaPerms.accessibility(context)
 
     SheetScrim(onClose = onClose) {
-        GlassCard(modifier = Modifier.fillMaxWidth(0.92f), accent = accent) {
-            Column {
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(0.92f).heightIn(max = maxHeight * 0.94f),
+                accent = accent
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                ) {
                 SheetHeader("Settings", accent, onClose)
                 Spacer(Modifier.height(8.dp))
 
@@ -293,6 +302,7 @@ internal fun SettingsPopover(
                     if (on && !NexaPerms.notificationAccess(context)) {
                         NexaPerms.openNotificationAccess(context)
                     }
+                }
                 }
             }
         }
