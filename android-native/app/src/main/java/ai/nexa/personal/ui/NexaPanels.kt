@@ -306,7 +306,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             Text("The downloaded wake-word pack detects the English phrase 'Hey NEXA' locally. Microphone audio is analysed on this device and is not saved or sent by the wake detector. Android shows the microphone indicator; continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
-            Text("Wake phrase language: English (US). Assamese and Hindi wake-word detection are not included in this pack. Your separate assistant conversation language setting does not change the wake-word model.",color=Color(0xFFFFC66D),fontSize=11.sp)
+            Text("Wake phrase language: English (US). Hindi and Assamese wake-word packs are not installed or selectable yet. Your assistant conversation language does not change the wake-word model. Android may stop microphone listening after reboot; tap the NEXA resume notification to start it again.",color=Color(0xFFFFC66D),fontSize=11.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
                 Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
@@ -316,7 +316,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     Choice("High",sensitivity=="high"){sensitivity="high";NexaPrefs.wakeSensitivity="high"}
                 }
             }
-            WakeSetupRow("⏻","Hey NEXA switch on","Keeps Hey NEXA active across restarts",NexaPrefs.heyNexa) {
+            WakeSetupRow("⏻","Hey NEXA switch on","Keeps the listener enabled; after a reboot, tap the NEXA resume notification to start listening again.",NexaPrefs.heyNexa) {
                 if (NexaPrefs.heyNexa) { NexaPrefs.heyNexa=false; NexaWakeService.stop(context) } else if (mic && modelReady && notices) { NexaPrefs.heyNexa=true; NexaWakeService.start(context) } else { NexaBus.setStatus("Enable microphone and notifications, then download the voice model before turning on Hey NEXA.") }
             }
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning) {
