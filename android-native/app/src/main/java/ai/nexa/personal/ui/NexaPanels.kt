@@ -305,7 +305,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             SheetHeader("Turn on Hey NEXA",accent,onClose)
             Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
-            Text("NEXA listens on your phone for 'Hey NEXA'. Audio is analysed on-device and is not saved or sent. Your phone shows the mic indicator and uses some battery.",color=NexaMuted,fontSize=12.sp)
+            Text("The downloaded wake-word pack detects the English phrase 'Hey NEXA' locally. Microphone audio is analysed on this device and is not saved or sent by the wake detector. Android shows the microphone indicator; continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
+            Text("Wake phrase language: English (US). Assamese and Hindi wake-word detection are not included in this pack. Your separate assistant conversation language setting does not change the wake-word model.",color=Color(0xFFFFC66D),fontSize=11.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
                 Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
@@ -321,7 +322,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning) {
                 if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
             }
-            WakeSetupRow("⇩","Voice model downloaded","About 50 MB (needs internet once)",modelReady) { NexaBus.setStatus("Use the Download voice model control below.") }
+            WakeSetupRow("⇩","English (US) offline wake model",if(modelReady)"Installed on this phone · works offline" else "About 50 MB · internet needed for first download",modelReady) { NexaBus.setStatus(if(modelReady) "English (US) wake model is installed." else "Download the English (US) wake model below. Keep NEXA open until verification finishes.") }
             if (!modelReady) WakeModelDownload(context)
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
@@ -1330,7 +1331,8 @@ internal fun WakeModelDownload(context: Context) {
                             if (ok) {
                                 progress = 100
                                 NexaPrefs.wakeModelReady = true
-                                NexaWakeService.start(context)
+                                if (NexaPrefs.heyNexa) NexaWakeService.start(context)
+                                else NexaBus.setStatus("Wake model installed. Turn on Hey NEXA when you are ready.")
                             } else {
                                 progress = -1
                                 failed = true
