@@ -81,10 +81,22 @@ class NexaPcmUtteranceBuffer(
     }
 
     private fun addPreRoll(frame: Frame) {
-        preRoll.addLast(frame)
-        preRollSamples += frame.samples.size
+        if (preRollLimitSamples == 0) return
+        val bounded = if (frame.samples.size > preRollLimitSamples) {
+            Frame(frame.samples.copyOfRange(frame.samples.size - preRollLimitSamples, frame.samples.size), frame.voiced)
+        } else frame
+        preRoll.addLast(bounded)
+        preRollSamples += bounded.samples.size
         while (preRoll.isNotEmpty() && preRollSamples > preRollLimitSamples) {
-            preRollSamples -= preRoll.removeFirst().samples.size
+            val excess = preRollSamples - preRollLimitSamples
+            val first = preRoll.removeFirst()
+            if (first.samples.size > excess) {
+                val retained = first.samples.copyOfRange(excess, first.samples.size)
+                preRoll.addFirst(Frame(retained, first.voiced))
+                preRollSamples -= excess
+            } else {
+                preRollSamples -= first.samples.size
+            }
         }
     }
 
