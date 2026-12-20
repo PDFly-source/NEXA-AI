@@ -18,20 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - name: Checkout NEXA with pinned llama.cpp submodule
+      - name: Checkout NEXA
+        uses: actions/checkout@v4
+
+      - name: Check out exact pinned llama.cpp revision
         uses: actions/checkout@v4
         with:
-          submodules: recursive
-
-      - name: Verify NEXA llama.cpp pin
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f android-native/llama.cpp/CMakeLists.txt
-          actual="$(git -C android-native/llama.cpp rev-parse HEAD)"
-          expected="a537382b2dbc91d3b8bb15c33c0b0b813299b0e0"
-          echo "llama.cpp: $actual"
-          test "$actual" = "$expected"
+          repository: ggml-org/llama.cpp
+          ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
+          path: android-native/llama.cpp
+          persist-credentials: false
 
       - name: Checkout pinned whisper.cpp
         shell: bash
