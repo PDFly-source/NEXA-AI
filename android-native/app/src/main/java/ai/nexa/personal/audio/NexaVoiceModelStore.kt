@@ -55,8 +55,16 @@ data class NexaVoiceModelManifest(
 /**
  * Installs exactly one app-private model. A partial or unverified file is never made active.
  * The store does not silently fall back to Android SpeechRecognizer or a cloud endpoint.
+ *
+ * The connection factory is injectable for deterministic lifecycle tests. Production callers
+ * use the default HTTPS URLConnection implementation.
  */
-class NexaVoiceModelStore(context: Context) {
+class NexaVoiceModelStore internal constructor(
+    context: Context,
+    private val openConnection: (URL) -> HttpURLConnection = { url ->
+        url.openConnection() as? HttpURLConnection ?: error("Unsupported model connection")
+    }
+) {
     private val filesRoot = context.filesDir.canonicalFile
     private val root = File(filesRoot, "nexa-one").canonicalFile
     private val active = File(root, NexaVoiceModelManifest.FILE_NAME)
@@ -89,8 +97,7 @@ class NexaVoiceModelStore(context: Context) {
 
         var connection: HttpURLConnection? = null
         try {
-            connection = URL(manifest.sourceUrl).openConnection() as? HttpURLConnection
-                ?: error("Unsupported model connection")
+            connection = openConnection(URL(manifest.sourceUrl))
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             connection.instanceFollowRedirects = false
