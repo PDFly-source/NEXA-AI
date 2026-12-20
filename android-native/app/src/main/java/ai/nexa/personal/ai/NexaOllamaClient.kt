@@ -49,7 +49,15 @@ object NexaOllamaClient {
         }
     }
 
-    fun chat(system: String, prompt: String): String? {
+    /** Extract one text delta from Ollama's newline-delimited /api/chat stream. */
+    internal fun parseStreamLine(line: String): String? = try {
+        val root = JSONObject(line)
+        root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+
+    fun chat(system: String, prompt: String, onToken: (String) -> Unit = {}): String? {
         val base = endpoint() ?: run {
             Log.w(TAG, "Ollama endpoint rejected; use HTTPS, or loopback HTTP for local testing")
             return null
@@ -62,8 +70,14 @@ object NexaOllamaClient {
         val body = JSONObject()
             .put("model", model)
             .put("messages", messages)
-            .put("stream", false)
-            .put("options", JSONObject().put("temperature", 0.4))
+            .put("stream", true)
+            .put("keep_alive", "5m")
+            .put("options", JSONObject()
+                .put("temperature", 0.7)
+                .put("top_p", 0.9)
+                .put("repeat_penalty", 1.12)
+                .put("num_ctx", 4096)
+                .put("num_predict", 320))
         val request = Request.Builder()
             .url("$base/api/chat")
             .post(body.toString().toRequestBody(jsonType))
@@ -75,9 +89,16 @@ object NexaOllamaClient {
                     Log.w(TAG, "Ollama HTTP ${response.code}")
                     return null
                 }
-                val payload = response.body?.string().orEmpty()
-                val message = JSONObject(payload).optJSONObject("message")
-                message?.optString("content")?.trim()?.takeIf { it.isNotBlank() }
+                val answer = StringBuilder()
+                response.body?.charStream()?.buffered()?.use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        val delta = parseStreamLine(line) ?: continue
+                        answer.append(delta)
+                        onToken(delta)
+                    }
+                }
+                answer.toString().trim().takeIf { it.isNotBlank() }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Ollama request failed", e)
