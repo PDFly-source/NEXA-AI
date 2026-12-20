@@ -54,8 +54,8 @@ object NexaAutomationRules {
     }
 
     fun matches(rule: NexaAutomationRule, snapshot: NexaRuleSnapshot): Boolean = when (rule.trigger) {
-        BATTERY_BELOW -> snapshot.batteryPercent in 0..100 && snapshot.batteryPercent < (rule.threshold ?: return false)
-        BATTERY_ABOVE -> snapshot.batteryPercent in 0..100 && snapshot.batteryPercent > (rule.threshold ?: return false)
+        BATTERY_BELOW -> rule.threshold?.let { snapshot.batteryPercent in 0..100 && snapshot.batteryPercent < it } ?: false
+        BATTERY_ABOVE -> rule.threshold?.let { snapshot.batteryPercent in 0..100 && snapshot.batteryPercent > it } ?: false
         CHARGING -> snapshot.isCharging
         UNPLUGGED -> !snapshot.isCharging
         else -> false
