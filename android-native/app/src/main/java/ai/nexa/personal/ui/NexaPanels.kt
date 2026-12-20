@@ -1364,6 +1364,15 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
         .background(Brush.linearGradient(listOf(accent.copy(alpha = .16f), Color(0xFF071317), accent.copy(alpha = .08f)))).border(1.dp, accent.copy(alpha = .42f), RoundedCornerShape(18.dp)).padding(12.dp)) {
@@ -1400,7 +1409,10 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(14.dp)),
                 factory = { ctx ->
-                    val previewView = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+                    val previewView = PreviewView(ctx).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    }
                     val providerFuture = ProcessCameraProvider.getInstance(ctx)
                     providerFuture.addListener({
                         runCatching {
