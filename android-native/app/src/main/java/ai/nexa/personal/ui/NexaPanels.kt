@@ -7,6 +7,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
@@ -1373,6 +1374,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
         if (granted) {
             val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
             var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+            val cameraDisposed = remember { AtomicBoolean(false) }
             val detector = remember {
                 ObjectDetection.getClient(
                     ObjectDetectorOptions.Builder()
@@ -1383,7 +1385,11 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                 )
             }
             DisposableEffect(Unit) {
+                cameraDisposed.set(false)
                 onDispose {
+                    // The provider future may complete after the user closes this panel.
+                    // Mark disposal first so its listener cannot bind a camera to a dead screen.
+                    cameraDisposed.set(true)
                     cameraProvider?.unbindAll()
                     detector.close()
                     analysisExecutor.shutdown()
@@ -1397,12 +1403,20 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                     providerFuture.addListener({
                         runCatching {
                             val provider = providerFuture.get()
+                            if (cameraDisposed.get()) {
+                                provider.unbindAll()
+                                return@runCatching
+                            }
                             cameraProvider = provider
                             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                             val analysis = ImageAnalysis.Builder()
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .build()
                             analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                if (cameraDisposed.get()) {
+                                    imageProxy.close()
+                                    return@setAnalyzer
+                                }
                                 val mediaImage = imageProxy.image
                                 if (mediaImage == null) {
                                     imageProxy.close()
@@ -1410,12 +1424,16 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                                     val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                                     detector.process(input)
                                         .addOnSuccessListener { detected ->
-                                            val summary = if (detected.isEmpty()) "No object detected" else detected.joinToString(" · ") { obj ->
-                                                obj.labels.firstOrNull()?.text ?: "Object"
-                                            }.take(100)
-                                            visionStatus = "$summary (${detected.size})"
+                                            if (!cameraDisposed.get()) {
+                                                val summary = if (detected.isEmpty()) "No object detected" else detected.joinToString(" · ") { obj ->
+                                                    obj.labels.firstOrNull()?.text ?: "Object"
+                                                }.take(100)
+                                                visionStatus = "$summary (${detected.size})"
+                                            }
                                         }
-                                        .addOnFailureListener { error -> visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}" }
+                                        .addOnFailureListener { error ->
+                                            if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
+                                        }
                                         .addOnCompleteListener { imageProxy.close() }
                                 }
                             }
