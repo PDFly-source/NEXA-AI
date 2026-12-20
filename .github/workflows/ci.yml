@@ -2,7 +2,7 @@ name: NEXA CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/profile-html-native-parity-20261220]
   push:
     branches: [main]
   workflow_dispatch:
