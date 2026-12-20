@@ -33,5 +33,8 @@ class NexaPreferenceExtractorTest {
         assertNull(NexaPreferenceExtractor.extract("Please remember I have diabetes"))
         assertNull(NexaPreferenceExtractor.extract("Remember my PAN is ABCDE1234F"))
         assertNull(NexaPreferenceExtractor.extract("Remember my home address is 12 Main Street"))
+        assertNull(NexaPreferenceExtractor.extract("I prefer contact at owner@example.com"))
+        assertNull(NexaPreferenceExtractor.extract("I prefer calling 9876543210"))
+        assertNull(NexaPreferenceExtractor.extract("I prefer using PAN ABCDE1234F"))
     }
 }
