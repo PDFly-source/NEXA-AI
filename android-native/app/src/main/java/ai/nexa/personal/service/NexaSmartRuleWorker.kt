@@ -44,7 +44,11 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
         val physicallyPlugged = pluggedFlags != 0
         val snapshot = NexaRuleSnapshot(level, charging, physicallyPlugged)
         val fired = NexaPrefs.smartRuleFiredList.toMutableSet()
+        val activeRuleIds = rules.map { it.encoded }.toSet()
+        // Remove stale IDs when a rule was deleted/edited so a recreated rule can fire.
+        if (fired.retainAll(activeRuleIds)) NexaPrefs.smartRuleFiredList = fired.toList()
         var changed = false
+        val history = NexaPrefs.smartRuleHistory.toMutableList()
 
         rules.forEach { rule ->
             val encoded = rule.encoded
@@ -54,8 +58,15 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
                 if (NexaAutomationRules.supportsBackgroundAction(rule.action)) {
                     val result = runCatching { NexaAutomation.route(applicationContext, rule.action) }.getOrNull()
                     if (result != null) {
-                        fired.add(encoded)
-                        changed = true
+                        val failed = listOf("could not", "not available", "not installed", "permission", "failed", "unavailable")
+                            .any { result.contains(it, ignoreCase = true) }
+                        history.add("${System.currentTimeMillis()}|${rule.name}|${if (failed) "failed" else "success"}|${result.take(180).replace("|", "/")}")
+                        if (!failed) {
+                            fired.add(encoded)
+                            changed = true
+                        }
+                    } else {
+                        history.add("${System.currentTimeMillis()}|${rule.name}|failed|Action returned no result")
                     }
                 }
             } else if (!matches && encoded in fired) {
@@ -64,6 +75,8 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
             }
         }
         if (changed) NexaPrefs.smartRuleFiredList = fired.toList()
+        if (history.size > 50) history.subList(0, history.size - 50).clear()
+        NexaPrefs.smartRuleHistory = history
         return Result.success()
     }
 }
