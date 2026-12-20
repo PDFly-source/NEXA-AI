@@ -81,6 +81,15 @@ Research references:
 5. Wire the same loaded runtime into passive wake and active command modes. Use PCM frame buffering / utterance segmentation so short wake phrases are not passed as isolated tiny chunks that Whisper cannot decode reliably. Keep one microphone owner and serialize inference.
 6. Remove Vosk and Android SpeechRecognizer only after end-to-end offline tests and regressions pass. Until then keep the current path available behind an explicit development fallback, never describe it as the unified offline pack.
 
+
+## Implemented draft component (not yet wired into the voice pipeline)
+
+- Added `NexaVoiceModelManifest` and `NexaVoiceModelStore` in `android-native/app/src/main/java/ai/nexa/personal/audio/NexaVoiceModelStore.kt`.
+- The manifest accepts only the canonical `nexa-one-multilingual` model ID, requires HTTPS, a license, pinned revision, exact byte count, and a 64-character SHA-256.
+- The store downloads to an app-private `.part` file, enforces the declared byte limit and exact content length, fsyncs, verifies SHA-256, and only then promotes the file.
+- No URL, hash, or model artifact is bundled because a specific model has not passed the language-quality, licensing, and Android 16 performance gate.
+- This component is not yet connected to `NexaWakeWord` or `NexaWakeService`; Vosk and Android SpeechRecognizer remain active in the current app path. No inference capability is claimed by this storage component.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
