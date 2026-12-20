@@ -366,18 +366,22 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
     val context=LocalContext.current
     val accent=Color(0xFFFF7043)
     var phoneState by remember(tick){mutableStateOf(NexaPerms.phoneState(context))}
+    var callPhone by remember(tick){mutableStateOf(NexaPerms.phone(context))}
     var contacts by remember(tick){mutableStateOf(NexaPerms.contacts(context))}
     var callLogs by remember(tick){mutableStateOf(NexaPerms.allowed(context,"calllog"))}
     var answerCalls by remember(tick){mutableStateOf(NexaCallControls.canAnswerOrEnd(context))}
+    var postNotifications by remember(tick){mutableStateOf(NexaPerms.notifications(context))}
     var overlay by remember(tick){mutableStateOf(NexaPerms.overlay(context))}
     var notifications by remember(tick){mutableStateOf(NexaPerms.notificationAccess(context))}
     var fullScreen by remember(tick){mutableStateOf(NexaPerms.fullScreenIntent(context))}
     var callRole by remember(tick){mutableStateOf(NexaPerms.callScreeningRole(context))}
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
         phoneState=NexaPerms.phoneState(context)
+        callPhone=NexaPerms.phone(context)
         contacts=NexaPerms.contacts(context)
         callLogs=NexaPerms.allowed(context,"calllog")
         answerCalls=NexaCallControls.canAnswerOrEnd(context)
+        postNotifications=NexaPerms.notifications(context)
         onRefresh()
     }
     GlassCard(modifier=Modifier.fillMaxWidth(.96f)){
@@ -386,21 +390,23 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
             Text("When Android posts an incoming-call notification, NEXA can announce the caller text exposed by that notification. NEXA does not record the call or take its microphone. Answer/reject and speaker controls require separate supported Android call-role integration and are not enabled by this setup.",color=NexaMuted,fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.045f)).padding(12.dp)){
-                CallPermissionLine("Phone state (detect ringing calls)",phoneState,"Needed to observe call state"){launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE))}
+                CallPermissionLine("Phone (place calls)",callPhone,"Needed for direct call commands when supported"){launcher.launch(arrayOf(android.Manifest.permission.CALL_PHONE))}
+                CallPermissionLine("Phone state (detect ringing calls)",phoneState,"Needed to observe incoming call state"){launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE))}
                 CallPermissionLine("Contacts (announce caller name)",contacts,"Optional caller-name lookup"){launcher.launch(arrayOf(android.Manifest.permission.READ_CONTACTS))}
-                CallPermissionLine("Call logs (recent caller context)",callLogs,"Used only for caller context when granted"){launcher.launch(arrayOf(android.Manifest.permission.READ_CALL_LOG))}
-                CallPermissionLine("Answer / reject calls",answerCalls,"Android may restrict this on some devices; no default Phone app role requested"){launcher.launch(arrayOf(android.Manifest.permission.ANSWER_PHONE_CALLS))}
+                CallPermissionLine("Call logs (recent caller context)",callLogs,"Optional recent caller history"){launcher.launch(arrayOf(android.Manifest.permission.READ_CALL_LOG))}
+                CallPermissionLine("Answer / reject calls",answerCalls,"Uses Android Telecom only when the OS permits; no default Phone app role requested"){launcher.launch(arrayOf(android.Manifest.permission.ANSWER_PHONE_CALLS))}
+                CallPermissionLine("Notifications permission",postNotifications,"Allows NEXA to show caller action alerts"){launcher.launch(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS))}
                 CallPermissionLine("Notification access (caller announcement)",notifications,"Reads caller details from Android call notifications only"){NexaPerms.openNotificationAccess(context)}
-                Text("Allow call permissions",color=NexaText,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent).clickable{launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE,android.Manifest.permission.READ_CONTACTS,android.Manifest.permission.READ_CALL_LOG,android.Manifest.permission.ANSWER_PHONE_CALLS))}.padding(13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text("Allow call permissions",color=NexaText,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent).clickable{launcher.launch(arrayOf(android.Manifest.permission.CALL_PHONE,android.Manifest.permission.READ_PHONE_STATE,android.Manifest.permission.READ_CONTACTS,android.Manifest.permission.READ_CALL_LOG,android.Manifest.permission.ANSWER_PHONE_CALLS,android.Manifest.permission.POST_NOTIFICATIONS))}.padding(13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
             CallPermissionLine("Display over other apps",overlay){NexaPerms.openOverlay(context)}
             CallPermissionLine("Call screening role (optional)",callRole,"Only needed for supported screening features"){NexaPerms.requestCallScreeningRole(context)}
             CallPermissionLine("Full-screen call alerts",fullScreen){NexaPerms.openFullScreenIntentSettings(context)}
-            Text("NEXA does not replace your Phone app. Caller announcements use notification access and Contacts. Answer/reject uses Android Telecom APIs only when the OS grants ANSWER_PHONE_CALLS; some OEMs may block it. Call logs are read only after permission is granted.",color=NexaMuted,fontSize=10.sp)
+            Text("NEXA does not replace your Phone app. Caller announcements use notification access and Contacts. Answer/reject uses Android Telecom APIs only when the OS grants ANSWER_PHONE_CALLS; some OEMs may block it. Call logs are optional and read only after permission is granted.",color=NexaMuted,fontSize=10.sp)
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()){
                 Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
                 Text("Turn on Call assistant",color=if(phoneState&&notifications)accent else NexaMuted,
-                    modifier=Modifier.clickable(enabled=phoneState&&notifications){NexaPrefs.callAssistant=true;NexaBus.setStatus("Call Assistant enabled: caller announcements use Android call notifications. Answer/reject is not available.");onRefresh();onClose()}.padding(12.dp))
+                    modifier=Modifier.clickable(enabled=phoneState&&notifications&&postNotifications){NexaPrefs.callAssistant=true;NexaBus.setStatus("Call Assistant enabled: caller announcements and available Telecom actions are ready.");onRefresh();onClose()}.padding(12.dp))
             }
         }
     }
