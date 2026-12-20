@@ -9,6 +9,7 @@ import ai.nexa.personal.core.NexaPrefs
 /** Explicit owner-tap actions from NEXA's incoming-call assistant notification. */
 class NexaCallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        NexaPrefs.init(context)
         if (!NexaPrefs.callAssistant) return
         val succeeded = when (intent?.action) {
             ACTION_ANSWER -> NexaCallControls.answerIncoming(context)
