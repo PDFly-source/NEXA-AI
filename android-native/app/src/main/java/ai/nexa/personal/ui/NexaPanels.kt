@@ -537,7 +537,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             .padding(18.dp)
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
+            SheetHeader("Profile & Memory", LocalNexaAccent.current, onClose)
             Spacer(Modifier.height(12.dp))
 
             Row(
@@ -2022,7 +2022,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
     Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Settings", onBack, onClose)
         Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
-        SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("Coming soon", color = NexaMuted, fontSize = 13.sp) } }
+        SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("◉"); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text("Local account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(NexaPrefs.userName.ifBlank { "Profile stored on this device" }, color = NexaMuted, fontSize = 12.sp); Text("No cloud account connection is configured.", color = NexaMuted, fontSize = 10.sp) } } }
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("✓"); Spacer(Modifier.width(12.dp)); Column { Text("API Key", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(if (apiKeySaved) "API key saved" else "No API key saved", color = NexaMuted, fontSize = 13.sp) } } }
         SettingsInfoCard {
             Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("✓"); Spacer(Modifier.width(12.dp)); Text("Memory & Profile", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("Saved in storage", color = NexaMuted, fontSize = 11.sp) }
@@ -2040,14 +2040,14 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1, 3, 10, 0).forEach { minutes ->
                     val label = when (minutes) { 1 -> "1 minute"; 3 -> "3 minutes"; 10 -> "10 minutes"; else -> "Never" }
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (bubbleMinutes == minutes) Color(0xFF08B8D0) else Color.White.copy(alpha = 0.06f)).border(1.dp, if (bubbleMinutes == minutes) Color(0xFF08B8D0) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)).clickable { bubbleMinutes = minutes; NexaPrefs.bubbleAutoCloseMinutes = minutes }.padding(vertical = 13.dp, horizontal = 3.dp), contentAlignment = Alignment.Center) { Text(label, color = if (bubbleMinutes == minutes) Color.White else NexaText, fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (bubbleMinutes == minutes) LocalNexaAccent.current.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.06f)).border(1.dp, if (bubbleMinutes == minutes) LocalNexaAccent.current else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)).clickable { bubbleMinutes = minutes; NexaPrefs.bubbleAutoCloseMinutes = minutes }.padding(vertical = 13.dp, horizontal = 3.dp), contentAlignment = Alignment.Center) { Text(label, color = if (bubbleMinutes == minutes) Color.White else NexaText, fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.07f)).clickable { onClose() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Text("Back to Home", color = NexaText, fontSize = 13.sp) }
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF08B8D0)).clickable { onRunAgain() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Text("↻ Run again", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(LocalNexaAccent.current).clickable { onRunAgain() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Text("↻ Run again", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) { Text("Replay welcome", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { NexaBus.setStatus("Welcome replay is not available yet.") }); Text("Send feedback", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { onFeedback() }) }
     }
