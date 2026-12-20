@@ -584,23 +584,23 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         group.forEach { option ->
                             val selected = voicePreset == option.third
                             Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                                    .background(if (selected) Color(0xFF0BBF91).copy(alpha = 0.16f) else Color(0xFF172126))
-                                    .border(1.dp, if (selected) Color(0xFF0BBF91) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(13.dp))
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                    .background(Brush.linearGradient(if (selected) listOf(Color(0xFF0BBF91).copy(alpha = 0.24f), Color(0xFF173A40)) else listOf(Color(0xFF1B2930), Color(0xFF111B22))))
+                                    .border(1.dp, if (selected) Color(0xFF36E0B3) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                                     .clickable {
                                         voice = option.second
                                         voicePreset = option.third
                                         NexaPrefs.voiceGender = option.second
                                         NexaPrefs.voicePreset = option.third
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(option.first, color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text(if (selected) "✓ Selected" else "Tap to select", color = if (selected) NexaGreen else NexaMuted, fontSize = 9.sp)
+                                Text(option.first, color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (selected) "✓ Selected" else "Tap to select", color = if (selected) NexaGreen else NexaMuted, fontSize = 8.sp)
                                 Text(
                                     if (voicePreviewRunning && voicePreset == option.third) "Playing…" else "▶ Preview",
-                                    color = Color(0xFF28D6AE), fontSize = 11.sp,
+                                    color = Color(0xFF28D6AE), fontSize = 10.sp,
                                     modifier = Modifier.clickable(enabled = !voicePreviewRunning) {
                                         voice = option.second
                                         voicePreset = option.third
@@ -1696,8 +1696,9 @@ private fun SettingsActionCard(icon: String, title: String, subtitle: String, co
 internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val memory = remember { NexaMemory.get(context) }
-    var facts by remember { mutableStateOf(memory.factsBlock()) }
+    var facts by remember { mutableStateOf(memory.factsList()) }
     var learned by remember { mutableStateOf(memory.learnedPreferences()) }
+    var factDrafts by remember { mutableStateOf(facts.associate { it.first to it.second }) }
     var drafts by remember { mutableStateOf(learned.associate { it.first to it.second }) }
     var editing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -1712,21 +1713,31 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Things NEXA remembers for you",color=NexaMuted,fontSize=12.sp)
-                Text("${learned.size + facts.split(';').count { it.isNotBlank() }} saved items",color=NexaGreen,fontSize=11.sp)
+                Text("${learned.size + facts.size} saved items",color=NexaGreen,fontSize=11.sp)
             }
             Choice(if(editing)"Save" else "✎ Edit",editing) {
                 if(editing) {
-                    drafts.forEach { (key,value) -> memory.updateLearnedPreference(key,value) }
+                    val prefsSaved = drafts.all { (key,value) -> memory.updateLearnedPreference(key,value) || learned.none { it.first == key } }
+                    val factsSaved = factDrafts.all { (key,value) -> memory.updateFact(key,value) }
                     learned=memory.learnedPreferences(); drafts=learned.associate { it.first to it.second }
-                    status="Memory updates saved."; editing=false
+                    facts=memory.factsList(); factDrafts=facts.associate { it.first to it.second }
+                    status=if(prefsSaved && factsSaved) "Memory updates saved." else "Some changes could not be saved."
+                    editing=false
                 } else editing=true
             }
         }
         Spacer(Modifier.height(12.dp))
-        if(facts.isBlank() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
-        if(facts.isNotBlank()) {
+        if(facts.isEmpty() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
+        if(facts.isNotEmpty()) {
             Text("SAVED FACTS",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
-            facts.split(";").filter{it.isNotBlank()}.forEach { fact -> SettingsInfoCard { Text(fact.trim(),color=NexaText,fontSize=13.sp) } }
+            facts.forEach { (key,value) -> SettingsInfoCard {
+                Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                if(editing) {
+                    Spacer(Modifier.height(6.dp))
+                    NexaField(value=factDrafts[key].orEmpty(),onValueChange={factDrafts=factDrafts+(key to it)},
+                        placeholder="Edit saved fact",modifier=Modifier.fillMaxWidth(),singleLine=false)
+                } else Text(value,color=NexaMuted,fontSize=12.sp)
+            } }
         }
         if(learned.isNotEmpty()) {
             Text("LEARNED PREFERENCES",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
