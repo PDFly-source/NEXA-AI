@@ -1353,7 +1353,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var selectedTab by remember { mutableStateOf("Automations") }
     var smartRuleName by remember { mutableStateOf("") }
     var smartThreshold by remember { mutableStateOf("30") }
-    var smartAction by remember { mutableStateOf("Mute phone") }
+    var smartAction by remember { mutableStateOf("Mute media") }
     var smartRules by remember { mutableStateOf(NexaPrefs.smartRuleList) }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
@@ -1392,11 +1392,11 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 if (selectedTab == "Automations") {
                 Text("SMART IF → THEN", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Text("Build a local condition", color = NexaText, fontWeight = FontWeight.SemiBold)
-                Text("Example: IF battery is below 30% THEN mute phone. Rules are stored on this device; use Check now to evaluate them.", color = NexaMuted, fontSize = 11.sp)
+                Text("Example: IF battery is below 30% THEN mute phone. Rules are stored on this device; automatic background checks run about every 15 minutes when Android allows; Check now evaluates immediately.", color = NexaMuted, fontSize = 11.sp)
                 OutlinedTextField(value = smartRuleName, onValueChange = { smartRuleName = it.take(40) }, label = { Text("Rule name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = smartThreshold, onValueChange = { smartThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("IF battery is below (%)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Mute phone", "Volume 20 percent", "Open Calendar").forEach { action ->
+                    listOf("Mute media", "Volume 20 percent", "Open Calendar").forEach { action ->
                         Text(action, color = if (smartAction == action) Color(0xFF22D3EE) else NexaMuted,
                             modifier = Modifier.clip(RoundedCornerShape(12.dp))
                                 .background(Color.White.copy(alpha = if (smartAction == action) .10f else .035f))
@@ -1421,7 +1421,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Text("Save IF → THEN rule", color = NexaText, fontWeight = FontWeight.SemiBold)
                 }
                 if (smartRules.isNotEmpty()) {
-                    Text("SAVED RULES · MANUAL CHECK", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    Text("SAVED RULES · BACKGROUND CHECK", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 12.dp))
                     smartRules.forEach { rule ->
                         val fields = rule.split("|", limit = 4)
@@ -1482,7 +1482,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Text("Add a ready-made routine, then review its steps before running. Actions stay on-device and unsupported steps are reported.", color = NexaMuted, fontSize = 11.sp)
                 val smartTemplates = listOf(
                     "Good Morning" to listOf("What time is it?", "What is today's date?", "How much battery is left?", "Open Calendar"),
-                    "Focus Time" to listOf("Mute phone", "Volume 20 percent", "Open Calendar"),
+                    "Focus Time" to listOf("Mute media", "Volume 20 percent", "Open Calendar"),
                     "Study Session" to listOf("Volume 30 percent", "Set a 25 minute timer", "Open YouTube"),
                     "Meeting Prep" to listOf("What time is it?", "Open Calendar", "Open Gmail"),
                     "Travel Prep" to listOf("How much battery is left?", "Open Maps", "Open Weather"),
