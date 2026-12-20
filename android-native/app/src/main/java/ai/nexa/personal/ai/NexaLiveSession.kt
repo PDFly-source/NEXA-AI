@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.audio.geminiVoiceNameForPreset
 import ai.nexa.personal.core.NexaMemory
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -27,17 +28,6 @@ import java.util.concurrent.TimeUnit
  * The endpoint, models and voices are constants on purpose: the release report has to name
  * exactly what the app talks to.
  */
-internal fun geminiVoiceNameForPreset(preset: String, gender: String): String = when (preset.lowercase()) {
-    "male_classic" -> "Puck"
-    "male_deep" -> "Charon"
-    "male_fun" -> "Fenrir"
-    "female_classic" -> "Kore"
-    "female_sweet" -> "Aoede"
-    "female_playful" -> "Leda"
-    "female_bold" -> "Zephyr"
-    else -> if (gender.equals("male", true)) VOICE_MALE else "Kore"
-}
-
 class NexaLiveSession(
     private val ctx: Context,
     private val callbacks: Callbacks
