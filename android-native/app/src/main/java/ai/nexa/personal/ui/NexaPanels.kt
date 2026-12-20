@@ -150,6 +150,8 @@ internal fun SettingsPopover(
     var callAssistant by remember(tick) { mutableStateOf(NexaPrefs.callAssistant) }
     var notifAccess by remember(tick) { mutableStateOf(NexaPerms.notificationAccess(context)) }
     var autoCycle by remember(tick) { mutableStateOf(NexaPrefs.orbAutoCycle) }
+    var showHeard by remember(tick) { mutableStateOf(NexaPrefs.showWhatNexaHeard) }
+    var bubbleAutoClose by remember(tick) { mutableStateOf(NexaPrefs.bubbleAutoCloseMinutes) }
     val accessibilityAllowed = NexaPerms.accessibility(context)
 
     SheetScrim(onClose = onClose) {
@@ -306,6 +308,28 @@ internal fun SettingsPopover(
                     notifAccess = on
                     if (on && !NexaPerms.notificationAccess(context)) {
                         NexaPerms.openNotificationAccess(context)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                SwitchRow(
+                    "Show what NEXA heard",
+                    "Briefly show recognized speech under the orb (display only; no extra history is created)",
+                    showHeard,
+                    accent
+                ) { on ->
+                    showHeard = on
+                    NexaPrefs.showWhatNexaHeard = on
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Bubble auto-close", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Hide the floating bubble after inactivity. The voice session itself is not ended.", color = NexaMuted, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 3, 10, 0).forEach { minutes ->
+                        val selected = bubbleAutoClose == minutes
+                        Choice(if (minutes == 0) "Never" else "$minutes min", selected) {
+                            bubbleAutoClose = minutes
+                            NexaPrefs.bubbleAutoCloseMinutes = minutes
+                        }
                     }
                 }
                 }
@@ -1592,8 +1616,9 @@ internal fun PermissionsScreen(onClose: () -> Unit, tick: Int, onRefresh: () -> 
     ) {
         SheetHeader("Permissions", Color(0xFF22D3EE), onClose)
         Spacer(Modifier.height(8.dp))
-        val items = NexaPerms.items()
-        val allowed = NexaPerms.allowedCount(context)
+        val profilePermissionIds = setOf("overlay", "mic", "notifications", "battery", "accessibility", "notif_access", "phone", "contacts", "exact")
+        val items = NexaPerms.items().filter { it.id in profilePermissionIds }
+        val allowed = items.count { NexaPerms.allowed(context, it.id) }
         Text("Permission checkup · $allowed/\u0024{items.size} allowed", color = NexaMuted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         items.forEach { item ->
