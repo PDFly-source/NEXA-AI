@@ -1,3 +1,13 @@
+package ai.nexa.personal.audio
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.util.Base64
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
 /** Single source of truth for the seven Gemini voices shown in Profile and used by Live. */
 internal fun geminiVoiceNameForPreset(preset: String, gender: String): String = when (preset.lowercase()) {
     "male_classic" -> "Puck"
@@ -9,16 +19,6 @@ internal fun geminiVoiceNameForPreset(preset: String, gender: String): String = 
     "female_bold" -> "Zephyr"
     else -> if (gender.equals("male", true)) "Fenrir" else "Kore"
 }
-
-package ai.nexa.personal.audio
-
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
-import android.util.Base64
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Uses the same Gemini prebuilt voice IDs as NEXA Live, so the Profile preview is not
