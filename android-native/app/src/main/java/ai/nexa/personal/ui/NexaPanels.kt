@@ -1719,13 +1719,29 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
             }
             Choice(if(editing)"Save" else "✎ Edit",editing) {
                 if(editing) {
-                    val prefsSaved = drafts.all { (key,value) -> memory.updateLearnedPreference(key,value) || learned.none { it.first == key } }
-                    val factsSaved = factDrafts.all { (key,value) -> memory.updateFact(key,value) }
-                    learned=memory.learnedPreferences(); drafts=learned.associate { it.first to it.second }
-                    facts=memory.factsList(); factDrafts=facts.associate { it.first to it.second }
-                    status=if(prefsSaved && factsSaved) "Memory updates saved." else "Some changes could not be saved."
-                    editing=false
-                } else editing=true
+                    val hasBlank = drafts.values.any { it.isBlank() } || factDrafts.values.any { it.isBlank() }
+                    if (hasBlank) {
+                        status = "Saved items cannot be empty. Add text or cancel the edit."
+                    } else {
+                        val prefsSaved = drafts.all { (key,value) ->
+                            val original = learned.firstOrNull { it.first == key }?.second
+                            original == value || memory.updateLearnedPreference(key,value)
+                        }
+                        val factsSaved = factDrafts.all { (key,value) ->
+                            val original = facts.firstOrNull { it.first == key }?.second
+                            original == value || memory.updateFact(key,value)
+                        }
+                        learned=memory.learnedPreferences(); drafts=learned.associate { it.first to it.second }
+                        facts=memory.factsList(); factDrafts=facts.associate { it.first to it.second }
+                        status=if(prefsSaved && factsSaved) "Memory updates saved." else "Some changes could not be saved. Review and try again."
+                        editing=!(prefsSaved && factsSaved)
+                    }
+                } else {
+                    drafts=learned.associate { it.first to it.second }
+                    factDrafts=facts.associate { it.first to it.second }
+                    status=""
+                    editing=true
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
