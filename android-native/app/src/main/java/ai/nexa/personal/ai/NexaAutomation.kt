@@ -22,6 +22,21 @@ object NexaAutomation {
         if (text.isBlank()) return null
         if (text in setOf("stop", "cancel", "bas", "never mind", "nevermind", "ruko")) return "Okay, stopped."
 
+        if (text in setOf("who is calling", "who's calling", "incoming call", "read caller", "কোনে ফোন কৰিছে", "কোনে কল কৰিছে")) {
+            if (!NexaPrefs.callAssistant) return "Call Assistant is off. Enable it in NEXA Control Studio first."
+            if (!NexaPerms.notificationAccess(ctx)) return "Notification Access is required. Enable it in Android Settings, then return to NEXA."
+            val call = NexaNotificationListener.latestCall()
+                ?: return "No incoming-call notification is currently available. Android or the phone app may hide caller details."
+            val label = runCatching {
+                ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(call.app, 0)).toString()
+            }.getOrDefault("Phone")
+            val caller = (call.title + " " + call.text).trim()
+                .replace(Regex("\\b\\d{6}\\b"), "[hidden]")
+                .take(180)
+            return if (caller.isBlank()) "An incoming call notification was detected from $label, but caller details are hidden."
+                else "Incoming call notification from $label: $caller. NEXA has not answered or rejected the call."
+        }
+
         if (text in setOf("read notifications", "read my notifications", "show notifications", "what are my notifications", "নোটিফিকেচন পঢ়া", "নোটিফিকেচন দেখুওৱা")) {
             if (!NexaPerms.notificationAccess(ctx)) {
                 return "Notification access is off. Open NEXA Control Studio and enable Notification Access in Android Settings first."
