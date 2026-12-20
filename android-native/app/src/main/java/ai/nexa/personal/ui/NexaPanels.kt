@@ -1436,7 +1436,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                                     val battery = context.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
                                     val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
                                     val threshold = fields[2].toIntOrNull() ?: 101
-                                    if (level in 0..threshold.coerceAtMost(100)) {
+                                    if (level >= 0 && level < threshold.coerceIn(1, 100)) {
                                         val result = runCatching { ai.nexa.personal.ai.NexaAutomation.route(context, fields[3]) }.getOrNull()
                                         status = if (result == null) "Condition matched ($level%); action is unsupported."
                                             else "Condition matched ($level%). $result"
