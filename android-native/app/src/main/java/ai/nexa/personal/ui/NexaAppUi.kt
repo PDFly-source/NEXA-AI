@@ -82,6 +82,14 @@ fun NexaApp() {
     val status by NexaBus.status.collectAsState()
     val recognizedSpeech by NexaBus.recognizedSpeech.collectAsState()
     val messages by NexaBus.messages.collectAsState()
+
+    LaunchedEffect(recognizedSpeech, NexaPrefs.showWhatNexaHeard) {
+        val shown = recognizedSpeech
+        if (shown.isNotBlank() && NexaPrefs.showWhatNexaHeard) {
+            delay(4_000L)
+            if (NexaBus.recognizedSpeech.value == shown) NexaBus.clearRecognizedSpeech()
+        }
+    }
     val muted by NexaBus.muted.collectAsState()
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
     val orbReaction by NexaBus.orbReaction.collectAsState()
