@@ -39,7 +39,7 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Validate profile photo URI persistence across process death and Android 16 storage/provider behavior.
 - Exercise all seven Gemini voice IDs using a real owner-provided API key and verify audible output on the physical handset; do not expose the key in logs.
 - Confirm reminder facts refresh after writes from every app entry point, not only when the settings screen recomposes.
-- Run Android CI compile, unit tests, and native guard checks. No successful run is recorded for the current head yet.
+- Android CI run #538 succeeded for the PR head `08c0155df31899764ab59673075ad4f68de4b279`: `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, and all native guard jobs passed. The run published no artifacts. Any later source commit must be revalidated.
 - Perform Android 16 device tests for permissions, overlay/bubble visibility, background microphone service, voice interruption, continuous call-style conversation, and Orb reactions.
 - Account backup remains unavailable until an authenticated backup service is designed and approved; keep the UI honest about local-only storage.
 
