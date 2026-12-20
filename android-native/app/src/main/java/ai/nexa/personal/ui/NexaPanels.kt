@@ -1351,6 +1351,10 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var routineJob by remember { mutableStateOf<Job?>(null) }
     var routineRunReport by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedTab by remember { mutableStateOf("Automations") }
+    var smartRuleName by remember { mutableStateOf("") }
+    var smartThreshold by remember { mutableStateOf("30") }
+    var smartAction by remember { mutableStateOf("Mute phone") }
+    var smartRules by remember { mutableStateOf(NexaPrefs.smartRuleList) }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
@@ -1386,6 +1390,67 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Choice("Open accessibility settings", false) { NexaPerms.openAccessibility(context) }
                 }
                 if (selectedTab == "Automations") {
+                Text("SMART IF → THEN", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Build a local condition", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Example: IF battery is below 30% THEN mute phone. Rules are stored on this device; use Check now to evaluate them.", color = NexaMuted, fontSize = 11.sp)
+                OutlinedTextField(value = smartRuleName, onValueChange = { smartRuleName = it.take(40) }, label = { Text("Rule name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = smartThreshold, onValueChange = { smartThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("IF battery is below (%)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Mute phone", "Volume 20 percent", "Open Calendar").forEach { action ->
+                        Text(action, color = if (smartAction == action) Color(0xFF22D3EE) else NexaMuted,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = if (smartAction == action) .10f else .035f))
+                                .clickable { smartAction = action }.padding(9.dp), fontSize = 11.sp)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(13.dp))
+                    .background(Color(0xFF22D3EE).copy(alpha = .15f))
+                    .clickable {
+                        val name = smartRuleName.trim()
+                        val threshold = smartThreshold.toIntOrNull()
+                        if (name.isBlank() || threshold == null || threshold !in 1..99) status = "Enter a rule name and battery threshold from 1 to 99."
+                        else if (smartRules.any { it.substringBefore('|').equals(name, true) }) status = "A rule with this name already exists."
+                        else {
+                            smartRules = (smartRules + "$name|battery_below|$threshold|$smartAction").takeLast(30)
+                            NexaPrefs.smartRuleList = smartRules
+                            smartRuleName = ""
+                            status = "Smart rule saved on this device."
+                        }
+                    }.padding(12.dp), contentAlignment = Alignment.Center) {
+                    Text("Save IF → THEN rule", color = NexaText, fontWeight = FontWeight.SemiBold)
+                }
+                if (smartRules.isNotEmpty()) {
+                    Text("SAVED RULES · MANUAL CHECK", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 12.dp))
+                    smartRules.forEach { rule ->
+                        val fields = rule.split("|", limit = 4)
+                        if (fields.size == 4 && fields[1] == "battery_below") {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = .045f))
+                                .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(fields[0], color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text("IF battery < ${fields[2]}% THEN ${fields[3]}", color = NexaMuted, fontSize = 10.sp)
+                                }
+                                Text("Check now", color = Color(0xFF22D3EE), fontSize = 10.sp, modifier = Modifier.clickable {
+                                    val battery = context.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
+                                    val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                    val threshold = fields[2].toIntOrNull() ?: 101
+                                    if (level in 0..threshold.coerceAtMost(100)) {
+                                        val result = runCatching { ai.nexa.personal.ai.NexaAutomation.route(context, fields[3]) }.getOrNull()
+                                        status = if (result == null) "Condition matched ($level%); action is unsupported."
+                                            else "Condition matched ($level%). $result"
+                                    } else status = "Condition not met: battery is $level% (rule threshold < ${fields[2]}%)."
+                                }.padding(horizontal = 6.dp, vertical = 8.dp))
+                                Text("×", color = NexaAmber, modifier = Modifier.clickable {
+                                    smartRules = smartRules.filterNot { it == rule }
+                                    NexaPrefs.smartRuleList = smartRules
+                                }.padding(6.dp))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Text("On this phone · Local", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 val localActions = listOf(
