@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
+import java.io.File
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
@@ -1835,6 +1836,7 @@ internal fun NexaOwnerSettingsScreen(onClose: () -> Unit, onOpenProfile: () -> U
 @Composable
 internal fun NexaReferenceProfileScreen(
     onClose: () -> Unit,
+    tick: Int,
     onPermissions: () -> Unit,
     onSelfTest: () -> Unit,
     onSettings: () -> Unit,
@@ -1855,10 +1857,34 @@ internal fun NexaReferenceProfileScreen(
     var reportTitle by remember { mutableStateOf("") }
     var reportDescription by remember { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            photoUri = uri.toString()
-            NexaPrefs.profilePhotoUri = photoUri
+        if (uri != null) scope.launch {
+            val savedUri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val target = File(context.filesDir, "nexa_profile_photo.jpg")
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("The selected photo could not be opened")
+                    input.use { source ->
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 12L * 1024L * 1024L) { "Photo must be 12 MB or smaller" }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    Uri.fromFile(target).toString()
+                }.getOrNull()
+            }
+            if (savedUri != null) {
+                photoUri = savedUri
+                NexaPrefs.profilePhotoUri = savedUri
+            } else {
+                NexaBus.setStatus("Could not save that photo. Choose another image up to 12 MB.")
+            }
         }
     }
     DisposableEffect(Unit) { onDispose { NexaGeminiTtsPreview.stop() } }
@@ -1943,11 +1969,11 @@ internal fun NexaReferenceProfileScreen(
         NexaField(memory, { memory=it }, "Write anything you want NEXA to always remember", modifier=Modifier.fillMaxWidth(), singleLine=false, minHeight=95)
         Spacer(Modifier.height(6.dp))
         Text("Saved by NEXA", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
-        val savedMemory = NexaMemory.get(context).factsBlock()
+        val savedMemory = remember(tick) { NexaMemory.get(context).factsBlock() }
         Text(if (savedMemory.isBlank()) "Nothing saved yet." else savedMemory, color=NexaMuted, fontSize=11.sp)
         Spacer(Modifier.height(8.dp))
         Text("Reminders", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
-        val reminderItems = NexaPrefs.reminderList
+        val reminderItems = remember(tick) { NexaPrefs.reminderList }
         Text(if (reminderItems.isEmpty()) "No upcoming reminders" else reminderItems.joinToString("\n"), color=NexaMuted, fontSize=11.sp)
         Spacer(Modifier.height(12.dp))
         Choice("Save", true) {
