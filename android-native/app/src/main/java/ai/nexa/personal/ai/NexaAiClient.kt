@@ -207,9 +207,11 @@ object NexaAiClient {
         append("Main tumhare personal facts Memory mein yaad rakhti hoon, lekin passwords ya sensitive details kabhi save nahi karti. ")
         append("Answer in ").append(languageName(lang)).append(". ")
         val preferredName = runCatching { NexaMemory.get(ctx).fact("preferred_name") }.getOrDefault("")
+            .ifBlank { listOf(NexaPrefs.firstName.trim(), NexaPrefs.lastName.trim()).filter { it.isNotBlank() }.joinToString(" ") }
+            .ifBlank { NexaPrefs.userName.trim() }
         if (preferredName.isNotBlank()) {
-            append("The owner's saved preferred name is ").append(preferredName)
-                .append(". Address the owner naturally by this name when it fits the conversation, especially greetings, but do not force the name into every reply and never ask them to repeat it. ")
+            append("The owner's preferred name from Profile & Memory is ").append(preferredName.take(60))
+                .append(". Use this saved name naturally in greetings and occasional direct address, without repeating it in every reply or asking the owner to say it again. If the owner uses a clear self-name in conversation, learn and update the preferred name for future replies. ")
         }
         append("One or two short spoken sentences unless the owner asks for detail. ")
         append("No markdown, no asterisks, no bullet lists, no URLs, no emoji, no developer error strings. ")
