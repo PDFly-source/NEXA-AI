@@ -1804,7 +1804,7 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Text("Reminders",color=NexaText,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
             Spacer(Modifier.weight(1f)); Choice("×",false,onClose)
         }
-        Text("Your upcoming reminders",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
+        Text("Saved reminder notes · alarms and timed notifications are not scheduled yet.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
         if(reminders.isEmpty()) SettingsInfoCard { Text("No reminders yet.",color=NexaMuted,fontSize=13.sp) }
         reminders.forEachIndexed { index, reminder ->
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(16.dp))
