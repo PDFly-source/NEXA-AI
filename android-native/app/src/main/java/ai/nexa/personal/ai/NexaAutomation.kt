@@ -33,7 +33,7 @@ object NexaAutomation {
                 val result = runCatching { route(ctx, step) }.getOrNull()
                 when {
                     result == null -> "${index + 1}: unsupported — $step"
-                    listOf("could not", "couldn't", "not available", "not installed", "permission or hardware", "valid alarm").any(result.lowercase(Locale.ROOT)::contains) ->
+                    listOf("could not", "couldn't", "not available", "not installed", "permission or hardware", "valid alarm").any { marker -> result.lowercase(Locale.ROOT).contains(marker) } ->
                         "${index + 1}: failed — $step. $result"
                     else -> "${index + 1}: completed — $step. $result"
                 }
