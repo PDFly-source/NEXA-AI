@@ -34,6 +34,7 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Profile facts/reminders are read when the Profile screen is opened rather than querying SQLite on the 900 ms visual refresh loop.
 - Profile now exposes a manual refresh action for Saved by NEXA facts and reminder rows, so updates made elsewhere can be re-read without closing the screen.
 - The profile voice tab initializes from the saved voice preset, preventing a previously selected male preset from reopening under the Female tab when the gender preference was stale.
+- Gemini voice-name selection now has one shared mapping used by Profile preview and Gemini Live, preventing preview/live voice drift. Unit tests cover all seven preset IDs and gender fallback.
 - Voice preview now exposes a Stop preview action while generation/playback is active.
 - API Key now has the HTML reference's Clear key action, which clears the persisted key as well as the visible field.
 
@@ -44,7 +45,7 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Exercise all seven Gemini voice IDs using a real owner-provided API key and verify audible output on the physical handset; do not expose the key in logs.
 - Confirm reminder facts refresh after writes from every app entry point, not only when the settings screen recomposes.
 - CI run #538 passed for commit `08c0155df31899764ab59673075ad4f68de4b279` (`:app:compileDebugKotlin`, `:app:testDebugUnitTest`, and native guards); it published no APK artifact. This result does not validate later commits.
-- Current source updates in this continuation: voice selector/clear-key changes committed as `51e5058ab53f474642cf696f24f2f007268b1648`; saved-facts/reminder refresh committed as `54001561c1e21d918fc9998d1b35b1b0c4a7ed1e`; photo replacement safety `8687566e5638bf3f587bf321c2de9f52d8d93032`; saved-preset gender tab `251040eb8792ff2065ba860336ddde528470af9f`; preview stop action `ebfe97afcf63737e841e6791f241497b158e9c32`; API-24-safe atomic photo replacement `314720efad8160362fb8c270910ee4d3c7e17161`. The PR base is `fix/profile-voice-automation-20261219`, which is included in the CI workflow's pull-request branch filter, but the GitHub Actions run list and commit status endpoint currently return no run/status for the latest head. A fresh CI run is still required before treating the branch as build-verified.
+- Current source updates in this continuation: voice selector/clear-key changes `51e5058`; saved-facts/reminder refresh `5400156`; photo replacement safety `8687566`; saved-preset gender tab `251040e`; preview stop action `ebfe97a`; API-24-safe photo replacement `314720e`; shared Gemini voice mapping `5ecc2ea`, Live integration `0217438`, Profile integration `b52601d`, and seven-preset unit tests `bfb212e`. The PR base is `fix/profile-voice-automation-20261219`, included in the base workflow's pull-request branch filter. Latest-head workflow runs and commit statuses must still be checked after the new commits; no CI PASS is claimed here.
 - Perform Android 16 device tests for permissions, overlay/bubble visibility, background microphone service, voice interruption, continuous call-style conversation, and Orb reactions.
 - Account backup remains unavailable until an authenticated backup service is designed and approved; keep the UI honest about local-only storage.
 
