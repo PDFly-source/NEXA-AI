@@ -6,15 +6,15 @@ plugins {
 
 android {
     namespace = "ai.nexa.personal"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "ai.nexa.personal"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 10009
-        versionName = "1.0.9"
+        targetSdk = 36
+        versionCode = 10010
+        versionName = "1.0.10"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
@@ -84,4 +84,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    testImplementation("junit:junit:4.13.2")
 }
