@@ -1521,9 +1521,54 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(14.dp))
                 if (selectedTab == "Control Center") {
-                    Text("Accessibility & screen actions", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Open Android Accessibility settings to enable NEXA screen reading and control.", color = NexaMuted, fontSize = 11.sp)
-                    Choice("Open accessibility settings", false) { NexaPerms.openAccessibility(context) }
+                    val controlAccent = LocalNexaAccent.current
+                    Text("DEVICE CONTROL CENTER", color = controlAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("Quick access to your phone's system controls", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("NEXA opens the relevant Android settings page. System-level changes remain under your control and are confirmed on your device.", color = NexaMuted, fontSize = 11.sp)
+                    val controlShortcuts = listOf(
+                        "Wi-Fi" to Intent(android.provider.Settings.ACTION_WIFI_SETTINGS),
+                        "Bluetooth" to Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS),
+                        "Display" to Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS),
+                        "Sound" to Intent(android.provider.Settings.ACTION_SOUND_SETTINGS),
+                        "Battery" to Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS),
+                        "Privacy" to Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS),
+                        "Location" to Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+                        "Notifications" to Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+                        "App permissions" to Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + context.packageName)),
+                        "Accessibility" to Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                        "Storage" to Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS),
+                        "Network" to Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+                    )
+                    controlShortcuts.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (label, intent) ->
+                                Column(
+                                    Modifier.weight(1f).padding(vertical = 4.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Brush.linearGradient(listOf(controlAccent.copy(alpha = .13f), Color.White.copy(alpha = .045f))))
+                                        .border(1.dp, controlAccent.copy(alpha = .22f), RoundedCornerShape(14.dp))
+                                        .clickable { status = launchNexaTool(context, intent) }
+                                        .padding(12.dp)
+                                ) {
+                                    Text(label, color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Open system settings", color = NexaMuted, fontSize = 10.sp)
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("NEXA ACCESS", color = controlAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("Screen reading and screen control require Android Accessibility access. Review or enable them in system settings.", color = NexaMuted, fontSize = 11.sp)
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                        .background(controlAccent.copy(alpha = .14f))
+                        .border(1.dp, controlAccent.copy(alpha = .28f), RoundedCornerShape(13.dp))
+                        .clickable { NexaPerms.openAccessibility(context) }.padding(12.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text("Manage accessibility access", color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
                 }
                 if (selectedTab == "Automations") {
                 LaunchedEffect(smartRules) { ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context) }
