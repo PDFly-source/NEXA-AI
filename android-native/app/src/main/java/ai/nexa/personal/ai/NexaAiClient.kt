@@ -70,7 +70,7 @@ object NexaAiClient {
         // Gemini if the owner-managed Ollama server is unavailable.
         if (NexaPrefs.ollamaEnabled) {
             val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
-            val answer = NexaOllamaClient.chat(systemPrompt(lang, memory), text)
+            val answer = NexaOllamaClient.chat(systemPrompt(lang, memory), text) { token -> onLocalToken(token) }
             if (!answer.isNullOrBlank()) {
                 remember(ctx, text, answer)
                 return answer.trim()
