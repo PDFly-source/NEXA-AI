@@ -10,6 +10,8 @@ internal object NexaPreferenceExtractor {
         "credit card", "debit card", "cvv", "bank account", "account number",
         "aadhaar", "pan number", "pan card", "passport number", "license number",
         "medical", "diagnosis", "medicine", "medication", "disease", "disability",
+        "diabetes", "asthma", "cancer", "hiv", "blood pressure", "heart condition",
+        "depression", "anxiety disorder", "bipolar", "schizophrenia", "epilepsy",
         "pregnant", "pregnancy", "mental health", "religion", "caste", "ethnicity",
         "political party", "political opinion", "sexual orientation", "my address",
         "home address", "email address", "email is", "phone number", "mobile number",
