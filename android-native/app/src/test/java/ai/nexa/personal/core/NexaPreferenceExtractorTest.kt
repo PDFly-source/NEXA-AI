@@ -28,5 +28,10 @@ class NexaPreferenceExtractorTest {
     @Test fun sensitiveContentIsNotLearned() {
         assertNull(NexaPreferenceExtractor.extract("Remember that my OTP is 123456"))
         assertNull(NexaPreferenceExtractor.extract("Please remember my bank account number 123"))
+        assertNull(NexaPreferenceExtractor.extract("Remember my email is owner@example.com"))
+        assertNull(NexaPreferenceExtractor.extract("Remember my phone number is 9876543210"))
+        assertNull(NexaPreferenceExtractor.extract("Please remember I have diabetes"))
+        assertNull(NexaPreferenceExtractor.extract("Remember my PAN is ABCDE1234F"))
+        assertNull(NexaPreferenceExtractor.extract("Remember my home address is 12 Main Street"))
     }
 }

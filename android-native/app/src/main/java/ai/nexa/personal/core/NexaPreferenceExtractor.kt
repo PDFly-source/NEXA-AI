@@ -8,7 +8,12 @@ internal object NexaPreferenceExtractor {
     private val sensitive = listOf(
         "password", "passcode", "pin number", "otp", "one time password",
         "credit card", "debit card", "cvv", "bank account", "account number",
-        "aadhaar", "pan number", "medical", "diagnosis", "medicine"
+        "aadhaar", "pan number", "pan card", "passport number", "license number",
+        "medical", "diagnosis", "medicine", "medication", "disease", "disability",
+        "pregnant", "pregnancy", "mental health", "religion", "caste", "ethnicity",
+        "political party", "political opinion", "sexual orientation", "my address",
+        "home address", "email address", "email is", "phone number", "mobile number",
+        "whatsapp number", "upi id", "date of birth", "dob", "my location"
     )
 
     fun extract(raw: String): Pair<String, String>? {
@@ -16,6 +21,10 @@ internal object NexaPreferenceExtractor {
         if (text.length < 8 || text.length > 1200) return null
         val lower = text.lowercase()
         if (sensitive.any { lower.contains(it) }) return null
+        // Do not retain likely personal identifiers even when the owner phrases them as a preference.
+        if (Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
+        if (Regex("""(?<!\\d)(?:\\+?\\d[\\s().-]*){9,15}(?!\\d)""").containsMatchIn(text)) return null
+        if (Regex("""\\b[A-Z]{5}\\d{4}[A-Z]\\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
 
         val patterns = listOf(
             Regex("(?i)^(?:from now on|going forward|always|please always|remember that|please remember|remember this|don't forget|do not forget|i prefer|i like|i love|i don't like|i do not like|my preference is)\\s+(.{4,220})$"),
