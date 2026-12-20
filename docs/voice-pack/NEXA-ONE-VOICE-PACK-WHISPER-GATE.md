@@ -230,6 +230,34 @@ The upstream Meta repository states Apache-2.0 for its code and models. NEXA mus
 - Compile the official sherpa-onnx Android Kotlin API in a throwaway NEXA branch/CI spike before wiring production code.
 - Confirm target-device RAM, cold-load time, RTF, thermal/battery use, and accuracy on Guwahati Assamese, Hindi, English, and code-switched speech. No physical QA is claimed yet.
 
+## CTC language-selection limitation and acceptance gate (2026-12-21)
+
+The official sherpa-onnx maintainer response for Omnilingual CTC explicitly says the CTC model does not support a language hint and cannot be restricted to a target language at the application layer. The same response says the LLM variant may help, but sherpa-onnx does not support that variant in the cited discussion:
+https://github.com/k2-fsa/sherpa-onnx/issues/2812
+
+This materially changes the risk assessment:
+- The 300M CTC model may emit the wrong language/script or mix languages for Assamese/Hindi/English code-switching; the app cannot solve that by passing `asm_Beng`, `hin_Deva`, or `eng_Latn` as a decoder option.
+- Language IDs in Meta's inventory establish that the languages are represented in the supported-language set, not that each language meets NEXA's required accuracy.
+- Meta's published aggregate evaluation shows quality varies strongly by resource bucket. Do not infer a low-resource Assamese CER from the headline "1600+ languages" statement or from aggregate metrics.
+- The 300M CTC candidate is still useful as a benchmark candidate because it offers a compact single acoustic model and Android runtime path, but it is not yet a safe production selection.
+
+### Required comparison before committing to one model
+
+Benchmark the official sherpa-onnx 300M CTC int8 model against at least one alternative that supports explicit language conditioning or separate language-specific decoding behind one NEXA pack. Evaluate:
+1. Assamese speech in Assamese script, including natural Guwahati accents and common English code-switching.
+2. Hindi in Devanagari and Hinglish.
+3. English commands and names.
+4. Automatic language choice, false language switches, insertion/deletion/substitution errors, and command intent success.
+5. End-to-end wake-to-command latency, peak resident memory, cold model load, battery and thermal behavior on the Android 16 handset.
+
+Do not mark any of the three languages as supported in product UI until its own test set meets an agreed acceptance threshold. If CTC fails Assamese, prefer the one-download multi-model IndicConformer/NeMo bundle or another explicitly language-conditioned model rather than shipping a misleading "1600+ languages" badge.
+
+The official sherpa-onnx page documents the v1 int8 archive as a ~348 MB ONNX model plus ~84 KB tokens file (archive also contains license, README, and test audio). The third-party v2 ~235 MB archive remains a separate converted candidate with its own published hash; neither archive size/hash is a signed NEXA manifest until exact bytes are downloaded and independently verified.
+Sources:
+- https://k2-fsa.github.io/sherpa/onnx/omnilingual-asr/models.html
+- https://github.com/k2-fsa/sherpa-onnx/issues/2812
+- https://ai.meta.com/research/publications/omnilingual-asr-open-source-multilingual-speech-recognition-for-1600-languages/
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
