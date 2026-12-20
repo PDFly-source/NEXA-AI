@@ -1100,6 +1100,12 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
     var keyOk by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refresh++ }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
