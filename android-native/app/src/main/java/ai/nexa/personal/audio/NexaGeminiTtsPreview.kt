@@ -11,14 +11,15 @@ import java.net.URL
 /** Single source of truth for the seven Gemini voices shown in Profile and used by Live. */
 internal fun geminiVoiceNameForPreset(preset: String, gender: String): String = when (preset.lowercase()) {
     // Keep this mapping byte-for-byte aligned with NexaLiveSession.voiceName().
-    "male_deep" -> "Orus"
-    "male_fun" -> "Puck"
-    "female_sweet" -> "Kore"
+    // Exact voice IDs declared by NEXA – Profile & Memory.html.
+    "male_classic" -> "Puck"
+    "male_deep" -> "Charon"
+    "male_fun" -> "Fenrir"
+    "female_classic" -> "Kore"
+    "female_sweet" -> "Aoede"
     "female_playful" -> "Leda"
     "female_bold" -> "Zephyr"
-    "male_classic" -> "Fenrir"
-    "female_classic" -> "Aoede"
-    else -> if (gender.equals("male", true)) "Fenrir" else "Aoede"
+    else -> if (gender.equals("male", true)) "Puck" else "Kore"
 }
 
 /**
