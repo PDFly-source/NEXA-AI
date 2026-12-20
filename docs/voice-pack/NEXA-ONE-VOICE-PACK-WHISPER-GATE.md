@@ -283,6 +283,33 @@ For a phone-first, no-paid, one-download experience:
 4. Do not select the large Omnilingual LLM-ASR model for this Android target unless an actual mobile quantized artifact and measured memory/latency prove viable.
 5. Do not ship any candidate until exact immutable artifact revision, byte counts, SHA-256, license notices, Kotlin API compile, and physical Android 16 multilingual tests pass.
 
+## Runtime-format compatibility and latest session hardening (2026-12-21)
+
+### Do not mix the current Whisper spike with sherpa-onnx candidates
+
+The current `NexaWhisperRuntime` calls `whisper_init_from_file_with_params` and expects a whisper.cpp-compatible GGML Whisper model. The Omnilingual/IndicConformer sherpa-onnx candidates are ONNX models with sherpa-specific configuration/token files. They **cannot** be passed to the existing Whisper JNI loader, renamed to `.ggml`, or downloaded through the current single-file GGML manifest and expected to work.
+
+Consequences:
+- The current `NexaVoiceModelStore` / `NexaWhisperRuntime` path remains an isolated Whisper feasibility spike.
+- The official Omnilingual sherpa-onnx candidate needs its own compatible Kotlin/JNI runtime, ONNX model configuration, tokenizer, and pack-aware atomic installer.
+- Do not wire the candidate into `NexaWhisperRuntime`; do not populate the GGML manifest with an ONNX URL or hash.
+- The model choice must be made before choosing the production runtime and manifest schema. This avoids a successful download followed by a native model-load failure.
+
+### Bounded inference queue correction
+
+Commit `7082c305` changes `NexaWhisperOfflineSession` to a single worker plus a one-item bounded queue. If decoding falls behind, additional completed utterances are counted and dropped rather than accumulating unbounded PCM arrays and exhausting memory. Teardown now stops accepting frames, shuts down the queue, and releases the native runtime after accepted inference drains, without blocking the microphone/service teardown caller.
+
+This is a resource-safety improvement only. The class is still not wired into `NexaWakeService`, has no active wake/command mode router, and is not a completed offline voice engine.
+
+### Required next implementation gate
+
+1. Build a throwaway Android compile spike for the selected sherpa-onnx AAR/API, pinned to one exact release.
+2. Validate the exact Omnilingual archive and extracted model/token files, SHA-256, sizes, license notices, and immutable upstream revision.
+3. Implement a single atomic multilingual pack installer that verifies every file before activation and can roll back to the previous working pack.
+4. Implement one `NexaVoiceEngine` abstraction over the selected runtime; language detection/routing and wake phrase scoring must be explicitly supported by the selected model, not assumed from language IDs.
+5. Connect only to the existing `NexaWakeService` microphone PCM callback; route both passive wake and active commands through one serialized owner.
+6. Add deterministic unit/instrumentation tests, airplane-mode inference tests, and physical Android 16 measurements before removing Vosk or Android SpeechRecognizer.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
