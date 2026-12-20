@@ -35,6 +35,19 @@ class NexaVoiceModelManifestTest {
     }
 
     @Test
+    fun rejectsMalformedHttpsUrisAndEmbeddedCredentials() {
+        assertThrows(IllegalArgumentException::class.java) {
+            manifest(sourceUrl = "https:///missing-host/model.ggml")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            manifest(sourceUrl = "https://user:password@models.example.invalid/model.ggml")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            manifest(sourceUrl = "https://models.example.invalid/model.ggml#fragment")
+        }
+    }
+
+    @Test
     fun requiresPinnedRevisionAndLicense() {
         assertThrows(IllegalArgumentException::class.java) { manifest(revision = "not-a-commit") }
         assertThrows(IllegalArgumentException::class.java) { manifest(license = "") }
