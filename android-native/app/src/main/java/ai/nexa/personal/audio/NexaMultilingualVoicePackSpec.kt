@@ -16,7 +16,6 @@ object NexaMultilingualVoicePackSpec {
     const val DOWNLOAD_URL =
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/$MODEL_REVISION/$MODEL_FILE_NAME"
     const val SHA256 = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
-    const val EXPECTED_BYTES = 155_189_000L
     const val MAX_DOWNLOAD_BYTES = 180L * 1024L * 1024L
 
     val LANGUAGE_CODES: Set<String> = setOf("en", "hi", "as")
