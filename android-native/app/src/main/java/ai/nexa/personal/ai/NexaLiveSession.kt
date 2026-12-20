@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.audio.geminiVoiceNameForPreset
 import ai.nexa.personal.core.NexaMemory
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -139,16 +140,8 @@ class NexaLiveSession(
     }
 
     /** Map the owner's selected character to a distinct supported Gemini Live voice. */
-    private fun voiceName(): String = when (NexaPrefs.voicePreset.lowercase()) {
-        "male_deep" -> "Orus"
-        "male_fun" -> "Puck"
-        "female_sweet" -> "Kore"
-        "female_playful" -> "Leda"
-        "female_bold" -> "Zephyr"
-        "male_classic" -> "Fenrir"
-        "female_classic" -> "Aoede"
-        else -> if (NexaPrefs.voiceGender.equals("male", true)) VOICE_MALE else VOICE_FEMALE
-    }
+    private fun voiceName(): String =
+        geminiVoiceNameForPreset(NexaPrefs.voicePreset, NexaPrefs.voiceGender)
 
     /** Streams one 16 kHz frame up. Frames are ~20 ms, so the turn feels continuous. */
     fun sendAudio(pcm: ShortArray, read: Int) {
