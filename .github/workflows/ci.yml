@@ -2,10 +2,16 @@ name: NEXA CI
 
 on:
   pull_request:
-    branches: [main, fix/profile-html-native-parity-20261220]
+    branches: [main, fix/profile-html-native-parity-20261220, feat/smart-automation-expansion-20261220]
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_debug_apk:
+        description: 'Build and upload the debug APK (requires explicit owner approval)'
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -98,7 +104,7 @@ jobs:
           grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           echo "MainActivity is a pure ComponentActivity rendering Compose"
 
-  android-debug-build:
+  android-source-validation:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -127,6 +133,21 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Compile Android debug sources and run unit tests (no APK packaging)
+      - name: Compile Android sources and run unit tests (no APK packaging)
         working-directory: android-native
         run: gradle --no-daemon :app:testDebugUnitTest :app:compileDebugKotlin
+      - name: Build API 36 debug APK (manual owner-approved dispatch only)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
+        working-directory: android-native
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify debug APK exists
+        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
+        run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload API 36 debug APK artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-native-debug-${{ github.sha }}
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

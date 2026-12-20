@@ -547,6 +547,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         firstName = it
                         NexaPrefs.firstName = it
                         NexaPrefs.userName = listOf(it.trim(), lastName.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
+                        if (NexaPrefs.userName.isNotBlank()) NexaMemory.get(context).rememberFact("preferred_name", NexaPrefs.userName)
                     },
                     placeholder = "First Name",
                     modifier = Modifier.weight(1f)
@@ -557,6 +558,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         lastName = it
                         NexaPrefs.lastName = it
                         NexaPrefs.userName = listOf(firstName.trim(), it.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
+                        if (NexaPrefs.userName.isNotBlank()) NexaMemory.get(context).rememberFact("preferred_name", NexaPrefs.userName)
                     },
                     placeholder = "Last Name",
                     modifier = Modifier.weight(1f)
@@ -1756,6 +1758,15 @@ private fun SettingsActionCard(icon: String, title: String, subtitle: String, co
 internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val memory = remember { NexaMemory.get(context) }
+    // Seed the requested app-feature preferences once; never overwrite owner edits.
+    remember(memory) {
+        if (memory.fact("app_feature_preferences").isBlank()) {
+            memory.rememberFact(
+                "app_feature_preferences",
+                "User likes app features: rich text, images, drawing, voice notes, categories/tags, search, passkey, local backup, markdown, custom layouts, export, and more."
+            )
+        }
+    }
     var facts by remember { mutableStateOf(memory.factsList()) }
     var learned by remember { mutableStateOf(memory.learnedPreferences()) }
     var factDrafts by remember { mutableStateOf(facts.associate { it.first to it.second }) }

@@ -20,12 +20,44 @@ object NexaAutomation {
         if (text.isBlank()) return null
         if (text in setOf("stop", "cancel", "bas", "never mind", "nevermind", "ruko")) return "Okay, stopped."
 
+        NexaAutomationExtras.route(ctx, raw)?.let { return it }
+
+        if (text in setOf("list routines", "show routines", "my routines", "routine list", "মোৰ ৰুটিন দেখুওৱা", "ৰুটিন দেখুওৱা")) {
+            val routines = NexaPrefs.routineList
+            return if (routines.isEmpty()) "You have no saved routines yet. Say create routine named Focus: open Calendar, set a 25 minute timer."
+            else "Your saved routines: " + routines.joinToString("; ") { it.substringBefore('|') } + "."
+        }
+
+        val deleteRoutine = Regex("^(?:delete|remove) routine\\s+(.+)$").find(text)
+        if (deleteRoutine != null) {
+            val name = deleteRoutine.groupValues[1].trim()
+            val before = NexaPrefs.routineList
+            val after = before.filterNot { it.substringBefore('|').equals(name, true) }
+            if (after.size == before.size) return "I could not find a routine named $name."
+            NexaPrefs.routineList = after
+            return "Routine $name deleted."
+        }
+
+        val renameRoutine = Regex("^rename routine\\s+(.+?)\\s+to\\s+(.+)$").find(text)
+        if (renameRoutine != null) {
+            val oldName = renameRoutine.groupValues[1].trim()
+            val newName = renameRoutine.groupValues[2].trim().take(40)
+            if (newName.isBlank() || newName.contains('|')) return "Please give the routine a valid new name."
+            val routines = NexaPrefs.routineList.toMutableList()
+            val index = routines.indexOfFirst { it.substringBefore('|').equals(oldName, true) }
+            if (index < 0) return "I could not find a routine named $oldName."
+            if (routines.any { it.substringBefore('|').equals(newName, true) }) return "A routine named $newName already exists."
+            routines[index] = newName + routines[index].substringAfter('|', "")
+            NexaPrefs.routineList = routines
+            return "Routine renamed to $newName."
+        }
+
         createRoutine(text)?.let { (name, steps) ->
             NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } +
                 "${name}|${steps.joinToString(";;")}").takeLast(30).takeLast(30)
             return "Routine $name saved. Say, run $name, whenever you want."
         }
-        val routineName = text.removePrefix("run routine ").removePrefix("run ").removePrefix("execute ")
+        val routineName = text.removePrefix("run routine ").removePrefix("run ").removePrefix("execute ").removePrefix("start routine ").removePrefix("চালু কৰা ").trim()
         NexaPrefs.routineList.firstOrNull { it.substringBefore('|').equals(routineName, true) }?.let { saved ->
             val steps = saved.substringAfter('|', "").split(";;").filter { it.isNotBlank() }
             if (steps.isEmpty()) return "That routine has no steps yet."

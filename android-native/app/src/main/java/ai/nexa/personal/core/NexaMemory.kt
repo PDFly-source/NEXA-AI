@@ -129,6 +129,9 @@ class NexaMemory private constructor(context: Context) :
      * to trusted knowledge automatically. Sensitive strings are excluded from this extractor.
      */
     fun learnFromOwnerTurn(raw: String): Int {
+        // Preferred name is a low-risk personalization fact. Store only a high-confidence
+        // explicit self-identification or narrow greeting-vocative match.
+        NexaNameExtractor.extract(raw)?.let { rememberFact("preferred_name", it) }
         if (!NexaPrefs.continuousLearningEnabled) return 0
         val (key, candidate) = NexaPreferenceExtractor.extract(raw) ?: return 0
         return try {
@@ -341,7 +344,17 @@ class NexaMemory private constructor(context: Context) :
         @Volatile private var instance: NexaMemory? = null
 
         fun get(context: Context): NexaMemory = instance ?: synchronized(this) {
-            instance ?: NexaMemory(context).also { instance = it }
+            instance ?: NexaMemory(context).also { memory ->
+                // Seed the requested feature wishlist once so it appears in Saved by NEXA
+                // and remains editable/deletable with the other local facts.
+                if (memory.fact("app_feature_preferences").isBlank()) {
+                    memory.rememberFact(
+                        "app_feature_preferences",
+                        "Rich text, images, drawing, voice notes, categories/tags, search, passkey, local backup, Markdown, and custom layouts."
+                    )
+                }
+                instance = memory
+            }
         }
     }
 }
