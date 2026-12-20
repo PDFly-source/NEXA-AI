@@ -1899,7 +1899,22 @@ internal fun NexaReferenceProfileScreen(
                         require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outMimeType?.startsWith("image/") == true) {
                             "The selected file is not a supported image"
                         }
-                        require(temporary.renameTo(target)) { "Could not finish saving the profile photo" }
+                        // Replace an existing photo atomically so a second selection cannot
+                        // fail on providers/filesystems where File.renameTo won't overwrite.
+                        try {
+                            java.nio.file.Files.move(
+                                temporary.toPath(),
+                                target.toPath(),
+                                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                            )
+                        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                            java.nio.file.Files.move(
+                                temporary.toPath(),
+                                target.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                            )
+                        }
                         Uri.fromFile(target).toString()
                     } catch (error: Exception) {
                         temporary.delete()
