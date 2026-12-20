@@ -492,7 +492,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NexaBackground.copy(alpha = 0.98f))
+            .background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -1038,7 +1038,7 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NexaBackground.copy(alpha = 0.98f))
+            .background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
             .systemBarsPadding()
             .padding(18.dp)
     ) {
@@ -1562,7 +1562,7 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRefresh() }
     Column(
-        Modifier.fillMaxSize().background(NexaBackground.copy(alpha = 0.98f))
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Permissions", onBack, onClose)
@@ -1602,7 +1602,7 @@ internal fun ReportScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().background(NexaBackground.copy(alpha = 0.98f))
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f))))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Report", onBack, onClose)
@@ -1649,7 +1649,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
     val reminders = NexaPrefs.reminderList
     val savedFacts = NexaMemory.get(context).factsBlock()
     val savedCount = NexaMemory.get(context).learnedPreferences().size + savedFacts.lineSequence().count { it.isNotBlank() }
-    Column(Modifier.fillMaxSize().background(NexaBackground.copy(alpha = 0.98f)).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f)))).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Settings", onBack, onClose)
         Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("Coming soon", color = NexaMuted, fontSize = 13.sp) } }
@@ -1704,7 +1704,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var drafts by remember { mutableStateOf(learned.associate { it.first to it.second }) }
     var editing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(NexaBackground.copy(alpha=.97f)).systemBarsPadding()
+    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101A36).copy(alpha = 0.97f), Color(0xFF102C3D).copy(alpha = 0.95f), Color(0xFF24143E).copy(alpha = 0.96f)))).systemBarsPadding()
         .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Choice("← Back",false,onBack); Spacer(Modifier.weight(1f))
