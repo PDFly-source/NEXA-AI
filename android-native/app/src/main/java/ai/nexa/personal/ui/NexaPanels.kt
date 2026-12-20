@@ -497,7 +497,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
+internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermissions: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
@@ -912,6 +912,12 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Text("Self Test", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Permissions", false) { onPermissions() }
+                Choice("Report", false) { onReport() }
+                Choice("Settings", false) { onSettings() }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -1455,5 +1461,77 @@ private fun NexaLocalModelManagerPanel() {
             })
         }
         if (status.isNotBlank()) Text(status, color = NexaGreen, fontSize = 11.sp)
+    }
+}
+
+
+/* ------------------------------------------------------------------ permissions: real Android permission state */
+@Composable
+internal fun PermissionsScreen(onClose: () -> Unit, tick: Int, onRefresh: () -> Unit) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRefresh() }
+    Column(
+        Modifier.fillMaxSize().background(NexaBackground.copy(alpha = 0.98f))
+            .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
+    ) {
+        SheetHeader("Permissions", Color(0xFF22D3EE), onClose)
+        Spacer(Modifier.height(8.dp))
+        val items = NexaPerms.items()
+        val allowed = NexaPerms.allowedCount(context)
+        Text("Permission checkup · $allowed/\u0024{items.size} allowed", color = NexaMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        items.forEach { item ->
+            val granted = NexaPerms.allowed(context, item.id)
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)
+                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF20272B)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.label, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (granted) "Granted by Android" else "Not granted · Android controls this permission", color = NexaMuted, fontSize = 10.sp)
+                }
+                Text(if (granted) "Allowed ✓" else "Fix", color = if (granted) NexaGreen else Color(0xFF22D3EE),
+                    modifier = Modifier.clickable(enabled = !granted) {
+                        val runtime = item.runtime
+                        if (runtime != null) launcher.launch(arrayOf(runtime)) else NexaPerms.fix(context, item.id)
+                    }.padding(8.dp), fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Choice("Refresh status", false) { onRefresh() }
+        Text("Special access may open Android Settings. NEXA does not mark a permission as granted until Android confirms it.",
+            color = NexaMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+/* ------------------------------------------------------------------ report: local draft only until a reporting service is configured */
+@Composable
+internal fun ReportScreen(onClose: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().background(NexaBackground.copy(alpha = 0.98f))
+            .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
+    ) {
+        SheetHeader("Report", Color(0xFF22D3EE), onClose)
+        Spacer(Modifier.height(12.dp))
+        Label("Title · 3 to 100 characters")
+        OutlinedTextField(value = title, onValueChange = { if (it.length <= 100) { title = it; status = "" } },
+            modifier = Modifier.fillMaxWidth(), placeholder = { Text("Where is the problem?") }, singleLine = true)
+        Text("${title.length}/100", color = NexaMuted, fontSize = 10.sp)
+        Spacer(Modifier.height(12.dp))
+        Label("Description · 10 to 2000 characters")
+        OutlinedTextField(value = description, onValueChange = { if (it.length <= 2000) { description = it; status = "" } },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp), placeholder = { Text("Describe in detail how the problem happened") })
+        Text("${description.length}/2000", color = NexaMuted, fontSize = 10.sp)
+        Spacer(Modifier.height(12.dp))
+        Choice("Save report draft", false) {
+            status = when {
+                title.trim().length !in 3..100 -> "Title must contain 3–100 characters."
+                description.trim().length !in 10..2000 -> "Description must contain 10–2000 characters."
+                else -> "Draft validated. No report server is configured, so nothing has been sent."
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = NexaAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
     }
 }
