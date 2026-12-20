@@ -1806,23 +1806,31 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
         }
         Text("Your upcoming reminders",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
         if(reminders.isEmpty()) SettingsInfoCard { Text("No reminders yet.",color=NexaMuted,fontSize=13.sp) }
-        reminders.forEach { reminder ->
+        reminders.forEachIndexed { index, reminder ->
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(16.dp))
                 .background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(16.dp)).padding(13.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Text(reminder,color=NexaText,fontSize=13.sp,modifier=Modifier.weight(1f))
                 Text("Delete",color=NexaRed,fontSize=11.sp,modifier=Modifier.clickable {
-                    reminders=reminders-reminder; NexaPrefs.reminderList=reminders; status="Reminder deleted."
+                    reminders=reminders.toMutableList().also { if(index in it.indices) it.removeAt(index) }
+                    NexaPrefs.reminderList=reminders; status="Reminder deleted."
                 }.padding(8.dp))
             }
         }
         NexaField(value=newReminder,onValueChange={newReminder=it},placeholder="Add a reminder",modifier=Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         Choice("＋ Add reminder",false) {
-            if(newReminder.isNotBlank()) {
-                reminders=(reminders+newReminder.trim()).takeLast(100); NexaPrefs.reminderList=reminders
-                newReminder=""; status="Reminder saved."
-            } else status="Enter a reminder first."
+            val cleanReminder = newReminder.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(160)
+            when {
+                cleanReminder.isBlank() -> status="Enter a reminder first."
+                reminders.any { it.equals(cleanReminder, ignoreCase=true) } -> status="That reminder is already saved."
+                reminders.size >= 100 -> status="You can save up to 100 reminders. Delete one before adding another."
+                else -> {
+                    reminders=reminders+cleanReminder
+                    NexaPrefs.reminderList=reminders
+                    newReminder=""; status="Reminder saved."
+                }
+            }
         }
         if(status.isNotBlank()) Text(status,color=NexaGreen,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
     }
