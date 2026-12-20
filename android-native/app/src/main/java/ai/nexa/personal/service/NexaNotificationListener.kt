@@ -47,10 +47,13 @@ class NexaNotificationListener : NotificationListenerService() {
         val notification = sbn?.notification ?: return
         if (sbn.packageName == packageName) return
         val extras = notification.extras ?: return
+        val isCall = notification.category == Notification.CATEGORY_CALL
+        // Collect notification content only while its matching feature is explicitly enabled.
+        // Call Assistant needs call-category notifications; Notification Reading may cache others.
+        if (!NexaPrefs.notificationReading && !(isCall && NexaPrefs.callAssistant)) return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
-        val isCall = notification.category == Notification.CATEGORY_CALL
         recent.removeAll { it.key == sbn.key }
         recent.add(0, Entry(sbn.key, sbn.packageName, title, text, System.currentTimeMillis(), isCall))
         while (recent.size > 30) recent.removeAt(recent.size - 1)
@@ -79,7 +82,7 @@ class NexaNotificationListener : NotificationListenerService() {
     /** Resolve a phone number only when the owner granted Contacts permission. */
     private fun resolveContactName(value: String): String? {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
-        val number = Regex("""\\+?[0-9][0-9 ()-]{5,}[0-9]""").find(value)?.value ?: return null
+        val number = Regex("""\+?[0-9][0-9 ()-]{5,}[0-9]""").find(value)?.value ?: return null
         return try {
             val uri = android.net.Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number))
             contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -98,6 +101,10 @@ class NexaNotificationListener : NotificationListenerService() {
 
         fun latest(limit: Int = 4): List<Entry> = recent.take(limit)
 
-        fun latestCall(): Entry? = recent.firstOrNull { it.isCall }
+        /** Ignore stale call notifications; only return a recent call notification. */
+        fun latestCall(maxAgeMs: Long = 2 * 60 * 1000L): Entry? {
+            val cutoff = System.currentTimeMillis() - maxAgeMs
+            return recent.firstOrNull { it.isCall && it.at >= cutoff }
+        }
     }
 }
