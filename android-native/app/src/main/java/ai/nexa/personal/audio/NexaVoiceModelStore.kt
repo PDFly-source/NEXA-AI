@@ -1,0 +1,139 @@
+package ai.nexa.personal.audio
+
+import android.content.Context
+import android.util.Log
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Secure single-artifact store for NEXA ONE's future multilingual Whisper model.
+ *
+ * Deliberately contains no model URL or checksum: those values must come from a reviewed,
+ * pinned release manifest after the exact model and its redistribution terms are approved.
+ * Until then, callers cannot construct a valid manifest and no download can be started.
+ */
+data class NexaVoiceModelManifest(
+    val modelId: String,
+    val revision: String,
+    val sourceUrl: String,
+    val license: String,
+    val expectedBytes: Long,
+    val sha256: String
+) {
+    init {
+        require(modelId == MODEL_ID) { "Only the single NEXA ONE model is supported" }
+        require(revision.isNotBlank()) { "Pinned model revision is required" }
+        require(sourceUrl.startsWith("https://", ignoreCase = true)) { "Model URL must use HTTPS" }
+        require(license.isNotBlank()) { "Model license must be documented" }
+        require(expectedBytes in 1..MAX_MODEL_BYTES) { "Invalid model size" }
+        require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "A pinned SHA-256 is required" }
+    }
+
+    companion object {
+        const val MODEL_ID = "nexa-one-multilingual"
+        const val FILE_NAME = "nexa-one-multilingual.ggml"
+        const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
+    }
+}
+
+/**
+ * Installs exactly one app-private model. A partial or unverified file is never made active.
+ * The store does not silently fall back to Android SpeechRecognizer or a cloud endpoint.
+ */
+class NexaVoiceModelStore(context: Context) {
+    private val root = File(context.filesDir, "nexa-one").canonicalFile
+    private val active = File(root, NexaVoiceModelManifest.FILE_NAME)
+
+    @Synchronized
+    fun isReady(manifest: NexaVoiceModelManifest): Boolean =
+        active.isFile && active.length() == manifest.expectedBytes &&
+            sha256(active).equals(manifest.sha256, ignoreCase = true)
+
+    @Synchronized
+    fun install(
+        manifest: NexaVoiceModelManifest,
+        onProgress: (downloadedBytes: Long, expectedBytes: Long) -> Unit = { _, _ -> }
+    ): File {
+        if (isReady(manifest)) return active
+        root.mkdirs()
+        require(root.isDirectory && root.canonicalFile == root) { "Unsafe model directory" }
+
+        val staging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.part")
+        if (staging.exists() && !staging.delete()) error("Cannot clear stale partial model")
+
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL(manifest.sourceUrl).openConnection() as? HttpURLConnection
+                ?: error("Unsupported model connection")
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "GET"
+            connection.connect()
+            require(connection.responseCode in 200..299) { "Model download failed: HTTP ${connection.responseCode}" }
+            val contentLength = connection.contentLengthLong
+            require(contentLength == manifest.expectedBytes) { "Model size does not match the pinned manifest" }
+
+            var copied = 0L
+            BufferedInputStream(connection.inputStream).use { input ->
+                FileOutputStream(staging).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        copied += count
+                        require(copied <= manifest.expectedBytes) { "Model exceeds expected size" }
+                        output.write(buffer, 0, count)
+                        onProgress(copied, manifest.expectedBytes)
+                    }
+                    output.flush()
+                    output.fd.sync()
+                }
+            }
+            require(copied == manifest.expectedBytes) { "Model download was truncated" }
+            require(sha256(staging).equals(manifest.sha256, ignoreCase = true)) { "Model SHA-256 mismatch" }
+
+            // Both files are in the same app-private directory. Rename is atomic on this filesystem.
+            if (active.exists() && !active.delete()) error("Cannot replace previous model")
+            check(staging.renameTo(active)) { "Could not atomically activate verified model" }
+            return active
+        } catch (error: Exception) {
+            staging.delete()
+            Log.w(TAG, "NEXA ONE model installation rejected", error)
+            throw error
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    @Synchronized
+    fun remove() {
+        if (active.exists() && !active.delete()) error("Could not remove NEXA ONE model")
+        File(root, "${NexaVoiceModelManifest.FILE_NAME}.part").delete()
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    companion object {
+        private const val TAG = "NexaVoiceModelStore"
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 60_000
+    }
+}
