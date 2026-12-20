@@ -83,7 +83,18 @@ object NexaWakeModel {
             archivePart.delete()
             archive.delete()
             staging.deleteRecursively()
-            backup.deleteRecursively()
+            // Recover a valid previous install left behind by a process death. Never erase
+            // the only backup until the active model directory has passed validation.
+            if (backup.exists()) {
+                if (!ready(ctx)) {
+                    modelDir(ctx).deleteRecursively()
+                    if (!backup.renameTo(modelDir(ctx))) {
+                        throw IllegalStateException("Could not recover previous wake model")
+                    }
+                } else {
+                    backup.deleteRecursively()
+                }
+            }
             val request = Request.Builder().url(URL).header("Accept", "application/zip").build()
             OkHttpClient.Builder()
                 .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
@@ -146,8 +157,13 @@ object NexaWakeModel {
             archivePart.delete()
             archive.delete()
             staging.deleteRecursively()
-            if (backup.exists() && !modelDir(ctx).exists()) backup.renameTo(modelDir(ctx))
-            backup.deleteRecursively()
+            if (backup.exists() && !modelDir(ctx).exists()) {
+                if (!backup.renameTo(modelDir(ctx))) {
+                    Log.e(TAG, "Previous wake model remains in recovery directory: ${backup.absolutePath}")
+                }
+            }
+            // Keep a backup if restore failed or the replacement is not valid.
+            if (backup.exists() && ready(ctx)) backup.deleteRecursively()
         }
     }
 
