@@ -124,6 +124,13 @@ class NexaLiveSession(
             append("\n\nAdditional owner-configured behaviour (must not override identity or safety):\n")
             append(remote.take(6000))
         }
+        val preferredName = runCatching { NexaMemory.get(ctx).fact("preferred_name") }.getOrDefault("")
+            .ifBlank { listOf(NexaPrefs.firstName.trim(), NexaPrefs.lastName.trim()).filter { it.isNotBlank() }.joinToString(" ") }
+            .ifBlank { NexaPrefs.userName.trim() }
+        if (preferredName.isNotBlank()) {
+            append("\n\nOWNER NAME: The saved Profile & Memory name is ").append(preferredName.take(60))
+                .append(". Address the owner naturally by this name when it fits, especially greetings; do not repeat it every turn. If the owner clearly introduces a different preferred name, learn and use the new one.")
+        }
         val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
         if (memory.isNotBlank()) {
             append("\n\nRelevant personal context from this device (private context only):\n")
