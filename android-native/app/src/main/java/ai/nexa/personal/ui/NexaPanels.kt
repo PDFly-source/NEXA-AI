@@ -1861,22 +1861,36 @@ internal fun NexaReferenceProfileScreen(
             val savedUri = withContext(Dispatchers.IO) {
                 runCatching {
                     val target = File(context.filesDir, "nexa_profile_photo.jpg")
-                    val input = context.contentResolver.openInputStream(uri)
-                        ?: error("The selected photo could not be opened")
-                    input.use { source ->
-                        target.outputStream().use { output ->
-                            val buffer = ByteArray(16 * 1024)
-                            var total = 0L
-                            while (true) {
-                                val count = source.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                require(total <= 12L * 1024L * 1024L) { "Photo must be 12 MB or smaller" }
-                                output.write(buffer, 0, count)
+                    val temporary = File(context.filesDir, "nexa_profile_photo.tmp")
+                    temporary.delete()
+                    try {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: error("The selected photo could not be opened")
+                        input.use { source ->
+                            temporary.outputStream().use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val count = source.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= 12L * 1024L * 1024L) { "Photo must be 12 MB or smaller" }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.flush()
                             }
                         }
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(temporary.absolutePath, bounds)
+                        require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outMimeType?.startsWith("image/") == true) {
+                            "The selected file is not a supported image"
+                        }
+                        require(temporary.renameTo(target)) { "Could not finish saving the profile photo" }
+                        Uri.fromFile(target).toString()
+                    } catch (error: Exception) {
+                        temporary.delete()
+                        throw error
                     }
-                    Uri.fromFile(target).toString()
                 }.getOrNull()
             }
             if (savedUri != null) {
