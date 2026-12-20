@@ -14,7 +14,9 @@ class NexaPowerEventReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action != Intent.ACTION_POWER_CONNECTED &&
-            action != Intent.ACTION_POWER_DISCONNECTED) return
+            action != Intent.ACTION_POWER_DISCONNECTED &&
+            action != Intent.ACTION_BATTERY_LOW &&
+            action != Intent.ACTION_BATTERY_OKAY) return
         try {
             NexaPrefs.init(context)
             NexaSmartRuleScheduler.enqueueEventCheck(context)
