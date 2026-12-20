@@ -35,13 +35,10 @@ class NexaAutomationRulesTest {
         assertFalse(NexaAutomationRules.isFailureResult("Flashlight on."))
     }
 
-    @Test fun failureClassifierRejectsUnavailableAndErrorResponses() {
-        assertTrue(NexaAutomationRules.isFailureResult(null))
-        assertTrue(NexaAutomationRules.isFailureResult(""))
-        assertTrue(NexaAutomationRules.isFailureResult("Permission or hardware is unavailable."))
-        assertTrue(NexaAutomationRules.isFailureResult("Action failed with error"))
-        assertFalse(NexaAutomationRules.isFailureResult("Media volume updated."))
-        assertFalse(NexaAutomationRules.isFailureResult("Flashlight on."))
+    @Test fun failureClassifierIsCaseInsensitiveAndKeepsSuccessfulMessages() {
+        assertTrue(NexaAutomationRules.isFailureResult("DEVICE ERROR: Permission denied"))
+        assertTrue(NexaAutomationRules.isFailureResult("Action UNAVAILABLE"))
+        assertFalse(NexaAutomationRules.isFailureResult("Brightness changed."))
     }
 
     @Test fun rejectsInvalidRulesAndEncodesNonBatteryTriggers() {
