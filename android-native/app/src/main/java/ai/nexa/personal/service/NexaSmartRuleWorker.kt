@@ -1,8 +1,12 @@
 package ai.nexa.personal.service
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
 import ai.nexa.personal.ai.NexaAutomation
+import ai.nexa.personal.ai.NexaAutomationRules
+import ai.nexa.personal.ai.NexaRuleSnapshot
 import ai.nexa.personal.core.NexaPrefs
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -11,7 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-/** Persistent on-device evaluator for saved Smart IF → THEN rules. */
+/** Evaluates saved local rules. Android may defer periodic work under Doze/battery restrictions. */
 class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         NexaPrefs.init(applicationContext)
@@ -19,21 +23,30 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
         val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         if (level !in 0..100) return Result.retry()
 
+        val sticky = runCatching {
+            applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val status = sticky?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        val snapshot = NexaRuleSnapshot(level, charging)
         val fired = NexaPrefs.smartRuleFiredList.toMutableSet()
         var changed = false
-        NexaPrefs.smartRuleList.forEach { rule ->
-            val fields = rule.split("|", limit = 4)
-            if (fields.size != 4 || fields[1] != "battery_below") return@forEach
-            val threshold = fields[2].toIntOrNull()?.takeIf { it in 1..99 } ?: return@forEach
-            if (level < threshold && rule !in fired) {
-                // Avoid launching activities from a background worker. Only execute supported,
-                // background-safe audio actions automatically.
-                if (fields[3] == "Mute media" || fields[3] == "Volume 20 percent") {
-                    val result = runCatching { NexaAutomation.route(applicationContext, fields[3]) }.getOrNull()
-                    if (result != null) { fired.add(rule); changed = true }
+
+        NexaPrefs.smartRuleList.forEach { encoded ->
+            val rule = NexaAutomationRules.parse(encoded) ?: return@forEach
+            val matches = NexaAutomationRules.matches(rule, snapshot)
+            if (matches && encoded !in fired) {
+                // Background work only runs actions explicitly allow-listed as safe, local audio changes.
+                if (NexaAutomationRules.supportsBackgroundAction(rule.action)) {
+                    val result = runCatching { NexaAutomation.route(applicationContext, rule.action) }.getOrNull()
+                    if (result != null) {
+                        fired.add(encoded)
+                        changed = true
+                    }
                 }
-            } else if (level >= threshold && rule in fired) {
-                fired.remove(rule)
+            } else if (!matches && encoded in fired) {
+                fired.remove(encoded)
                 changed = true
             }
         }
@@ -49,7 +62,7 @@ object NexaSmartRuleScheduler {
         val app = context.applicationContext
         NexaPrefs.init(app)
         val manager = WorkManager.getInstance(app)
-        if (NexaPrefs.smartRuleList.isEmpty()) {
+        if (NexaPrefs.smartRuleList.none { NexaAutomationRules.parse(it) != null }) {
             manager.cancelUniqueWork(UNIQUE_WORK)
             return
         }
