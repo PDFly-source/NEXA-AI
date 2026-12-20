@@ -337,7 +337,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.05f)).padding(12.dp)) {
                 Text("Test Hey NEXA",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                Text(if(testStarted)"Listener test started — say 'Hey NEXA'." else "Checks mic & detection here without opening NEXA",color=NexaMuted,fontSize=11.sp)
+                Text(if(testStarted)"Listener test started — say 'Hey NEXA'." else "Starts the background listener so you can test wake-word detection.",color=NexaMuted,fontSize=11.sp)
                 NexaGlassButton(NexaGlyphKind.MIC,accent,42.dp) {
                     if(mic && modelReady){NexaPrefs.heyNexa=true;NexaWakeService.start(context);testStarted=true;NexaBus.setStatus("Test active. Say Hey NEXA.")} else NexaBus.setStatus("Enable microphone and download the voice model first.")
                 }
@@ -378,7 +378,7 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
             Text("When Android posts an incoming-call notification, NEXA can announce the caller text exposed by that notification. NEXA does not record the call or take its microphone. Answer/reject and speaker controls require separate supported Android call-role integration and are not enabled by this setup.",color=NexaMuted,fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.045f)).padding(12.dp)){
-                CallPermissionLine("Phone state (detect ringing calls)",phoneState,"Needed to observe call state"){NexaPerms.fix(context,"phone_state")}
+                CallPermissionLine("Phone state (detect ringing calls)",phoneState,"Needed to observe call state"){launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE))}
                 CallPermissionLine("Contacts (announce caller name)",contacts,"Optional caller-name lookup"){NexaPerms.fix(context,"contacts")}
                 CallPermissionLine("Notification access (caller announcement)",notifications,"Reads caller details from Android call notifications only"){NexaPerms.openNotificationAccess(context)}
                 Text("Allow call permissions",color=NexaText,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent).clickable{launcher.launch(arrayOf(android.Manifest.permission.READ_PHONE_STATE,android.Manifest.permission.READ_CONTACTS))}.padding(13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
