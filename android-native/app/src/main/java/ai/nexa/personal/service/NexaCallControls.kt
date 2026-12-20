@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.telecom.TelecomManager
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import ai.nexa.personal.core.NexaPrefs
 
 /**
  * Best-effort public Telecom controls without making NEXA the default dialer.
@@ -19,8 +21,16 @@ object NexaCallControls {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.ANSWER_PHONE_CALLS) ==
             PackageManager.PERMISSION_GRANTED
 
+    fun isRinging(ctx: Context): Boolean {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return false
+        return try {
+            val telephony = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            telephony?.callState == TelephonyManager.CALL_STATE_RINGING
+        } catch (_: Exception) { false }
+    }
+
     fun answerIncoming(ctx: Context): Boolean {
-        if (!canAnswerOrEnd(ctx)) return false
+        if (!NexaPrefs.callAssistant || !canAnswerOrEnd(ctx) || !isRinging(ctx)) return false
         return try {
             val telecom = ctx.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return false
             @Suppress("DEPRECATION")
@@ -36,7 +46,7 @@ object NexaCallControls {
     }
 
     fun rejectOrEnd(ctx: Context): Boolean {
-        if (!canAnswerOrEnd(ctx)) return false
+        if (!NexaPrefs.callAssistant || !canAnswerOrEnd(ctx)) return false
         return try {
             val telecom = ctx.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return false
             @Suppress("DEPRECATION")
