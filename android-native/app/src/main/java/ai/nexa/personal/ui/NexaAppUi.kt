@@ -102,6 +102,8 @@ fun NexaApp() {
     var showPermissions by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
     var showProfileSettings by remember { mutableStateOf(false) }
+    var showSavedMemoryDetail by remember { mutableStateOf(false) }
+    var showReminderDetail by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -408,7 +410,21 @@ fun NexaApp() {
                 onBack = { showProfileSettings = false; showProfile = true },
                 onClose = { showProfileSettings = false },
                 onRunAgain = { showProfileSettings = false; showSelfTest = true; tick++ },
-                onFeedback = { showProfileSettings = false; showReport = true }
+                onFeedback = { showProfileSettings = false; showReport = true },
+                onSavedMemory = { showProfileSettings = false; showSavedMemoryDetail = true },
+                onReminders = { showProfileSettings = false; showReminderDetail = true }
+            )
+        }
+        if (showSavedMemoryDetail) {
+            SavedByNexaScreen(
+                onBack = { showSavedMemoryDetail = false; showProfileSettings = true },
+                onClose = { showSavedMemoryDetail = false; showProfileSettings = false; showProfile = false }
+            )
+        }
+        if (showReminderDetail) {
+            RemindersDetailScreen(
+                onBack = { showReminderDetail = false; showProfileSettings = true },
+                onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
             )
         }
     }
