@@ -6,6 +6,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import ai.nexa.personal.core.NexaPrefs
 import java.util.Locale
 
 /**
@@ -33,7 +34,11 @@ class NexaTts(context: Context) {
         if (tts != null) return
         tts = TextToSpeech(app) { status ->
             ready = status == TextToSpeech.SUCCESS
-            if (ready) applyVoice(lang, gender)
+            if (ready) {
+                applyVoice(lang, gender)
+            } else {
+                main.post { finish(generation, false) }
+            }
         }
     }
 
@@ -50,32 +55,47 @@ class NexaTts(context: Context) {
         index = 0
         onAllDone = onDone
         prepare()
-        if (tts == null) return
-        speakNext()
+        if (tts == null) {
+            finish(generation, false)
+            return
+        }
+        speakNext(generation)
     }
 
-    private fun speakNext() {
-        val engine = tts ?: return
+    private fun speakNext(turn: Int) {
+        if (turn != generation) return
+        val engine = tts ?: run {
+            finish(turn, false)
+            return
+        }
         if (!ready) {
-            // The engine reports readiness on the main thread; retry once it is up.
-            main.postDelayed({ if (index < queue.size) speakNext() }, 200)
+            // The engine reports readiness on the main thread; stale turns cannot revive themselves.
+            main.postDelayed({
+                if (turn == generation && index < queue.size) speakNext(turn)
+            }, 200)
             return
         }
         if (index >= queue.size) {
-            finish(true)
+            finish(turn, true)
             return
         }
         applyVoice(lang, gender)
         val line = queue[index]
-        val id = "nexa-${generation}-${index}"
+        val id = "nexa-${turn}-${index}"
         index++
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) = speakNext()
+            override fun onDone(utteranceId: String?) {
+                main.post { if (turn == generation) speakNext(turn) }
+            }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = finish(false)
+            override fun onError(utteranceId: String?) {
+                main.post { finish(turn, false) }
+            }
         })
-        engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, id)
+        if (engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
+            finish(turn, false)
+        }
     }
 
     private fun applyVoice(lang: String, gender: String) {
@@ -87,20 +107,45 @@ class NexaTts(context: Context) {
         }
         try {
             val wantFemale = gender != "male"
-            val voices = engine.voices ?: return
-            val match = voices.firstOrNull { voice ->
+            val voices = engine.voices?.filter { it.locale.language == locale.language }?.sortedBy { it.name.lowercase(Locale.US) }
+                ?: return
+            if (voices.isEmpty()) return
+            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
+            val genderMatches = voices.filter { voice ->
                 val name = voice.name.lowercase(Locale.US)
-                voice.locale.language == locale.language &&
-                    (if (wantFemale) name.contains("female") || name.contains("f") && !name.contains("male")
-                    else name.contains("male") && !name.contains("female"))
+                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
+                else name.contains("male") || name.contains("man")
             }
-            if (match != null) engine.voice = match
+            val candidates = genderMatches.ifEmpty { voices }
+            // Prefer a voice whose engine name advertises the selected character. Android
+            // engines expose different names, so use a deterministic per-preset fallback.
+            val keywords = when (preset) {
+                "male_classic", "female_classic" -> listOf("classic", "standard", "default", "natural")
+                "male_deep" -> listOf("deep", "low", "bass", "rich")
+                "male_fun" -> listOf("fun", "play", "bright", "energetic")
+                "female_sweet" -> listOf("sweet", "soft", "warm", "gentle")
+                "female_playful" -> listOf("playful", "play", "bright", "cheer")
+                "female_bold" -> listOf("bold", "confident", "expressive", "strong")
+                else -> emptyList()
+            }
+            val matched = candidates.firstOrNull { voice ->
+                val name = voice.name.lowercase(Locale.US)
+                keywords.any { key -> name.contains(key) }
+            }
+            val fallbackIndex = when (preset) {
+                "male_deep", "female_sweet" -> 1
+                "male_fun", "female_playful" -> 2
+                "female_bold" -> 3
+                else -> 0
+            }
+            engine.voice = matched ?: candidates[fallbackIndex.coerceAtMost(candidates.lastIndex)]
         } catch (e: Exception) {
             Log.w(TAG, "voice selection failed", e)
         }
     }
 
-    private fun finish(spoken: Boolean) {
+    private fun finish(turn: Int, spoken: Boolean) {
+        if (turn != generation) return
         queue = emptyList()
         index = 0
         val done = onAllDone
@@ -122,6 +167,9 @@ class NexaTts(context: Context) {
 
     private fun stopQueueOnly() {
         generation++
+        queue = emptyList()
+        index = 0
+        onAllDone = null
         try {
             tts?.stop()
         } catch (_: Exception) {

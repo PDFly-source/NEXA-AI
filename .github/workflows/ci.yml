@@ -51,6 +51,12 @@ jobs:
           grep -q 'MODE_IN_COMMUNICATION' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
           grep -q 'CallStyle.forOngoingCall' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
           grep -q 'AcousticEchoCanceler' android-native/app/src/main/java/ai/nexa/personal/audio/NexaAudio.kt
+          LIVE=android-native/app/src/main/java/ai/nexa/personal/ai/NexaLiveSession.kt
+          grep -q 'Assamese (অসমীয়া)' "$LIVE"
+          grep -q 'Hindi (हिन्दी)' "$LIVE"
+          grep -q 'Assamese-Hindi' "$LIVE"
+          grep -q 'Hindi-English/Hinglish' "$LIVE"
+          grep -q 'three-language code-switching' "$LIVE"
           grep -q 'CallStyle.forOngoingCall' android-native/app/src/main/java/ai/nexa/personal/service/NexaCallSession.kt
           echo "state machine, call style and hardware AEC wired"
 
@@ -89,3 +95,44 @@ jobs:
           grep -q 'setContent' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           echo "MainActivity is a pure ComponentActivity rendering Compose"
+
+  android-debug-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Configure preinstalled Android SDK
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      - name: Install pinned Android NDK and CMake
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
+             sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Check out pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
+          path: android-native/llama.cpp
+          persist-credentials: false
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compile native Android debug APK
+        working-directory: android-native
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify debug APK exists
+        run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload native debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-native-debug-${{ github.sha }}
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

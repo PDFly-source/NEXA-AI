@@ -94,7 +94,12 @@ class NexaAudio(
                 Log.w(TAG, "read failed", e)
                 -1
             }
-            if (read <= 0) continue
+            if (read < 0) {
+                Log.w(TAG, "AudioRecord stopped delivering frames: $read")
+                running = false
+                break
+            }
+            if (read == 0) continue
             onPcm?.invoke(buffer, read)
             onRms(levelOf(buffer, read))
         }

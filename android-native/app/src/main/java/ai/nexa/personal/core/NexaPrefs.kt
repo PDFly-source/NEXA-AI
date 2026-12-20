@@ -50,9 +50,50 @@ object NexaPrefs {
         get() = p().getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
         set(value) = p().edit().putString("gemini_key", value.trim()).apply()
 
+    /** In-process GGUF model selection; Local mode never sends inference over the network. */
+    var localModelEnabled: Boolean
+        get() = p().getBoolean("local_model_enabled", false)
+        set(value) = p().edit().putBoolean("local_model_enabled", value).apply()
+
+    var localModelPath: String
+        get() = p().getString("local_model_path", "").orEmpty()
+        set(value) = p().edit().putString("local_model_path", value).apply()
+
+    /** Ollama-compatible local server. Keep local mode opt-in and never cloud-fallback silently. */
+    var ollamaEnabled: Boolean
+        get() = p().getBoolean("ollama_enabled", false)
+        set(value) = p().edit().putBoolean("ollama_enabled", value).apply()
+
+    var ollamaBaseUrl: String
+        get() = p().getString("ollama_base_url", "http://127.0.0.1:11434").orEmpty()
+        set(value) = p().edit().putString("ollama_base_url", value.trim().trimEnd('/')).apply()
+
+    var ollamaModel: String
+        get() = p().getString("ollama_model", "qwen2.5:3b").orEmpty()
+        set(value) = p().edit().putString("ollama_model", value.trim()).apply()
+
     var voiceGender: String
         get() = p().getString("voice_gender", "female").orEmpty()
         set(value) = p().edit().putString("voice_gender", value).apply()
+
+    /** Stable owner-selected TTS voice preset; gracefully falls back when the device lacks it. */
+    var voicePreset: String
+        get() = when (p().getString("voice_preset", "female_classic").orEmpty()) {
+            "male_1" -> "male_classic"
+            "male_2" -> "male_deep"
+            "male_3" -> "male_fun"
+            "female_1" -> "female_classic"
+            "female_2" -> "female_sweet"
+            "female_3" -> "female_playful"
+            "female_4" -> "female_bold"
+            else -> p().getString("voice_preset", "female_classic").orEmpty()
+        }
+        set(value) = p().edit().putString("voice_preset", value).apply()
+
+    /** Automatically prefer connected Bluetooth, wired or USB headsets for NEXA voice. */
+    var headsetAutoRoute: Boolean
+        get() = p().getBoolean("headset_auto_route", true)
+        set(value) = p().edit().putBoolean("headset_auto_route", value).apply()
 
     var language: String
         get() = p().getString("language", "en-IN").orEmpty()
@@ -61,6 +102,10 @@ object NexaPrefs {
     var orbColor: Long
         get() = p().getLong("orb_color", 0xFFA855F7L)
         set(value) = p().edit().putLong("orb_color", value).apply()
+
+    var orbAutoCycle: Boolean
+        get() = p().getBoolean("orb_auto_cycle", false)
+        set(value) = p().edit().putBoolean("orb_auto_cycle", value).apply()
 
     var heyNexa: Boolean
         get() = p().getBoolean("hey_nexa", false)

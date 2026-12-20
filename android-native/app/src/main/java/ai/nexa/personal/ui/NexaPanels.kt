@@ -1,6 +1,11 @@
 package ai.nexa.personal.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -27,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.ai.NexaRemoteConfig
+import ai.nexa.personal.ai.NexaOllamaClient
+import ai.nexa.personal.ai.NexaLocalModelStore
+import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
 import ai.nexa.personal.audio.NexaWakeModel
+import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
@@ -134,6 +144,8 @@ internal fun SettingsPopover(
     var bubble by remember(tick) { mutableStateOf(NexaPrefs.bubbleOnHey) }
     var callAssistant by remember(tick) { mutableStateOf(NexaPrefs.callAssistant) }
     var notifAccess by remember(tick) { mutableStateOf(NexaPerms.notificationAccess(context)) }
+    var autoCycle by remember(tick) { mutableStateOf(NexaPrefs.orbAutoCycle) }
+    val accessibilityAllowed = NexaPerms.accessibility(context)
 
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.92f), accent = accent) {
@@ -180,26 +192,59 @@ internal fun SettingsPopover(
                 }
 
                 Spacer(Modifier.height(6.dp))
+                SwitchRow(
+                    "Automatic mixed-colour cycle",
+                    "Rotate through the expanded orb palette every few seconds",
+                    autoCycle,
+                    accent
+                ) { enabled ->
+                    autoCycle = enabled
+                    NexaPrefs.orbAutoCycle = enabled
+                }
+                Spacer(Modifier.height(6.dp))
 
+                Text(
+                    "If Android says the setting is blocked, open NEXA App info, tap the three-dot menu and choose Allow restricted settings if Android offers it. Then return to Accessibility and enable NEXA. Android requires this user confirmation for some sideloaded apps; NEXA cannot bypass the security check.",
+                    color = NexaMuted,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Accessibility & screen actions", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("After enabling NEXA Accessibility, you can ask it to read visible text, tap a named control, tap a coordinate, double-tap, long-press, type into a focused field, scroll, swipe, go Back/Home/Recents, or open notifications.", color = NexaMuted, fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
                 SwitchRow(
                     "Screen reading",
-                    "NEXA can see what is on your screen",
-                    screenReading,
+                    if (accessibilityAllowed) "NEXA can read visible screen text when you explicitly ask"
+                    else "Requires NEXA Accessibility Service. Enable it in Android Accessibility settings, then return and switch this on.",
+                    screenReading && accessibilityAllowed,
                     accent
                 ) { on ->
-                    screenReading = on
-                    NexaPrefs.screenReading = on
-                    if (on && !NexaPerms.accessibility(context)) NexaPerms.openAccessibility(context)
+                    if (on && !NexaPerms.accessibility(context)) {
+                        screenReading = false
+                        NexaPrefs.screenReading = false
+                        NexaBus.setStatus("Enable NEXA in Android Accessibility settings, return here, then turn Screen reading on")
+                        NexaPerms.openAccessibility(context)
+                    } else {
+                        screenReading = on
+                        NexaPrefs.screenReading = on
+                    }
                 }
                 SwitchRow(
                     "Screen control",
-                    "NEXA can tap, type and scroll for you",
-                    screenControl,
+                    if (accessibilityAllowed) "NEXA can tap, type and scroll after your explicit instruction"
+                    else "Requires NEXA Accessibility Service. Enable it in Android Accessibility settings, then return and switch this on.",
+                    screenControl && accessibilityAllowed,
                     accent
                 ) { on ->
-                    screenControl = on
-                    NexaPrefs.screenControl = on
-                    if (on && !NexaPerms.accessibility(context)) NexaPerms.openAccessibility(context)
+                    if (on && !NexaPerms.accessibility(context)) {
+                        screenControl = false
+                        NexaPrefs.screenControl = false
+                        NexaBus.setStatus("Enable NEXA in Android Accessibility settings, return here, then turn Screen control on")
+                        NexaPerms.openAccessibility(context)
+                    } else {
+                        screenControl = on
+                        NexaPrefs.screenControl = on
+                    }
                 }
                 SwitchRow(
                     "Hey NEXA",
@@ -218,12 +263,16 @@ internal fun SettingsPopover(
                 }
                 SwitchRow(
                     "Bubble on Hey NEXA",
-                    "When you say Hey NEXA, NEXA listens in a small bubble and does not open this app",
+                    "Show the floating NEXA control during a wake session (requires Display over other apps)",
                     bubble,
                     accent
                 ) { on ->
                     bubble = on
                     NexaPrefs.bubbleOnHey = on
+                    if (on && !NexaPerms.overlay(context)) {
+                        NexaBus.setStatus("Allow Display over other apps, then return to NEXA")
+                        NexaPerms.openOverlay(context)
+                    }
                 }
                 SwitchRow(
                     "Call assistant",
@@ -443,10 +492,18 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
+    var voicePreset by remember { mutableStateOf(NexaPrefs.voicePreset) }
+    var headsetAutoRoute by remember { mutableStateOf(NexaPrefs.headsetAutoRoute) }
+    val voicePreview = remember(context) { NexaTts(context).also { it.prepare() } }
+    DisposableEffect(voicePreview) { onDispose { voicePreview.stop(); voicePreview.shutdown() } }
     var key by remember { mutableStateOf(NexaPrefs.geminiKey) }
     var showKey by remember { mutableStateOf(false) }
     var rememberKey by remember { mutableStateOf(true) }
     var keyPill by remember { mutableStateOf("") }
+    var ollamaEnabled by remember { mutableStateOf(NexaPrefs.ollamaEnabled) }
+    var ollamaUrl by remember { mutableStateOf(NexaPrefs.ollamaBaseUrl) }
+    var ollamaModel by remember { mutableStateOf(NexaPrefs.ollamaModel) }
+    var ollamaPill by remember { mutableStateOf("") }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
     var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
     var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
@@ -464,7 +521,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             .padding(18.dp)
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SheetHeader("Profile & Settings", Color(0xFFA855F7), onClose)
+            SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
             Spacer(Modifier.height(12.dp))
 
             Label("Your name")
@@ -477,23 +534,81 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
             Label("Voice")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Choice("Male (Puck / Fenrir)", voice == "male") {
-                    voice = "male"
-                    NexaPrefs.voiceGender = "male"
-                }
-                Choice("Female (Kore / Aoede)", voice == "female") {
-                    voice = "female"
-                    NexaPrefs.voiceGender = "female"
+            Text("Choose and preview one of seven voices. Availability and sound depend on the speech engine and language installed on this phone.", color = NexaMuted, fontSize = 12.sp)
+            val voiceGroups = listOf(
+                "Male voice" to listOf(
+                    Triple("Classic", "male", "male_classic"),
+                    Triple("Deep", "male", "male_deep"),
+                    Triple("Fun", "male", "male_fun")
+                ),
+                "Female voice" to listOf(
+                    Triple("Classic", "female", "female_classic"),
+                    Triple("Sweet", "female", "female_sweet"),
+                    Triple("Playful", "female", "female_playful"),
+                    Triple("Bold", "female", "female_bold")
+                )
+            )
+            voiceGroups.forEach { (groupTitle, options) ->
+                Text(groupTitle, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                options.chunked(3).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { option ->
+                            val selected = voicePreset == option.third
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                                    .background(if (selected) Color(0xFF0BBF91).copy(alpha = 0.18f) else Color(0xFF20272B))
+                                    .border(1.dp, if (selected) Color(0xFF0BBF91) else Color(0xFF3B454B), RoundedCornerShape(13.dp))
+                                    .padding(9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(option.first, color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (selected) "Selected" else "Select", color = NexaMuted, fontSize = 10.sp,
+                                    modifier = Modifier.clickable {
+                                        voice = option.second
+                                        voicePreset = option.third
+                                        NexaPrefs.voiceGender = option.second
+                                        NexaPrefs.voicePreset = option.third
+                                    }.padding(vertical = 5.dp))
+                                Text("▶ Preview", color = Color(0xFF28D6AE), fontSize = 11.sp,
+                                    modifier = Modifier.clickable {
+                                        voice = option.second
+                                        voicePreset = option.third
+                                        NexaPrefs.voiceGender = option.second
+                                        NexaPrefs.voicePreset = option.third
+                                        voicePreview.speak("Hello. I am NEXA, your personal assistant, created by PKD Developer.", NexaPrefs.language, option.second)
+                                    }.padding(top = 3.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
 
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF20272B)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Headphones & audio", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Automatically route NEXA voice to connected Bluetooth, wired or USB headsets when Android allows it. Call audio remains controlled by Android.", color = NexaMuted, fontSize = 11.sp)
+                }
+                Switch(checked = headsetAutoRoute, onCheckedChange = {
+                    headsetAutoRoute = it
+                    NexaPrefs.headsetAutoRoute = it
+                })
+            }
+
             Spacer(Modifier.height(14.dp))
-            Label("Gemini API key")
+            Label("Google AI Studio API key")
+            Spacer(Modifier.height(8.dp))
+            Text("Used by NEXA for AI answers, research-assisted replies and real-time live voice. NEXA identity remains PKD; Google is only the API provider.", color = NexaMuted, fontSize = 12.sp)
+
             NexaField(
                 value = key,
                 onValueChange = { key = it; keyPill = "" },
-                placeholder = "AIza...",
+                placeholder = "Paste your Google AI Studio API key",
                 modifier = Modifier.fillMaxWidth(),
                 visual = if (showKey) {
                     androidx.compose.ui.text.input.VisualTransformation.None
@@ -558,6 +673,72 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                         fontSize = 12.sp
                     )
                 }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Label("Local AI — Ollama")
+            Text(
+                "Connect NEXA to an Ollama server you control. This Android app is a client; Ollama must already be running on your computer or supported host. Use an HTTPS endpoint for remote hosts.",
+                color = NexaMuted, fontSize = 12.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Use Ollama for chat (no cloud fallback)", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Switch(checked = ollamaEnabled, onCheckedChange = {
+                    ollamaEnabled = it
+                    NexaPrefs.ollamaEnabled = it
+                    ollamaPill = if (it) "Ollama selected. Cloud fallback is disabled." else "Ollama disabled."
+                })
+            }
+            Spacer(Modifier.height(8.dp))
+            Label("Ollama server URL")
+            NexaField(
+                value = ollamaUrl,
+                onValueChange = { ollamaUrl = it; ollamaPill = "" },
+                placeholder = "https://your-private-ollama-host",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Label("Model name")
+            NexaField(
+                value = ollamaModel,
+                onValueChange = { ollamaModel = it; ollamaPill = "" },
+                placeholder = "qwen2.5:3b",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                        .background(NexaGreen)
+                        .clickable {
+                            val url = ollamaUrl.trim().trimEnd('/')
+                            val model = ollamaModel.trim()
+                            if (url.isBlank() || model.isBlank()) {
+                                ollamaPill = "Enter both server URL and model name."
+                            } else if (!url.startsWith("https://") &&
+                                !url.startsWith("http://127.0.0.1") &&
+                                !url.startsWith("http://localhost")
+                            ) {
+                                ollamaPill = "Remote Ollama hosts must use HTTPS."
+                            } else {
+                                NexaPrefs.ollamaBaseUrl = url
+                                NexaPrefs.ollamaModel = model
+                                ollamaPill = "Ollama settings saved."
+                            }
+                        }.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) { Text("Save Ollama", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                Choice("Check models", false) {
+                    scope.launch {
+                        val models = withContext(Dispatchers.IO) { NexaOllamaClient.listModels() }
+                        ollamaPill = if (models == null) "Could not reach Ollama. Check URL and server availability."
+                        else if (models.isEmpty()) "Ollama is reachable, but no models are installed."
+                        else "Available: " + models.joinToString { it.name }
+                    }
+                }
+            }
+            if (ollamaPill.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(ollamaPill, color = NexaMuted, fontSize = 12.sp)
             }
 
             Spacer(Modifier.height(14.dp))
@@ -670,7 +851,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
 
             Spacer(Modifier.height(18.dp))
             Text(
-                "Created by Prasanta (PKD) • NEXA Developer",
+                "Created by Prasanta • PKD Developer",
                 color = NexaMuted,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth()
@@ -928,5 +1109,306 @@ internal fun WakeModelDownload(context: Context) {
                 )
             }
         }
+    }
+}
+
+
+/** Launch only explicit, user-initiated Android intents. */
+private data class NexaQuickTool(val title: String, val detail: String, val intent: () -> Intent)
+
+private fun launchNexaTool(context: Context, intent: Intent): String {
+    return try {
+        if (intent.resolveActivity(context.packageManager) == null) "No compatible app is installed for this action."
+        else {
+            context.startActivity(Intent.createChooser(intent, "Continue with"))
+            "Opened. Review and confirm in the selected app."
+        }
+    } catch (t: Throwable) {
+        "Could not open this tool: " + (t.message ?: "device restriction")
+    }
+}
+
+@Composable
+private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
+    val tools = listOf(
+        NexaQuickTool("Email", "Compose an email in your mail app", { Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) }),
+        NexaQuickTool("Calendar", "Create an event in your calendar", { Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI) }),
+        NexaQuickTool("Camera", "Open the device camera", { Intent(MediaStore.ACTION_IMAGE_CAPTURE) }),
+        NexaQuickTool("Maps & Navigation", "Search a place or route", { Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")) }),
+        NexaQuickTool("Web Search", "Search the web in your browser", { Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", "") }),
+        NexaQuickTool("SMS Draft", "Open a message draft; you send it", { Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")) }),
+        NexaQuickTool("Phone Dialler", "Open dialler; you place the call", { Intent(Intent.ACTION_DIAL) }),
+        NexaQuickTool("Set Alarm", "Create an alarm in the clock app", { Intent(AlarmClock.ACTION_SET_ALARM) }),
+        NexaQuickTool("Timer", "Create a timer in the clock app", { Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, 60) }),
+        NexaQuickTool("Device Settings", "Open Android system settings", { Intent(android.provider.Settings.ACTION_SETTINGS) }),
+        NexaQuickTool("Share", "Choose an app to share text or a link", { Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shared from NEXA") }),
+        NexaQuickTool("Choose File", "Pick a document from device storage", { Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*") }),
+        NexaQuickTool("Contacts", "Open contacts to find or review a person", { Intent(Intent.ACTION_VIEW, Uri.parse("content://contacts/people/")) }),
+        NexaQuickTool("Photo Gallery", "Choose a photo from your gallery", { Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI) }),
+        NexaQuickTool("Voice Recorder", "Open a compatible audio recorder", { Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION) }),
+        NexaQuickTool("Browser", "Open your default browser", { Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")) }),
+        NexaQuickTool("Location", "Open maps at your current location", { Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?z=16")) }),
+        NexaQuickTool("Wi-Fi Settings", "Manage Wi-Fi in Android settings", { Intent(android.provider.Settings.ACTION_WIFI_SETTINGS) }),
+        NexaQuickTool("Bluetooth Settings", "Manage Bluetooth in Android settings", { Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) }),
+        NexaQuickTool("App Settings", "Review NEXA permissions and storage", { Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)) }),
+        NexaQuickTool("Display Settings", "Adjust display and brightness settings", { Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS) }),
+        NexaQuickTool("Video Camera", "Record a video in your camera app", { Intent(MediaStore.ACTION_VIDEO_CAPTURE) }),
+        NexaQuickTool("Calendar Agenda", "View your calendar events", { Intent(Intent.ACTION_VIEW).setData(CalendarContract.Events.CONTENT_URI) }),
+        NexaQuickTool("Email Inbox", "Open an installed email app", { Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL) }),
+        NexaQuickTool("Music Player", "Open a music player app", { Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC) }),
+        NexaQuickTool("Voice Assistant", "Open the device voice-assist surface", { Intent(Intent.ACTION_ASSIST) }),
+        NexaQuickTool("Translate", "Open an online translation page", { Intent(Intent.ACTION_VIEW, Uri.parse("https://translate.google.com")) }),
+        NexaQuickTool("Notification Settings", "Manage app notification access", { Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName) }),
+        NexaQuickTool("Accessibility Settings", "Manage installed accessibility services", { Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) }),
+        NexaQuickTool("Battery Saver", "Open battery and power settings", { Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS) }),
+        NexaQuickTool("Date & Time", "Manage date, time and time zone", { Intent(android.provider.Settings.ACTION_DATE_SETTINGS) }),
+        NexaQuickTool("Sound Settings", "Adjust ringtone and audio settings", { Intent(android.provider.Settings.ACTION_SOUND_SETTINGS) }),
+        NexaQuickTool("Create PDF", "Choose a location to create or save a PDF", { Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, "NEXA-document.pdf") }),
+        NexaQuickTool("Pick Image", "Select an image for a supported action", { Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*") }),
+        NexaQuickTool("Manage Apps", "Review installed apps and app permissions", { Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) }),
+        NexaQuickTool("Airplane Mode", "Open wireless and network settings", { Intent(android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS) }),
+        NexaQuickTool("Mobile Data", "Open mobile network and data settings", { Intent(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS) }),
+        NexaQuickTool("Hotspot & Tethering", "Manage portable hotspot and tethering", { Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS) }),
+        NexaQuickTool("Location Services", "Manage location access and accuracy", { Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS) }),
+        NexaQuickTool("NFC Settings", "Manage NFC and contactless settings", { Intent(android.provider.Settings.ACTION_NFC_SETTINGS) }),
+        NexaQuickTool("Storage Manager", "Review storage usage and free space", { Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS) }),
+        NexaQuickTool("Privacy Dashboard", "Review recent permission access", { Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS) }),
+        NexaQuickTool("Security Settings", "Review device security controls", { Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS) }),
+        NexaQuickTool("Cast & Screen Share", "Open casting and connected display settings", { Intent(android.provider.Settings.ACTION_CAST_SETTINGS) }),
+        NexaQuickTool("Keyboard & Input", "Manage keyboards and input methods", { Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS) }),
+        NexaQuickTool("Language & Region", "Manage device language and regional settings", { Intent(android.provider.Settings.ACTION_LOCALE_SETTINGS) }),
+        NexaQuickTool("Default Apps", "Choose default phone, browser and assistant apps", { Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }),
+        NexaQuickTool("VPN Settings", "Manage VPN connections", { Intent(android.provider.Settings.ACTION_VPN_SETTINGS) }),
+        NexaQuickTool("Print Services", "Manage print services and jobs", { Intent(android.provider.Settings.ACTION_PRINT_SETTINGS) })
+    )
+    Column {
+        Text("Everyday tools", color = NexaText, fontWeight = FontWeight.SemiBold)
+        Text("49 native Android actions · open in Android settings or installed apps; confirm changes on device.", color = NexaMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        tools.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { tool ->
+                    Column(
+                        Modifier.weight(1f).padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.055f))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .clickable { onStatus(launchNexaTool(context, tool.intent())) }
+                            .padding(11.dp)
+                    ) {
+                        Text(tool.title, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tool.detail, color = NexaMuted, fontSize = 10.sp)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** NEXA automations: native offline controls plus explicitly-confirmed external actions. */
+@Composable
+internal fun NexaAutomationsPanel(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var routineName by remember { mutableStateOf("") }
+    var routineSteps by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var routines by remember { mutableStateOf(NexaPrefs.routineList) }
+    SheetScrim(onClose = onClose) {
+        GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
+            Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
+                SheetHeader("NEXA Automations", Color(0xFF22D3EE), onClose)
+                Spacer(Modifier.height(8.dp))
+                Text("Say “Hey NEXA” and give a command. English, Hindi and Hinglish are supported by the offline command router.", color = NexaMuted, fontSize = 12.sp)
+                Spacer(Modifier.height(14.dp))
+                Text("On this phone · Local", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                val localActions = listOf(
+                    "Volume" to "“Volume 30 percent kar do” · “volume badhao” · “phone mute karo”",
+                    "Flashlight" to "“Flashlight on karo” · “torch band karo”",
+                    "Open apps" to "“YouTube kholo” · “open Calendar”",
+                    "Time, date, battery" to "“Kitne baje hain?” · “aaj ki date” · “battery kitni hai”",
+                    "Timers and alarms" to "“5 minute ka timer” · “subah 6:30 ka alarm”"
+                )
+                localActions.forEach { (title, description) ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                        Text(title, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(description, color = NexaMuted, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+                NexaQuickTools(context) { status = it }
+                Spacer(Modifier.height(14.dp))
+                Text("Smart routine templates", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Add a ready-made routine, then review its steps before running. Actions stay on-device and unsupported steps are reported.", color = NexaMuted, fontSize = 11.sp)
+                val smartTemplates = listOf(
+                    "Good Morning" to listOf("What time is it?", "What is today's date?", "How much battery is left?", "Open Calendar"),
+                    "Focus Time" to listOf("Mute phone", "Volume 20 percent", "Open Calendar"),
+                    "Study Session" to listOf("Volume 30 percent", "Set a 25 minute timer", "Open YouTube"),
+                    "Meeting Prep" to listOf("What time is it?", "Open Calendar", "Open Gmail"),
+                    "Travel Prep" to listOf("How much battery is left?", "Open Maps", "Open Weather"),
+                    "Quick Capture" to listOf("Open Camera", "Open Voice Recorder"),
+                    "Wind Down" to listOf("Volume 10 percent", "Set a 10 minute timer"),
+                    "Wake Up" to listOf("What time is it?", "Open Calendar", "Volume 40 percent"),
+                    "Battery Check" to listOf("How much battery is left?", "Open Battery Settings"),
+                    "Communication" to listOf("Open Gmail", "Open Messages", "Open Contacts"),
+                    "Research Mode" to listOf("Open Browser", "Open Calendar", "Open Notes"),
+                    "Document Mode" to listOf("Choose File", "Create PDF", "Open Gmail")
+                )
+                smartTemplates.forEach { (templateName, steps) ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.045f))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(templateName, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(steps.joinToString(" · "), color = NexaMuted, fontSize = 10.sp, maxLines = 2)
+                        }
+                        Text("Add", color = Color(0xFF22D3EE), modifier = Modifier.clickable {
+                            val encoded = steps.joinToString(";;")
+                            NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(templateName, true) } + "$templateName|$encoded").takeLast(30)
+                            routines = NexaPrefs.routineList
+                            status = "$templateName template added. Review steps before running."
+                        }.padding(8.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Routines", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Create a routine with a name and simple phone actions. Say “run good night” to execute it.", color = NexaMuted, fontSize = 12.sp)
+                OutlinedTextField(value = routineName, onValueChange = { routineName = it }, label = { Text("Routine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(value = routineSteps, onValueChange = { routineSteps = it }, label = { Text("Steps, separated by commas") }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF22D3EE).copy(alpha = 0.15f)).clickable {
+                    val name = routineName.trim()
+                    val steps = routineSteps.split(",").map { it.trim() }.filter { it.isNotBlank() }.take(10)
+                    if (name.isBlank() || steps.isEmpty()) status = "Enter a routine name and at least one step."
+                    else {
+                        NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } + "${name}|${steps.joinToString(";;")}").takeLast(30)
+                        routines = NexaPrefs.routineList
+                        routineName = ""; routineSteps = ""; status = "Routine saved."
+                    }
+                }.padding(12.dp), contentAlignment = Alignment.Center) {
+                    Text("Save routine", color = NexaText, fontWeight = FontWeight.SemiBold)
+                }
+                if (routines.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    routines.forEach { saved ->
+                        val name = saved.substringBefore('|')
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = NexaText, modifier = Modifier.weight(1f))
+                            Text("Run", color = Color(0xFF22D3EE), modifier = Modifier.clickable {
+                                val steps = saved.substringAfter('|', "").split(";;").filter { it.isNotBlank() }
+                                status = steps.mapNotNull { ai.nexa.personal.ai.NexaAutomation.route(context, it) }.joinToString(". ").ifBlank { "No supported action in this routine." }
+                            })
+                            Spacer(Modifier.width(14.dp))
+                            Text("Delete", color = NexaAmber, modifier = Modifier.clickable {
+                                NexaPrefs.routineList = NexaPrefs.routineList.filterNot { it == saved }
+                                routines = NexaPrefs.routineList
+                                status = "Routine deleted."
+                            })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
+                Text("Local Brain · On this phone", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
+                Text("Import a GGUF model. NEXA stores it privately and runs it with embedded llama.cpp; no Ollama server is required.", color = NexaMuted, fontSize = 12.sp)
+                NexaLocalModelManagerPanel()
+                Spacer(Modifier.height(12.dp))
+                Text("Tasks with your OK", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.", color = NexaMuted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("With Gemini / online AI", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Songs, screen questions, research and reminders can use connected services. Internet and configured provider access may be required.", color = NexaMuted, fontSize = 12.sp)
+                if (status.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(status, color = NexaGreen, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NexaLocalModelManagerPanel() {
+    val context = LocalContext.current
+    var models by remember { mutableStateOf(NexaLocalModelStore.list(context)) }
+    var selected by remember { mutableStateOf(NexaLocalModelRuntimeManager.selectedPath(context)) }
+    var enabled by remember { mutableStateOf(NexaLocalModelRuntimeManager.isEnabled(context)) }
+    var status by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !importing) {
+            importing = true
+            status = "Importing model in background…"
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { NexaLocalModelStore.import(context, uri) } }
+                    .onSuccess { model ->
+                        models = NexaLocalModelStore.list(context)
+                        selected = model.file.absolutePath
+                        NexaLocalModelRuntimeManager.setSelectedPath(context, selected)
+                        NexaLocalModelRuntimeManager.setEnabled(context, false)
+                        enabled = false
+                        status = "Imported and SHA-256 checked: " + model.file.name
+                    }
+                    .onFailure { status = it.message ?: "Model import failed." }
+                importing = false
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF22D3EE).copy(alpha = 0.15f)).clickable(enabled = !importing) {
+            picker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*"))
+        }.padding(12.dp), contentAlignment = Alignment.Center) {
+            Text(if (importing) "Importing model…" else "Import GGUF model", color = NexaText, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (models.isEmpty()) Text("No local models imported yet.", color = NexaMuted, fontSize = 12.sp)
+        models.forEach { model ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(model.file.name, color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(if (selected == model.file.absolutePath) "Selected" else "Use", color = Color(0xFF22D3EE), modifier = Modifier.clickable {
+                        selected = model.file.absolutePath
+                        NexaLocalModelRuntimeManager.setSelectedPath(context, selected)
+                        NexaLocalModelRuntimeManager.setEnabled(context, false)
+                        enabled = false
+                        status = "Model selected. Enable Local Brain to use it."
+                    })
+                    Spacer(Modifier.width(12.dp))
+                    Text("Delete", color = NexaAmber, modifier = Modifier.clickable {
+                        if (NexaLocalModelStore.delete(model, context)) {
+                            models = NexaLocalModelStore.list(context)
+                            selected = NexaLocalModelRuntimeManager.selectedPath(context)
+                            enabled = NexaLocalModelRuntimeManager.isEnabled(context)
+                            status = "Model deleted from NEXA storage."
+                        } else status = "Could not delete model."
+                    })
+                }
+                Text((model.sizeBytes / (1024L * 1024L)).toString() + " MB · SHA-256 " + model.sha256.take(16) + "…", color = NexaMuted, fontSize = 10.sp)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Use embedded Local Brain", color = NexaText, fontSize = 13.sp)
+                Text("No silent cloud fallback when enabled.", color = NexaMuted, fontSize = 10.sp)
+            }
+            Switch(checked = enabled, onCheckedChange = { value ->
+                if (value && selected.isBlank()) {
+                    status = "Import and select a GGUF model first."
+                } else {
+                    enabled = value
+                    NexaLocalModelRuntimeManager.setEnabled(context, value)
+                    status = if (value) "Local Brain selected. First response may take time." else "Local Brain disabled."
+                }
+            })
+        }
+        if (status.isNotBlank()) Text(status, color = NexaGreen, fontSize = 11.sp)
     }
 }

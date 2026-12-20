@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +68,10 @@ import kotlin.math.sin
 
 internal val NexaPalette = listOf(
     0xFFA855F7L, 0xFF22D3EEL, 0xFF2563EBL, 0xFFEC4899L, 0xFF10B981L, 0xFFF59E0BL,
-    0xFFEF4444L, 0xFFFB7185L, 0xFF34D399L, 0xFF0EA5E9L, 0xFF6366F1L, 0xFFA3E635L
+    0xFFEF4444L, 0xFFFB7185L, 0xFF34D399L, 0xFF0EA5E9L, 0xFF6366F1L, 0xFFA3E635L,
+    0xFF14B8A6L, 0xFF06B6D4L, 0xFF8B5CF6L, 0xFFD946EEL, 0xFFF97316L, 0xFFEAB308L,
+    0xFF84CC16L, 0xFF22C55EL, 0xFF0D9488L, 0xFF3B82F6L, 0xFF4F46E5L, 0xFFBE123CL,
+    0xFFFB923CL, 0xFF2DD4BFL, 0xFFC084FCL, 0xFFF0ABFCL, 0xFF93C5FDL, 0xFFFDA4AEL
 )
 
 @Composable
@@ -79,15 +83,20 @@ fun NexaApp() {
     val messages by NexaBus.messages.collectAsState()
     val muted by NexaBus.muted.collectAsState()
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
+    val orbReaction by NexaBus.orbReaction.collectAsState()
 
     var accentValue by remember { mutableLongStateOf(NexaPrefs.orbColor) }
     var showSettings by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
+    var showReactionTray by remember { mutableStateOf(false) }
+    var reactionNote by remember { mutableStateOf("") }
+    var reactionEmoji by remember { mutableStateOf("❤️") }
 
     val accent = Color(accentValue.toInt())
     val micGranted = NexaPerms.mic(context)
@@ -97,8 +106,46 @@ fun NexaApp() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { tick++ }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal) {
-        while (showSettings || showProfile || showSelfTest || showHeyModal) {
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (NexaPrefs.orbAutoCycle && !showSettings) {
+                val current = NexaPalette.indexOf(accentValue).let { if (it < 0) 0 else it }
+                accentValue = NexaPalette[(current + 1) % NexaPalette.size]
+                NexaPrefs.orbColor = accentValue
+            }
+            delay(2200)
+        }
+    }
+
+    LaunchedEffect(orbReaction) {
+        if (orbReaction.isNotBlank()) {
+            val parts = orbReaction.split("|", limit = 2)
+            val kind = parts.firstOrNull().orEmpty()
+            reactionEmoji = when (kind) {
+                "hug" -> "🤗"
+                "kiss" -> "😘"
+                "like" -> "👍"
+                "thanks" -> "🙏"
+                "celebrate" -> "🎉"
+                "laugh" -> "😂"
+                "comfort" -> "🫶"
+                "cheer" -> "✨"
+                "surprise" -> "😮"
+                "thinking" -> "💭"
+                "heart", "love" -> "❤️"
+                else -> "💖"
+            }
+            reactionNote = parts.getOrNull(1).orEmpty().ifBlank { "I’m right here with you." }
+            showReactionTray = false
+            delay(5200)
+            reactionNote = ""
+            NexaBus.clearOrbReaction()
+        }
+    }
+    LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
+
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
+        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
             tick++
             delay(900)
         }
@@ -110,7 +157,9 @@ fun NexaApp() {
                 Manifest.permission.RECORD_AUDIO,
                 Manifest.permission.POST_NOTIFICATIONS,
                 Manifest.permission.READ_CONTACTS,
-                Manifest.permission.CALL_PHONE
+                Manifest.permission.CALL_PHONE,
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.BLUETOOTH_CONNECT
             )
         )
     }
@@ -127,7 +176,7 @@ fun NexaApp() {
             NexaTopBar(
                 accent = accent,
                 wakeRunning = wakeRunning,
-                onHistory = { showType = true },
+                onHistory = { showAutomations = true },
                 onType = { showType = !showType },
                 onSettings = { showSettings = !showSettings },
                 onProfile = { showProfile = true }
@@ -144,8 +193,60 @@ fun NexaApp() {
                         amplitude = amplitude,
                         accent = accent,
                         muted = muted,
-                        modifier = Modifier.size(258.dp)
+                        modifier = Modifier.size(258.dp),
+                        onTap = { showReactionTray = !showReactionTray }
                     )
+                    if (showReactionTray || reactionNote.isNotBlank()) {
+                        Column(
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (reactionNote.isNotBlank()) {
+                                Text(
+                                    "$reactionEmoji  NEXA · $reactionNote",
+                                    color = NexaText,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xDD171323))
+                                        .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (showReactionTray) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xDD171323))
+                                        .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(18.dp))
+                                        .padding(7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                                ) {
+                                    listOf("❤️ Love", "🤗 Hug", "👍 Like", "🙏 Thanks", "🎉 Yay").forEach { reaction ->
+                                        Text(
+                                            reaction,
+                                            color = NexaText,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    reactionEmoji = reaction.substringBefore(" ")
+                                                    reactionNote = when (reaction.substringAfter(" ", "")) { "Love" -> "Sending you warmth."; "Hug" -> "A big virtual hug for you."; "Like" -> "That gets my approval!"; "Thanks" -> "Always happy to help."; else -> "Let’s celebrate!" }
+                                                    showReactionTray = false
+                                                }
+                                                .padding(horizontal = 5.dp, vertical = 9.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "Tap orb for reactions",
+                                    color = NexaMuted,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.clickable { showReactionTray = true }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -217,6 +318,10 @@ fun NexaApp() {
                 },
                 onClose = { showType = false }
             )
+        }
+
+        if (showAutomations) {
+            NexaAutomationsPanel(onClose = { showAutomations = false })
         }
 
         if (showSettings) {
