@@ -11,6 +11,7 @@ import android.telecom.Call
 import android.telecom.CallScreeningService
 import androidx.core.app.NotificationCompat
 import ai.nexa.personal.R
+import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.ui.NexaCallAlertActivity
 
 /**
@@ -20,6 +21,7 @@ import ai.nexa.personal.ui.NexaCallAlertActivity
  */
 class NexaCallScreeningService : CallScreeningService() {
     override fun onScreenCall(callDetails: Call.Details) {
+        NexaPrefs.init(this)
         val number = callDetails.handle
             ?.takeIf { it.scheme == "tel" }
             ?.schemeSpecificPart
@@ -39,7 +41,7 @@ class NexaCallScreeningService : CallScreeningService() {
             // Never interfere with the carrier/system call if response handling fails.
         }
 
-        showCallerAlert(number)
+        if (NexaPrefs.callAssistant) showCallerAlert(number)
     }
 
     private fun showCallerAlert(number: String) {
