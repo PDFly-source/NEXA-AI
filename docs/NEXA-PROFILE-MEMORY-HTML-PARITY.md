@@ -1,6 +1,6 @@
 # NEXA Profile & Memory — HTML parity checklist
 
-Reference: the owner-supplied `NEXA – Profile & Memory.html`.
+Reference: the owner-supplied `NEXA – Profile & Memory.html` (uploaded again in this continuation; inspected directly, 241 lines).
 
 This is a native Jetpack Compose implementation. The HTML is the visual/interaction contract; Android system permissions, secure storage, and report hand-off must remain real native actions rather than browser-demo simulations.
 
@@ -16,7 +16,7 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 
 - Native profile photo picker with persisted URI.
 - First Name and Last Name preference fields.
-- Seven voice choices and Gemini TTS preview path; selected prebuilt voice is passed explicitly.
+- Seven voice choices and Gemini TTS preview path; selected prebuilt voice is passed explicitly. The profile voice selector now follows the HTML's Male/Female segmented control, showing three male presets or four female presets, with select and preview actions.
 - Voice ID mapping is shared with the Live voice setup.
 - Report dialog with title/description validation and character counters.
 - Backup wording is honest: account backup remains unavailable and the control is disabled; no fake “saved to account” status is shown.
@@ -32,15 +32,17 @@ This is a native Jetpack Compose implementation. The HTML is the visual/interact
 - Gemini voice preview uses streaming AudioTrack output and its in-flight HTTP connection can be cancelled when preview is stopped.
 - Profile photos are copied to app-private storage through a temporary file, validated as image data, and atomically promoted; display decoding is downsampled to a bounded 768 px edge.
 - Profile facts/reminders are read when the Profile screen is opened rather than querying SQLite on the 900 ms visual refresh loop.
+- Profile now exposes a manual refresh action for Saved by NEXA facts and reminder rows, so updates made elsewhere can be re-read without closing the screen.
+- API Key now has the HTML reference's Clear key action, which clears the persisted key as well as the visible field.
 
 ## Still required before claiming 100% parity or release readiness
 
-- Compare every screen's spacing, typography, colors, text, controls, and navigation against the actual owner-supplied HTML in a visual review. The source checklist records the reference filename, but the HTML itself is not present in this repository snapshot.
+- Visual comparison is now grounded in the re-uploaded HTML: its 241-line source specifies a dark teal glassmorphism palette (`#0d1214`, cyan `#06b6d4`, green `#34d399`), Plus Jakarta Sans, 480 px content width, 92 px avatar, 19 px header, 17 px fields, segmented Male/Female selector, responsive preset chips, and the exact section text/ordering. Native Compose remains a functional translation, not pixel-identical HTML: it uses the app's existing dark visual system and native Material/Compose controls; spacing, typography, card shapes, colors, and section composition still require screenshot-based device comparison.
 - Validate profile photo persistence across process death and Android 16 storage/provider behavior.
 - Exercise all seven Gemini voice IDs using a real owner-provided API key and verify audible output on the physical handset; do not expose the key in logs.
 - Confirm reminder facts refresh after writes from every app entry point, not only when the settings screen recomposes.
 - CI run #538 passed for commit `08c0155df31899764ab59673075ad4f68de4b279` (`:app:compileDebugKotlin`, `:app:testDebugUnitTest`, and native guards); it published no APK artifact. This result does not validate later commits.
-- Current PR head at the time of this checklist update: `67f3b8e8bebd24ffa9246fe7caaa6817af4f233c`. No CI run or status check is recorded for that head. A fresh run on the current head is required before treating the branch as build-verified.
+- Current source updates in this continuation: voice selector/clear-key changes committed as `51e5058ab53f474642cf696f24f2f007268b1648`; saved-facts/reminder refresh committed as `54001561c1e21d918fc9998d1b35b1b0c4a7ed1e`. No CI run or status check is recorded for the latest commit; a fresh run on the latest PR head is required before treating the branch as build-verified.
 - Perform Android 16 device tests for permissions, overlay/bubble visibility, background microphone service, voice interruption, continuous call-style conversation, and Orb reactions.
 - Account backup remains unavailable until an authenticated backup service is designed and approved; keep the UI honest about local-only storage.
 
