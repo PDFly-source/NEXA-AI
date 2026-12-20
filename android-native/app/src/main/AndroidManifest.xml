@@ -119,5 +119,14 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".service.NexaCallActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="ai.nexa.action.CALL_ANSWER" />
+                <action android:name="ai.nexa.action.CALL_REJECT" />
+            </intent-filter>
+        </receiver>
+
     </application>
 </manifest>
