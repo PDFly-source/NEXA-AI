@@ -126,9 +126,10 @@ fun NexaApp() {
             showReport -> { showReport = false; showProfile = true }
             showProfile -> showProfile = false
             showAutomations -> showAutomations = false
+            // Hey NEXA is rendered above Settings, so dismiss it first.
+            showHeyModal -> showHeyModal = false
             showSettings -> showSettings = false
             showType -> showType = false
-            showHeyModal -> showHeyModal = false
         }
     }
     var reactionEmoji by remember { mutableStateOf("❤️") }
