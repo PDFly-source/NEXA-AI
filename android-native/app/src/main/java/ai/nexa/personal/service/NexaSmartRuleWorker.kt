@@ -27,14 +27,24 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
             applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
         val status = sticky?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val rules = NexaPrefs.smartRuleList.mapNotNull(NexaAutomationRules::parse)
+        val chargingStateKnown = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL ||
+            status == BatteryManager.BATTERY_STATUS_DISCHARGING ||
+            status == BatteryManager.BATTERY_STATUS_NOT_CHARGING
+        // Never treat an unavailable battery status as "unplugged"; retry rather than firing
+        // a false charging/unplugged automation.
+        if (!chargingStateKnown && rules.any {
+                it.trigger == NexaAutomationRules.CHARGING || it.trigger == NexaAutomationRules.UNPLUGGED
+            }) return Result.retry()
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
         val snapshot = NexaRuleSnapshot(level, charging)
         val fired = NexaPrefs.smartRuleFiredList.toMutableSet()
         var changed = false
 
-        NexaPrefs.smartRuleList.forEach { encoded ->
-            val rule = NexaAutomationRules.parse(encoded) ?: return@forEach
+        rules.forEach { rule ->
+            val encoded = rule.encoded
             val matches = NexaAutomationRules.matches(rule, snapshot)
             if (matches && encoded !in fired) {
                 // Background work only runs actions explicitly allow-listed as safe, local audio changes.
