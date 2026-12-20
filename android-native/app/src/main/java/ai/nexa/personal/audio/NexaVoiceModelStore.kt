@@ -46,8 +46,17 @@ data class NexaVoiceModelManifest(
  * The store does not silently fall back to Android SpeechRecognizer or a cloud endpoint.
  */
 class NexaVoiceModelStore(context: Context) {
-    private val root = File(context.filesDir, "nexa-one").canonicalFile
+    private val filesRoot = context.filesDir.canonicalFile
+    private val root = File(filesRoot, "nexa-one").canonicalFile
     private val active = File(root, NexaVoiceModelManifest.FILE_NAME)
+    private val staging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.part")
+    private val backup = File(root, "${NexaVoiceModelManifest.FILE_NAME}.previous")
+
+    init {
+        // Resolve symlinks before accepting the directory; the model store must remain
+        // a direct child of the app-private files directory.
+        require(root.parentFile == filesRoot) { "Unsafe model directory" }
+    }
 
     @Synchronized
     fun isReady(manifest: NexaVoiceModelManifest): Boolean =
@@ -61,9 +70,10 @@ class NexaVoiceModelStore(context: Context) {
     ): File {
         if (isReady(manifest)) return active
         root.mkdirs()
-        require(root.isDirectory && root.canonicalFile == root) { "Unsafe model directory" }
+        require(root.isDirectory && root.canonicalFile == root && root.parentFile == filesRoot) {
+            "Unsafe model directory"
+        }
 
-        val staging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.part")
         if (staging.exists() && !staging.delete()) error("Cannot clear stale partial model")
 
         var connection: HttpURLConnection? = null
@@ -101,7 +111,6 @@ class NexaVoiceModelStore(context: Context) {
 
             // Preserve the last known-good model if promotion fails. API 24 support
             // requires same-directory rename plus rollback instead of Files.move (API 26+).
-            val backup = File(root, "${NexaVoiceModelManifest.FILE_NAME}.previous")
             if (backup.exists() && !backup.delete()) error("Cannot clear stale model backup")
             val hadActive = active.exists()
             if (hadActive && !active.renameTo(backup)) error("Cannot preserve previous model")
@@ -124,10 +133,14 @@ class NexaVoiceModelStore(context: Context) {
         }
     }
 
+    /** Explicit owner-requested removal clears active, partial, and rollback copies. */
     @Synchronized
     fun remove() {
-        if (active.exists() && !active.delete()) error("Could not remove NEXA ONE model")
-        File(root, "${NexaVoiceModelManifest.FILE_NAME}.part").delete()
+        listOf(active, staging, backup).forEach { file ->
+            if (file.exists() && !file.delete()) {
+                error("Could not remove NEXA ONE model file: ${file.name}")
+            }
+        }
     }
 
     private fun sha256(file: File): String {
