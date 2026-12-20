@@ -1,6 +1,12 @@
 package ai.nexa.personal.service
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
@@ -73,8 +79,36 @@ class NexaNotificationListener : NotificationListenerService() {
                 lastAnnouncedCallKey = sbn.key
                 val caller = resolveContactName(rawCaller) ?: rawCaller
                 if (ttsReady) speakCaller(caller) else pendingAnnouncement = caller
+                postCallActionNotification(caller)
             }
         }
+    }
+
+    private fun postCallActionNotification(caller: String) {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val channelId = "nexa_call_assistant"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(channelId, "Call Assistant", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val answer = PendingIntent.getBroadcast(this, 501,
+            Intent(this, NexaCallActionReceiver::class.java).setAction(NexaCallActionReceiver.ACTION_ANSWER),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val reject = PendingIntent.getBroadcast(this, 502,
+            Intent(this, NexaCallActionReceiver::class.java).setAction(NexaCallActionReceiver.ACTION_REJECT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(ai.nexa.personal.R.mipmap.ic_launcher)
+            .setContentTitle("Incoming call").setContentText(caller)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX).setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, "Answer", answer).addAction(0, "Reject", reject).build()
+        try { manager.notify(NOTIF_CALL_ASSISTANT, notification) } catch (_: SecurityException) { }
+    }
+
+    private fun cancelCallActionNotification() {
+        try { (getSystemService(NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIF_CALL_ASSISTANT) }
+        catch (_: Exception) { }
     }
 
     private fun speakCaller(caller: String) {
@@ -98,9 +132,11 @@ class NexaNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
         recent.removeAll { it.key == key }
+        if (recent.none { it.isCall }) cancelCallActionNotification()
     }
 
     companion object {
+        const val NOTIF_CALL_ASSISTANT = 4103
         val recent = CopyOnWriteArrayList<Entry>()
 
         fun latest(limit: Int = 4): List<Entry> = recent.take(limit)
