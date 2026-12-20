@@ -58,6 +58,29 @@ Choose one model that meets the measured minimums across all three languages. If
 - Android 16 physical-device tests record device model, Android build, ABI, model hash, offline status, RAM, latency, and battery/thermal observations.
 - CI unit/instrumentation tests pass. A CI pass is not a substitute for physical-device QA.
 
+
+## Upstream feasibility check (researched 2026-12-20)
+
+- The upstream OpenAI Whisper tokenizer includes the language code `as` for Assamese. The whisper.cpp language table also includes `as` / Assamese. This establishes language-token support, not a guarantee of acceptable Assamese accuracy.
+- The official whisper.cpp project lists Android as a supported platform and maintains an Android JNI example. Its Android example documentation recommends trying tiny or base models on-device. This is implementation evidence, not a performance result for NEXA's target Android 16 handset.
+- The official Android example demonstrates that a native Android path is feasible, but NEXA must integrate its own JNI wrapper with its existing CMake/llama.cpp build rather than importing a second app or adding another APK.
+- A multilingual checkpoint is mandatory; do not select any model variant whose name ends in `.en`. The exact candidate must be benchmarked on Assamese, Hindi, and English before the manifest can be published.
+
+Research references:
+- OpenAI Whisper language tokenizer: https://github.com/openai/whisper/blob/main/whisper/tokenizer.py
+- whisper.cpp language table: https://github.com/ggml-org/whisper.cpp/blob/master/src/whisper.cpp
+- whisper.cpp Android JNI example: https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.android
+- whisper.cpp Android example README: https://github.com/ggml-org/whisper.cpp/blob/master/examples/whisper.android/README.md
+
+## Explicit implementation sequencing
+
+1. Pin a reviewed whisper.cpp revision and integrate its Android JNI/CMake sources into the existing native target. Keep llama.cpp and Whisper as separate libraries/namespaces; do not conflate STT with local LLM inference.
+2. Add Kotlin runtime API and instrumentation tests using a tiny, checked-in-free test fixture only where licensing permits. Add model lifecycle tests against a local mock HTTP server.
+3. Benchmark at least one multilingual tiny/base candidate on the actual Android 16 device with airplane mode enabled. Choose one artifact only after Assamese/Hindi/English quality and latency are measured.
+4. Add the single signed model manifest and atomic downloader only after the candidate URL, redistribution terms, revision, byte size, and SHA-256 are independently verified.
+5. Wire the same loaded runtime into passive wake and active command modes. Use PCM frame buffering / utterance segmentation so short wake phrases are not passed as isolated tiny chunks that Whisper cannot decode reliably. Keep one microphone owner and serialize inference.
+6. Remove Vosk and Android SpeechRecognizer only after end-to-end offline tests and regressions pass. Until then keep the current path available behind an explicit development fallback, never describe it as the unified offline pack.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
