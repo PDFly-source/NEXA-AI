@@ -1741,10 +1741,18 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                                 factsSaved = saved && factsSaved
                             }
                         }
-                        learned=memory.learnedPreferences(); drafts=learned.associate { it.first to it.second }
-                        facts=memory.factsList(); factDrafts=facts.associate { it.first to it.second }
-                        status=if(prefsSaved && factsSaved) "Memory updates saved." else "Some changes could not be saved. Review and try again."
-                        editing=!(prefsSaved && factsSaved)
+                        if (prefsSaved && factsSaved) {
+                            learned=memory.learnedPreferences()
+                            drafts=learned.associate { it.first to it.second }
+                            facts=memory.factsList()
+                            factDrafts=facts.associate { it.first to it.second }
+                            status="Memory updates saved."
+                            editing=false
+                        } else {
+                            // Keep the user's unsaved text visible so a failed write can be retried.
+                            status="Some changes could not be saved. Your edits are still here; try Save again."
+                            editing=true
+                        }
                     }
                 } else {
                     drafts=learned.associate { it.first to it.second }
