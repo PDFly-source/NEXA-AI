@@ -139,6 +139,7 @@ internal fun SettingsPopover(
     wakeRunning: Boolean,
     onAccent: (Long) -> Unit,
     onClose: () -> Unit,
+    onOpenProfile: () -> Unit,
     onHeyModal: () -> Unit,
     tick: Int
 ) {
@@ -167,6 +168,8 @@ internal fun SettingsPopover(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 ) {
                 SheetHeader("Settings", accent, onClose)
+                Spacer(Modifier.height(8.dp))
+                Choice("Profile & Memory", false, onOpenProfile)
                 Spacer(Modifier.height(8.dp))
 
                 Text("Colour", color = NexaMuted, fontSize = 11.sp)
