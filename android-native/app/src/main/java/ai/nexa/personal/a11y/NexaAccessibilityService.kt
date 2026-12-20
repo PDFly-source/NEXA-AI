@@ -124,9 +124,10 @@ class NexaAccessibilityService : AccessibilityService() {
     }
 
     /** Coordinate tap is intentionally explicit: caller must supply screen coordinates. */
-    fun tapAt(x: Float, y: Float): Boolean = dispatchGesture(Path().apply {
-        moveTo(x, y)
-    }, 90L)
+    fun tapAt(x: Float, y: Float): Boolean {
+        if (!NexaPrefs.screenControl || x < 0f || y < 0f) return false
+        return dispatchGesture(Path().apply { moveTo(x, y) }, 90L)
+    }
 
     /** Swipe between explicit screen coordinates, useful for app lists and pages. */
     fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 360L): Boolean {
@@ -150,6 +151,7 @@ class NexaAccessibilityService : AccessibilityService() {
 
     fun doubleTap(x: Float, y: Float): Boolean = dispatchMultiTap(x, y, 2)
     fun longPress(x: Float, y: Float, durationMs: Long = 750L): Boolean {
+        if (!NexaPrefs.screenControl || x < 0f || y < 0f) return false
         if (android.os.Build.VERSION.SDK_INT < 24) return false
         val path = Path().apply { moveTo(x, y) }
         return try {
