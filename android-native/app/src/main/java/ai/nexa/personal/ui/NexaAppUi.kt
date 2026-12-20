@@ -1,6 +1,7 @@
 package ai.nexa.personal.ui
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -102,12 +103,36 @@ fun NexaApp() {
     var showPermissions by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
     var showProfileSettings by remember { mutableStateOf(false) }
+    var showSavedMemoryDetail by remember { mutableStateOf(false) }
+    var showReminderDetail by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
     var reactionNote by remember { mutableStateOf("") }
+
+    // Keep Android system Back consistent with the visible in-app navigation.
+    val hasOverlay = showSettings || showType || showProfile || showSelfTest ||
+        showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
+        showReminderDetail || showAutomations || showHeyModal || showReactionTray
+    BackHandler(enabled = hasOverlay) {
+        when {
+            showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
+            showReminderDetail -> { showReminderDetail = false; showProfileSettings = true }
+            showProfileSettings -> { showProfileSettings = false; showProfile = true }
+            showSelfTest -> { showSelfTest = false; showProfile = true }
+            showPermissions -> { showPermissions = false; showProfile = true }
+            showReport -> { showReport = false; showProfile = true }
+            showProfile -> showProfile = false
+            showAutomations -> showAutomations = false
+            // Hey NEXA is rendered above Settings, so dismiss it first.
+            showHeyModal -> showHeyModal = false
+            showSettings -> showSettings = false
+            showType -> showType = false
+            showReactionTray -> showReactionTray = false
+        }
+    }
     var reactionEmoji by remember { mutableStateOf("❤️") }
 
     val accent = Color(accentValue.toInt())
@@ -408,7 +433,21 @@ fun NexaApp() {
                 onBack = { showProfileSettings = false; showProfile = true },
                 onClose = { showProfileSettings = false },
                 onRunAgain = { showProfileSettings = false; showSelfTest = true; tick++ },
-                onFeedback = { showProfileSettings = false; showReport = true }
+                onFeedback = { showProfileSettings = false; showReport = true },
+                onSavedMemory = { showProfileSettings = false; showSavedMemoryDetail = true },
+                onReminders = { showProfileSettings = false; showReminderDetail = true }
+            )
+        }
+        if (showSavedMemoryDetail) {
+            SavedByNexaScreen(
+                onBack = { showSavedMemoryDetail = false; showProfileSettings = true },
+                onClose = { showSavedMemoryDetail = false; showProfileSettings = false; showProfile = false }
+            )
+        }
+        if (showReminderDetail) {
+            RemindersDetailScreen(
+                onBack = { showReminderDetail = false; showProfileSettings = true },
+                onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
             )
         }
     }

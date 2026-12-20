@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NEXA – Automations</title>
+<meta name="claude:search" content="Dark glassmorphism menu for NEXA voice assistant: automations, voice command examples, 49 everyday phone tools, routine templates, local brain model import, plus settings for colour and accessibility. Teal glow, remembers choices.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#0d1214;--tx:#e9eef0;--mu:#7f8c90;--g:rgba(255,255,255,.055);--gl:rgba(255,255,255,.11);--ac:#06b6d4;--gr:#34d399;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1214}}
+:root[data-theme="dark"]{--bg:#0d1214}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--tx);font-family:"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif;font-size:16px}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(420px 360px at 45% 30%,rgba(20,140,140,.28),transparent 70%),radial-gradient(300px 260px at 85% 85%,rgba(20,120,130,.14),transparent 70%);pointer-events:none}
+.wrap{position:relative;max-width:480px;margin:0 auto;padding:16px 16px 48px}
+.hd{display:flex;align-items:center;gap:12px;margin:0 -16px 14px;padding:0 16px 14px;border-bottom:1px solid rgba(255,255,255,.07)}
+.hd h1{font-size:19px;margin:0;font-weight:600}.hd p{margin:1px 0 0;color:var(--mu);font-size:14px}.hd .sp{flex:1}
+.ib{width:46px;height:46px;border-radius:50%;border:1px solid var(--gl);background:var(--g);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--tx);font-size:19px;cursor:pointer;flex:none;display:grid;place-items:center}
+.glass{background:var(--g);border:1px solid var(--gl);border-radius:22px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tabs{display:flex;padding:5px;margin-bottom:18px;border-radius:18px}
+.tabs button{flex:1;border:0;background:none;color:var(--mu);padding:12px;border-radius:13px;font:inherit;font-weight:500;cursor:pointer}
+.tabs button.on{background:rgba(255,255,255,.17);color:var(--tx)}
+.pills{display:flex;gap:10px;overflow-x:auto;margin:0 -16px 10px;padding:2px 16px 12px;scrollbar-width:none}
+.pills::-webkit-scrollbar{display:none}
+.pills button{flex:none;border:1px solid var(--gl);background:var(--g);color:var(--mu);border-radius:24px;padding:13px 22px;font:inherit;font-size:16.5px;cursor:pointer;white-space:nowrap}
+.pills button.on{background:var(--ac);border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.pg>h2:first-child{margin-top:0}
+.pg{display:none}.pg.on{display:block}
+h2{font-size:18px;font-weight:600;margin:26px 2px 4px;display:flex;align-items:center;gap:10px}
+h2.ac{color:var(--ac)}
+.sec{color:var(--mu);font-size:14px;line-height:1.5;margin:0 2px 14px}
+.card{padding:6px 18px;margin-bottom:12px}
+.cmd{padding:14px 0;border-bottom:1px solid rgba(255,255,255,.07)}.cmd:last-child{border:0}
+.cmd b{display:block;font-weight:600;margin-bottom:6px}
+.cmd span{display:inline-block;margin:0 6px 6px 0;padding:5px 11px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);color:#b9c5c8;font-size:13.5px}
+input[type=text],input[type=search]{width:100%;background:var(--g);color:var(--tx);border:1px solid var(--gl);border-radius:16px;padding:14px 16px;font:inherit;font-size:16px;backdrop-filter:blur(10px);margin-bottom:10px}
+input::placeholder{color:#5f6c70}
+input:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tool{padding:14px;border-radius:18px;text-align:left;color:var(--tx);font:inherit;cursor:pointer;display:block;min-width:0}
+.tool:active{transform:scale(.98)}
+.tool i{font-style:normal;font-size:20px;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.08);margin-bottom:10px}
+.tool b{display:block;font-size:15px;font-weight:600;margin-bottom:3px}.tool span{color:var(--mu);font-size:12.5px;line-height:1.4;display:block}
+.tpl{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:10px;border-radius:18px}
+.tpl .t{flex:1;min-width:0}.tpl b{display:block;font-weight:600}.tpl span{color:var(--mu);font-size:13px;line-height:1.4;display:block;margin-top:3px}
+.add{border:1px solid rgba(6,182,212,.4);background:rgba(6,182,212,.12);color:var(--ac);border-radius:16px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;flex:none}
+.add.d{border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.12);color:var(--gr)}
+.btn{width:100%;border:1px solid var(--gl);background:var(--g);color:var(--tx);border-radius:16px;padding:15px;font:inherit;font-weight:600;cursor:pointer;backdrop-filter:blur(10px)}
+.btn.p{background:var(--ac);border-color:transparent;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;margin-bottom:12px}
+.tog b{display:block;font-weight:600}.tog small{display:block;color:var(--mu);font-size:13.5px;margin-top:3px;line-height:1.45}
+.sw{position:relative;width:62px;height:36px;border-radius:20px;background:rgba(255,255,255,.15);border:0;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#9aa;transition:.2s}
+.sw.on{background:var(--ac)}.sw.on::after{left:30px;background:#fff}
+.sw:disabled{opacity:.5}
+.info{padding:16px 18px;margin-bottom:12px}.info b{display:block;font-size:16px;margin-bottom:4px}.info span{color:var(--mu);font-size:14px;line-height:1.5}
+.sw-row{display:flex;flex-wrap:wrap;gap:12px;padding:16px 18px;margin-bottom:12px}
+.col{width:36px;height:36px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.col.on{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.15)}
+.saved{display:flex;align-items:center;gap:10px;padding:12px 16px;margin-bottom:8px;border-radius:16px}
+.saved div{flex:1;min-width:0}.saved b{display:block}.saved span{color:var(--mu);font-size:13px}
+.x{background:none;border:0;color:var(--mu);font-size:18px;cursor:pointer}
+.muted{color:var(--mu);font-size:14px;margin:8px 2px}
+.lab{font-weight:600;font-size:15px;margin:0 2px 8px}
+.bld{padding:16px;margin:14px 0 18px}
+select{width:100%;background:var(--g);color:var(--tx);border:1px solid var(--gl);border-radius:16px;padding:14px 16px;font:inherit;font-size:16px;margin-bottom:10px}
+option{background:#12181b;color:#e9eef0}
+.cset{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.cs{border:1px solid var(--gl);background:var(--g);color:#b9c5c8;border-radius:14px;padding:8px 13px;font:inherit;font-size:13.5px;cursor:pointer}
+.cs.on{border-color:var(--ac);background:rgba(6,182,212,.16);color:#fff}
+.auto{padding:14px 16px;margin-bottom:10px;border-radius:18px}
+.auto .r{display:flex;gap:12px;align-items:flex-start}.auto .r>div{flex:1;min-width:0}
+.auto b{display:block;font-weight:600}.auto small{display:block;color:var(--mu);font-size:13px;line-height:1.5;margin-top:3px}
+.auto small em{font-style:normal;color:var(--ac);font-weight:600}
+.auto .sw{width:52px;height:30px}.auto .sw::after{width:22px;height:22px}.auto .sw.on::after{left:26px}
+.mini{border:1px solid var(--gl);background:var(--g);color:var(--tx);border-radius:12px;padding:7px 14px;font:inherit;font-size:13.5px;cursor:pointer;margin:10px 8px 0 0}
+.mini.dl{color:#f4707f}
+.logr{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:14px}.logr:last-child{border:0}.logr span{color:var(--mu);font-family:ui-monospace,Menlo,monospace;font-size:12.5px;flex:none;padding-top:1px}
+.empty{text-align:center;color:var(--mu);padding:20px 0;grid-column:1/-1}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(20,40,44,.95);border:1px solid var(--ac);padding:11px 20px;border-radius:16px;font-size:15px;opacity:0;pointer-events:none;transition:.25s;z-index:30;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd"><button class="ib" onclick="parent.postMessage({nexa:'close'},'*')" aria-label="Back">←</button><div><h1>NEXA Menu</h1><p>Settings, automations and tools</p></div><div class="sp"></div><button class="ib" onclick="parent.postMessage({nexa:'close'},'*')" aria-label="Close">✕</button></div>
+  <div class="pills" id="tabs"><button data-p="set">Control Center</button><button class="on" data-p="auto">Automations</button><button data-p="tools">Tools</button><button data-p="routines">Routines</button><button data-p="brain">Local Brain</button></div>
+
+  <!-- AUTOMATIONS -->
+  <div class="pg on" id="p-auto">
+    <p class="sec" style="margin-top:0">Say “Hey NEXA” and give a command. English, Hindi and Hinglish are supported by the offline command router.</p>
+    <h2 class="ac">On this phone · Local</h2>
+    <div class="glass card" style="margin-top:12px">
+      <div class="cmd"><b>Volume</b><span>“Volume 30 percent kar do”</span><span>“volume badhao”</span><span>“phone mute karo”</span></div>
+      <div class="cmd"><b>Flashlight</b><span>“Flashlight on karo”</span><span>“torch band karo”</span></div>
+      <div class="cmd"><b>Open apps</b><span>“YouTube kholo”</span><span>“open Calendar”</span></div>
+      <div class="cmd"><b>Time, date, battery</b><span>“Kitne baje hain?”</span><span>“aaj ki date”</span><span>“battery kitni hai”</span></div>
+      <div class="cmd"><b>Timers and alarms</b><span>“5 minute ka timer”</span><span>“subah 6:30 ka alarm”</span><span>“alarm band karo”</span></div>
+      <div class="cmd"><b>Calls and contacts</b><span>“Rahul ko call karo”</span><span>“call receive karo”</span><span>“call cut karo”</span><span>“kaun call kar raha hai”</span></div>
+      <div class="cmd"><b>Messages</b><span>“Mom ko SMS likho”</span><span>“WhatsApp message draft karo”</span><span>“naye messages padho”</span></div>
+      <div class="cmd"><b>Wi-Fi, Bluetooth, data</b><span>“Wi-Fi on karo”</span><span>“Bluetooth band karo”</span><span>“hotspot on karo”</span><span>“airplane mode”</span></div>
+      <div class="cmd"><b>Brightness and Do Not Disturb</b><span>“brightness kam karo”</span><span>“brightness full karo”</span><span>“Do Not Disturb on karo”</span></div>
+      <div class="cmd"><b>Music and media</b><span>“gaana chalao”</span><span>“pause karo”</span><span>“next song”</span><span>“volume low karo”</span></div>
+      <div class="cmd"><b>Screen reading and control</b><span>“screen padho”</span><span>“Send button dabao”</span><span>“neeche scroll karo”</span><span>“back jao”</span><span>“home jao”</span></div>
+      <div class="cmd"><b>Reminders and notes</b><span>“kal 9 baje yaad dilao”</span><span>“reminder add karo”</span><span>“note likho”</span></div>
+      <div class="cmd"><b>Camera and photos</b><span>“selfie lo”</span><span>“video record karo”</span><span>“gallery kholo”</span></div>
+      <div class="cmd"><b>Maps and navigation</b><span>“Guwahati ka route batao”</span><span>“nearby petrol pump”</span><span>“meri location kholo”</span></div>
+      <div class="cmd"><b>Notifications</b><span>“notifications padho”</span><span>“notification clear karo”</span></div>
+      <div class="cmd"><b>Routines</b><span>“run good night”</span><span>“Focus Time chalu karo”</span></div>
+    </div>
+
+    <h2 class="ac">Smart automations</h2>
+    <p class="sec">Advanced IF → THEN rules that run on your phone. Calls, messages and payments still ask for your OK.</p>
+    <div class="lab">Smart packs · one tap to enable</div>
+    <div class="cset" id="pcat"></div>
+    <div class="grid" id="packs"></div>
+    <div class="glass bld">
+      <div class="lab">Create your own</div>
+      <input type="text" id="an" placeholder="Automation name" maxlength="40">
+      <div class="lab" style="margin-top:4px">IF this happens</div>
+      <select id="at" aria-label="Trigger"></select>
+      <input type="time" id="av">
+      <div class="cset" id="days"></div>
+      <div class="lab">ONLY IF</div>
+      <select id="ac" aria-label="Condition"><option>Always</option><option>Only on weekdays</option><option>Only on weekends</option><option>Battery above 20%</option><option>Wi-Fi connected</option><option>Phone is silent</option><option>Screen is off</option><option>Between 9 PM and 7 AM</option></select>
+      <div class="lab">WAIT</div>
+      <select id="adl" aria-label="Delay"><option>No delay</option><option>Wait 10 seconds</option><option>Wait 1 minute</option><option>Wait 5 minutes</option></select>
+      <div class="lab">THEN do</div>
+      <div class="cset" id="acts"></div>
+      <button class="btn p" id="acreate">Create automation</button>
+    </div>
+    <div class="lab">Active automations</div>
+    <div id="alist"></div>
+    <div class="lab" style="margin-top:18px">Recent activity</div>
+    <div class="glass card" id="alog"></div>
+
+    
+  </div>
+  <div class="pg" id="p-tools">
+    <h2>Everyday tools</h2>
+    <p class="sec">49 native Android actions · open in Android settings or installed apps; confirm changes on device.</p>
+    <input type="search" id="q" placeholder="Search tools" aria-label="Search tools">
+    <div class="grid" id="tools"></div>
+
+    
+  </div>
+  <div class="pg" id="p-routines">
+    <h2>Smart routine templates</h2>
+    <p class="sec">Add a ready-made routine, then review its steps before running. Actions stay on-device and unsupported steps are reported.</p>
+    <div id="tpls"></div>
+
+    <h2>Routines</h2>
+    <p class="sec">Create a routine with a name and simple phone actions. Say “run good night” to execute it.</p>
+    <input type="text" id="rn" placeholder="Routine name" maxlength="40">
+    <input type="text" id="rs" placeholder="Steps, separated by commas" maxlength="200">
+    <button class="btn p" id="rsave">Save routine</button>
+    <div style="margin-top:14px" id="rlist"></div>
+
+    
+  </div>
+  <div class="pg" id="p-brain">
+    <h2 class="ac">Local Brain · On this phone</h2>
+    <p class="sec">Import a GGUF model. NEXA stores it privately and runs it with embedded llama.cpp; no Ollama server is required.</p>
+    <input type="file" id="gguf" hidden>
+    <button class="btn" onclick="document.getElementById('gguf').click()" style="color:var(--ac)">Import GGUF model</button>
+    <div class="muted" id="gname">No local models imported yet.</div>
+    <div class="glass tog"><div><b>Use embedded Local Brain</b><small>No silent cloud fallback when enabled.</small></div><button class="sw" id="brain" aria-label="Use embedded Local Brain"></button></div>
+
+    <div class="glass info"><b>Tasks with your OK</b><span>WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.</span></div>
+    <div class="glass info"><b>With Gemini / online AI</b><span>Songs, screen questions, research and reminders can use connected services. Internet and configured provider access may be required.</span></div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="pg" id="p-set">
+    <h2 style="margin-top:0">Colour</h2>
+    <div class="glass sw-row" id="cols"></div>
+    <div class="glass tog"><div><b>Automatic mixed-colour cycle</b><small>Rotate through the expanded orb palette every few seconds</small></div><button class="sw" id="cycle" aria-label="Automatic colour cycle"></button></div>
+    <div class="glass info"><span>If Android says the setting is blocked, open NEXA App info, tap the three-dot menu and choose Allow restricted settings if Android offers it. Then return to Accessibility and enable NEXA. Android requires this user confirmation for some sideloaded apps; NEXA cannot bypass the security check.</span></div>
+    <h2>Accessibility &amp; screen actions</h2>
+    <p class="sec">After enabling NEXA Accessibility, you can ask it to read visible text, tap a named control, tap a coordinate, double-tap, long-press, type into a focused field, scroll, swipe, go Back/Home/Recents, or open notifications.</p>
+    <div id="opts"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+var $=function(i){return document.getElementById(i)};
+var TOOLS=[["Email","Compose an email in your mail app","✉️"],["Calendar","Create an event in your calendar","📅"],["Camera","Open the device camera","📷"],["Maps & Navigation","Search a place or route","🧭"],["Web Search","Search the web in your browser","🔎"],["SMS Draft","Open a message draft; you send it","💬"],["Phone Dialler","Open dialler; you place the call","📞"],["Set Alarm","Create an alarm in the clock app","⏰"],["Timer","Create a timer in the clock app","⏱️"],["Device Settings","Open Android system settings","⚙️"],["Share","Choose an app to share text or a link","📤"],["Choose File","Pick a document from device storage","📁"],["Contacts","Open contacts to find or review a person","👤"],["Photo Gallery","Choose a photo from your gallery","🖼️"],["Voice Recorder","Open a compatible audio recorder","🎙️"],["Browser","Open your default browser","🌐"],["Location","Open maps at your current location","📍"],["Wi-Fi Settings","Manage Wi-Fi in Android settings","📶"],["Bluetooth Settings","Manage Bluetooth in Android settings","🔷"],["App Settings","Review NEXA permissions and storage","🧩"],["Display Settings","Adjust display and brightness settings","🔆"],["Video Camera","Record a video in your camera app","🎥"],["Calendar Agenda","View your calendar events","🗓️"],["Email Inbox","Open an installed email app","📥"],["Music Player","Open a music player app","🎵"],["Voice Assistant","Open the device voice-assist surface","🗣️"],["Translate","Open an online translation page","🈯"],["Notification Settings","Manage app notification access","🔔"],["Accessibility Settings","Manage installed accessibility services","♿"],["Battery Saver","Open battery and power settings","🔋"],["Date & Time","Manage date, time and time zone","🕒"],["Sound Settings","Adjust ringtone and audio settings","🔊"],["Create PDF","Choose a location to create or save a PDF","📄"],["Pick Image","Select an image for a supported action","🏞️"],["Manage Apps","Review installed apps and app permissions","📱"],["Airplane Mode","Open wireless and network settings","✈️"],["Mobile Data","Open mobile network and data settings","📡"],["Hotspot & Tethering","Manage portable hotspot and tethering","🔗"],["Location Services","Manage location access and accuracy","🛰️"],["NFC Settings","Manage NFC and contactless settings","💳"],["Storage Manager","Review storage usage and free space","💾"],["Privacy Dashboard","Review recent permission access","🛡️"],["Security Settings","Review device security controls","🔒"],["Cast & Screen Share","Open casting and connected display settings","📺"],["Keyboard & Input","Manage keyboards and input methods","⌨️"],["Language & Region","Manage device language and regional settings","🌍"],["Default Apps","Choose default phone, browser and assistant apps","⭐"],["VPN Settings","Manage VPN connections","🔐"],["Print Services","Manage print services and jobs","🖨️"]];
+var TPL=[["Good Morning","What time is it? · What is today's date? · How much battery is left? · Open Calendar"],["Focus Time","Mute phone · Volume 20 percent · Open Calendar"],["Study Session","Volume 30 percent · Set a 25 minute timer · Open YouTube"],["Meeting Prep","What time is it? · Open Calendar · Open Gmail"],["Travel Prep","How much battery is left? · Open Maps · Open Weather"],["Quick Capture","Open Camera · Open Voice Recorder"],["Wind Down","Volume 10 percent · Set a 10 minute timer"],["Wake Up","What time is it? · Open Calendar · Volume 40 percent"],["Battery Check","How much battery is left? · Open Battery Settings"],["Communication","Open Gmail · Open Messages · Open Contacts"],["Research Mode","Open Browser · Open Calendar · Open Notes"],["Document Mode","Choose File · Create PDF · Open Gmail"]];
+var COLS=["#a855f7","#22d3ee","#3b66f0","#ec4899","#10b981","#f59e0b","#ef4444","#fb7185","#34d399","#0ea5e9","#6366f1","#a3e635","#14b8a6","#06b6d4","#8b5cf6","#d946ef","#f97316","#eab308"];
+var OPTS=[["screenRead","Screen reading","Requires NEXA Accessibility Service. Enable it in Android Accessibility settings, then return and switch this on."],["screenCtl","Screen control","Requires NEXA Accessibility Service. Enable it in Android Accessibility settings, then return and switch this on."],["heyNexa","Hey NEXA","Say ‘Hey NEXA’ to open NEXA from anywhere"],["bubble","Bubble on Hey NEXA","Show the floating NEXA control during a wake session (requires Display over other apps)"],["callAsst","Call assistant","NEXA tells you who is calling and can answer or end calls by voice"],["notifAcc","Notification access","NEXA can read your notifications and control music, only when you ask"]];
+var S={autos:[],log:[],tpl:[],routines:[],brain:0,col:"#06b6d4",cycle:0,opt:{heyNexa:1,bubble:1},gguf:""};
+try{var r=localStorage.getItem("nexa_auto");if(r){var o=JSON.parse(r);for(var k in o)S[k]=o[k]}}catch(e){}
+function persist(){try{localStorage.setItem("nexa_auto",JSON.stringify(S))}catch(e){}}
+function toast(m){var t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.remove("on")},1800)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+document.querySelectorAll("#tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll("#tabs button").forEach(function(x){x.classList.toggle("on",x==b)});document.querySelectorAll(".pg").forEach(function(p){p.classList.toggle("on",p.id=="p-"+b.dataset.p)});window.scrollTo(0,0)}});
+function renderTools(){var q=$("q").value.trim().toLowerCase(),h="";
+  TOOLS.forEach(function(t,i){if(!q||(t[0]+" "+t[1]).toLowerCase().indexOf(q)>-1)h+='<button class="glass tool" data-i="'+i+'"><i>'+t[2]+'</i><b>'+t[0]+'</b><span>'+t[1]+'</span></button>'});
+  $("tools").innerHTML=h||'<div class="empty">No tools match</div>';
+  document.querySelectorAll(".tool").forEach(function(b){b.onclick=function(){toast(TOOLS[b.dataset.i][0]+" · opens on your phone")}})}
+$("q").oninput=renderTools;
+function renderTpl(){var h="";TPL.forEach(function(t,i){var d=S.tpl.indexOf(i)>-1;h+='<div class="glass tpl"><div class="t"><b>'+t[0]+'</b><span>'+t[1]+'</span></div><button class="add'+(d?' d':'')+'" data-i="'+i+'">'+(d?'Added ✓':'Add')+'</button></div>'});
+  $("tpls").innerHTML=h;
+  document.querySelectorAll(".add").forEach(function(b){b.onclick=function(){var i=+b.dataset.i,p=S.tpl.indexOf(i);
+    if(p>-1){S.tpl.splice(p,1);S.routines=S.routines.filter(function(r){return r.tpl!==i})}else{S.tpl.push(i);S.routines.push({n:TPL[i][0],s:TPL[i][1].split(" · ").join(", "),tpl:i});toast(TPL[i][0]+" added to Routines")}
+    persist();renderTpl();renderRoutines()}})}
+function renderRoutines(){var h="";S.routines.forEach(function(r,i){h+='<div class="glass saved"><div><b>'+esc(r.n)+'</b><span>'+esc(r.s)+'</span></div><button class="x" data-i="'+i+'" aria-label="Delete routine">✕</button></div>'});
+  $("rlist").innerHTML=h;
+  document.querySelectorAll("#rlist .x").forEach(function(b){b.onclick=function(){var r=S.routines.splice(+b.dataset.i,1)[0];if(r&&r.tpl!==undefined)S.tpl=S.tpl.filter(function(x){return x!==r.tpl});persist();renderTpl();renderRoutines()}})}
+$("rsave").onclick=function(){var n=$("rn").value.trim(),s=$("rs").value.trim();if(!n||!s)return toast("Add a name and at least one step");S.routines.push({n:n,s:s});$("rn").value="";$("rs").value="";persist();renderRoutines();toast("Routine saved")};
+$("gguf").onchange=function(){var f=this.files[0];if(!f)return;S.gguf=f.name;persist();renderBrain();toast("Model selected")};
+function renderBrain(){$("gname").textContent=S.gguf?"Imported: "+S.gguf:"No local models imported yet.";$("brain").classList.toggle("on",!!S.brain)}
+$("brain").onclick=function(){if(!S.gguf)return toast("Import a model first");S.brain=S.brain?0:1;persist();renderBrain()};
+function applyCol(c){document.documentElement.style.setProperty("--ac",c)}
+function renderCols(){var h="";COLS.forEach(function(c){h+='<button class="col'+(S.col==c?' on':'')+'" style="background:'+c+'" data-c="'+c+'" aria-label="Colour '+c+'"></button>'});$("cols").innerHTML=h;
+  document.querySelectorAll(".col").forEach(function(b){b.onclick=function(){S.col=b.dataset.c;S.cycle=0;persist();applyCol(S.col);renderCols();$("cycle").classList.remove("on")}})}
+var cyc;function cycle(){clearInterval(cyc);if(S.cycle){var i=0;cyc=setInterval(function(){i=(i+1)%COLS.length;applyCol(COLS[i])},3000)}}
+$("cycle").onclick=function(){S.cycle=S.cycle?0:1;persist();this.classList.toggle("on",!!S.cycle);if(!S.cycle)applyCol(S.col);cycle()};
+function renderOpts(){var h="";OPTS.forEach(function(o){h+='<div class="glass tog"><div><b>'+o[1]+'</b><small>'+o[2]+'</small></div><button class="sw'+(S.opt[o[0]]?' on':'')+'" data-k="'+o[0]+'" aria-label="'+o[1]+'"></button></div>'});$("opts").innerHTML=h;
+  document.querySelectorAll("#opts .sw").forEach(function(b){b.onclick=function(){var k=b.dataset.k;S.opt[k]=S.opt[k]?0:1;persist();b.classList.toggle("on",!!S.opt[k])}})}
+var TRG=[['time','At a specific time','time'],['battery','Battery drops below','number:20'],['charge','Charger connected',''],['wifi','Connected to Wi-Fi','text:Wi-Fi name'],['bt','Bluetooth device connects','text:Device name'],['head','Headphones plugged in',''],['call','Incoming call from','text:Contact name'],['cal','Calendar event starts',''],['loc','I arrive at or leave','text:Place name'],['voice','I say','text:Phrase, e.g. study mode'],['unlock','Phone is unlocked',''],['shake','Phone is shaken',''],['missed','Missed call',''],['sms','SMS arrives from','text:Contact name'],['app','App opens','text:App name'],['every','Repeats every N hours','number:2'],['full','Battery reaches','number:100'],['wifioff','Wi-Fi disconnects',''],['btoff','Bluetooth device disconnects','text:Device name'],['notif','Notification contains','text:Word']];
+var ACT=['Do Not Disturb on','Mute phone','Volume 20%','Volume 40%','Brightness low','Brightness full','Wi-Fi on','Wi-Fi off','Battery saver on','Play music','Open Maps','Open Calendar','Read notifications','Read weather','Read calendar','Send my location','Call emergency contact','Flashlight on','Start 25 min timer','Set alarm 6:30','Read time aloud','Speak battery level','Brightness 50%','Bluetooth on','Bluetooth off','Mobile data off','Hotspot on','Open YouTube','Open WhatsApp','Open Camera','Clear notifications','Say a reminder','Play alert sound','Draft SMS reply','Save my location','Auto-rotate off','Take screenshot','Lock phone','Wait 5 minutes'];
+var DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+var PACKS=[['Driving Mode','🚗','bt','Car',['Do Not Disturb on','Open Maps','Play music','Read notifications']],['Sleep Mode','🌙','time','23:00',['Do Not Disturb on','Brightness low','Set alarm 6:30']],['Low Battery Saver','🪫','battery','20',['Battery saver on','Brightness low','Wi-Fi off']],['Home Arrival','🏠','loc','Home',['Wi-Fi on','Volume 40%','Play music']],['Meeting Silence','🤫','cal','',['Mute phone','Do Not Disturb on']],['Study Focus','📚','voice','study mode',['Volume 20%','Do Not Disturb on','Start 25 min timer']],['Emergency SOS','🚨','voice','emergency',['Call emergency contact','Send my location','Flashlight on']],['Morning Briefing','☀️','time','07:00',['Read weather','Read calendar','Read notifications']],['Headphone Auto','🎧','head','',['Play music','Volume 40%']],['Work Mode','💼','loc','Office',['Volume 20%','Open Calendar','Do Not Disturb on']],['Gym Mode','🏋️','loc','Gym',['Play music','Volume 40%','Start 25 min timer']],['Cinema Mode','🎬','voice','movie mode',['Brightness low','Do Not Disturb on','Volume 40%']],['Charge Full Alert','🔌','full','100',['Speak battery level','Play alert sound']],['Missed Call Helper','📵','missed','',['Draft SMS reply','Read notifications']],['Travel Mode','🧳','voice','travel mode',['Open Maps','Battery saver on','Send my location']],['Shake for Flashlight','🔦','shake','',['Flashlight on']],['Evening Quiet','🛋️','time','21:00',['Do Not Disturb on','Brightness low']],['Wi-Fi Saver','📶','wifi','Home',['Mobile data off','Bluetooth off']],['Water Reminder','💧','every','2',['Say a reminder','Play alert sound']],['Night Reader','📖','time','22:00',['Brightness low','Auto-rotate off','Do Not Disturb on']],['Parking Saver','🅿️','btoff','Car',['Save my location','Send my location']]];
+var pf='All',CATS={Daily:['Morning Briefing','Sleep Mode','Night Reader','Evening Quiet','Water Reminder','Home Arrival'],Work:['Work Mode','Meeting Silence','Study Focus'],Travel:['Driving Mode','Travel Mode','Parking Saver','Headphone Auto'],Safety:['Emergency SOS','Missed Call Helper','Shake for Flashlight'],Power:['Low Battery Saver','Charge Full Alert','Wi-Fi Saver'],Fun:['Cinema Mode','Gym Mode']};
+function rCat(){$('pcat').innerHTML=['All','Daily','Work','Travel','Safety','Power','Fun'].map(function(c){return '<button class="cs'+(pf==c?' on':'')+'" data-c="'+c+'">'+c+'</button>'}).join('');document.querySelectorAll('#pcat .cs').forEach(function(b){b.onclick=function(){pf=b.dataset.c;rCat();rPacks()}})}
+var selA=[],selD=[];
+function trg(id){return TRG.filter(function(t){return t[0]==id})[0]}
+function sent(a){var t=trg(a.t),v='';if(a.v)v=a.t=='battery'?' '+a.v+'%':a.t=='voice'?' “'+a.v+'”':' '+a.v;return t[1]+v+(a.d&&a.d.length?' · '+a.d.join(', '):'')}
+function alog(m){S.log.unshift({m:m,t:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})});S.log=S.log.slice(0,8);persist();rLog()}
+function rLog(){$('alog').innerHTML=S.log.length?S.log.map(function(l){return '<div class="logr"><span>'+l.t+'</span><div>'+esc(l.m)+'</div></div>'}).join(''):'<div class="muted" style="margin:8px 0">No activity yet. Test an automation to see it here.</div>'}
+function setV(){var p=trg($('at').value)[2],v=$('av');if(!p){v.style.display='none';return}v.style.display='';if(p=='time'){v.type='time';v.value='07:00'}else{var q=p.split(':');v.type=q[0];v.value=q[0]=='number'?q[1]:'';v.placeholder=q[0]=='number'?'Percent':q[1]}}
+$('at').innerHTML=TRG.map(function(t){return '<option value="'+t[0]+'">'+t[1]+'</option>'}).join('');$('at').onchange=setV;setV();
+function chips(id,arr,sel){$(id).innerHTML=arr.map(function(x){return '<button class="cs'+(sel.indexOf(x)>-1?' on':'')+'" data-x="'+x+'">'+x+'</button>'}).join('');
+  document.querySelectorAll('#'+id+' .cs').forEach(function(b){b.onclick=function(){var i=sel.indexOf(b.dataset.x);if(i>-1)sel.splice(i,1);else sel.push(b.dataset.x);chips(id,arr,sel)}})}
+function rPacks(){$('packs').innerHTML=PACKS.map(function(p,i){if(pf!='All'&&(CATS[pf]||[]).indexOf(p[0])<0)return '';var on=S.autos.some(function(a){return a.n==p[0]});return '<button class="glass tool" data-i="'+i+'"><i>'+p[1]+'</i><b>'+p[0]+'</b><span>'+(on?'<em style="font-style:normal;color:var(--gr)">Enabled ✓</em>':sent({t:p[2],v:p[3]}))+'</span></button>'}).join('');
+  document.querySelectorAll('#packs .tool').forEach(function(b){b.onclick=function(){var p=PACKS[+b.dataset.i];if(S.autos.some(function(a){return a.n==p[0]}))return toast(p[0]+' is already enabled');S.autos.push({id:Date.now(),n:p[0],t:p[2],v:p[3],d:[],a:p[4],on:1});persist();rPacks();rAutos();alog(p[0]+' enabled');toast(p[0]+' enabled')}})}
+function rAutos(){$('alist').innerHTML=S.autos.length?S.autos.map(function(a,i){return '<div class="glass auto"><div class="r"><div><b>'+esc(a.n)+'</b><small><em>IF</em> '+esc(sent(a))+(a.c&&a.c!='Always'?'<br><em>ONLY IF</em> '+esc(a.c):'')+(a.dl&&a.dl!='No delay'?'<br><em>WAIT</em> '+esc(a.dl):'')+'<br><em>THEN</em> '+esc(a.a.join(' → '))+'</small></div><button class="sw'+(a.on?' on':'')+'" data-t="'+i+'" aria-label="Toggle '+esc(a.n)+'"></button></div><button class="mini" data-r="'+i+'">▶ Test run</button><button class="mini" data-k="'+i+'">Duplicate</button><button class="mini dl" data-d="'+i+'">Delete</button></div>'}).join(''):'<div class="muted">No automations yet. Enable a pack or create your own.</div>';
+  document.querySelectorAll('#alist [data-t]').forEach(function(b){b.onclick=function(){var a=S.autos[+b.dataset.t];a.on=a.on?0:1;persist();rAutos();alog(a.n+(a.on?' turned on':' turned off'))}});
+  document.querySelectorAll('#alist [data-r]').forEach(function(b){b.onclick=function(){var a=S.autos[+b.dataset.r];alog('Test run: '+a.n+' → '+a.a.length+' actions (confirm on device)');toast('Running '+a.n+'…')}});
+  document.querySelectorAll('#alist [data-k]').forEach(function(b){b.onclick=function(){var a=JSON.parse(JSON.stringify(S.autos[+b.dataset.k]));a.id=Date.now();a.n=a.n+' copy';S.autos.push(a);persist();rAutos();alog(a.n+' created');toast('Duplicated')}});
+  document.querySelectorAll('#alist [data-d]').forEach(function(b){b.onclick=function(){var a=S.autos.splice(+b.dataset.d,1)[0];persist();rPacks();rAutos();alog(a.n+' deleted')}})}
+$('acreate').onclick=function(){var n=$('an').value.trim(),t=$('at').value,v=trg(t)[2]?$('av').value.trim():'';
+  if(!n)return toast('Give your automation a name');if(trg(t)[2]&&!v)return toast('Fill in the trigger value');if(!selA.length)return toast('Pick at least one action');
+  S.autos.push({id:Date.now(),n:n,t:t,v:v,d:selD.slice(),a:selA.slice(),c:$('ac').value,dl:$('adl').value,on:1});selA.length=0;selD.length=0;$('an').value='';persist();chips('acts',ACT,selA);chips('days',DAYS,selD);rPacks();rAutos();alog(n+' created');toast('Automation created')};
+chips('acts',ACT,selA);chips('days',DAYS,selD);rCat();rPacks();rAutos();rLog();
+applyCol(S.col);$("cycle").classList.toggle("on",!!S.cycle);cycle();
+renderTools();renderTpl();renderRoutines();renderBrain();renderCols();renderOpts();
+</script>
+</body>
+</html>

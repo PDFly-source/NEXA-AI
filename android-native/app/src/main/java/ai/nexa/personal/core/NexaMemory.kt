@@ -103,6 +103,26 @@ class NexaMemory private constructor(context: Context) :
         return ""
     }
 
+    fun factsList(): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        try {
+            readableDatabase.rawQuery("SELECT name, body FROM facts ORDER BY at DESC LIMIT 100", null).use { c ->
+                while (c.moveToNext()) out.add(c.getString(0) to c.getString(1))
+            }
+        } catch (e: Exception) { Log.w(TAG, "factsList failed", e) }
+        return out
+    }
+
+    fun updateFact(name: String, body: String): Boolean {
+        if (name.isBlank() || body.isBlank()) return false
+        return try {
+            writableDatabase.update("facts", ContentValues().apply {
+                put("body", body.trim().take(1000))
+                put("at", System.currentTimeMillis())
+            }, "name = ?", arrayOf(name.trim().lowercase())) > 0
+        } catch (e: Exception) { Log.w(TAG, "updateFact failed", e); false }
+    }
+
     /**
      * Learn only durable preferences explicitly expressed by the owner.
      * Conversation turns remain local; arbitrary assistant output/research is never promoted
