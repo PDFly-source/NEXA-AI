@@ -52,7 +52,7 @@ object NexaOllamaClient {
     /** Extract one text delta from Ollama's newline-delimited /api/chat stream. */
     internal fun parseStreamLine(line: String): String? = try {
         val root = JSONObject(line)
-        root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+        root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotEmpty() }
     } catch (_: Exception) {
         null
     }
