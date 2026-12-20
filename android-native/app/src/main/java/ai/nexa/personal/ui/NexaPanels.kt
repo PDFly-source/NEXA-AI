@@ -1411,7 +1411,10 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(14.dp)),
                 factory = { ctx ->
-                    val previewView = PreviewView(ctx).apply {\n                        scaleType = PreviewView.ScaleType.FILL_CENTER\n                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE\n                    }
+                    val previewView = PreviewView(ctx).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    }
                     val providerFuture = ProcessCameraProvider.getInstance(ctx)
                     providerFuture.addListener({
                         try {
