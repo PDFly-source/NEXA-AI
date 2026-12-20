@@ -28,6 +28,7 @@ class NexaTts(context: Context) {
     private val streamBuffer = StringBuilder()
     private var streamActive = false
     private var streamComplete = false
+    private var utteranceInFlight = false
     private var lang = "en-IN"
     private var gender = "female"
 
@@ -112,11 +113,11 @@ class NexaTts(context: Context) {
             val part = text.substring(0, end).trim()
             streamBuffer.delete(0, end)
             if (part.isNotEmpty()) queue = queue + chunk(part)
-            if (index < queue.size) speakNext(generation)
+            if (index < queue.size && !utteranceInFlight) speakNext(generation)
         }
     }
     private fun speakNext(turn: Int) {
-        if (turn != generation) return
+        if (turn != generation || utteranceInFlight) return
         val engine = tts ?: run {
             finish(turn, false)
             return
@@ -140,14 +141,16 @@ class NexaTts(context: Context) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                main.post { if (turn == generation) speakNext(turn) }
+                main.post { if (turn == generation) { utteranceInFlight = false; speakNext(turn) } }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                main.post { finish(turn, false) }
+                main.post { utteranceInFlight = false; finish(turn, false) }
             }
         })
-        if (engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
+        utteranceInFlight = true
+        if (engine.speak(line, TextToSpeech.QUEUE_ADD, null, id) == TextToSpeech.ERROR) {
+            utteranceInFlight = false
             finish(turn, false)
         }
     }
@@ -220,6 +223,7 @@ class NexaTts(context: Context) {
         streamActive = false
         streamComplete = true
         streamBuffer.setLength(0)
+        utteranceInFlight = false
         val done = onAllDone
         onAllDone = null
         done?.invoke()
@@ -233,6 +237,7 @@ class NexaTts(context: Context) {
         streamActive = false
         streamComplete = true
         streamBuffer.setLength(0)
+        utteranceInFlight = false
         onAllDone = null
         try {
             tts?.stop()
