@@ -1,0 +1,59 @@
+name: Whisper GGML compatibility
+
+on:
+  pull_request:
+    paths:
+      - "android-native/whisper-compat/**"
+      - "android-native/llama.cpp"
+      - ".github/workflows/whisper-ggml-compat.yml"
+      - "docs/voice-pack/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64-shared-ggml:
+    name: Android arm64 shared-GGML compile and link
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout NEXA with pinned llama.cpp submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify NEXA llama.cpp pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f android-native/llama.cpp/CMakeLists.txt
+          actual="$(git -C android-native/llama.cpp rev-parse HEAD)"
+          expected="a537382b2dbc91d3b8bb15c33c0b0b813299b0e0"
+          echo "llama.cpp: $actual"
+          test "$actual" = "$expected"
+
+      - name: Checkout pinned whisper.cpp
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/ggml-org/whisper.cpp.git .deps/whisper.cpp
+          git -C .deps/whisper.cpp checkout --detach c331e9ca30b539cb5104150cabd654b6d6cd011c
+          test "$(git -C .deps/whisper.cpp rev-parse HEAD)" = "c331e9ca30b539cb5104150cabd654b6d6cd011c"
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+      - name: Install pinned NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Configure shared-GGML Android harness
+        run: |
+          cmake -S android-native/whisper-compat -B build/whisper-compat \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DLLAMA_CPP_DIR="$GITHUB_WORKSPACE/android-native/llama.cpp" \
+            -DWHISPER_CPP_DIR="$GITHUB_WORKSPACE/.deps/whisper.cpp"
+
+      - name: Compile and link Whisper probe
+        run: cmake --build build/whisper-compat --target nexa-whisper-link-probe --parallel 2
