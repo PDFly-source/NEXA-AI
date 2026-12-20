@@ -50,7 +50,11 @@ class NexaNotificationListener : NotificationListenerService() {
         val isCall = notification.category == Notification.CATEGORY_CALL
         // Collect notification content only while its matching feature is explicitly enabled.
         // Call Assistant needs call-category notifications; Notification Reading may cache others.
-        if (!NexaPrefs.notificationReading && !(isCall && NexaPrefs.callAssistant)) return
+        if (!NexaNotificationPolicy.shouldCapture(
+                notificationReading = NexaPrefs.notificationReading,
+                callAssistant = NexaPrefs.callAssistant,
+                isCall = isCall
+            )) return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
@@ -104,7 +108,9 @@ class NexaNotificationListener : NotificationListenerService() {
         /** Ignore stale call notifications; only return a recent call notification. */
         fun latestCall(maxAgeMs: Long = 2 * 60 * 1000L): Entry? {
             val cutoff = System.currentTimeMillis() - maxAgeMs
-            return recent.firstOrNull { it.isCall && it.at >= cutoff }
+            return recent.firstOrNull {
+                NexaNotificationPolicy.isFreshCall(it.isCall, it.at, System.currentTimeMillis(), maxAgeMs)
+            }
         }
     }
 }
