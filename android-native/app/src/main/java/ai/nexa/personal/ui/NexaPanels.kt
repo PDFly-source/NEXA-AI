@@ -2026,7 +2026,16 @@ internal fun NexaReferenceProfileScreen(
                 }
             }
         }
-        if(previewStatus.isNotBlank()) Text(previewStatus, color=if(previewStatus.startsWith("Preview played")) NexaGreen else NexaMuted, fontSize=10.sp)
+        if(previewStatus.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(previewStatus, color=if(previewStatus.startsWith("Preview played")) NexaGreen else NexaMuted, fontSize=10.sp, modifier=Modifier.weight(1f))
+                if (busy) Choice("Stop preview", false) {
+                    NexaGeminiTtsPreview.stop()
+                    busy = false
+                    previewStatus = "Preview stopped."
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Label("API Key · Required")
         Row(verticalAlignment=Alignment.CenterVertically) {
