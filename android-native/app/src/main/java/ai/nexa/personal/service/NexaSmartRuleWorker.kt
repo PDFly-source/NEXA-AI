@@ -79,4 +79,17 @@ object NexaSmartRuleScheduler {
         val request = PeriodicWorkRequestBuilder<NexaSmartRuleWorker>(15, TimeUnit.MINUTES).build()
         manager.enqueueUniquePeriodicWork(UNIQUE_WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
+
+    /** Power broadcasts enqueue a prompt one-shot evaluation; periodic work remains the fallback. */
+    fun enqueueEventCheck(context: Context) {
+        val app = context.applicationContext
+        NexaPrefs.init(app)
+        if (NexaPrefs.smartRuleList.none { NexaAutomationRules.parse(it) != null }) return
+        val request = androidx.work.OneTimeWorkRequestBuilder<NexaSmartRuleWorker>().build()
+        WorkManager.getInstance(app).enqueueUniqueWork(
+            "nexa-smart-rule-event-check",
+            androidx.work.ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
 }
