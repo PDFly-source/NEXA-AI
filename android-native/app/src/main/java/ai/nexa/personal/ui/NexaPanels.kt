@@ -1774,9 +1774,11 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                                     val sticky = runCatching { context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
                                     val state = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
                                     val charging = state == android.os.BatteryManager.BATTERY_STATUS_CHARGING || state == android.os.BatteryManager.BATTERY_STATUS_FULL
+                                    val pluggedFlags = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+                                    val plugged = pluggedFlags > 0
                                     val matches = ai.nexa.personal.ai.NexaAutomationRules.matches(rule,
-                                        ai.nexa.personal.ai.NexaRuleSnapshot(level, charging))
-                                    if (!matches) status = "Condition not met. Battery: $level%; charging: $charging."
+                                        ai.nexa.personal.ai.NexaRuleSnapshot(level, charging, plugged))
+                                    if (!matches) status = "Condition not met. Battery: $level%; charging: $charging; plugged in: $plugged."
                                     else {
                                         val result = runCatching { ai.nexa.personal.ai.NexaAutomation.route(context, rule.action) }.getOrNull()
                                         status = result ?: "Condition matched, but the action is unsupported."
