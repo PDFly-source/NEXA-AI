@@ -50,6 +50,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1339,6 +1347,46 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
     }
 }
 
+@Composable
+private fun NexaNativeCamera(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        .background(Color(0xFF071317)).border(1.dp, Color(0xFF22D3EE).copy(alpha = .35f), RoundedCornerShape(18.dp)).padding(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("NEXA LIVE CAMERA", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("✕", color = NexaText, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        if (granted) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(14.dp)),
+                factory = { ctx ->
+                    val previewView = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+                    val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                    cameraProviderFuture.addListener({
+                        runCatching {
+                            val provider = cameraProviderFuture.get()
+                            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                            provider.unbindAll()
+                            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                        }
+                    }, ContextCompat.getMainExecutor(ctx))
+                    previewView
+                }
+            )
+            Text("Live preview stays on this device. Camera analysis and object recognition are not enabled yet.", color = NexaMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+        } else {
+            Text("Camera permission is required for the live preview.", color = NexaMuted, fontSize = 12.sp)
+            Text("Grant camera permission", color = Color(0xFF22D3EE), modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
+        }
+    }
+}
+
 /** NEXA automations: native offline controls plus explicitly-confirmed external actions. */
 @Composable
 internal fun NexaAutomationsPanel(onClose: () -> Unit) {
@@ -1355,6 +1403,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     var smartThreshold by remember { mutableStateOf("30") }
     var smartAction by remember { mutableStateOf("Mute media") }
     var smartRules by remember { mutableStateOf(NexaPrefs.smartRuleList) }
+    var showNativeCamera by remember { mutableStateOf(false) }
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
@@ -1471,8 +1520,16 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(12.dp))
                 }
+                if (showNativeCamera) NexaNativeCamera { showNativeCamera = false }
                 if (selectedTab == "Tools") {
                 Text("TOOLS", color = Color(0xFF22D3EE), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                    .background(Color(0xFF22D3EE).copy(alpha = .10f))
+                    .border(1.dp, Color(0xFF22D3EE).copy(alpha = .28f), RoundedCornerShape(15.dp))
+                    .clickable { showNativeCamera = true }.padding(12.dp)) {
+                    Text("NEXA LIVE CAMERA", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Open native in-app camera preview", color = NexaMuted, fontSize = 10.sp)
+                }
                 NexaQuickTools(context) { status = it }
                 Spacer(Modifier.height(14.dp))
                 }
