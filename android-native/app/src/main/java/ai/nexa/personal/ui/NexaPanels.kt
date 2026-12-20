@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1342,7 +1343,6 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Text("Open Android Accessibility settings to enable NEXA screen reading and control.", color = NexaMuted, fontSize = 11.sp)
                     Choice("Open accessibility settings", false) { NexaPerms.openAccessibility(context) }
                 }
-                if (selectedTab == "Automations") {
                 if (selectedTab == "Automations") {
                 Text("On this phone · Local", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
