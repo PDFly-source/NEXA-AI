@@ -1350,8 +1350,17 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     SheetScrim(onClose = onClose) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
-                SheetHeader("NEXA Automations", Color(0xFF22D3EE), onClose)
+                SheetHeader("NEXA Mission Studio", Color(0xFF22D3EE), onClose)
                 Spacer(Modifier.height(8.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF22D3EE).copy(alpha = .18f), Color(0xFF112B30).copy(alpha = .88f), Color.White.copy(alpha = .025f))))
+                    .border(1.dp, Color(0xFF22D3EE).copy(alpha = .24f), RoundedCornerShape(19.dp)).padding(14.dp)) {
+                    Text("AUTOMATE YOUR DAY", color = Color(0xFF22D3EE), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text("One command. Multiple actions.", color = NexaText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Use voice commands, build routines and manage your local AI tools.", color = NexaMuted, fontSize = 11.sp)
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("Say “Hey NEXA” and give a command. English, Hindi and Hinglish are supported by the offline command router.", color = NexaMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
                 Text("Settings, automations and tools", color = NexaMuted, fontSize = 11.sp)
@@ -1416,10 +1425,11 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 )
                 smartTemplates.forEach { (templateName, steps) ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.045f))
-                            .padding(10.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .075f), Color(0xFF10272B).copy(alpha = .55f))))
+                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = .18f), RoundedCornerShape(16.dp))
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -1458,8 +1468,12 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     routines.forEach { saved ->
                         val name = saved.substringBefore('|')
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, color = NexaText, modifier = Modifier.weight(1f))
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .065f), Color.White.copy(alpha = .025f))))
+                            .border(1.dp, Color(0xFF22D3EE).copy(alpha = .16f), RoundedCornerShape(15.dp))
+                            .padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = NexaText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Text(if (routineJob?.isActive == true) "Running…" else "Run", color = Color(0xFF22D3EE),
                                 modifier = Modifier.clickable(enabled = routineJob?.isActive != true) {
                                     val steps = saved.substringAfter('|', "").split(";;").map { it.trim() }.filter { it.isNotBlank() }
