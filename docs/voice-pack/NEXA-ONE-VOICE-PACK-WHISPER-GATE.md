@@ -90,6 +90,12 @@ Research references:
 - No URL, hash, or model artifact is bundled because a specific model has not passed the language-quality, licensing, and Android 16 performance gate.
 - This component is not yet connected to `NexaWakeWord` or `NexaWakeService`; Vosk and Android SpeechRecognizer remain active in the current app path. No inference capability is claimed by this storage component.
 
+
+## Manifest validation tests added
+
+- Added `NexaVoiceModelManifestTest` for the canonical single-model identity, rejection of language-specific model IDs, HTTPS-only URLs, required revision/license, SHA-256 shape, and model-size bounds.
+- These are unit-test source additions only. They have not been executed in CI or on a device in this workflow.
+
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
