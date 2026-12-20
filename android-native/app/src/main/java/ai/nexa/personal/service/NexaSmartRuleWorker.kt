@@ -32,14 +32,17 @@ class NexaSmartRuleWorker(appContext: Context, params: WorkerParameters) : Corou
             status == BatteryManager.BATTERY_STATUS_FULL ||
             status == BatteryManager.BATTERY_STATUS_DISCHARGING ||
             status == BatteryManager.BATTERY_STATUS_NOT_CHARGING
-        // Never treat an unavailable battery status as "unplugged"; retry rather than firing
-        // a false charging/unplugged automation.
-        if (!chargingStateKnown && rules.any {
+        // Do not equate "not charging" with physically unplugged: a full battery can remain
+        // connected. Read the sticky intent's plugged flags to distinguish connected from absent.
+        val pluggedFlags = sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+        val pluggedStateKnown = pluggedFlags >= 0
+        if ((!chargingStateKnown || !pluggedStateKnown) && rules.any {
                 it.trigger == NexaAutomationRules.CHARGING || it.trigger == NexaAutomationRules.UNPLUGGED
             }) return Result.retry()
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
-        val snapshot = NexaRuleSnapshot(level, charging)
+        val physicallyPlugged = pluggedFlags != 0
+        val snapshot = NexaRuleSnapshot(level, physicallyPlugged)
         val fired = NexaPrefs.smartRuleFiredList.toMutableSet()
         var changed = false
 
