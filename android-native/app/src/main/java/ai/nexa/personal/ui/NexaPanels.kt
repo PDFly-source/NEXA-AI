@@ -1834,9 +1834,23 @@ internal fun NexaOwnerSettingsScreen(onClose: () -> Unit, onOpenProfile: () -> U
 
 /* Compact owner-supplied Profile & Memory reference, reproduced with native Compose. */
 @Composable
+private fun loadNexaProfileBitmap(context: Context, photoUri: String): android.graphics.Bitmap? {
+    if (photoUri.isBlank()) return null
+    return runCatching {
+        val uri = Uri.parse(photoUri)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else {
+            var sample = 1
+            while (bounds.outWidth / sample > 768 || bounds.outHeight / sample > 768) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        }
+    }.getOrNull()
+}
+
 internal fun NexaReferenceProfileScreen(
     onClose: () -> Unit,
-    tick: Int,
     onPermissions: () -> Unit,
     onSelfTest: () -> Unit,
     onSettings: () -> Unit,
@@ -1913,11 +1927,7 @@ internal fun NexaReferenceProfileScreen(
         Spacer(Modifier.height(14.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(88.dp).clip(CircleShape).background(Color(0xFF182B36)).border(1.dp, Color(0xFF22D3EE).copy(alpha=.5f), CircleShape).clickable { photoPicker.launch(arrayOf("image/*")) }, contentAlignment = Alignment.Center) {
-                val bitmap = remember(photoUri) {
-                    if (photoUri.isBlank()) null else runCatching {
-                        context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it) }
-                    }.getOrNull()
-                }
+                val bitmap = remember(photoUri) { loadNexaProfileBitmap(context, photoUri) }
                 if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), "Profile photo", Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 else Text("＋", color = NexaText, fontSize = 28.sp)
             }
@@ -1983,11 +1993,11 @@ internal fun NexaReferenceProfileScreen(
         NexaField(memory, { memory=it }, "Write anything you want NEXA to always remember", modifier=Modifier.fillMaxWidth(), singleLine=false, minHeight=95)
         Spacer(Modifier.height(6.dp))
         Text("Saved by NEXA", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
-        val savedMemory = remember(tick) { NexaMemory.get(context).factsBlock() }
+        val savedMemory = remember { NexaMemory.get(context).factsBlock() }
         Text(if (savedMemory.isBlank()) "Nothing saved yet." else savedMemory, color=NexaMuted, fontSize=11.sp)
         Spacer(Modifier.height(8.dp))
         Text("Reminders", color=NexaText, fontSize=13.sp, fontWeight=FontWeight.SemiBold)
-        val reminderItems = remember(tick) { NexaPrefs.reminderList }
+        val reminderItems = remember { NexaPrefs.reminderList }
         Text(if (reminderItems.isEmpty()) "No upcoming reminders" else reminderItems.joinToString("\n"), color=NexaMuted, fontSize=11.sp)
         Spacer(Modifier.height(12.dp))
         Choice("Save", true) {
