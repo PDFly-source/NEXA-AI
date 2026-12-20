@@ -132,3 +132,7 @@ A follow-up source review found and fixed three edge cases in `NexaPcmUtteranceB
 - A microphone read can be larger than the configured pre-roll window. The ring buffer now trims to the exact sample bound, including partial-frame trimming, rather than retaining an oversized frame or losing the onset.
 
 The JVM test source now covers voiced pre-roll, minimum speech rejection, zero-pre-roll onset, maximum utterance cap, oversized input frame trimming, and invalid frame lengths. These are source-level tests only; CI/device execution remains outstanding.
+
+## Speech-onset preservation correction (2026-12-20)
+
+A further edge-case review found that a voiced first read larger than the pre-roll window must not be truncated to the pre-roll duration. Pre-roll now stores only frames classified as silence before onset; when speech starts, the complete onset frame is appended separately. This preserves the user's first phoneme even when an AudioRecord read is larger than the pre-roll window. A regression test now expects the complete 40 ms onset plus 10 ms trailing silence. The PCM helper remains unconnected to the live microphone pipeline until the Whisper runtime and lifecycle are ready.
