@@ -25,79 +25,129 @@ object NexaWakeModel {
 
     fun root(ctx: Context): File = File(ctx.filesDir, "vosk")
     fun modelDir(ctx: Context): File = File(root(ctx), MODEL_NAME)
-    fun ready(ctx: Context): Boolean = File(modelDir(ctx), "am/final.mdl").exists()
+    fun ready(ctx: Context): Boolean {
+        val model = modelDir(ctx)
+        return File(model, "am/final.mdl").isFile &&
+            File(model, "conf/model.conf").isFile &&
+            File(model, "graph/Gr.fst").isFile
+    }
 
     /**
      * Same download as ensure(), but reports 0..100 so the UI can show a real progress bar
      * instead of a spinner that never explains itself.
      */
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun onMain(block: () -> Unit) = mainHandler.post(block)
+
+    /**
+     * One shared installer for the UI download and service ensure paths. It streams to a
+     * temporary archive, caps both compressed and expanded sizes, extracts into staging,
+     * validates required Vosk assets, then atomically activates the model directory.
+     */
     fun download(ctx: Context, onProgress: (Int) -> Unit, onDone: (Boolean) -> Unit) {
-        Thread {
-            try {
-                if (ready(ctx)) { onProgress(100); onDone(true); return@Thread }
-                val target = File(ctx.cacheDir, "$MODEL_NAME.zip")
-                val request = Request.Builder().url(URL).build()
-                OkHttpClient().newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) { onDone(false); return@Thread }
-                    val total = response.body?.contentLength() ?: -1L
-                    response.body?.byteStream()?.use { input ->
-                        target.outputStream().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var copied = 0L
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read <= 0) break
-                                output.write(buffer, 0, read)
-                                copied += read
-                                if (total > 0) onProgress(((copied * 100) / total).toInt().coerceIn(0, 100))
-                            }
-                        }
-                    }
-                }
-                unzip(target, root(ctx))
-                val ok = ready(ctx)
-                onProgress(if (ok) 100 else 0)
-                onDone(ok)
-            } catch (e: Exception) {
-                Log.w(TAG, "wake model download failed", e)
-                onDone(false)
-            }
-        }.start()
+        Thread({
+            val ok = installModel(ctx) { value -> onMain { onProgress(value) } }
+            onMain { onDone(ok) }
+        }, "nexa-wake-model-download").start()
     }
 
     fun ensure(ctx: Context, onStatus: (String) -> Unit, onDone: (Boolean) -> Unit) {
         if (ready(ctx)) {
-            onStatus("Wake model ready")
-            onDone(true)
+            onMain { onStatus("Wake model ready"); onDone(true) }
             return
         }
         Thread({
-            try {
-                onStatus("Downloading wake model")
-                val target = File(ctx.cacheDir, "$MODEL_NAME.zip")
-                val client = OkHttpClient()
-                client.newCall(Request.Builder().url(URL).build()).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        onStatus("Wake model download failed")
-                        onDone(false)
-                        return@Thread
+            onMain { onStatus("Downloading offline wake model") }
+            val ok = installModel(ctx) { value ->
+                if (value >= 95) onMain { onStatus("Verifying offline wake model") }
+            }
+            onMain {
+                onStatus(if (ok) "Wake model ready" else "Wake model download or verification failed")
+                onDone(ok)
+            }
+        }, "nexa-wake-model-install").start()
+    }
+
+    private fun installModel(ctx: Context, onProgress: (Int) -> Unit): Boolean {
+        if (ready(ctx)) {
+            onProgress(100)
+            return true
+        }
+        val archivePart = File(ctx.cacheDir, "$MODEL_NAME.zip.part")
+        val archive = File(ctx.cacheDir, "$MODEL_NAME.zip")
+        val staging = File(root(ctx), "$MODEL_NAME.installing")
+        val backup = File(root(ctx), "$MODEL_NAME.previous")
+        try {
+            archivePart.delete()
+            archive.delete()
+            staging.deleteRecursively()
+            backup.deleteRecursively()
+            val request = Request.Builder().url(URL).header("Accept", "application/zip").build()
+            OkHttpClient.Builder()
+                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+                .callTimeout(5, java.util.concurrent.TimeUnit.MINUTES)
+                .build()
+                .newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw IllegalStateException("Model download HTTP ${response.code}")
+                    val body = response.body ?: throw IllegalStateException("Empty model download")
+                    val total = body.contentLength()
+                    val maxArchive = 120L * 1024L * 1024L
+                    if (total > maxArchive) throw IllegalStateException("Model archive exceeds size limit")
+                    var copied = 0L
+                    body.byteStream().use { input ->
+                        archivePart.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                copied += count
+                                if (copied > maxArchive) throw IllegalStateException("Model archive exceeds size limit")
+                                output.write(buffer, 0, count)
+                                if (total > 0) onProgress(((copied * 90L) / total).toInt().coerceIn(0, 90))
+                            }
+                        }
                     }
-                    response.body?.byteStream()?.use { input ->
-                        target.outputStream().use { output -> input.copyTo(output) }
+                    if (copied == 0L || (total > 0 && copied != total)) {
+                        throw IllegalStateException("Incomplete model archive")
                     }
                 }
-                onStatus("Unpacking wake model")
-                unzip(target, root(ctx))
-                target.delete()
-                val ok = ready(ctx)
-                onStatus(if (ok) "Wake model ready" else "Wake model incomplete")
-                onDone(ok)
-            } catch (e: Exception) {
-                Log.w(TAG, "model download failed", e)
-                onStatus("Wake model download failed")
-                onDone(false)
+            if (!archivePart.renameTo(archive)) throw IllegalStateException("Could not finalize model archive")
+            staging.mkdirs()
+            unzip(archive, staging)
+            val stagedModel = File(staging, MODEL_NAME)
+            if (!File(stagedModel, "am/final.mdl").isFile ||
+                !File(stagedModel, "conf/model.conf").isFile ||
+                !File(stagedModel, "graph/Gr.fst").isFile) {
+                throw IllegalStateException("Downloaded wake model is incomplete")
             }
-        }, "nexa-model").start()
+            val destination = modelDir(ctx)
+            if (destination.exists() && !destination.renameTo(backup)) {
+                throw IllegalStateException("Could not preserve previous wake model")
+            }
+            if (!stagedModel.renameTo(destination)) {
+                if (backup.exists()) backup.renameTo(destination)
+                throw IllegalStateException("Could not activate wake model")
+            }
+            if (!ready(ctx)) {
+                destination.deleteRecursively()
+                if (backup.exists()) backup.renameTo(destination)
+                throw IllegalStateException("Activated wake model failed validation")
+            }
+            backup.deleteRecursively()
+            onProgress(100)
+            return true
+        } catch (e: Exception) {
+            Log.w(TAG, "wake model install failed", e)
+            return false
+        } finally {
+            archivePart.delete()
+            archive.delete()
+            staging.deleteRecursively()
+            if (backup.exists() && !modelDir(ctx).exists()) backup.renameTo(modelDir(ctx))
+            backup.deleteRecursively()
+        }
     }
 
     private fun unzip(zip: File, into: File) {
