@@ -413,6 +413,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
         setState(NexaState.THINKING_OR_EXECUTING)
         NexaBus.setExecuting(true)
         NexaBus.setStatus("Working on it")
+        val streamSpeech = speak && (NexaPrefs.ollamaEnabled || NexaPrefs.localModelEnabled)
+        if (streamSpeech) tts?.beginStreaming(NexaPrefs.language, NexaPrefs.voiceGender)
         Thread({
             val local = try {
                 NexaRouter.route(this, text)
@@ -424,8 +426,20 @@ class NexaWakeService : Service(), NexaBubble.Host {
             val answer = local ?: try {
                 NexaAiClient.ask(this, text, NexaPrefs.language) { token ->
                     streamed.append(token)
-                    val partial = streamed.toString()
-                    main.post { NexaBus.setStatus(partial) }
+                    if (streamSpeech) {
+                        tts?.appendStreaming(token)
+                        main.post {
+                            if (state != NexaState.SPEAKING_WITH_BARGE_IN) {
+                                setState(NexaState.SPEAKING_WITH_BARGE_IN)
+                                speechStartedAt = System.currentTimeMillis()
+                                startBargeMonitor()
+                            }
+                            NexaBus.setStatus(streamed.toString())
+                        }
+                    } else {
+                        val partial = streamed.toString()
+                        main.post { NexaBus.setStatus(partial) }
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "ai failed", e)
@@ -434,7 +448,17 @@ class NexaWakeService : Service(), NexaBubble.Host {
             val finalAnswer = answer?.takeIf { it.isNotBlank() } ?: missingAnswer()
             main.post {
                 NexaBus.setExecuting(false)
-                finishTurn(finalAnswer, speak, typed)
+                if (streamSpeech && streamed.isNotEmpty()) {
+                    NexaBus.add(NexaMessage("nexa", finalAnswer))
+                    NexaBus.setStatus(finalAnswer)
+                    tts?.finishStreaming {
+                        stopBargeMonitor()
+                        scheduleFollowup()
+                    } ?: scheduleFollowup()
+                } else {
+                    if (streamSpeech) tts?.stop()
+                    finishTurn(finalAnswer, speak, typed)
+                }
             }
         }, "nexa-turn").start()
     }
