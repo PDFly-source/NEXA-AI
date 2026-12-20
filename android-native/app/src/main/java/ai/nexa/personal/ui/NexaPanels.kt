@@ -516,6 +516,8 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     var ollamaPill by remember { mutableStateOf("") }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
     var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
+    var learnedPreferences by remember { mutableStateOf(NexaMemory.get(context).learnedPreferences()) }
+    var continuousLearning by remember { mutableStateOf(NexaPrefs.continuousLearningEnabled) }
     var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
     var remotePill by remember { mutableStateOf("") }
     var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
@@ -805,6 +807,39 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
             }
 
             Spacer(Modifier.height(14.dp))
+            Label("Memory & learning")
+            Text("NEXA learns only explicit preference statements. Learning is stored on this device and can be paused or cleared here.", color = NexaMuted, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Continuous preference learning", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Switch(checked = continuousLearning, onCheckedChange = {
+                    continuousLearning = it
+                    NexaPrefs.continuousLearningEnabled = it
+                })
+            }
+            if (learnedPreferences.isEmpty()) {
+                Text("No learned preferences yet.", color = NexaMuted, fontSize = 12.sp)
+            } else {
+                learnedPreferences.forEach { (preferenceKey, preferenceValue) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(preferenceValue, color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text("Forget", color = NexaRed, fontSize = 11.sp, modifier = Modifier.clickable {
+                            NexaMemory.get(context).deleteLearnedPreference(preferenceKey)
+                            learnedPreferences = NexaMemory.get(context).learnedPreferences()
+                        })
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Choice("Refresh learned", false) {
+                    learnedPreferences = NexaMemory.get(context).learnedPreferences()
+                }
+                Choice("Clear learned", false) {
+                    NexaMemory.get(context).clearLearnedMemory()
+                    learnedPreferences = emptyList()
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
             Label("Reminders")
             reminders.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -861,7 +896,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
 
             Spacer(Modifier.height(18.dp))
             Text(
-                "Created by Prasanta • PKD Developer",
+                "Created by PKD • NEXA Developer",
                 color = NexaMuted,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth()
