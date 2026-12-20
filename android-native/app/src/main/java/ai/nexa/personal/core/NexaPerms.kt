@@ -19,6 +19,26 @@ object NexaPerms {
 
     fun phone(ctx: Context): Boolean = granted(ctx, Manifest.permission.CALL_PHONE)
 
+    fun phoneState(ctx: Context): Boolean = granted(ctx, Manifest.permission.READ_PHONE_STATE)
+
+    fun fullScreenIntent(ctx: Context): Boolean = if (Build.VERSION.SDK_INT < 34) true else {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return false
+        nm.canUseFullScreenIntent()
+    }
+
+    fun callScreeningRole(ctx: Context): Boolean = if (Build.VERSION.SDK_INT < 29) false else {
+        val rm = ctx.getSystemService(Context.ROLE_SERVICE) as? android.app.role.RoleManager ?: return false
+        rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) && rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
+    }
+
+    fun requestCallScreeningRole(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= 29) try {
+            val rm = ctx.getSystemService(Context.ROLE_SERVICE) as android.app.role.RoleManager
+            if (rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING))
+                open(ctx, rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
+        } catch (_: Exception) { }
+    }
+
     fun camera(ctx: Context): Boolean = granted(ctx, Manifest.permission.CAMERA)
 
     fun notifications(ctx: Context): Boolean =
@@ -77,6 +97,7 @@ object NexaPerms {
         "battery" -> batteryExempt(ctx)
         "notif_access" -> notificationAccess(ctx)
         "phone" -> phone(ctx)
+        "phone_state" -> phoneState(ctx)
         "calllog" -> granted(ctx, Manifest.permission.READ_CALL_LOG)
         "contacts" -> contacts(ctx)
         "sms" -> granted(ctx, Manifest.permission.READ_SMS) && granted(ctx, Manifest.permission.SEND_SMS)
