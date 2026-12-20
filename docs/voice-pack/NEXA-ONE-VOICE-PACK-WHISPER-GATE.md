@@ -99,3 +99,18 @@ Research references:
 ## Completion definition
 
 This work is complete only when the JNI runtime, verified single model manifest/downloader, shared wake+command pipeline, all three offline language test reports, regression suite, and Android 16 physical QA evidence are present. Until then the feature must remain visibly incomplete and must not claim offline multilingual recognition is ready.
+
+## Native build compatibility spike (2026-12-20)
+
+A source-level integration check was performed against the existing NEXA native build and upstream whisper.cpp:
+
+- NEXA currently adds `android-native/llama.cpp` directly from its app CMake project. The CI workflow checks out llama.cpp at `a537382b2dbc91d3b8bb15c33c0b0b813299b0e0`.
+- The upstream whisper.cpp revision inspected for this spike is `c331e9ca30b539cb5104150cabd654b6d6cd011c` (upstream version reports 1.9.6-dev). This is a source inspection pin only; it has not yet been adopted as an application dependency.
+- whisper.cpp's top-level CMake adds its bundled `ggml` only when a CMake target named `ggml` does not already exist. Since NEXA already adds llama.cpp first, a naive second `add_subdirectory(whisper.cpp)` can silently bind Whisper to the llama.cpp-provided GGML target instead of the GGML revision bundled with Whisper.
+- Therefore, do not simply add whisper.cpp as another `add_subdirectory` and assume it is isolated. Before changing the build, verify the two GGML API/revision compatibility or deliberately isolate/rename the Whisper GGML target and its dependent symbols. Keep the public JNI library names distinct.
+
+### Integration decision
+
+The existing `NexaAudio` PCM callback and `NexaWakeService` single microphone/session owner remain the intended integration boundary. No second microphone service is needed. The JNI runtime must accept complete buffered utterances (not independent 20 ms frames), serialize access to one Whisper context, and expose separate wake-phrase and command-transcription operations over the same loaded model.
+
+No native source or Gradle dependency was changed in this spike because a naive CMake integration risks a GGML target/API collision. The upstream revision above is not yet a pinned production dependency. No model URL, license, checksum, APK, or device-performance claim is introduced by this research.
