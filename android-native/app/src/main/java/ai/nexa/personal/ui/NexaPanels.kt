@@ -1931,7 +1931,7 @@ internal fun NexaReferenceProfileScreen(
         }
     }
     DisposableEffect(Unit) { onDispose { NexaGeminiTtsPreview.stop() } }
-    var voiceGender by remember { mutableStateOf(if (NexaPrefs.voiceGender.equals("male", true)) "Male" else "Female") }
+    var voiceGender by remember { mutableStateOf(if (voice.startsWith("male", true)) "Male" else "Female") }
     val voices = if (voiceGender == "Male") {
         listOf("Classic" to "male_classic", "Deep" to "male_deep", "Fun" to "male_fun")
     } else {
