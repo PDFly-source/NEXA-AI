@@ -23,8 +23,8 @@ internal object NexaPreferenceExtractor {
         if (sensitive.any { lower.contains(it) }) return null
         // Do not retain likely personal identifiers even when the owner phrases them as a preference.
         if (Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
-        if (Regex("""(?<!\\d)(?:\\+?\\d[\\s().-]*){9,15}(?!\\d)""").containsMatchIn(text)) return null
-        if (Regex("""\\b[A-Z]{5}\\d{4}[A-Z]\\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
+        if (Regex("""(?<!\d)(?:\\+?\d[\\s().-]*){9,15}(?!\d)""").containsMatchIn(text)) return null
+        if (Regex("""\b[A-Z]{5}\d{4}[A-Z]\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
 
         val patterns = listOf(
             Regex("(?i)^(?:from now on|going forward|always|please always|remember that|please remember|remember this|don't forget|do not forget|i prefer|i like|i love|i don't like|i do not like|my preference is)\\s+(.{4,220})$"),
