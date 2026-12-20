@@ -1413,6 +1413,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                         else {
                             smartRules = (smartRules + "$name|battery_below|$threshold|$smartAction").takeLast(30)
                             NexaPrefs.smartRuleList = smartRules
+                            ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
                             smartRuleName = ""
                             status = "Smart rule saved on this device."
                         }
@@ -1445,6 +1446,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                                 Text("×", color = NexaAmber, modifier = Modifier.clickable {
                                     smartRules = smartRules.filterNot { it == rule }
                                     NexaPrefs.smartRuleList = smartRules
+                                    ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
                                 }.padding(6.dp))
                             }
                         }
