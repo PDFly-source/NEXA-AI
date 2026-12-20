@@ -2,6 +2,11 @@ name: Build NEXA Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "android-native/**"
+      - ".github/workflows/android-apk.yml"
   push:
     branches: [main]
     paths:
@@ -25,14 +30,34 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Setup Gradle
+      - name: Configure Android SDK tools
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+      - name: Install Android 16 SDK, pinned NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      # The repository currently carries .gitmodules but no tracked gitlink at
+      # android-native/llama.cpp. Explicitly materialize the same reviewed pin as CI.
+      - name: Check out pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
+          path: android-native/llama.cpp
+          persist-credentials: false
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
+      - name: Build debug APK and run unit tests
         working-directory: android-native
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
 
       # The release variant differs from debug by the signing config and the ProGuard files, so
       # compiling it here proves proguard-rules.pro parses and the release sources build without
