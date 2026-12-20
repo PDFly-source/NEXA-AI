@@ -20,6 +20,8 @@ object NexaAutomation {
         if (text.isBlank()) return null
         if (text in setOf("stop", "cancel", "bas", "never mind", "nevermind", "ruko")) return "Okay, stopped."
 
+        NexaAutomationExtras.route(ctx, raw)?.let { return it }
+
         createRoutine(text)?.let { (name, steps) ->
             NexaPrefs.routineList = (NexaPrefs.routineList.filterNot { it.substringBefore('|').equals(name, true) } +
                 "${name}|${steps.joinToString(";;")}").takeLast(30).takeLast(30)
