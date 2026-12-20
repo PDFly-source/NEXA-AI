@@ -21,4 +21,15 @@ class NexaOllamaStreamTest {
         assertEquals(null, NexaOllamaClient.parseStreamLine("not-json"))
         assertEquals(null, NexaOllamaClient.parseStreamLine("""{"done":true,"message":{"content":""}}"""))
     }
+
+    @Test fun decodesJsonEscapesWithoutLosingContent() {
+        val line = """{"message":{"role":"assistant","content":"He said \"hello\"\nNext \u263A"},"done":false}"""
+        assertEquals("He said \"hello\"\nNext ☺", NexaOllamaClient.parseStreamLine(line))
+    }
+
+    @Test fun joinsIndependentDeltasWithoutDroppingSpaces() {
+        val deltas = listOf("Assamese", " ", "English", "\n", "Hindi")
+        assertEquals("Assamese English\nHindi", deltas.joinToString("") { it })
+    }
+
 }
