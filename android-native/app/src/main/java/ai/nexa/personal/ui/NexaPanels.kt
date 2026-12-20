@@ -1526,6 +1526,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Choice("Open accessibility settings", false) { NexaPerms.openAccessibility(context) }
                 }
                 if (selectedTab == "Automations") {
+                LaunchedEffect(smartRules) { ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context) }
                 val ruleAccent = LocalNexaAccent.current
                 Text("SMART AUTOMATION ENGINE", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Text("Build event-based phone automations", color = NexaText, fontWeight = FontWeight.SemiBold)
