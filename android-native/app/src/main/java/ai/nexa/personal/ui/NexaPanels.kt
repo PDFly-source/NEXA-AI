@@ -2,6 +2,7 @@ package ai.nexa.personal.ui
 
 import android.content.Context
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ExperimentalGetImage
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
@@ -1352,6 +1353,7 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalGetImage::class)
 @Composable
 private fun NexaNativeCamera(onClose: () -> Unit) {
     val context = LocalContext.current
@@ -1370,6 +1372,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         if (granted) {
             val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+            var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
             val detector = remember {
                 ObjectDetection.getClient(
                     ObjectDetectorOptions.Builder()
@@ -1381,6 +1384,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             }
             DisposableEffect(Unit) {
                 onDispose {
+                    cameraProvider?.unbindAll()
                     detector.close()
                     analysisExecutor.shutdown()
                 }
@@ -1393,6 +1397,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                     providerFuture.addListener({
                         runCatching {
                             val provider = providerFuture.get()
+                            cameraProvider = provider
                             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                             val analysis = ImageAnalysis.Builder()
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
