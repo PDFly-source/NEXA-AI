@@ -1,7 +1,12 @@
 package ai.nexa.personal.ai
 
 /** Pure, deterministic rule model shared by the UI, background worker and unit tests. */
-data class NexaRuleSnapshot(val batteryPercent: Int, val isCharging: Boolean)
+data class NexaRuleSnapshot(
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+    /** Physical cable/wireless power connection; distinct from a full battery not charging. */
+    val isPlugged: Boolean = isCharging
+)
 
 data class NexaAutomationRule(
     val name: String,
@@ -57,7 +62,7 @@ object NexaAutomationRules {
         BATTERY_BELOW -> rule.threshold?.let { snapshot.batteryPercent in 0..100 && snapshot.batteryPercent < it } ?: false
         BATTERY_ABOVE -> rule.threshold?.let { snapshot.batteryPercent in 0..100 && snapshot.batteryPercent > it } ?: false
         CHARGING -> snapshot.isCharging
-        UNPLUGGED -> !snapshot.isCharging
+        UNPLUGGED -> !snapshot.isPlugged
         else -> false
     }
 
