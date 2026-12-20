@@ -22,8 +22,8 @@ internal object NexaPreferenceExtractor {
         val lower = text.lowercase()
         if (sensitive.any { lower.contains(it) }) return null
         // Do not retain likely personal identifiers even when the owner phrases them as a preference.
-        if (Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
-        if (Regex("""(?<!\d)(?:\\+?\d[\\s().-]*){9,15}(?!\d)""").containsMatchIn(text)) return null
+        if (Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
+        if (Regex("""(?<!\d)(?:\+?\d[\s().-]*){9,15}(?!\d)""").containsMatchIn(text)) return null
         if (Regex("""\b[A-Z]{5}\d{4}[A-Z]\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
 
         val patterns = listOf(
