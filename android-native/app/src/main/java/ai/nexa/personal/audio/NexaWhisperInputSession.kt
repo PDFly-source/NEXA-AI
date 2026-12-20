@@ -39,9 +39,9 @@ class NexaWhisperInputSession(
         check(!closed.get()) { "Whisper input session is closed" }
         if (audio?.isRunning == true) return true
 
-        val capture = audioFactory?.invoke(::onPcm, onStatus)
+        val capture = audioFactory?.invoke(::onPcm) { level -> onStatus("Input level: $level") }
             ?: NexaAudio(
-                onRms = onStatus,
+                onRms = { level -> if (level > 0f) onStatus("Listening offline") },
                 onPcm = ::onPcm,
                 source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 frameSamples = FRAME_SAMPLES
