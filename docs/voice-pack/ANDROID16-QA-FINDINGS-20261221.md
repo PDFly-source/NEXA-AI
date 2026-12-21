@@ -14,7 +14,7 @@
 2. `NexaVoiceModelStore` refuses downloads without a complete reviewed manifest: immutable model revision, HTTPS URL, license, exact byte count and SHA-256. No such approved manifest is currently committed. A guessed URL/hash must not be shipped.
 3. `NexaWakeService.startPassive()` explicitly leaves passive listening stopped until a multilingual KWS model/runtime is integrated. Whisper ASR is not a wake-word detector.
 4. `NexaGlassColorWash` currently draws cyan/blue and green glows in addition to the accent. The Profile & Memory surface should reuse the active orb accent and its dynamic palette rather than hard-coded green/cyan washes.
-5. The TTS interruption path starts a second microphone capture using the default VOICE_RECOGNITION source during playback. Speaker echo can cross the RMS threshold and be misclassified as owner barge-in. The service's monitor has been changed on this branch to use VOICE_COMMUNICATION with short frames and AEC/noise suppression, and to stop its monitor before handing capture to the next listener.
+5. The TTS interruption path starts a second microphone capture using the default VOICE_RECOGNITION source during playback. Speaker echo can cross the RMS threshold and be misclassified as owner barge-in. The service's monitor has been changed on this branch to use VOICE_COMMUNICATION with short frames and AEC/noise suppression, and to stop its monitor before handing capture to the next listener. The follow-up threshold is now conservative: 900 ms grace, RMS 0.65 and 12 consecutive 20 ms frames (about 240 ms sustained speech) before interrupting TTS. This reduces accidental interruption from brief echo/transients, but must be tuned against real owner speech and speaker echo on the Infinix device.
 
 ## Branch change
 
@@ -48,3 +48,12 @@ The screenshots support two distinct blockers: (a) KWS/model-pack readiness is d
 
 - Hey NEXA Turn on / Start / Status and the wake test now set visible inline feedback explaining the exact blocker or action. This makes the controls responsive and diagnostic instead of appearing to do nothing.
 - No fake listener state, fake model download, or permissive bypass was added. The model remains fail-closed until the real multilingual KWS artifact is verified.
+
+
+## Barge-in false-trigger hardening — follow-up commit
+
+- Commit: `31cd3f6026e4c8b99c196f826782da4d12bfaf97`
+- Raised the grace interval to 900 ms.
+- Raised the normalized RMS threshold to 0.65.
+- Requires 12 consecutive 20 ms frames (about 240 ms sustained audio) before stopping TTS.
+- The change intentionally prefers not to interrupt NEXA for brief echo/noise. Physical QA must verify that normal owner speech still interrupts reliably and that playback no longer self-interrupts.
