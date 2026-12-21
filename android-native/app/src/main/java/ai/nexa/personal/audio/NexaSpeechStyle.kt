@@ -33,6 +33,12 @@ internal object NexaSpeechStyle {
     fun resolve(text: String, delivery: NexaSpeechDelivery, lang: String): NexaSpeechProsody {
         val normalized = text.lowercase()
         val mood = when {
+            // Safety-critical urgency must override empathy/apology wording in mixed messages.
+            // A reassuring phrase must never slow down an instruction that is explicitly urgent.
+            containsAny(normalized, listOf(
+                "urgent", "emergency", "right now", "সোনকালে", "জৰুৰী",
+                "এতিয়াই", "तुरंत", "जल्दी", "आपातकाल"
+            )) -> NexaSpeechMood.URGENT
             containsAny(normalized, listOf(
                 "i'm sorry", "i am sorry", "sorry about", "ক্ষমা কৰিব", "দুঃখিত",
                 "माफ़ कीजिए", "मुझे खेद है", "माफ करना"
@@ -50,10 +56,6 @@ internal object NexaSpeechStyle {
                 "congratulations", "great news", "that's wonderful", "খুব ভাল",
                 "বঢ়িয়া", "দাৰুণ", "শুভেচ্ছা", "बहुत अच्छा", "शानदार", "बधाई"
             )) || text.count { it == '!' } >= 2 -> NexaSpeechMood.JOYFUL
-            containsAny(normalized, listOf(
-                "urgent", "emergency", "right now", "সোনকালে", "জৰুৰী",
-                "এতিয়াই", "तुरंत", "जल्दी", "आपातकाल"
-            )) -> NexaSpeechMood.URGENT
             else -> NexaSpeechMood.NEUTRAL
         }
 
