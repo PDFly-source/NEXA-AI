@@ -170,7 +170,7 @@ class NexaSherpaModelPackStore internal constructor(
                     val target = safeChild(staging, name)
                     target.parentFile?.let { parent ->
                         if (!parent.exists()) require(parent.mkdirs()) { "Cannot create model directory" }
-                        require(parent.canonicalFile.toPath().startsWith(staging.toPath())) { "ZIP path escaped staging" }
+                        require(parent.canonicalPath.startsWith(staging.canonicalPath + File.separator)) { "ZIP path escaped staging" }
                     }
                     var written = 0L
                     FileOutputStream(target).use { output ->
@@ -223,7 +223,7 @@ class NexaSherpaModelPackStore internal constructor(
     private fun safeChild(base: File, relative: String): File {
         require(isSafeArchiveName(relative)) { "Unsafe model path" }
         val child = File(base, relative).canonicalFile
-        require(child.toPath().startsWith(base.canonicalFile.toPath())) { "Model path escaped root" }
+        require(child.canonicalPath.startsWith(base.canonicalPath + File.separator)) { "Model path escaped root" }
         return child
     }
 
