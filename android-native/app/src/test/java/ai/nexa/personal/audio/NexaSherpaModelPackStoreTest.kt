@@ -187,7 +187,8 @@ class NexaSherpaModelPackStoreTest {
         val originalZip = archive(originalFiles)
         val originalManifest = manifest(originalFiles, originalZip)
         val packRoot = File(temp, "nexa-sherpa-pack")
-        val store = store { url -> FakeConnection(url, originalZip) }
+        var responseArchive = originalZip
+        val store = store { url -> FakeConnection(url, responseArchive) }
         val originalActive = store.install(originalManifest)
         val originalSnapshot = originalFiles.mapValues { (_, bytes) -> bytes.copyOf() }
 
@@ -195,6 +196,7 @@ class NexaSherpaModelPackStoreTest {
             put("hi/model.int8.onnx", "tampered hindi".toByteArray())
         }
         val replacementZip = archive(replacementFiles)
+        responseArchive = replacementZip
         val replacementManifest = manifest(replacementFiles, replacementZip).copy(
             files = manifest(replacementFiles, replacementZip).files.map { entry ->
                 if (entry.path == "hi/model.int8.onnx") entry.copy(sha256 = "f".repeat(64)) else entry
