@@ -224,7 +224,7 @@ class NexaTts(context: Context) {
             for (i in clean.indices) {
                 val c = clean[i]
                 current.append(c)
-                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965'
+                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965' || c == ',' || c == ';' || c == ':'
                 if (!end) continue
                 if (c == '.' && i + 1 < clean.length && clean[i + 1] != ' ') continue
                 val sentence = current.toString().trim()
