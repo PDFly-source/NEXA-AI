@@ -33,7 +33,7 @@ class DatasetPreflightTest(unittest.TestCase):
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(16000)
-            sample = (sum(clip_id.encode("utf-8")) % 20000) + 1
+            sample = (int.from_bytes(hashlib.sha256(clip_id.encode("utf-8")).digest()[:2], "little") % 30000) + 1
             wav.writeframes(struct.pack("<h", sample) * 1600)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         return {
