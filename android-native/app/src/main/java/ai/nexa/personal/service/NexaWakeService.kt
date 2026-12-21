@@ -30,7 +30,8 @@ import ai.nexa.personal.audio.NexaAudioRoute
 import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
-import ai.nexa.personal.audio.NexaWakeWord
+import ai.nexa.personal.audio.NexaVoiceModelStore
+import ai.nexa.personal.audio.NexaWhisperOfflineSession
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
@@ -43,7 +44,7 @@ import ai.nexa.personal.core.NexaState
  * PASSIVE_WAKE -> WAKE_DETECTED -> HANDOFF_150MS -> ACTIVE_LISTENING ->
  * THINKING_OR_EXECUTING -> SPEAKING_WITH_BARGE_IN -> FOLLOWUP_4S -> TEARDOWN_TO_WAKE
  *
- * Exactly one stage holds the mic at a time: the Vosk wake listener while passive, the
+ * Exactly one stage holds the mic at a time: a verified wake/KWS listener while passive, the
  * recogniser while listening, and a fresh AEC-protected capture while NEXA speaks so the owner
  * can talk over it. Nothing here needs the app to be open.
  */
@@ -52,8 +53,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private val main = Handler(Looper.getMainLooper())
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
-    private var wakeEngine: NexaWakeWord? = null
     private var wakeAudio: NexaAudio? = null
+    private var whisperSession: NexaWhisperOfflineSession? = null
+    private var whisperAudio: NexaAudio? = null
+    private var whisperGeneration = 0L
+    private var whisperTranscriptRouted = false
     private var bargeAudio: NexaAudio? = null
     private var recognizer: SpeechRecognizer? = null
     private var live: NexaLiveSession? = null
@@ -164,45 +168,19 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     // ------------------------------------------------------------------ passive wake
 
+    /**
+     * Fail closed until a multilingual KWS model/runtime has a reviewed artifact manifest.
+     * Whisper is an ASR engine, not a low-power wake-word detector; the legacy Vosk model
+     * only recognises English and must not silently remain the passive engine.
+     */
     private fun startPassive() {
-        if (passiveRunning) return
-        if (!NexaPerms.mic(this)) {
-            NexaBus.setStatus("Microphone permission needed")
-            return
-        }
-        val engine = NexaWakeWord(this)
-        if (!engine.load()) {
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Wake model missing")
-            return
-        }
-        val audio = NexaAudio(
-            onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level * 0.2f) },
-            onPcm = { buffer, read ->
-                if (state == NexaState.PASSIVE_WAKE && engine.accept(buffer, read)) {
-                    main.post { onWakeDetected() }
-                }
-            }
-        )
-        if (!audio.start()) {
-            engine.close()
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Microphone busy")
-            return
-        }
-        wakeEngine = engine
-        wakeAudio = audio
-        passiveRunning = true
-        NexaBus.setWakeRunning(true)
-        NexaBus.setStatus("Listening for \"Hey NEXA\"")
+        passiveRunning = false
+        NexaBus.setWakeRunning(false)
+        NexaBus.setStatus("Multilingual wake model is not installed; tap the mic to talk")
         refreshNotification()
     }
 
     private fun stopPassive() {
-        wakeAudio?.stop()
-        wakeAudio = null
-        wakeEngine?.close()
-        wakeEngine = null
         passiveRunning = false
         NexaBus.setWakeRunning(false)
     }
@@ -284,7 +262,131 @@ class NexaWakeService : Service(), NexaBubble.Host {
             return
         }
         stopRecognizer()
+        if (startWhisperListening()) return
+        if (NexaPrefs.offlineSpeechOnly) {
+            teardown("offline speech model unavailable")
+            NexaBus.setStatus("Offline speech model is not installed. Download a verified voice pack or turn off Offline-only mode.")
+            return
+        }
+        startSystemRecogniser()
+    }
+
+    /**
+     * Use the verified, app-private Whisper GGML file before Android's speech service.
+     * NexaAudio remains the only microphone owner; its 16 kHz mono PCM16 frames are
+     * copied/segmented by NexaWhisperOfflineSession and never captured a second time.
+     */
+    @SuppressLint("MissingPermission")
+    private fun startWhisperListening(): Boolean {
+        val generation = ++whisperGeneration
+        whisperTranscriptRouted = false
+        // Never trust a filename-only model: the store rechecks the persisted pinned
+        // manifest, exact byte count, and SHA-256 before native inference is allowed.
+        val modelFile = try {
+            NexaVoiceModelStore(this).verifiedInstalledModel()
+        } catch (error: Exception) {
+            Log.w(TAG, "offline model verification failed", error)
+            null
+        } ?: return false
+        if (!modelFile.canRead()) return false
+
         setState(NexaState.ACTIVE_LISTENING)
+        NexaBus.setStatus("Loading offline Whisper model")
+        Thread({
+            val session = NexaWhisperOfflineSession(
+                modelFile = modelFile,
+                language = "auto",
+                onTranscript = { transcript ->
+                    main.post {
+                        if (generation == whisperGeneration && !whisperTranscriptRouted &&
+                            state == NexaState.ACTIVE_LISTENING && transcript.isNotBlank()
+                        ) {
+                            whisperTranscriptRouted = true
+                            stopWhisperListening()
+                            handleCommand(transcript.trim(), speak = true, typed = false)
+                        }
+                    }
+                },
+                onError = { error ->
+                    main.post {
+                        if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
+                            Log.w(TAG, "offline Whisper inference failed", error)
+                            stopWhisperListening()
+                            if (NexaPrefs.offlineSpeechOnly) {
+                                teardown("offline speech inference failed")
+                                NexaBus.setStatus("Offline speech failed. Check the verified model pack and try again.")
+                            } else {
+                                NexaBus.setStatus("Offline speech failed; switching to system speech")
+                                startSystemRecogniser()
+                            }
+                        }
+                    }
+                }
+            )
+            try {
+                session.start()
+                main.post {
+                    if (generation != whisperGeneration || state != NexaState.ACTIVE_LISTENING || muted) {
+                        session.close()
+                        return@post
+                    }
+                    val mic = NexaAudio(
+                        onRms = { level ->
+                            if (state == NexaState.ACTIVE_LISTENING) {
+                                NexaBus.setAmplitude(level)
+                                NexaBubble.update(state, level, muted)
+                            }
+                        },
+                        onPcm = { frame, read -> session.acceptPcmFrame(frame, read) },
+                        source = android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                        frameSamples = LIVE_FRAME_SAMPLES
+                    )
+                    if (!mic.start()) {
+                        session.close()
+                        if (NexaPrefs.offlineSpeechOnly) {
+                            teardown("offline microphone unavailable")
+                            NexaBus.setStatus("Offline microphone unavailable. Check microphone permission and retry.")
+                        } else {
+                            NexaBus.setStatus("Offline microphone unavailable; trying system speech")
+                            startSystemRecogniser()
+                        }
+                    } else {
+                        whisperSession = session
+                        whisperAudio = mic
+                        NexaBus.setStatus("Listening offline (Whisper)")
+                        main.removeCallbacks(listenWatchdog)
+                        main.postDelayed(listenWatchdog, LISTEN_TIMEOUT_MS)
+                    }
+                }
+            } catch (error: Throwable) {
+                session.close()
+                main.post {
+                    if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
+                        Log.w(TAG, "offline Whisper model could not load", error)
+                        if (NexaPrefs.offlineSpeechOnly) {
+                            teardown("offline model load failed")
+                            NexaBus.setStatus("Offline model could not load. Check the verified voice pack and retry.")
+                        } else {
+                            NexaBus.setStatus("Offline model unavailable; trying system speech")
+                            startSystemRecogniser()
+                        }
+                    }
+                }
+            }
+        }, "nexa-whisper-start").start()
+        return true
+    }
+
+    private fun stopWhisperListening() {
+        whisperGeneration++
+        whisperAudio?.stop()
+        whisperAudio = null
+        whisperSession?.close()
+        whisperSession = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startSystemRecogniser() {
         val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             try { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) } catch (_: Exception) { false }
         NexaBus.setStatus(if (onDeviceAvailable) "Listening on-device" else "Listening (system speech service)")
@@ -325,6 +427,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     private fun stopRecognizer() {
         main.removeCallbacks(listenWatchdog)
+        stopWhisperListening()
         val engine = recognizer ?: return
         recognizer = null
         try {

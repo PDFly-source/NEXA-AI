@@ -6,15 +6,15 @@ plugins {
 
 android {
     namespace = "ai.nexa.personal"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "ai.nexa.personal"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 10009
-        versionName = "1.0.9"
+        targetSdk = 36
+        versionCode = 10012
+        versionName = "1.1.2"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
@@ -82,7 +82,13 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // Pinned sherpa-onnx runtime; CI verifies the upstream AAR digest before Gradle compilation.
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 }
