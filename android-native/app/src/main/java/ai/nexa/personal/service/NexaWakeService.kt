@@ -30,7 +30,6 @@ import ai.nexa.personal.audio.NexaAudioRoute
 import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
-import ai.nexa.personal.audio.NexaWakeWord
 import ai.nexa.personal.audio.NexaVoiceModelStore
 import ai.nexa.personal.audio.NexaWhisperOfflineSession
 import ai.nexa.personal.core.NexaBus
@@ -45,7 +44,7 @@ import ai.nexa.personal.core.NexaState
  * PASSIVE_WAKE -> WAKE_DETECTED -> HANDOFF_150MS -> ACTIVE_LISTENING ->
  * THINKING_OR_EXECUTING -> SPEAKING_WITH_BARGE_IN -> FOLLOWUP_4S -> TEARDOWN_TO_WAKE
  *
- * Exactly one stage holds the mic at a time: the Vosk wake listener while passive, the
+ * Exactly one stage holds the mic at a time: a verified wake/KWS listener while passive, the
  * recogniser while listening, and a fresh AEC-protected capture while NEXA speaks so the owner
  * can talk over it. Nothing here needs the app to be open.
  */
@@ -54,7 +53,6 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private val main = Handler(Looper.getMainLooper())
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
-    private var wakeEngine: NexaWakeWord? = null
     private var wakeAudio: NexaAudio? = null
     private var whisperSession: NexaWhisperOfflineSession? = null
     private var whisperAudio: NexaAudio? = null
@@ -168,45 +166,19 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     // ------------------------------------------------------------------ passive wake
 
+    /**
+     * Fail closed until a multilingual KWS model/runtime has a reviewed artifact manifest.
+     * Whisper is an ASR engine, not a low-power wake-word detector; the legacy Vosk model
+     * only recognises English and must not silently remain the passive engine.
+     */
     private fun startPassive() {
-        if (passiveRunning) return
-        if (!NexaPerms.mic(this)) {
-            NexaBus.setStatus("Microphone permission needed")
-            return
-        }
-        val engine = NexaWakeWord(this, NexaPrefs.wakeSensitivity)
-        if (!engine.load()) {
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Wake model missing")
-            return
-        }
-        val audio = NexaAudio(
-            onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level * 0.2f) },
-            onPcm = { buffer, read ->
-                if (state == NexaState.PASSIVE_WAKE && engine.accept(buffer, read)) {
-                    main.post { onWakeDetected() }
-                }
-            }
-        )
-        if (!audio.start()) {
-            engine.close()
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Microphone busy")
-            return
-        }
-        wakeEngine = engine
-        wakeAudio = audio
-        passiveRunning = true
-        NexaBus.setWakeRunning(true)
-        NexaBus.setStatus("Listening for \"Hey NEXA\"")
+        passiveRunning = false
+        NexaBus.setWakeRunning(false)
+        NexaBus.setStatus("Multilingual wake model is not installed; tap the mic to talk")
         refreshNotification()
     }
 
     private fun stopPassive() {
-        wakeAudio?.stop()
-        wakeAudio = null
-        wakeEngine?.close()
-        wakeEngine = null
         passiveRunning = false
         NexaBus.setWakeRunning(false)
     }
