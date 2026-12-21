@@ -471,3 +471,14 @@ The Android caller-ID source skeleton is now present in PR #48:
 - A CI guard now checks the manifest declaration, role reference, prompt response, and fail-open policy.
 
 This is source-level implementation plus automated guard coverage. It is **not yet a verified Android system integration**: debug compilation must pass; Android 14+/16 role grant/revoke and incoming-call behavior must be tested on a handset; and the separate full-screen incoming-call notification workflow remains unverified. The earlier audit table's "not implemented" wording should be read as the status before this follow-up. Acceptance remains BLOCKED until device evidence is recorded.
+
+
+## Caller ID follow-up CI and debug artifact evidence — 2026-12-21
+
+Verified against commit `ff9f438c4b13c1fc54dfec75761ebf060b5c5007`:
+- NEXA CI run [50726214749](https://github.com/PDFly-source/NEXA-AI/actions/runs/50726214749): `native-guards` PASS, including the Android Caller ID declaration/role/fail-open guard; `android-debug-build` PASS; Whisper Android arm64 shared-GGML compile/link PASS.
+- Whisper GGML compatibility run [50726214680](https://github.com/PDFly-source/NEXA-AI/actions/runs/50726214680): PASS.
+- Isolated sherpa-onnx API compile run [50726214678](https://github.com/PDFly-source/NEXA-AI/actions/runs/50726214678): PASS. This remains a compile spike only; it does not package sherpa into the app.
+- NEXA debug artifact: `nexa-native-debug-f13c44a69addabd89a5cfa6436e72586e2e5d854`, 40,445,876-byte APK; artifact ZIP SHA-256 `8bb3cf888d25f6fbc2e4a342a6929a1f207b4c8eecc210e3d8db097ed3eb89a5`; extracted APK SHA-256 `fa9428f2c320162acb3241b4800afb6a6e28aca3e883eab4a213ca89145d099b`.
+
+These results establish CI compilation, policy-guard and artifact existence only. They do not establish Android 16 role-grant/incoming-call behavior, full-screen alert behavior, offline ASR accuracy, naturalness of installed TTS voices, or battery/thermal performance. Device QA remains BLOCKED pending handset evidence. PR #48 remains Draft; no merge, release signing, production deployment, secret change, model activation or migration was performed.
