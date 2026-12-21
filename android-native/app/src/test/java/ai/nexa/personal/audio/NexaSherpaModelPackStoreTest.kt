@@ -164,6 +164,70 @@ class NexaSherpaModelPackStoreTest {
         assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
     }
 
+    @Test fun httpsRedirectsAreFollowedAndArchiveStillVerified() {
+        val files = payloads()
+        val zip = archive(files)
+        val manifest = manifest(files, zip)
+        val opened = mutableListOf<FakeConnection>()
+        val store = store { url ->
+            FakeConnection(
+                url,
+                zip,
+                status = if (url.host == "models.example.test") HttpURLConnection.HTTP_MOVED_TEMP else HttpURLConnection.HTTP_OK,
+                redirectLocation = if (url.host == "models.example.test") "https://cdn.example.test/nexa-sherpa.zip" else null
+            ).also { opened += it }
+        }
+
+        val active = store.install(manifest)
+
+        assertTrue(store.isReady(manifest))
+        assertTrue(opened.size == 2)
+        assertTrue(opened.all { !it.instanceFollowRedirects })
+        files.forEach { (path, bytes) -> assertArrayEquals(bytes, File(active, path).readBytes()) }
+    }
+
+    @Test fun httpsRedirectToHttpIsRejected() {
+        val files = payloads()
+        val zip = archive(files)
+        val opened = mutableListOf<FakeConnection>()
+        val store = store { url ->
+            FakeConnection(
+                url, zip, HttpURLConnection.HTTP_MOVED_TEMP,
+                redirectLocation = "http://insecure.example.test/pack.zip"
+            ).also { opened += it }
+        }
+
+        try {
+            store.install(manifest(files, zip))
+            throw AssertionError("Expected HTTPS downgrade rejection")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("HTTPS"))
+        }
+        assertTrue(opened.size == 1)
+        assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
+    }
+
+    @Test fun redirectLoopIsBoundedAndNeverActivatesPack() {
+        val files = payloads()
+        val zip = archive(files)
+        val opened = mutableListOf<FakeConnection>()
+        val store = store { url ->
+            FakeConnection(
+                url, zip, HttpURLConnection.HTTP_MOVED_TEMP,
+                redirectLocation = "https://${url.host}/again"
+            ).also { opened += it }
+        }
+
+        try {
+            store.install(manifest(files, zip))
+            throw AssertionError("Expected bounded redirect rejection")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("Too many"))
+        }
+        assertTrue(opened.size == 6)
+        assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
+    }
+
     @Test fun wrongDeclaredFileSizeIsRejectedBeforePromotion() {
         val files = payloads()
         val zip = archive(files)
@@ -259,12 +323,15 @@ class NexaSherpaModelPackStoreTest {
     private class FakeConnection(
         url: URL,
         private val body: ByteArray,
-        private val status: Int = HTTP_OK
+        private val status: Int = HTTP_OK,
+        private val redirectLocation: String? = null
     ) : HttpURLConnection(url) {
         override fun connect() = Unit
         override fun disconnect() = Unit
         override fun usingProxy() = false
         override fun getResponseCode() = status
+        override fun getHeaderField(name: String?): String? =
+            if (name.equals("Location", ignoreCase = true)) redirectLocation else null
         override fun getContentLengthLong() = body.size.toLong()
         override fun getInputStream(): InputStream = ByteArrayInputStream(body)
     }
