@@ -181,6 +181,14 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             + ". Do not substitute TTS or fabricated samples."
         )
     for split in sorted(SPLITS):
+        missing_in_split = required_languages - positive_languages_by_split[split]
+        if missing_in_split:
+            raise DatasetError(
+                f"Missing consented positive clips in {split} split for: "
+                + ", ".join(sorted(missing_in_split))
+                + ". Each language needs real positive samples in train, validation and test."
+            )
+    for split in sorted(SPLITS):
         if split not in negative_splits:
             raise DatasetError(f"Missing negative audio in {split} split.")
         missing_hard_negatives = required_languages - hard_negative_languages_by_split[split]
@@ -188,13 +196,6 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             raise DatasetError(
                 f"Missing language-matched hard negatives in {split} split for: "
                 + ", ".join(sorted(missing_hard_negatives))
-            )
-        missing_in_split = required_languages - positive_languages_by_split[split]
-        if missing_in_split:
-            raise DatasetError(
-                f"Missing consented positive clips in {split} split for: "
-                + ", ".join(sorted(missing_in_split))
-                + ". Each language needs real positive samples in train, validation and test."
             )
 
     return {
