@@ -2273,10 +2273,10 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
             )
         }
     }
-    var facts by remember { mutableStateOf(memory.factsList()) }
-    var learned by remember { mutableStateOf(memory.learnedPreferences()) }
-    var factDrafts by remember { mutableStateOf(facts.associate { it.first to it.second }) }
-    var drafts by remember { mutableStateOf(learned.associate { it.first to it.second }) }
+    var facts by remember { mutableStateOf<List<Pair<String, String>>>(memory.factsList()) }
+    var learned by remember { mutableStateOf<List<Pair<String, String>>>(memory.learnedPreferences()) }
+    var factDrafts by remember { mutableStateOf<Map<String, String>>(facts.associate { it.first to it.second }) }
+    var drafts by remember { mutableStateOf<Map<String, String>>(learned.associate { it.first to it.second }) }
     var editing by remember { mutableStateOf(false) }
     var newFactKey by remember { mutableStateOf("") }
     var newFactValue by remember { mutableStateOf("") }
@@ -2360,7 +2360,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
         if(facts.isEmpty() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Add a memory above or tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
         if(facts.isNotEmpty()) {
             Text("SAVED FACTS",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
-            facts.forEach { (key,value) -> SettingsInfoCard {
+            for ((key, value) in facts) { SettingsInfoCard {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
                     Choice("Delete",false) {
@@ -2373,11 +2373,11 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     NexaField(value=factDrafts[key].orEmpty(),onValueChange={factDrafts=factDrafts+(key to it)},
                         placeholder="Edit saved fact",modifier=Modifier.fillMaxWidth(),singleLine=false)
                 } else Text(value,color=NexaMuted,fontSize=12.sp)
-            } }
+            } 
         }
         if(learned.isNotEmpty()) {
             Text("LEARNED PREFERENCES",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
-            learned.forEach { (key,value) ->
+            for ((key, value) in learned) {
                 SettingsInfoCard {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
