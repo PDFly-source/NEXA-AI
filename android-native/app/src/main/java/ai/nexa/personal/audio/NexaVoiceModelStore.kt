@@ -104,9 +104,9 @@ class NexaVoiceModelStore internal constructor(
         var connection: HttpURLConnection? = null
         try {
             connection = openConnection(URL(manifest.sourceUrl))
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
-            connection.instanceFollowRedirects = false
             connection.requestMethod = "GET"
             connection.connect()
             require(connection.responseCode in 200..299) { "Model download failed: HTTP ${connection.responseCode}" }
