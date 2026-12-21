@@ -6,6 +6,7 @@ on:
     branches: [main, fix/nexa-voice-glass-ui-followup-20261221]
     paths:
       - "android-native/**"
+      - "tools/kws/**"
       - ".github/workflows/android-apk.yml"
   push:
     branches: [main]
