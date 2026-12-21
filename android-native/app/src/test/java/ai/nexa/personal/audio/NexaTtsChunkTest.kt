@@ -28,6 +28,12 @@ class NexaTtsChunkTest {
     }
 
     @Test
+    fun commaAndClauseBoundariesBecomeShortSpeechChunks() {
+        assertEquals(listOf("Hello,", "how are you?"), NexaTts.chunk("Hello, how are you?"))
+        assertTrue(NexaTts.pauseAfter("Hello,") < NexaTts.pauseAfter("Hello."))
+    }
+
+    @Test
     fun longSentencesRemainBounded() {
         val chunks = NexaTts.chunk("word ".repeat(100))
         assertTrue(chunks.size > 1)
