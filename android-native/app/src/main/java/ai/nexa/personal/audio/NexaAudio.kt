@@ -131,11 +131,16 @@ class NexaAudio(
         } catch (_: Exception) {
         }
 
+        var interrupted = false
         if (captureThread != null && captureThread !== Thread.currentThread()) {
-            try {
-                captureThread.join(STOP_JOIN_TIMEOUT_MS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
+            // AudioRecord.stop() should unblock read(). Wait until the callback/read loop
+            // has actually exited; a timed join could release the mic while it is still owned.
+            while (captureThread.isAlive) {
+                try {
+                    captureThread.join()
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
             }
         }
 
@@ -155,11 +160,11 @@ class NexaAudio(
         }
         echoCanceller = null
         noiseSuppressor = null
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     companion object {
         private const val TAG = "NexaAudio"
-        private const val STOP_JOIN_TIMEOUT_MS = 1_000L
         const val SAMPLE_RATE = 16000
         private const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
