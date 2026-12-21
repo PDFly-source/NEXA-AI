@@ -278,6 +278,11 @@ class NexaSherpaModelPackStore internal constructor(
         error("Too many pack download redirects")
     }
 
+    /** Return the active directory only after rechecking every pinned file size and digest. */
+    @Synchronized
+    fun verifiedPackDirectory(manifest: NexaSherpaPackManifest): File? =
+        if (isReady(manifest)) active else null
+
     @Synchronized
     fun remove() {
         listOf(active, staging, backup, archive).forEach(::deleteTree)
