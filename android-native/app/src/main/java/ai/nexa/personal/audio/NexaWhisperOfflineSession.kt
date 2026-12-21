@@ -13,8 +13,9 @@ import java.util.concurrent.atomic.AtomicLong
  * Opt-in offline utterance pipeline over PCM supplied by NEXA's existing microphone owner.
  *
  * This class deliberately does not create AudioRecord/NexaAudio. NexaWakeService remains the
- * sole microphone/session owner and must forward its 16 kHz mono PCM frames here. Wake and
- * command routing are still not wired; this adapter only prevents a competing mic capture path.
+ * sole microphone/session owner and forwards its 16 kHz mono PCM frames here. Completed
+ * transcripts are routed by the service into the existing command handler. Passive wake/KWS
+ * remains a separate engine and is intentionally disabled until a verified model is available.
  */
 interface NexaWhisperEngine : AutoCloseable {
     fun load(modelFile: File)
