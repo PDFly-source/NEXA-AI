@@ -263,6 +263,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
         stopRecognizer()
         if (startWhisperListening()) return
+        if (NexaPrefs.offlineSpeechOnly) {
+            setState(NexaState.PASSIVE_WAKE)
+            NexaBus.setStatus("Offline speech model is not installed. Download a verified voice pack or turn off Offline-only mode.")
+            return
+        }
         startSystemRecogniser()
     }
 
@@ -305,9 +310,15 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 onError = { error ->
                     main.post {
                         if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
-                            Log.w(TAG, "offline Whisper failed; falling back to Android speech", error)
+                            Log.w(TAG, "offline Whisper inference failed", error)
                             stopWhisperListening()
-                            startSystemRecogniser()
+                            if (NexaPrefs.offlineSpeechOnly) {
+                                setState(NexaState.PASSIVE_WAKE)
+                                NexaBus.setStatus("Offline speech failed. Check the verified model pack and try again.")
+                            } else {
+                                NexaBus.setStatus("Offline speech failed; switching to system speech")
+                                startSystemRecogniser()
+                            }
                         }
                     }
                 }
@@ -332,8 +343,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     )
                     if (!mic.start()) {
                         session.close()
-                        NexaBus.setStatus("Offline microphone unavailable; trying system speech")
-                        startSystemRecogniser()
+                        if (NexaPrefs.offlineSpeechOnly) {
+                            setState(NexaState.PASSIVE_WAKE)
+                            NexaBus.setStatus("Offline microphone unavailable. Check microphone permission and retry.")
+                        } else {
+                            NexaBus.setStatus("Offline microphone unavailable; trying system speech")
+                            startSystemRecogniser()
+                        }
                     } else {
                         whisperSession = session
                         whisperAudio = mic
@@ -347,8 +363,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 main.post {
                     if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
                         Log.w(TAG, "offline Whisper model could not load", error)
-                        NexaBus.setStatus("Offline model unavailable; trying system speech")
-                        startSystemRecogniser()
+                        if (NexaPrefs.offlineSpeechOnly) {
+                            setState(NexaState.PASSIVE_WAKE)
+                            NexaBus.setStatus("Offline model could not load. Check the verified voice pack and retry.")
+                        } else {
+                            NexaBus.setStatus("Offline model unavailable; trying system speech")
+                            startSystemRecogniser()
+                        }
                     }
                 }
             }
