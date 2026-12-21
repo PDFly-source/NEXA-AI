@@ -95,6 +95,11 @@ object NexaPrefs {
         get() = p().getBoolean("headset_auto_route", true)
         set(value) = p().edit().putBoolean("headset_auto_route", value).apply()
 
+    /** When enabled, voice input never falls back to a network-capable speech service. */
+    var offlineSpeechOnly: Boolean
+        get() = p().getBoolean("offline_speech_only", false)
+        set(value) = p().edit().putBoolean("offline_speech_only", value).apply()
+
     var language: String
         get() = p().getString("language", "en-IN").orEmpty()
         set(value) = p().edit().putString("language", value).apply()
