@@ -128,23 +128,49 @@ class NexaVoiceModelStoreTest {
     }
 
     @Test
-    fun redirectsAreRejectedAndNeverFollowed() {
+    fun httpsRedirectsAreFollowedExplicitlyWithoutAutomaticRedirects() {
         val payload = "redirected model".toByteArray()
         val manifest = manifest(payload)
-        var opened: FakeConnection? = null
+        val opened = mutableListOf<FakeConnection>()
         val store = store { url ->
-            FakeConnection(url, payload, responseCode = HttpURLConnection.HTTP_MOVED_TEMP).also { opened = it }
+            FakeConnection(
+                url,
+                payload,
+                responseCode = if (url.host == "models.example.test") HttpURLConnection.HTTP_MOVED_TEMP else HttpURLConnection.HTTP_OK,
+                redirectLocation = if (url.host == "models.example.test") "https://cdn.example.test/nexa-one.ggml" else null
+            ).also { opened += it }
+        }
+
+        val installed = store.install(manifest)
+
+        assertArrayEquals(payload, installed.readBytes())
+        assertEquals(2, opened.size)
+        assertTrue(opened.all { !it.instanceFollowRedirects })
+        assertTrue(store.isReady(manifest))
+    }
+
+    @Test
+    fun httpsRedirectToHttpIsRejected() {
+        val payload = "redirected model".toByteArray()
+        val manifest = manifest(payload)
+        val opened = mutableListOf<FakeConnection>()
+        val store = store { url ->
+            FakeConnection(
+                url,
+                payload,
+                responseCode = HttpURLConnection.HTTP_MOVED_TEMP,
+                redirectLocation = "http://insecure.example.test/model.ggml"
+            ).also { opened += it }
         }
 
         try {
             store.install(manifest)
-            throw AssertionError("Expected redirect response to be rejected")
+            throw AssertionError("Expected HTTP downgrade redirect to be rejected")
         } catch (expected: IllegalArgumentException) {
-            assertTrue(expected.message.orEmpty().contains("HTTP 302"))
+            assertTrue(expected.message.orEmpty().contains("HTTPS"))
         }
 
-        assertNotNull(opened)
-        assertFalse(opened!!.instanceFollowRedirects)
+        assertEquals(1, opened.size)
         assertFalse(store.isReady(manifest))
     }
 
@@ -185,12 +211,15 @@ class NexaVoiceModelStoreTest {
         url: URL,
         private val payload: ByteArray,
         private val declaredLength: Long = payload.size.toLong(),
-        private val responseCode: Int = HTTP_OK
+        private val responseCode: Int = HTTP_OK,
+        private val redirectLocation: String? = null
     ) : HttpURLConnection(url) {
         override fun connect() = Unit
         override fun disconnect() = Unit
         override fun usingProxy(): Boolean = false
         override fun getResponseCode(): Int = responseCode
+        override fun getHeaderField(name: String?): String? =
+            if (name.equals("Location", ignoreCase = true)) redirectLocation else null
         override fun getContentLengthLong(): Long = declaredLength
         override fun getInputStream(): InputStream = ByteArrayInputStream(payload)
     }
