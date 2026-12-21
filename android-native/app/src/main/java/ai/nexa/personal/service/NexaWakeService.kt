@@ -353,6 +353,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
                         whisperSession = session
                         whisperAudio = mic
                         NexaBus.setStatus("Listening offline (Whisper)")
+                        main.removeCallbacks(listenWatchdog)
+                        main.postDelayed(listenWatchdog, LISTEN_TIMEOUT_MS)
                     }
                 }
             } catch (error: Throwable) {
@@ -418,6 +420,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     private fun stopRecognizer() {
         main.removeCallbacks(listenWatchdog)
+        stopWhisperListening()
         val engine = recognizer ?: return
         recognizer = null
         try {
@@ -428,7 +431,6 @@ class NexaWakeService : Service(), NexaBubble.Host {
             engine.destroy()
         } catch (_: Exception) {
         }
-        stopWhisperListening()
     }
 
     private val listenWatchdog = Runnable {
