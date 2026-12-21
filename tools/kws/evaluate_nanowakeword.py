@@ -15,7 +15,6 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-from nanowakeword import NanoInterpreter
 
 
 def read_pcm(path: Path) -> np.ndarray:
@@ -104,6 +103,9 @@ def main():
     parser.add_argument("--report", type=Path, default=Path("kws-evaluation.json"))
     args = parser.parse_args()
     try:
+        # Import the optional runtime only for real model evaluation; unit tests can
+        # exercise the deterministic scoring/threshold logic without downloading it.
+        from nanowakeword import NanoInterpreter
         interpreter = NanoInterpreter.load_model(str(args.model))
         validation = evaluate(interpreter, args.dataset, "validation", args.chunk_samples)
         threshold, validation_metrics = select_threshold(validation)
