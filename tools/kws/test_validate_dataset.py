@@ -63,7 +63,8 @@ class DatasetPreflightTest(unittest.TestCase):
             rows.append(self.add_clip(f"p{i}", lang, "train", f"speaker-{i}"))
         self.write_rows(rows)
         report = validate(self.root, {"as", "hi", "en"})
-        self.assertEqual(report["clips"], 3)
+        self.assertEqual(report["clips"], 5)
+        self.assertEqual(report["positive_languages"], ["as", "en", "hi"])
         self.assertFalse(report["raw_audio_uploaded"])
 
     def test_rejects_missing_language_positive(self):
