@@ -2,7 +2,7 @@
 
 Status: implementation gate / not a claim of working offline recognition.
 
-Reviewed against PR #50 head `ec258740d62b9c0b5842277d9f0f01fcb694091f` on 2026-12-21.
+Reviewed against PR #50 head `9efa0d9f73632f149f051aa0033f8dc9dc0fdd42` on 2026-12-21.
 
 ## Current verified code boundaries
 
@@ -35,3 +35,21 @@ Before enabling any download, pin an immutable upstream revision and independent
 - CI proves compilation and deterministic unit behavior only; it does not prove recognition quality.
 - Real Assamese, Hindi, English, and code-switch audio evaluation, airplane-mode verification, latency/RAM/thermal/battery measurements, and Android 16 physical-device QA remain mandatory.
 - APK packaging remains behind the existing explicit manual approval gate. No merge, release, deployment, secrets, or migration is authorized by this document.
+
+
+## PR #50 revalidation — 2026-12-21
+
+The current `NexaWakeService.kt` was re-read at head `9efa0d9f73632f149f051aa0033f8dc9dc0fdd42`:
+
+- `startPassive()` constructs `NexaWakeWord` and sends the service-owned 16 kHz PCM frames to `engine.accept(...)`. `NexaWakeWord` still loads the English-only `vosk-model-small-en-us-0.15`; the passive multilingual migration is not complete.
+- `startListening()` tries Gemini Live first and otherwise starts Android `SpeechRecognizer`. The fallback recognizer owns its capture; the service does not yet forward a `NexaAudio.onPcm` callback into `NexaWhisperOfflineSession`.
+- `startLiveMic()` sends 16 kHz PCM to the live session only. It does not fan out audio to Whisper. This avoids competing microphone owners but means offline Whisper command recognition is still not integrated.
+- The added JVM test `routesAssameseHindiAndEnglishThroughTheSame16KhzPcmPipeline` now ran in PR CI: `:app:testDebugUnitTest` completed with `BUILD SUCCESSFUL` on run `50774367856`. It validates the session adapter with a fake engine, not real acoustic recognition.
+
+### CI evidence at the current PR head
+
+- NEXA CI run `50774367856`: Android Kotlin/unit tests and app JNI/native compile passed; native guards passed. APK packaging was intentionally not run.
+- Sherpa compile spike run `50774367852`: exact upstream AAR digest verification and isolated Kotlin adapter compile passed; this is not production-app runtime integration.
+- Whisper GGML compatibility run `50774367865`: pinned Android arm64 shared-GGML compile/link probe passed; this is not proof of successful model inference.
+
+No verified multilingual model manifest is present, so wiring the service to a guessed model path would bypass the existing integrity/license gate. Keep Vosk/SpeechRecognizer behavior explicit until a model family, immutable artifacts, checksums, and licenses are approved; then integrate one PCM owner and test the full lifecycle. Android 16 physical-device and real-audio tests remain outstanding.
