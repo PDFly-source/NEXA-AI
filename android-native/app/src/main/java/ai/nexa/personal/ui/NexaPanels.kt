@@ -33,6 +33,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -144,6 +147,21 @@ internal fun SettingsPopover(
     var bubble by remember(tick) { mutableStateOf(NexaPrefs.bubbleOnHey) }
     var callAssistant by remember(tick) { mutableStateOf(NexaPrefs.callAssistant) }
     var notifAccess by remember(tick) { mutableStateOf(NexaPerms.notificationAccess(context)) }
+    var pendingCallRoleRequest by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, pendingCallRoleRequest) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && pendingCallRoleRequest) {
+                val granted = NexaPerms.callScreeningRole(context)
+                callAssistant = granted
+                NexaPrefs.callAssistant = granted
+                pendingCallRoleRequest = false
+                NexaBus.setStatus(if (granted) "Caller ID & spam role enabled. Incoming calls will be allowed by default." else "Caller ID role was not granted. Call screening remains off.")
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var autoCycle by remember(tick) { mutableStateOf(NexaPrefs.orbAutoCycle) }
     val accessibilityAllowed = NexaPerms.accessibility(context)
 
@@ -283,7 +301,8 @@ internal fun SettingsPopover(
                     if (on && !NexaPerms.callScreeningRole(context)) {
                         callAssistant = false
                         NexaPrefs.callAssistant = false
-                        NexaBus.setStatus("Approve NEXA as the default Caller ID & spam app in Android, then return and enable Call assistant.")
+                        pendingCallRoleRequest = true
+                        NexaBus.setStatus("Choose NEXA as the default Caller ID & spam app in Android.")
                         NexaPerms.fix(context, "call_screening")
                     } else {
                         callAssistant = on
