@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NexaPermissionChecklistTest {
-    @Test fun selfTestMatchesAllThirteenHtmlPermissionRowsInOrder() {
+    @Test fun selfTestMatchesAllFourteenPermissionRowsInOrder() {
         val expected = listOf(
             "Display over other apps",
             "Accessibility",
@@ -13,6 +13,7 @@ class NexaPermissionChecklistTest {
             "Battery unrestricted",
             "Notification access",
             "Phone",
+            "Default Caller ID & spam role",
             "Call log",
             "Contacts",
             "SMS",
@@ -21,6 +22,6 @@ class NexaPermissionChecklistTest {
             "Do Not Disturb access"
         )
         assertEquals(expected, NexaPerms.items().map { it.label })
-        assertEquals(13, NexaPerms.items().map { it.id }.distinct().size)
+        assertEquals(14, NexaPerms.items().map { it.id }.distinct().size)
     }
 }
