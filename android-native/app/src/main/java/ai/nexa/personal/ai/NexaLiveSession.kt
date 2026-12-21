@@ -52,6 +52,9 @@ class NexaLiveSession(
 
     private var socket: WebSocket? = null
     private var modelIndex = 0
+    // Each connection attempt gets a generation so callbacks from a cancelled socket
+    // cannot mutate the state of its replacement during model fallback.
+    @Volatile private var connectionGeneration = 0
 
     @Volatile
     private var open = false
@@ -73,6 +76,9 @@ class NexaLiveSession(
     }
 
     private fun open(model: String): Boolean {
+        val generation = ++connectionGeneration
+        open = false
+        setupDone = false
         val key = NexaPrefs.geminiKey
         val request = try {
             Request.Builder().url(ENDPOINT + "?key=" + java.net.URLEncoder.encode(key, "UTF-8")).build()
@@ -80,7 +86,7 @@ class NexaLiveSession(
             Log.w(TAG, "bad endpoint", e)
             return false
         }
-        val ws = client.newWebSocket(request, Listener(model))
+        val ws = client.newWebSocket(request, Listener(model, generation))
         socket = ws
         return true
     }
@@ -220,6 +226,7 @@ class NexaLiveSession(
 
     fun close() {
         closed = true
+        connectionGeneration++
         open = false
         setupDone = false
         val ws = socket
@@ -230,7 +237,8 @@ class NexaLiveSession(
         }
     }
 
-    private fun handle(json: String) {
+    private fun handle(json: String, source: WebSocket, model: String, generation: Int) {
+        if (source !== socket || generation != connectionGeneration || closed) return
         val root = try {
             JSONObject(json)
         } catch (e: Exception) {
@@ -240,15 +248,12 @@ class NexaLiveSession(
         if (root.has("error")) {
             val error = root.optJSONObject("error")
             val reason = error?.optString("message").orEmpty().ifBlank { "Live voice setup was rejected" }
-            Log.w(TAG, "Live API error on ${MODELS.getOrNull(modelIndex)}: $reason")
+            Log.w(TAG, "Live API error on $model: $reason")
             // A WebSocket can open successfully while the selected model rejects setup.
             // Treat that as a model negotiation failure and try the known GA-compatible
             // native-audio model before falling back to Android speech recognition.
             if (!setupDone && modelIndex + 1 < MODELS.size && !closed) {
-                try {
-                    socket?.cancel()
-                } catch (_: Exception) {
-                }
+                try { source.cancel() } catch (_: Exception) { }
                 modelIndex++
                 open(MODELS[modelIndex])
                 return
@@ -309,8 +314,12 @@ class NexaLiveSession(
         }
     }
 
-    private inner class Listener(private val model: String) : WebSocketListener() {
+    private inner class Listener(private val model: String, private val generation: Int) : WebSocketListener() {
+        private fun isCurrent(webSocket: WebSocket): Boolean =
+            webSocket === socket && generation == connectionGeneration && !closed
+
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (!isCurrent(webSocket)) { webSocket.cancel(); return }
             open = true
             try {
                 webSocket.send(setupMessage(model))
@@ -320,20 +329,22 @@ class NexaLiveSession(
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            handle(text)
+            if (isCurrent(webSocket)) handle(text, webSocket, model, generation)
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-            handle(bytes.utf8())
+            if (isCurrent(webSocket)) handle(bytes.utf8(), webSocket, model, generation)
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            if (!isCurrent(webSocket)) return
             open = false
             setupDone = false
             Log.w(TAG, "server closing websocket: code=" + code + " reason=" + reason.take(240))
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (!isCurrent(webSocket)) return
             open = false
             setupDone = false
             if (closed) return
@@ -342,6 +353,7 @@ class NexaLiveSession(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (!isCurrent(webSocket)) return
             val wasReady = setupDone
             open = false
             setupDone = false
