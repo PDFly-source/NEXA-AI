@@ -59,11 +59,14 @@ class DatasetPreflightTest(unittest.TestCase):
 
     def test_accepts_consent_audited_speaker_disjoint_multilingual_data(self):
         rows = []
-        for i, lang in enumerate(("as", "hi", "en")):
-            rows.append(self.add_clip(f"p{i}", lang, "train", f"speaker-{i}"))
+        index = 0
+        for split in ("train", "validation", "test"):
+            for lang in ("as", "hi", "en"):
+                rows.append(self.add_clip(f"p{index}", lang, split, f"speaker-{index}"))
+                index += 1
         self.write_rows(rows)
         report = validate(self.root, {"as", "hi", "en"})
-        self.assertEqual(report["clips"], 5)
+        self.assertEqual(report["clips"], 9)
         self.assertEqual(report["positive_languages"], ["as", "en", "hi"])
         self.assertFalse(report["raw_audio_uploaded"])
 
