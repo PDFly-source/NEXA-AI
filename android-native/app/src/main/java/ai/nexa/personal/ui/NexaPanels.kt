@@ -1744,7 +1744,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                         when {
                             smartRuleName.isBlank() -> status = "Enter an automation name."
                             needsThreshold && (threshold == null || threshold !in 1..99) -> status = "Enter a battery threshold from 1 to 99."
-                            smartRules.any { it.substringBefore('|').equals(smartRuleName.trim(), true) } -> status = "An automation with this name already exists."
+                            smartRules.any { ai.nexa.personal.ai.NexaAutomationRules.parse(it)?.name?.equals(smartRuleName.trim(), true) == true } -> status = "An automation with this name already exists."
                             encoded == null -> status = "This automation configuration is invalid."
                             else -> {
                                 smartRules = (smartRules + encoded).takeLast(30)
