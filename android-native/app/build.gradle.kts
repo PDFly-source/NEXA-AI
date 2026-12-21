@@ -89,4 +89,6 @@ dependencies {
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // Pinned sherpa-onnx runtime; CI verifies the upstream AAR digest before Gradle compilation.
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 }
