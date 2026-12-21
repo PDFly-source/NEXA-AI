@@ -635,6 +635,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     var voice by remember { mutableStateOf(NexaPrefs.voiceGender) }
     var voicePreset by remember { mutableStateOf(NexaPrefs.voicePreset) }
     var headsetAutoRoute by remember { mutableStateOf(NexaPrefs.headsetAutoRoute) }
+    var offlineSpeechOnly by remember { mutableStateOf(NexaPrefs.offlineSpeechOnly) }
     var voicePreviewStatus by remember { mutableStateOf("") }
     var voicePreviewRunning by remember { mutableStateOf(false) }
     var profilePhotoUri by remember { mutableStateOf(NexaPrefs.profilePhotoUri) }
@@ -852,8 +853,11 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     Text("Never use Android's network-capable speech service. Requires a verified offline voice model; unavailable until a pack is installed.", color = NexaMuted, fontSize = 11.sp)
                 }
                 Switch(
-                    checked = NexaPrefs.offlineSpeechOnly,
-                    onCheckedChange = { NexaPrefs.offlineSpeechOnly = it }
+                    checked = offlineSpeechOnly,
+                    onCheckedChange = {
+                        offlineSpeechOnly = it
+                        NexaPrefs.offlineSpeechOnly = it
+                    }
                 )
             }
 
