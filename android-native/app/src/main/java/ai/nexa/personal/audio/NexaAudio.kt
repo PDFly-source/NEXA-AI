@@ -34,6 +34,7 @@ class NexaAudio(
     val isRunning: Boolean get() = running
 
     @SuppressLint("MissingPermission")
+    @Synchronized
     fun start(): Boolean {
         if (running) return true
         val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
@@ -116,17 +117,34 @@ class NexaAudio(
         return (rms * 4.5f).coerceIn(0f, 1f)
     }
 
+    @Synchronized
     fun stop() {
+        // Stop capture first so a blocking AudioRecord.read() can return, then wait for
+        // the capture thread to leave its callback before releasing the recorder/effects.
+        // Releasing AudioRecord while read() is still active can race a subsequent
+        // session's microphone acquisition and violate the single-owner invariant.
         running = false
+        val activeRecord = record
+        val captureThread = thread
         try {
-            record?.stop()
+            activeRecord?.stop()
         } catch (_: Exception) {
         }
+
+        if (captureThread != null && captureThread !== Thread.currentThread()) {
+            try {
+                captureThread.join(STOP_JOIN_TIMEOUT_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+
         try {
-            record?.release()
+            activeRecord?.release()
         } catch (_: Exception) {
         }
-        record = null
+        if (record === activeRecord) record = null
+        if (thread === captureThread) thread = null
         try {
             echoCanceller?.release()
         } catch (_: Exception) {
@@ -137,11 +155,11 @@ class NexaAudio(
         }
         echoCanceller = null
         noiseSuppressor = null
-        thread = null
     }
 
     companion object {
         private const val TAG = "NexaAudio"
+        private const val STOP_JOIN_TIMEOUT_MS = 1_000L
         const val SAMPLE_RATE = 16000
         private const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
