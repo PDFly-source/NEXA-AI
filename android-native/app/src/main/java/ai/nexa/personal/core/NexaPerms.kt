@@ -144,10 +144,21 @@ object NexaPerms {
     fun openAppInfo(ctx: Context) = open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
 
     private fun open(ctx: Context, intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
+            return
         } catch (_: Exception) {
+            // OEM Android builds sometimes omit or reject a narrow Settings action.
+            // Fall back to this app's system details page rather than making Fix a no-op.
+        }
+        try {
+            ctx.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            // The system settings app itself is unavailable; do not crash the permission screen.
         }
     }
 }
