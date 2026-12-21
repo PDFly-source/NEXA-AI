@@ -424,3 +424,38 @@ The CTC model's lack of a language-conditioning hint remains a material risk. La
 5. Integrate one selected runtime through the existing microphone owner, then route passive wake and active commands through a single serialized `NexaVoiceEngine`.
 
 Do not merge PR #48, publish a model, create a signed release APK, change secrets/signing configuration, deploy production, or run migrations without explicit owner approval.
+
+## Owner-requested completion audit — 2026-12-21
+
+This audit explicitly tracks the five requested completion items. **None of the five is accepted as complete yet.** Existing compile/test evidence is not substituted for model inference or physical-device evidence.
+
+| Requested item | Current evidence | Acceptance status |
+|---|---|---|
+| Model download, checksum, license | A third-party v2 CTC archive publishes a SHA-256, but NEXA has not independently downloaded it, hashed it, enumerated extracted files, or reviewed the actual embedded license files. The official sherpa v1 archive is documented with an Apache-2.0 model family but its documentation does not publish a pinned archive digest. | BLOCKED — no production manifest or downloader activation |
+| Wire offline session into existing microphone | `NexaWhisperOfflineSession` accepts PCM and owns bounded inference, but the source comment explicitly says it is not wired to `NexaWakeService`. Current wake path still includes Vosk and command recognition still includes Android `SpeechRecognizer`. | BLOCKED — no claim of offline wake/command integration |
+| Assamese/Hindi/English real audio tests | Unit tests and native compile/link checks exist. No NEXA-owned, reproducible three-language audio inference report or CER/WER report is present. | BLOCKED — model inference not demonstrated |
+| Natural TTS / call-style Android 16 testing | TTS prosody, language cue and voice-selection JVM tests exist. They do not execute Android's installed TTS engine or prove audible Assamese/Hindi voices, timing, interruption or call-style quality on the target handset. | BLOCKED — physical device QA required |
+| Call Assistant system role and permissions | The current app manifest declares general phone/call-related permissions but does not declare an Android `CallScreeningService` with `BIND_SCREENING_SERVICE`, nor a `ROLE_CALL_SCREENING` acquisition workflow. A permission declaration alone does not make NEXA the system caller-ID/spam screening app. | BLOCKED — real default-role integration absent |
+
+### Model selection / licensing clarification
+
+The official Meta Omnilingual CTC 300M family is published under Apache-2.0 and the official sherpa-onnx documentation provides an Android-compatible int8 CTC export workflow. The official sherpa archive documentation describes a multi-file package (ONNX model, tokens, README, LICENSE and test WAVs) and reports the ONNX weights at about 348 MB. This confirms that a single multilingual acoustic-model candidate exists, but not that its exact archive has a NEXA-verifiable checksum or meets Assamese accuracy/performance targets. The third-party v2 int8 archive's README-published digest is not an independent NEXA verification.
+
+Do not point `NexaVoiceModelManifest` at either archive: the current store is single-file GGML and cannot atomically install a multi-file ONNX package. A proper pack installer must stage an entire versioned directory, verify the archive digest before extraction, reject path traversal/symlinks and unexpected files, verify each extracted file and required license notice, then atomically switch the active directory with rollback.
+
+### Call Assistant acceptance requirements
+
+- Implement a concrete `android.telecom.CallScreeningService` declared with `android.permission.BIND_SCREENING_SERVICE` and the required service intent filter.
+- Request `RoleManager.ROLE_CALL_SCREENING` through a user-visible activity flow; never silently claim screening is enabled because a runtime permission was granted.
+- Return a valid `CallResponse` within the platform deadline, defaulting to allow when NEXA cannot safely decide. Do not block calls on network access or model inference.
+- Read only the call details delivered to the screening callback; do not add broad call-log access as a substitute for the role.
+- Implement Android 14+ full-screen call alert behavior separately with notification channel importance, full-screen intent capability checks, and user settings; test lock-screen and denied-permission paths.
+- Add instrumentation tests for role granted/denied, unknown caller, timeout/failure, and full-screen alert permission unavailable.
+
+### Device evidence still required
+
+The Android 16 target handset must be used for: offline airplane-mode inference in all three languages; natural TTS playback and barge-in; app background/lock-screen call alerts; granting/denying the default caller-ID & spam role; and battery/thermal/memory/latency measurements. A GitHub Actions runner cannot prove these hardware- and user-consent-dependent outcomes. No physical handset result is recorded by this commit.
+
+### Safety / release boundary
+
+PR #48 remains Draft. Do not remove existing Vosk/SpeechRecognizer fallback, activate an unverified model download, change signing secrets, publish a release, merge, deploy, or migrate production without explicit owner approval. The five requested items remain visible blockers until their evidence is attached to this PR.
