@@ -92,10 +92,12 @@ class NexaSherpaModelPackStore internal constructor(
 
     private val filesRoot = filesDirectory.canonicalFile
     private val root = File(filesRoot, "nexa-sherpa-pack").canonicalFile
-    private val active = File(root, "active").canonicalFile
-    private val staging = File(root, "staging").canonicalFile
-    private val backup = File(root, "previous").canonicalFile
-    private val archive = File(root, "pack.zip.part").canonicalFile
+    // Keep child paths lexical. Canonicalizing these here would resolve a malicious
+    // staging/archive symlink before deleteTree() can unlink the link itself.
+    private val active = File(root, "active")
+    private val staging = File(root, "staging")
+    private val backup = File(root, "previous")
+    private val archive = File(root, "pack.zip.part")
 
     init {
         require(root.parentFile == filesRoot) { "Unsafe model-pack directory" }
