@@ -70,7 +70,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var state: NexaState = NexaState.PASSIVE_WAKE
     private var muted = false
     private var passiveRunning = false
-    private var bargeFrames = 0
+    private val bargeGate = NexaBargeInGate()
+    private val liveBargeGate = NexaBargeInGate()
     private var speechStartedAt = 0L
     private var startedAt = 0L
 
@@ -593,7 +594,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     /** Barge-in: the owner talking over NEXA stops the answer and starts a new turn. */
     private fun startBargeMonitor() {
         stopBargeMonitor()
-        bargeFrames = 0
+        bargeGate.reset()
         // Use the communication capture path while TTS is playing. VOICE_RECOGNITION
         // does not consistently enable the device AEC path on Android/OEM builds, so
         // the phone speaker can be mistaken for the owner's voice and repeatedly cut
@@ -602,27 +603,18 @@ class NexaWakeService : Service(), NexaBubble.Host {
         val audio = NexaAudio(
             onRms = { level ->
                 if (state != NexaState.SPEAKING_WITH_BARGE_IN) {
-                    bargeFrames = 0
+                    bargeGate.reset()
                     return@NexaAudio
                 }
-                if (System.currentTimeMillis() - speechStartedAt < BARGE_GRACE_MS) {
-                    bargeFrames = 0
-                    return@NexaAudio
-                }
-                if (level >= BARGE_RMS) {
-                    bargeFrames++
-                    if (bargeFrames >= BARGE_FRAMES) {
-                        bargeFrames = 0
-                        main.post {
-                            if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
-                                stopBargeMonitor()
-                                tts?.stop()
-                                startListening()
-                            }
+                val elapsed = System.currentTimeMillis() - speechStartedAt
+                if (bargeGate.accept(level, elapsed)) {
+                    main.post {
+                        if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
+                            stopBargeMonitor()
+                            tts?.stop()
+                            startListening()
                         }
                     }
-                } else {
-                    bargeFrames = 0
                 }
             },
             source = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
@@ -763,6 +755,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         // initial path after setupComplete; ending an empty stream here can consume the turn.
         liveAudio?.let { stopLiveMic() }
         liveFrames = 0
+        liveBargeGate.reset()
         vad.reset()
         val mic = NexaAudio(
             onRms = { level ->
@@ -770,9 +763,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
                     // Local barge-in: the server also sends interrupted, but the mic must stop
                     // the speaker the instant the owner talks over NEXA.
-                    if (level >= BARGE_RMS) liveFrames++ else liveFrames = 0
-                    if (liveFrames >= 3) {
-                        liveFrames = 0
+                    val elapsed = System.currentTimeMillis() - speechStartedAt
+                    if (liveBargeGate.accept(level, elapsed)) {
                         main.post {
                             playback?.flushNow()
                             setState(NexaState.ACTIVE_LISTENING)
