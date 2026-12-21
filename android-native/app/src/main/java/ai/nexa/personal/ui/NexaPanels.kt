@@ -323,7 +323,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     var sensitivity by remember { mutableStateOf(NexaPrefs.wakeSensitivity) }
     var testStarted by remember { mutableStateOf(false) }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
-    val modelReady = NexaWakeModel.ready(context)
+    // No multilingual KWS artifact is approved yet; legacy Vosk must not unlock this switch.
+    val modelReady = false
     val mic = NexaPerms.mic(context)
     val notices = NexaPerms.notifications(context)
     val overlay = NexaPerms.overlay(context)
@@ -350,8 +351,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning, forceAction = true, actionLabel = if (wakeRunning) "Restart" else "Start") {
                 if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
             }
-            WakeSetupRow("⇩","Legacy English wake engine (temporary)",if(modelReady)"Legacy Vosk model installed · English wake only" else "Temporary compatibility engine · not the multilingual pack",modelReady, forceAction = true, actionLabel = "Details") { NexaBus.setStatus("Legacy English-only Vosk remains transitional. Unified Assamese + Hindi + English Whisper wake detection is not yet integrated; this action does not install a separate language pack.") }
-            if (!modelReady) Text("The unified multilingual pack is not downloadable yet. The legacy English-only installer is intentionally hidden so NEXA does not offer a separate language pack. Wake listening becomes available after the single shared Whisper pack is integrated.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            WakeSetupRow("⇩","Multilingual wake model", "Not yet available · Assamese + Hindi + English KWS validation pending", false, forceAction = true, actionLabel = "Status") { NexaBus.setStatus("The legacy Vosk passive wake engine is disabled. A verified multilingual KWS model is still required; Whisper remains the active-listening speech recognizer.") }
+            if (!modelReady) Text("The multilingual wake/KWS pack is not downloadable yet. The legacy English-only Vosk listener is disabled. Whisper speech recognition and passive wake detection are separate components; Hey NEXA will remain off until a verified KWS pack is installed.", color = Color(0xFFFFC66D), fontSize = 11.sp)
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
             WakeSetupRow("♧","Notifications","Lets NEXA keep listening reliably and notify you when needed",notices) { NexaPerms.fix(context,"notifications") }
