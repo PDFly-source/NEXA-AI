@@ -56,6 +56,13 @@ class DatasetPreflightTest(unittest.TestCase):
             writer = csv.DictWriter(stream, fieldnames=FIELDS)
             writer.writeheader()
             writer.writerows(rows)
+        with (self.root / "metadata" / "consents.csv").open("w", newline="", encoding="utf-8") as stream:
+            fields = ["consent_record_id", "speaker_id", "consent_scope", "status", "revocable"]
+            writer = csv.DictWriter(stream, fieldnames=fields)
+            writer.writeheader()
+            unique = {row["consent_record_id"]: row for row in rows}
+            for row in unique.values():
+                writer.writerow({"consent_record_id": row["consent_record_id"], "speaker_id": row["speaker_id"], "consent_scope": "kws_research_and_training", "status": "granted", "revocable": "true"})
 
     def test_accepts_consent_audited_speaker_disjoint_multilingual_data(self):
         rows = []
@@ -94,6 +101,24 @@ class DatasetPreflightTest(unittest.TestCase):
         self.write_rows(rows)
         with self.assertRaisesRegex(DatasetError, "Speaker leakage"):
             validate(self.root, {"as", "hi", "en"})
+
+    def test_rejects_missing_auditable_consent_record(self):
+        row = self.add_clip("p0", "as", "train", "speaker-0")
+        self.write_rows([row])
+        (self.root / "metadata" / "consents.csv").unlink()
+        with self.assertRaisesRegex(DatasetError, "Missing metadata/consents.csv"):
+            validate(self.root, {"as"})
+
+    def test_rejects_revoked_consent(self):
+        row = self.add_clip("p0", "as", "train", "speaker-0")
+        self.write_rows([row])
+        consent_path = self.root / "metadata" / "consents.csv"
+        with consent_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["consent_record_id", "speaker_id", "consent_scope", "status", "revocable"])
+            writer.writeheader()
+            writer.writerow({"consent_record_id": row["consent_record_id"], "speaker_id": row["speaker_id"], "consent_scope": "kws_research_and_training", "status": "revoked", "revocable": "true"})
+        with self.assertRaisesRegex(DatasetError, "not actively granted and revocable"):
+            validate(self.root, {"as"})
 
     def test_rejects_missing_training_consent(self):
         row = self.add_clip("p0", "as", "train", "speaker-0")
