@@ -5,8 +5,10 @@ import java.io.File
 /**
  * Serialized JNI owner for the single NEXA ONE multilingual Whisper model.
  *
- * This runtime is deliberately not wired into NexaWakeService yet. The model artifact,
- * wake/command routing, lifecycle policy, and device performance gates remain separate work.
+ * NexaWakeService uses this runtime through NexaWhisperOfflineSession for active speech
+ * recognition after a verified model manifest is installed. It is not a passive wake-word
+ * detector. A multilingual KWS model, artifact approval, and physical-device performance
+ * validation remain separate release gates.
  */
 class NexaWhisperRuntime : NexaWhisperEngine {
     private var nativeHandle: Long = 0L
