@@ -391,3 +391,36 @@ Inspected the official upstream sherpa-onnx GitHub release metadata for tag `v2.
 ### Decision
 
 Pin `v2.0.4` as the first candidate for a disposable Android API compile spike only, with the AAR digest above enforced. Do not yet add the AAR to the production app dependency graph or package it into the normal APK: its 58 MB size has packaging impact, and the production model family/runtime choice remains unapproved. Next engineering proof is an isolated compile-only spike against the exact AAR and an API wrapper that accepts PCM from NEXA's existing microphone owner. No model manifest or production voice-path change is authorized by this research.
+
+
+## Latest CI and model-candidate review (2026-12-21)
+
+### Current PR-head CI
+
+At PR head `b9750a9439f66d6b51922ad81d10f6d5b4e28a1a`, all three workflows completed successfully:
+
+- NEXA CI run [50719242684](https://github.com/PDFly-source/NEXA-AI/actions/runs/50719242684): Android debug build, app-level Whisper arm64 shared-GGML compile/link, and native guards — all success.
+- Sherpa API compile spike [50719242645](https://github.com/PDFly-source/NEXA-AI/actions/runs/50719242645): `compile-sherpa-api` — success.
+- Whisper GGML compatibility [50719242653](https://github.com/PDFly-source/NEXA-AI/actions/runs/50719242653): Android arm64 compile/link — success.
+
+The NEXA workflow uploaded debug artifact `nexa-native-debug-378017e40985b32fb8c054c7e5bd1759001f01f4` (19,179,927 bytes; artifact digest `sha256:38f2ffc4a00b3130e9358c2cca0f7c86668a3e512ad64ecd14a9928809a78957`; expires 2026-12-28). This is a debug artifact, not a signed release APK and not evidence of model inference.
+
+### Additional compact CTC candidate for benchmark only
+
+The official sherpa-onnx documentation still describes the v1 300M CTC int8 archive as approximately 348 MB ONNX weights plus tokens, README, LICENSE, and test WAVs. The official docs show the expected model/token paths and mono 16-bit WAV decoding. [Official model documentation](https://k2-fsa.github.io/sherpa/onnx/omnilingual-asr/models.html).
+
+A separate third-party conversion repository, `Edison2ST/sherpa-onnx-omnilingual-asr-1600-languages-ctc-v2`, publishes a smaller 300M CTC v2 int8 archive (approximately 235 MB) and lists SHA-256 `b72bef9be75862684098e722d79fefecf9f10fefd3a0b2950738977b4c6b4147`. Its README labels the conversion Apache-2.0 and says the archive includes model, tokens, license and test audio. A pinned repository snapshot is available at commit `117cc213211720a50668777a4b2c390dedeb5718`: [pinned README](https://huggingface.co/Edison2ST/sherpa-onnx-omnilingual-asr-1600-languages-ctc-v2/blob/117cc213211720a50668777a4b2c390dedeb5718/README.md).
+
+This is a **third-party converted candidate**, not an official Meta or sherpa-onnx release artifact. Its published digest and approximate size are research leads only; NEXA has not downloaded the archive or independently verified the archive/extracted-file hashes, exact byte sizes, embedded licenses, or model output. Do not put it into a production manifest or enable a download button yet. The v1 official archive and v2 third-party conversion must be benchmarked on the same Assamese, Hindi, English and code-switch test corpus before choosing.
+
+The CTC model's lack of a language-conditioning hint remains a material risk. Language inventory entries do not establish acceptable Assamese accuracy. Keep the language-specific fallback candidate available if automatic language/script selection or code-switching quality fails.
+
+### Next gates
+
+1. Download both CTC candidates in isolated CI; independently verify archive SHA-256, safe extraction, exact model/token byte sizes and SHA-256, and all license/attribution files.
+2. Run deterministic inference on included test audio, then a reproducible licensed/owner-recorded Assamese, Hindi, English and code-switch corpus. Report CER/WER and script/language confusion per language.
+3. Compare cold-load time, peak memory, real-time factor, thermal/battery behavior on the Android 16 target handset.
+4. Only after selecting a candidate, design its correct multi-file ONNX pack manifest/atomic installer. Do not reuse the single-file Whisper GGML manifest for ONNX assets.
+5. Integrate one selected runtime through the existing microphone owner, then route passive wake and active commands through a single serialized `NexaVoiceEngine`.
+
+Do not merge PR #48, publish a model, create a signed release APK, change secrets/signing configuration, deploy production, or run migrations without explicit owner approval.
