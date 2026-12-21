@@ -34,3 +34,17 @@
 ## Safety and release boundaries
 
 Do not make the three wake controls claim the listener is active when `wakeRunning=false`. Keep passive wake fail-closed until a real multilingual KWS artifact is reviewed and installed. Do not invent model URLs, hashes, sizes or licenses. Do not merge, sign/release, deploy production, change secrets or bypass owner-approved APK packaging.
+
+
+## Screenshot review (uploaded to repository main)
+
+Reviewed:
+- `Screenshot_20261221-200510.jpg` — confirms the Hey NEXA modal displays the three actions (Turn on, Start, Status) but no download control; explanatory copy says the KWS pack is not downloadable yet.
+- `Screenshot_20261221-200623.jpg` — confirms microphone and notifications are allowed, while Display over other apps and Battery unrestricted still show Fix actions. The screen also documents Infinix/Tecno auto-start and background restrictions.
+
+The screenshots support two distinct blockers: (a) KWS/model-pack readiness is deliberately false, so passive wake cannot start; (b) overlay and battery exemptions remain incomplete on the device and can affect bubble/background reliability. The screenshot itself does not prove these permission controls are broken; they are still showing actionable Fix controls.
+
+## Follow-up UI change on PR branch
+
+- Hey NEXA Turn on / Start / Status and the wake test now set visible inline feedback explaining the exact blocker or action. This makes the controls responsive and diagnostic instead of appearing to do nothing.
+- No fake listener state, fake model download, or permissive bypass was added. The model remains fail-closed until the real multilingual KWS artifact is verified.
