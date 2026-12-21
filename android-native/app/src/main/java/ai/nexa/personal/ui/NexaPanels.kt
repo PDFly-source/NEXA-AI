@@ -312,17 +312,17 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                 Text("High: activates faster on the first match",color=NexaMuted,fontSize=11.sp)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Choice("Normal",sensitivity=="normal"){sensitivity="normal";NexaPrefs.wakeSensitivity="normal"}
-                    Choice("High",sensitivity=="high"){sensitivity="high";NexaPrefs.wakeSensitivity="high"}
+                    Choice("Normal",sensitivity=="normal"){sensitivity="normal";NexaPrefs.wakeSensitivity="normal";if(wakeRunning){context.stopService(Intent(context, NexaWakeService::class.java));NexaWakeService.start(context)}}
+                    Choice("High",sensitivity=="high"){sensitivity="high";NexaPrefs.wakeSensitivity="high";if(wakeRunning){context.stopService(Intent(context, NexaWakeService::class.java));NexaWakeService.start(context)}}
                 }
             }
-            WakeSetupRow("⏻","Hey NEXA switch on","Keeps the listener enabled; after a reboot, tap the NEXA resume notification to start listening again.",NexaPrefs.heyNexa) {
+            WakeSetupRow("⏻","Hey NEXA switch on","Keeps the listener enabled; after a reboot, tap the NEXA resume notification to start listening again.",NexaPrefs.heyNexa, forceAction = true, actionLabel = if (NexaPrefs.heyNexa) "Turn off" else "Turn on") {
                 if (NexaPrefs.heyNexa) { NexaPrefs.heyNexa=false; NexaWakeService.stop(context) } else if (mic && modelReady && notices) { NexaPrefs.heyNexa=true; NexaWakeService.start(context) } else { NexaBus.setStatus("Enable microphone and notifications, then download the voice model before turning on Hey NEXA.") }
             }
-            WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning) {
+            WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning, forceAction = true, actionLabel = if (wakeRunning) "Restart" else "Start") {
                 if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
             }
-            WakeSetupRow("⇩","Legacy English wake engine (temporary)",if(modelReady)"Legacy Vosk model installed · English wake only" else "Temporary compatibility engine · not the multilingual pack",modelReady) { NexaBus.setStatus("The legacy English-only Vosk engine is temporary. The single English + Hindi + Assamese Whisper pack is specified but not yet installed.") }
+            WakeSetupRow("⇩","Legacy English wake engine (temporary)",if(modelReady)"Legacy Vosk model installed · English wake only" else "Temporary compatibility engine · not the multilingual pack",modelReady, forceAction = true, actionLabel = "Details") { NexaBus.setStatus("Legacy English-only Vosk remains transitional. Unified Assamese + Hindi + English Whisper wake detection is not yet integrated; this action does not install a separate language pack.") }
             if (!modelReady) Text("The unified multilingual pack is not downloadable yet. The legacy English-only installer is intentionally hidden so NEXA does not offer a separate language pack. Wake listening becomes available after the single shared Whisper pack is integrated.", color = Color(0xFFFFC66D), fontSize = 11.sp)
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
@@ -354,11 +354,11 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
 }
 
 @Composable
-private fun WakeSetupRow(icon:String,title:String,detail:String,ready:Boolean,onFix:()->Unit) {
+private fun WakeSetupRow(icon:String,title:String,detail:String,ready:Boolean,forceAction:Boolean=false,actionLabel:String="Fix",onFix:()->Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(icon,color=NexaMuted,fontSize=18.sp,modifier=Modifier.width(34.dp))
         Column(Modifier.weight(1f)){Text(title,color=NexaText,fontSize=13.sp,fontWeight=FontWeight.Medium);Text(detail,color=NexaMuted,fontSize=10.sp)}
-        if (ready) {
+        if (ready && !forceAction) {
             Text("✓ Allowed", color = NexaGreen, fontSize = 11.sp)
         } else {
             Box(
@@ -370,7 +370,7 @@ private fun WakeSetupRow(icon:String,title:String,detail:String,ready:Boolean,on
                     .padding(horizontal = 18.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Fix", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (forceAction) actionLabel else "Fix", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
