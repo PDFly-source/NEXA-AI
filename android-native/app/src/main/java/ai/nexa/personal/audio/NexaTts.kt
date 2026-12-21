@@ -27,6 +27,7 @@ class NexaTts(context: Context) {
     private var onAllDone: (() -> Unit)? = null
     private var lang = "en-IN"
     private var gender = "female"
+    private var delivery = NexaSpeechDelivery.AUTO
 
     val isSpeaking: Boolean get() = queue.isNotEmpty()
 
@@ -42,7 +43,13 @@ class NexaTts(context: Context) {
         }
     }
 
-    fun speak(text: String, lang: String, gender: String, onDone: (() -> Unit)? = null) {
+    fun speak(
+        text: String,
+        lang: String,
+        gender: String,
+        onDone: (() -> Unit)? = null,
+        delivery: NexaSpeechDelivery = NexaSpeechDelivery.AUTO
+    ) {
         val parts = chunk(text)
         if (parts.isEmpty()) {
             onDone?.invoke()
@@ -51,6 +58,7 @@ class NexaTts(context: Context) {
         stopQueueOnly()
         this.lang = lang
         this.gender = gender
+        this.delivery = delivery
         queue = parts
         index = 0
         onAllDone = onDone
@@ -80,6 +88,9 @@ class NexaTts(context: Context) {
             return
         }
         applyVoice(lang, gender)
+        val prosody = NexaSpeechStyle.resolve(queue.joinToString(" "), delivery, lang)
+        engine.setSpeechRate(prosody.rate)
+        engine.setPitch(prosody.pitch)
         val line = queue[index]
         val id = "nexa-${turn}-${index}"
         index++
