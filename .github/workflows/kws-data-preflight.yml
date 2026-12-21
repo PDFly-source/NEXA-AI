@@ -9,7 +9,7 @@ on:
       - "docs/voice-pack/**"
       - ".github/workflows/kws-data-preflight.yml"
   push:
-    branches: [main]
+    branches: [main, fix/android16-qa-barge-in-echo-20261221]
     paths:
       - "tools/kws/**"
       - "docs/voice-pack/**"
