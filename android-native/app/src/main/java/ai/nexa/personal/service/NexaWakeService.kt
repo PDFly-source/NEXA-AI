@@ -170,7 +170,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             NexaBus.setStatus("Microphone permission needed")
             return
         }
-        val engine = NexaWakeWord(this)
+        val engine = NexaWakeWord(this, NexaPrefs.wakeSensitivity)
         if (!engine.load()) {
             NexaBus.setWakeRunning(false)
             NexaBus.setStatus("Wake model missing")
