@@ -133,6 +133,9 @@ jobs:
       - name: Compile Kotlin and run Android unit tests
         working-directory: android-native
         run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Compile app JNI and native libraries without packaging an APK
+        working-directory: android-native
+        run: gradle --no-daemon :app:externalNativeBuildDebug
       - name: Assemble API 36 debug APK (explicit owner approval only)
         if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
         working-directory: android-native
