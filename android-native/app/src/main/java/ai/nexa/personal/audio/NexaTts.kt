@@ -209,7 +209,7 @@ class NexaTts(context: Context) {
 
         /** Splits on English and Indic sentence enders, then bounds very long sentences. */
         internal fun pauseAfter(sentence: String): Long = when {
-            sentence.endsWith("?") || sentence.endsWith("!") || sentence.endsWith("\\u0964") || sentence.endsWith("\\u0965") -> 240L
+            sentence.endsWith("?") || sentence.endsWith("!") || sentence.endsWith("\u0964") || sentence.endsWith("\u0965") -> 240L
             sentence.endsWith(".") -> 210L
             sentence.endsWith(",") || sentence.endsWith(";") || sentence.endsWith(":") -> 110L
             else -> 70L
