@@ -207,11 +207,19 @@ class NexaVoiceModelStore internal constructor(
                 }
                 error("Could not activate verified model")
             }
+            try {
+                // Publish the manifest only after the exact bytes have passed size and SHA-256.
+                persistManifest(manifest)
+            } catch (error: Exception) {
+                active.delete()
+                if (hadActive && !backup.renameTo(active)) {
+                    error("Manifest activation failed and previous model restoration also failed")
+                }
+                throw error
+            }
             if (backup.exists() && !backup.delete()) {
                 // Keep the verified active model; stale backup cleanup can be retried later.
             }
-            // Publish the manifest only after the exact bytes have passed size and SHA-256.
-            persistManifest(manifest)
             return active
         } catch (error: Exception) {
             staging.delete()
