@@ -341,7 +341,7 @@ fun NexaApp() {
                     text = when {
                         !micGranted -> "Microphone permission needed"
                         wakeRunning -> "Hey NEXA is on"
-                        NexaPrefs.heyNexa && !NexaWakeModel.ready(context) -> "Tap the mic to start"
+                        NexaPrefs.heyNexa -> "Multilingual wake pack not installed"
                         NexaPrefs.heyNexa -> "Starting wake listener"
                         else -> "Hey NEXA is off"
                     },
@@ -349,11 +349,9 @@ fun NexaApp() {
                     fontSize = 12.sp
                 )
             }
-            if (NexaPrefs.heyNexa && !NexaWakeModel.ready(context)) {
+            if (NexaPrefs.heyNexa) {
                 Spacer(Modifier.height(10.dp))
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 34.dp)) {
-                    WakeModelDownload(context)
-                }
+                Text("Passive wake is unavailable until the verified multilingual KWS pack is installed. Tap the mic to start an active session.", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
             }
             Spacer(Modifier.height(10.dp))
         }
