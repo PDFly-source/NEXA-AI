@@ -50,7 +50,7 @@ class NexaLiveSession(
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
     private var modelIndex = 0
     // Each connection attempt gets a generation so callbacks from a cancelled socket
     // cannot mutate the state of its replacement during model fallback.
