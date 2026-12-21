@@ -379,6 +379,9 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     wakeActionFeedback = "Starting the foreground listener…"
                 }
             }
+            WakeSetupRow("↓","Voice pack download","One multilingual pack · English + Hindi + Assamese",false,forceAction = true,actionLabel = "Unavailable") {
+                wakeActionFeedback = "Download unavailable: the NEXA multilingual KWS model has not been trained and approved yet. A real download needs the exported model, immutable revision, HTTPS URL, model/data license, exact byte size and independently verified SHA-256. No placeholder or unverified file will be downloaded."
+            }
             WakeSetupRow("⇩","Multilingual wake model", "Not yet available · Assamese + Hindi + English KWS validation pending", false, forceAction = true, actionLabel = "Status") {
                 wakeActionFeedback = "Model status: NOT INSTALLED. No approved download manifest exists yet (pinned revision, HTTPS source URL, license, exact byte size and SHA-256). A download cannot safely start until those are verified. Whisper is for active speech recognition, not passive wake detection."
             }
