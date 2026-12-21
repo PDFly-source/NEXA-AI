@@ -1,6 +1,5 @@
 package ai.nexa.sherpaspike
 
-import android.content.Context
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
@@ -14,10 +13,9 @@ import com.k2fsa.sherpa.onnx.OnlineStream
  */
 internal object NexaSherpaSpikeAdapter {
     fun createRecognizer(
-        context: Context,
         modelConfig: OnlineModelConfig,
     ): OnlineRecognizer = OnlineRecognizer(
-        assetManager = context.assets,
+        assetManager = null,
         config = OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
             modelConfig = modelConfig,
