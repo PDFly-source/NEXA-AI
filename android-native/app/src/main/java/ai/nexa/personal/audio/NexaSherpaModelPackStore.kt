@@ -146,13 +146,7 @@ class NexaSherpaModelPackStore internal constructor(
 
         var connection: HttpURLConnection? = null
         try {
-            connection = openConnection(URL(manifest.sourceUrl))
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.requestMethod = "GET"
-            connection.connect()
-            require(connection.responseCode in 200..299) { "Pack download failed: HTTP ${connection.responseCode}" }
+            connection = openVerifiedDownloadConnection(URL(manifest.sourceUrl))
             require(connection.contentLengthLong == manifest.archiveBytes) { "Pack archive size differs from manifest" }
 
             var downloaded = 0L
@@ -246,6 +240,44 @@ class NexaSherpaModelPackStore internal constructor(
         }
     }
 
+    /**
+     * Follow only a bounded HTTPS redirect chain. Immutable model hosts may redirect to
+     * CDN object storage; automatic redirects are disabled to prevent HTTP downgrade.
+     */
+    private fun openVerifiedDownloadConnection(initialUrl: URL): HttpURLConnection {
+        var current = initialUrl
+        for (redirectCount in 0..MAX_REDIRECTS) {
+            require(current.protocol.equals("https", ignoreCase = true) && !current.host.isNullOrBlank()) {
+                "Pack download redirects must remain HTTPS"
+            }
+            val candidate = openConnection(current)
+            candidate.instanceFollowRedirects = false
+            candidate.connectTimeout = CONNECT_TIMEOUT_MS
+            candidate.readTimeout = READ_TIMEOUT_MS
+            candidate.requestMethod = "GET"
+            candidate.connect()
+            val status = candidate.responseCode
+            if (status in 200..299) return candidate
+            if (status in 300..399) {
+                val location = candidate.getHeaderField("Location")
+                candidate.disconnect()
+                require(!location.isNullOrBlank()) { "Pack download redirect omitted Location" }
+                require(redirectCount < MAX_REDIRECTS) { "Too many pack download redirects" }
+                val redirected = URL(current, location)
+                require(
+                    redirected.protocol.equals("https", ignoreCase = true) &&
+                        !redirected.host.isNullOrBlank() &&
+                        redirected.userInfo == null
+                ) { "Pack download redirects must remain HTTPS without embedded credentials" }
+                current = redirected
+                continue
+            }
+            candidate.disconnect()
+            throw IllegalArgumentException("Pack download failed: HTTP $status")
+        }
+        error("Too many pack download redirects")
+    }
+
     @Synchronized
     fun remove() {
         listOf(active, staging, backup, archive).forEach(::deleteTree)
@@ -293,5 +325,6 @@ class NexaSherpaModelPackStore internal constructor(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 120_000
+        private const val MAX_REDIRECTS = 5
     }
 }
