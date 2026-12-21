@@ -4,6 +4,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -85,6 +86,27 @@ class NexaVoiceModelStoreTest {
     }
 
     @Test
+    fun redirectsAreRejectedAndNeverFollowed() {
+        val payload = "redirected model".toByteArray()
+        val manifest = manifest(payload)
+        var opened: FakeConnection? = null
+        val store = store { url ->
+            FakeConnection(url, payload, responseCode = HttpURLConnection.HTTP_MOVED_TEMP).also { opened = it }
+        }
+
+        try {
+            store.install(manifest)
+            throw AssertionError("Expected redirect response to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("HTTP 302"))
+        }
+
+        assertNotNull(opened)
+        assertFalse(opened!!.instanceFollowRedirects)
+        assertFalse(store.isReady(manifest))
+    }
+
+    @Test
     fun oversizedDownloadIsRejectedBeforeActivation() {
         val expected = "model".toByteArray()
         val oversized = "model plus unexpected bytes".toByteArray()
@@ -120,12 +142,13 @@ class NexaVoiceModelStoreTest {
     private class FakeConnection(
         url: URL,
         private val payload: ByteArray,
-        private val declaredLength: Long = payload.size.toLong()
+        private val declaredLength: Long = payload.size.toLong(),
+        private val responseCode: Int = HTTP_OK
     ) : HttpURLConnection(url) {
         override fun connect() = Unit
         override fun disconnect() = Unit
         override fun usingProxy(): Boolean = false
-        override fun getResponseCode(): Int = HTTP_OK
+        override fun getResponseCode(): Int = responseCode
         override fun getContentLengthLong(): Long = declaredLength
         override fun getInputStream(): InputStream = ByteArrayInputStream(payload)
     }
