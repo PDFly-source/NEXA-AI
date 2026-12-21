@@ -109,6 +109,28 @@ class DatasetPreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(DatasetError, "Missing metadata/consents.csv"):
             validate(self.root, {"as"})
 
+    def test_rejects_consent_record_for_different_speaker(self):
+        row = self.add_clip("p0", "as", "train", "speaker-0")
+        self.write_rows([row])
+        consent_path = self.root / "metadata" / "consents.csv"
+        with consent_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["consent_record_id", "speaker_id", "consent_scope", "status", "revocable"])
+            writer.writeheader()
+            writer.writerow({"consent_record_id": row["consent_record_id"], "speaker_id": "someone-else", "consent_scope": "kws_research_and_training", "status": "granted", "revocable": "true"})
+        with self.assertRaisesRegex(DatasetError, "consent ledger speaker or scope does not match"):
+            validate(self.root, {"as"})
+
+    def test_rejects_non_revocable_consent(self):
+        row = self.add_clip("p0", "as", "train", "speaker-0")
+        self.write_rows([row])
+        consent_path = self.root / "metadata" / "consents.csv"
+        with consent_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["consent_record_id", "speaker_id", "consent_scope", "status", "revocable"])
+            writer.writeheader()
+            writer.writerow({"consent_record_id": row["consent_record_id"], "speaker_id": "speaker-0", "consent_scope": "kws_research_and_training", "status": "granted", "revocable": "false"})
+        with self.assertRaisesRegex(DatasetError, "not actively granted and revocable"):
+            validate(self.root, {"as"})
+
     def test_rejects_revoked_consent(self):
         row = self.add_clip("p0", "as", "train", "speaker-0")
         self.write_rows([row])
