@@ -276,12 +276,19 @@ internal fun SettingsPopover(
                 }
                 SwitchRow(
                     "Call assistant",
-                    "NEXA tells you who is calling and can answer or end calls by voice",
-                    callAssistant,
+                    "Use Android's default Caller ID & spam role. NEXA reads the number delivered by Android; it does not read call logs.",
+                    callAssistant && NexaPerms.callScreeningRole(context),
                     accent
                 ) { on ->
-                    callAssistant = on
-                    NexaPrefs.callAssistant = on
+                    if (on && !NexaPerms.callScreeningRole(context)) {
+                        callAssistant = false
+                        NexaPrefs.callAssistant = false
+                        NexaBus.setStatus("Approve NEXA as the default Caller ID & spam app in Android, then return and enable Call assistant.")
+                        NexaPerms.fix(context, "call_screening")
+                    } else {
+                        callAssistant = on
+                        NexaPrefs.callAssistant = on
+                    }
                 }
                 SwitchRow(
                     "Notification access",
