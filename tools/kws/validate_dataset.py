@@ -78,6 +78,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     counts = Counter()
     positive_languages: set[str] = set()
     positive_languages_by_split: dict[str, set[str]] = defaultdict(set)
+    negative_splits: set[str] = set()
 
     for row_number, row in enumerate(rows, start=2):
         def need(key: str) -> str:
@@ -151,6 +152,8 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             )
         seen_audio_digests[actual_digest] = clip_id
 
+        if clip_class in {"hard_negative", "silence", "playback_echo"}:
+            negative_splits.add(split)
         if clip_class == "positive_wake":
             if language == "und":
                 raise DatasetError(f"Row {row_number}: positive wake clips need an explicit language.")
@@ -175,6 +178,8 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             + ". Do not substitute TTS or fabricated samples."
         )
     for split in sorted(SPLITS):
+        if split not in negative_splits:
+            raise DatasetError(f"Missing negative audio in {split} split.")
         missing_in_split = required_languages - positive_languages_by_split[split]
         if missing_in_split:
             raise DatasetError(
