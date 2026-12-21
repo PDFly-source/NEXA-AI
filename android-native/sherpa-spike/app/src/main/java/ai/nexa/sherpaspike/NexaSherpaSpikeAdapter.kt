@@ -1,42 +1,54 @@
 package ai.nexa.sherpaspike
 
 import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineStream
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineStream
 
 /**
- * Compile-only proof that the pinned sherpa-onnx AAR exposes the Kotlin API
- * needed by NEXA. This adapter accepts PCM from a caller; it never opens a mic.
- * It is deliberately not included in the production Android app module.
+ * Compile-only proof for the OfflineRecognizer API used by the selected
+ * IndicConformer/NeMo CTC candidates. It accepts caller-owned PCM and never
+ * opens a microphone. This spike is not included in the production app module.
  */
 internal object NexaSherpaSpikeAdapter {
-    fun createRecognizer(
-        modelConfig: OnlineModelConfig,
-    ): OnlineRecognizer = OnlineRecognizer(
-        assetManager = null,
-        config = OnlineRecognizerConfig(
-            featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
-            modelConfig = modelConfig,
-            enableEndpoint = true,
-        ),
-    )
+    fun createNemoCtcRecognizer(modelPath: String, tokensPath: String): OfflineRecognizer {
+        require(modelPath.isNotBlank()) { "Model path is required" }
+        require(tokensPath.isNotBlank()) { "Tokens path is required" }
+        val model = OfflineModelConfig(
+            nemo = OfflineNemoEncDecCtcModelConfig(model = modelPath),
+            tokens = tokensPath,
+            numThreads = 2,
+            provider = "cpu",
+        )
+        return OfflineRecognizer(
+            config = OfflineRecognizerConfig(
+                featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = FEATURE_DIM),
+                modelConfig = model,
+            ),
+        )
+    }
 
     internal fun normalizePcm16(pcm16: ShortArray): FloatArray = FloatArray(pcm16.size) { index ->
         pcm16[index] / 32768.0f
     }
 
-    fun acceptPcm16(
-        recognizer: OnlineRecognizer,
-        stream: OnlineStream,
+    fun transcribe(
+        recognizer: OfflineRecognizer,
         pcm16: ShortArray,
     ): String {
-        val normalized = normalizePcm16(pcm16)
-        stream.acceptWaveform(normalized, sampleRate = 16_000)
-        while (recognizer.isReady(stream)) {
+        require(pcm16.isNotEmpty()) { "PCM utterance must not be empty" }
+        val stream: OfflineStream = recognizer.createStream()
+        return try {
+            stream.acceptWaveform(normalizePcm16(pcm16), sampleRate = SAMPLE_RATE)
             recognizer.decode(stream)
+            recognizer.getResult(stream).text
+        } finally {
+            stream.release()
         }
-        return recognizer.getResult(stream).text
     }
+
+    const val SAMPLE_RATE = 16_000
+    const val FEATURE_DIM = 80
 }
