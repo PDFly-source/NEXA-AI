@@ -1206,6 +1206,7 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color(0xF20A0812))
             .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding()
             .padding(18.dp)
@@ -2129,7 +2130,8 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRefresh() }
     Column(
-        Modifier.fillMaxSize().background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
+        Modifier.fillMaxSize().background(Color(0xF20A0812))
+            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Permissions", onBack, onClose)
@@ -2172,7 +2174,8 @@ internal fun ReportScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
+        Modifier.fillMaxSize().background(Color(0xF20A0812))
+            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
             .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
     ) {
         ProfileSubHeader("Report", onBack, onClose)
@@ -2228,7 +2231,8 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
     val reminders = NexaPrefs.reminderList
     val savedFacts = NexaMemory.get(context).factsBlock()
     val savedCount = NexaMemory.get(context).learnedPreferences().size + savedFacts.lineSequence().count { it.isNotBlank() }
-    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Color(0xF20A0812))
+            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Settings", onBack, onClose)
         Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("◉"); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text("Local account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(NexaPrefs.userName.ifBlank { "Profile stored on this device" }, color = NexaMuted, fontSize = 12.sp); Text("No cloud account connection is configured.", color = NexaMuted, fontSize = 10.sp) } } }
@@ -2300,7 +2304,8 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
         factDrafts = facts.associate { it.first to it.second }
         drafts = learned.associate { it.first to it.second }
     }
-    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding()
+    Column(Modifier.fillMaxSize().background(Color(0xF20A0812))
+            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding()
         .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Choice("← Back",false,onBack); Spacer(Modifier.weight(1f))
