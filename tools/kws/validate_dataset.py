@@ -79,6 +79,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     positive_languages: set[str] = set()
     positive_languages_by_split: dict[str, set[str]] = defaultdict(set)
     negative_splits: set[str] = set()
+    hard_negative_languages_by_split: dict[str, set[str]] = defaultdict(set)
 
     for row_number, row in enumerate(rows, start=2):
         def need(key: str) -> str:
@@ -154,6 +155,8 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
 
         if clip_class in {"hard_negative", "silence", "playback_echo"}:
             negative_splits.add(split)
+        if clip_class == "hard_negative" and language != "und":
+            hard_negative_languages_by_split[split].add(language)
         if clip_class == "positive_wake":
             if language == "und":
                 raise DatasetError(f"Row {row_number}: positive wake clips need an explicit language.")
@@ -180,6 +183,12 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     for split in sorted(SPLITS):
         if split not in negative_splits:
             raise DatasetError(f"Missing negative audio in {split} split.")
+        missing_hard_negatives = required_languages - hard_negative_languages_by_split[split]
+        if missing_hard_negatives:
+            raise DatasetError(
+                f"Missing language-matched hard negatives in {split} split for: "
+                + ", ".join(sorted(missing_hard_negatives))
+            )
         missing_in_split = required_languages - positive_languages_by_split[split]
         if missing_in_split:
             raise DatasetError(
