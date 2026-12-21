@@ -123,9 +123,7 @@ class NexaTts(context: Context) {
             if (voices.isEmpty()) return
             val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
             val genderMatches = voices.filter { voice ->
-                val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
-                else name.contains("male") || name.contains("man")
+                matchesVoiceGender(voice.name, wantFemale)
             }
             val candidates = genderMatches.ifEmpty { voices }
             // Prefer a voice whose engine name advertises the selected character. Android
@@ -205,6 +203,20 @@ class NexaTts(context: Context) {
             if (lang.isBlank()) return Locale.getDefault()
             val parts = lang.replace('_', '-').split('-')
             return if (parts.size >= 2) Locale(parts[0], parts[1]) else Locale(parts[0])
+        }
+
+        /**
+         * Android voice names are vendor-defined. Avoid the common substring trap where
+         * "female" also contains "male", and "woman" contains "man".
+         */
+        internal fun matchesVoiceGender(rawName: String, wantFemale: Boolean): Boolean {
+            val name = rawName.lowercase(Locale.US)
+            return if (wantFemale) {
+                name.contains("female") || name.contains("woman") || name.contains("fem")
+            } else {
+                !name.contains("female") && !name.contains("woman") && !name.contains("fem") &&
+                    (name.contains("male") || name.contains("man"))
+            }
         }
 
         /** Splits on English and Indic sentence enders, then bounds very long sentences. */
