@@ -358,8 +358,21 @@ private fun WakeSetupRow(icon:String,title:String,detail:String,ready:Boolean,on
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(icon,color=NexaMuted,fontSize=18.sp,modifier=Modifier.width(34.dp))
         Column(Modifier.weight(1f)){Text(title,color=NexaText,fontSize=13.sp,fontWeight=FontWeight.Medium);Text(detail,color=NexaMuted,fontSize=10.sp)}
-        if(ready) Text("✓ Allowed",color=NexaGreen,fontSize=11.sp)
-        else Text("Fix",color=NexaText,modifier=Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.10f)).clickable{onFix()}.padding(horizontal=16.dp,vertical=9.dp))
+        if (ready) {
+            Text("✓ Allowed", color = NexaGreen, fontSize = 11.sp)
+        } else {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = .14f))
+                    .border(1.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onFix)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Fix", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
@@ -2124,7 +2137,7 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
         val profilePermissionIds = setOf("overlay", "mic", "notifications", "battery", "accessibility", "notif_access", "phone", "contacts", "exact")
         val items = NexaPerms.items().filter { it.id in profilePermissionIds }
         val allowed = items.count { NexaPerms.allowed(context, it.id) }
-        Text("Permission checkup · $allowed/\u0024{items.size} allowed", color = NexaMuted, fontSize = 12.sp)
+        Text("Permission checkup · $allowed/${items.size} allowed", color = NexaMuted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         items.forEach { item ->
             val granted = NexaPerms.allowed(context, item.id)
