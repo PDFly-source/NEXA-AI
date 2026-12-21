@@ -2,26 +2,45 @@ package ai.nexa.sherpaspike
 
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineOmnilingualAsrCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 
 /**
- * Compile-only proof for the pinned sherpa-onnx AAR's offline CTC API.
+ * Compile-only proof for the pinned sherpa-onnx AAR's offline Omnilingual CTC API.
  *
- * The Omnilingual CTC candidate is an offline model, so this deliberately uses
- * OfflineRecognizer rather than OnlineRecognizer. PCM is supplied by NEXA's
- * existing microphone owner; this adapter never opens a microphone and remains
- * isolated from the production app module.
+ * PCM is supplied by NEXA's existing microphone owner. This adapter never opens a
+ * microphone and remains isolated from the production app module.
  */
 internal object NexaSherpaSpikeAdapter {
-    fun createRecognizer(
-        modelConfig: OfflineModelConfig,
+    internal fun buildOmnilingualConfig(
+        modelPath: String,
+        tokensPath: String,
+        numThreads: Int = 2,
+    ): OfflineRecognizerConfig {
+        require(modelPath.isNotBlank()) { "Omnilingual model path is required" }
+        require(tokensPath.isNotBlank()) { "Omnilingual tokens path is required" }
+        require(numThreads in 1..4) { "CPU thread count must be between 1 and 4" }
+
+        return OfflineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
+            modelConfig = OfflineModelConfig(
+                omnilingual = OfflineOmnilingualAsrCtcModelConfig(model = modelPath),
+                tokens = tokensPath,
+                numThreads = numThreads,
+                provider = "cpu",
+            ),
+            decodingMethod = "greedy_search",
+        )
+    }
+
+    fun createOmnilingualRecognizer(
+        modelPath: String,
+        tokensPath: String,
+        numThreads: Int = 2,
     ): OfflineRecognizer = OfflineRecognizer(
         assetManager = null,
-        config = OfflineRecognizerConfig(
-            featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
-            modelConfig = modelConfig,
-        ),
+        config = buildOmnilingualConfig(modelPath, tokensPath, numThreads),
     )
 
     internal fun normalizePcm16(pcm16: ShortArray): FloatArray = FloatArray(pcm16.size) { index ->
