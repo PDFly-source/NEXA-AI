@@ -240,7 +240,20 @@ class NexaLiveSession(
         if (root.has("error")) {
             val error = root.optJSONObject("error")
             val reason = error?.optString("message").orEmpty().ifBlank { "Live voice setup was rejected" }
-            Log.w(TAG, "Live API error: $reason")
+            Log.w(TAG, "Live API error on ${MODELS.getOrNull(modelIndex)}: $reason")
+            // A WebSocket can open successfully while the selected model rejects setup.
+            // Treat that as a model negotiation failure and try the known GA-compatible
+            // native-audio model before falling back to Android speech recognition.
+            if (!setupDone && modelIndex + 1 < MODELS.size && !closed) {
+                try {
+                    socket?.cancel()
+                } catch (_: Exception) {
+                }
+                modelIndex++
+                open(MODELS[modelIndex])
+                return
+            }
+            closed = true
             main.post { callbacks.onClosed(reason.take(180)) }
             return
         }
@@ -359,7 +372,9 @@ class NexaLiveSession(
         // The current official raw-WebSocket quickstart uses Gemini 3.8 Live.
         // Keep one explicit target until this API key's model access is verified.
         const val MODEL_PRIMARY = "models/gemini-3.8-live"
-        val MODELS = listOf(MODEL_PRIMARY)
+        // Try the current GA Live model first; retain the established native-audio
+        // model as a setup-negotiation fallback for API-key projects without newer access.
+        val MODELS = listOf(MODEL_PRIMARY, "models/gemini-live-2.5-flash-native-audio")
 
         const val VOICE_FEMALE = "Aoede"
         const val VOICE_MALE = "Fenrir"
