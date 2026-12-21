@@ -38,7 +38,7 @@ class SyntheticSmokeGeneratorTest(unittest.TestCase):
                 report = synthesize("espeak", Path(tmp), "en", 1)
             self.assertEqual(report["languages_not_generated"], ["as", "hi"])
             saved = json.loads((Path(tmp) / "synthetic_manifest.json").read_text(encoding="utf-8"))
-            self.assertIn("NOT human speech", saved["notice"])
+            self.assertIn("Not human speech", saved["notice"])
 
     def test_assamese_is_not_falsely_claimed(self):
         with tempfile.TemporaryDirectory() as tmp:
