@@ -133,6 +133,39 @@ class NexaSherpaModelPackStoreTest {
         assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
     }
 
+
+    @Test fun httpRedirectIsRejectedWithoutFollowingIt() {
+        val files = payloads()
+        val zip = archive(files)
+        val store = store { url -> FakeConnection(url, zip, HttpURLConnection.HTTP_MOVED_TEMP) }
+
+        try {
+            store.install(manifest(files, zip))
+            throw AssertionError("Expected redirect rejection")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("HTTP 302"))
+        }
+        assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
+    }
+
+    @Test fun wrongDeclaredFileSizeIsRejectedBeforePromotion() {
+        val files = payloads()
+        val zip = archive(files)
+        val valid = manifest(files, zip)
+        val altered = valid.copy(files = valid.files.map { entry ->
+            if (entry.path == "as/model.int8.onnx") entry.copy(expectedBytes = entry.expectedBytes + 1) else entry
+        })
+        val store = store { url -> FakeConnection(url, zip) }
+
+        try {
+            store.install(altered)
+            throw AssertionError("Expected file-size rejection")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("size mismatch"))
+        }
+        assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
+    }
+
     private fun store(factory: (URL) -> HttpURLConnection) = NexaSherpaModelPackStore(temp, factory)
 
     private fun payloads(): Map<String, ByteArray> = linkedMapOf(
