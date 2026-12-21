@@ -841,6 +841,22 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                 })
             }
 
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF20272B)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Offline speech only", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Never use Android's network-capable speech service. Requires a verified offline voice model; unavailable until a pack is installed.", color = NexaMuted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = NexaPrefs.offlineSpeechOnly,
+                    onCheckedChange = { NexaPrefs.offlineSpeechOnly = it }
+                )
+            }
+
             Spacer(Modifier.height(14.dp))
             Label("Back up key to my account")
             Text(
