@@ -44,3 +44,25 @@ The upstream README's rounded sizes and mutable `main` URLs are not acceptable a
 - Upstream repository and current README: https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
 - Hindi model file metadata: https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/blob/main/hi/model.int8.onnx
 - Hindi model addition commit: https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/commit/1e92d78b2716c7e89c0cffe578a654260e587e32
+
+
+## Expanded repository inventory recheck — 2026-12-21
+
+The upstream README has since been expanded beyond the original five-file CTC candidate. The same repository now documents:
+
+- hi-hinglish-swift: a Whisper-base-derived Hindi/English code-switch recognizer, with encoder, decoder, and tokenizer; README-reported int8 size is approximately 150 MB.
+- hi-hinglish-apex: a larger Whisper Large-v3 Turbo-derived Hindi/English code-switch recognizer, with the same three-file layout; README-reported size is approximately 1.0 GB.
+- whisper-multilingual-swift and whisper-multilingual-apex: world-language exports listed for 13 non-Indian languages. The README's world-language list does not include Assamese, so these do not replace the IndicConformer Assamese model.
+
+The README's Android API distinguishes these model families: Indic/English CTC uses OfflineNemoEncDecCtcModelConfig; Hinglish and world-language Whisper exports use OfflineWhisperModelConfig. The production NEXA pack therefore cannot treat these as interchangeable files or load them through one CTC config.
+
+### NEXA decision
+
+- Keep the current five-file Assamese + Hindi + English CTC pack as the base candidate.
+- Treat Hinglish as a separate optional quality candidate for natural Hindi-English code-switching. Do not add it to the production manifest until its exact three file sizes, SHA-256 values, source-model license notices, and Android 16 accuracy/latency are independently verified.
+- If Hinglish is selected, extend the pack manifest and runtime router deliberately; do not weaken the existing exact-file allowlist or silently add unknown archive paths.
+- The README's approximate 150 MB / 1.0 GB sizes and benchmark claims are upstream descriptions, not NEXA target-device evidence. No language should be marked supported from those claims alone.
+
+References:
+- Expanded upstream README and model-family/API instructions: https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
+- Upstream commit history showing the repository's model additions: https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/commits/main
