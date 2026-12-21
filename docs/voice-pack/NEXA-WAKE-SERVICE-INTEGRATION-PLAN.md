@@ -123,3 +123,10 @@ These runs completed before the subsequent current-head model-store, KWS-disable
 6. Only after the above gates pass, request the explicit owner approval needed for a fresh API 36 debug APK build and artifact verification.
 
 Status: **partial integration only; not a complete offline multilingual voice release.** PR remains draft/open. No merge, production deployment, secret change, release signing or APK packaging was performed.
+
+
+## Assamese KWS candidate follow-up
+
+A candidate review is now recorded in `docs/voice-pack/NEXA-ASSAMESE-KWS-CANDIDATE-REVIEW.md`.
+
+NanoWakeWord E2E at upstream revision `6806e7934aadb80771cd35bd431b9dbfc16b9d09` is a plausible *training framework* for a custom Assamese wake phrase: its documented E2E path accepts raw waveform and exports ONNX, and its source is Apache-2.0. It is not a ready-made Assamese model, and it is not yet integrated into Android. Positive/negative audio data, speaker-disjoint evaluation, exact exported graph metadata, ONNX Runtime Android validation, and the resulting model's own hash/license are still required. Passive wake remains disabled.
