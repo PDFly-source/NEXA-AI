@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import struct
 import tempfile
 import unittest
 import wave
