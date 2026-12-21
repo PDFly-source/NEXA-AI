@@ -182,6 +182,41 @@ class NexaSherpaModelPackStoreTest {
         assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
     }
 
+    @Test fun rejectedReplacementKeepsPreviouslyVerifiedPackActive() {
+        val originalFiles = payloads()
+        val originalZip = archive(originalFiles)
+        val originalManifest = manifest(originalFiles, originalZip)
+        val packRoot = File(temp, "nexa-sherpa-pack")
+        val store = store { url -> FakeConnection(url, originalZip) }
+        val originalActive = store.install(originalManifest)
+        val originalSnapshot = originalFiles.mapValues { (_, bytes) -> bytes.copyOf() }
+
+        val replacementFiles = originalFiles.toMutableMap().apply {
+            put("hi/model.int8.onnx", "tampered hindi".toByteArray())
+        }
+        val replacementZip = archive(replacementFiles)
+        val replacementManifest = manifest(replacementFiles, replacementZip).copy(
+            files = manifest(replacementFiles, replacementZip).files.map { entry ->
+                if (entry.path == "hi/model.int8.onnx") entry.copy(sha256 = "f".repeat(64)) else entry
+            }
+        )
+
+        try {
+            store.install(replacementManifest)
+            throw AssertionError("Expected replacement digest rejection")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("SHA-256 mismatch"))
+        }
+
+        assertTrue(originalActive.isDirectory)
+        assertTrue(store.isReady(originalManifest))
+        originalSnapshot.forEach { (path, bytes) ->
+            assertArrayEquals(bytes, File(packRoot, "active/$path").readBytes())
+        }
+        assertFalse(File(packRoot, "staging").exists())
+        assertFalse(File(packRoot, "previous").exists())
+    }
+
     private fun store(factory: (URL) -> HttpURLConnection) = NexaSherpaModelPackStore(temp, factory)
 
     private fun payloads(): Map<String, ByteArray> = linkedMapOf(
