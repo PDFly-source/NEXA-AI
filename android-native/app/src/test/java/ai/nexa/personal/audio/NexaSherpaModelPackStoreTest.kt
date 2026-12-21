@@ -150,16 +150,16 @@ class NexaSherpaModelPackStoreTest {
     }
 
 
-    @Test fun httpRedirectIsRejectedWithoutFollowingIt() {
+    @Test fun redirectWithoutLocationIsRejectedWithoutActivatingPack() {
         val files = payloads()
         val zip = archive(files)
         val store = store { url -> FakeConnection(url, zip, HttpURLConnection.HTTP_MOVED_TEMP) }
 
         try {
             store.install(manifest(files, zip))
-            throw AssertionError("Expected redirect rejection")
+            throw AssertionError("Expected redirect without Location to be rejected")
         } catch (expected: IllegalArgumentException) {
-            assertTrue(expected.message.orEmpty().contains("HTTP 302"))
+            assertTrue(expected.message.orEmpty().contains("omitted Location"))
         }
         assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
     }
