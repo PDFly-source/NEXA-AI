@@ -43,7 +43,14 @@ Java_ai_nexa_personal_audio_NexaWhisperRuntime_nativeCreate(
     params.use_gpu = false;
     params.flash_attn = false;
 
-    whisper_context * context = whisper_init_from_file_with_params(path, params);
+    // Serialize context creation with inference/destruction. The native runtime uses
+    // one process-wide guard because upstream ggml/whisper initialization and teardown
+    // may touch shared native state; Java-side synchronization only protects one owner.
+    whisper_context * context = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_whisper_mutex);
+        context = whisper_init_from_file_with_params(path, params);
+    }
     env->ReleaseStringUTFChars(model_path, path);
 
     if (context == nullptr) {
