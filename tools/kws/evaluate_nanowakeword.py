@@ -26,17 +26,23 @@ def read_pcm(path: Path) -> np.ndarray:
 
 
 def score_clip(interpreter: NanoInterpreter, path: Path, chunk_samples: int) -> float:
+    if chunk_samples <= 0:
+        raise ValueError("chunk_samples must be greater than zero.")
     pcm = read_pcm(path)
     if pcm.size == 0:
         raise ValueError(f"Empty audio clip: {path}")
     scores = []
-    for start in range(0, pcm.size, chunk_samples):
-        chunk = pcm[start:start + chunk_samples]
-        if chunk.size < chunk_samples:
-            chunk = np.pad(chunk, (0, chunk_samples - chunk.size))
-        result = interpreter.predict(chunk)
-        scores.append(float(result.score))
-    interpreter.reset()
+    try:
+        for start in range(0, pcm.size, chunk_samples):
+            chunk = pcm[start:start + chunk_samples]
+            if chunk.size < chunk_samples:
+                chunk = np.pad(chunk, (0, chunk_samples - chunk.size))
+            result = interpreter.predict(chunk)
+            scores.append(float(result.score))
+    finally:
+        # Never leak recurrent/streaming state from one clip into the next,
+        # including when inference raises midway through a clip.
+        interpreter.reset()
     if not all(np.isfinite(scores)):
         raise ValueError(f"Non-finite model score for {path}")
     return max(scores)
