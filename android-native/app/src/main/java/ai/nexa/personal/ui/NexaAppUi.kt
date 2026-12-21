@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaPerms
-import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaState
 import ai.nexa.personal.service.NexaWakeService
