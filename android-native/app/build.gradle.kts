@@ -88,6 +88,5 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
 }
