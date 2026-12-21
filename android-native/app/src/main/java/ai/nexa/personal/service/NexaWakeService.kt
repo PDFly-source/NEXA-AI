@@ -942,9 +942,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
         const val HANDOFF_GAP_MS = 150L
         const val FOLLOWUP_MS = 4000L
         private const val LISTEN_TIMEOUT_MS = 12000L
-        private const val BARGE_GRACE_MS = 400L
-        private const val BARGE_RMS = 0.42f
-        private const val BARGE_FRAMES = 5
+        // Conservative barge-in gate: 20 ms frames, sustained owner speech required.
+        // A short loud speaker echo or transient must not cut off NEXA's own response.
+        private const val BARGE_GRACE_MS = 900L
+        private const val BARGE_RMS = 0.65f
+        private const val BARGE_FRAMES = 12
         private const val LIVE_SETUP_TIMEOUT_MS = 12000L
         /** Keep a call-style duplex session open between short pauses in natural conversation. */
         private const val LIVE_FOLLOWUP_MS = 30000L
