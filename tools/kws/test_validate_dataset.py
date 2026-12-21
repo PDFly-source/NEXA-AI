@@ -71,9 +71,11 @@ class DatasetPreflightTest(unittest.TestCase):
             for lang in ("as", "hi", "en"):
                 rows.append(self.add_clip(f"p{index}", lang, split, f"speaker-{index}"))
                 index += 1
+            rows.append(self.add_clip(f"n{index}", "und", split, f"negative-speaker-{index}", cls="hard_negative"))
+            index += 1
         self.write_rows(rows)
         report = validate(self.root, {"as", "hi", "en"})
-        self.assertEqual(report["clips"], 9)
+        self.assertEqual(report["clips"], 12)
         self.assertEqual(report["positive_languages"], ["as", "en", "hi"])
         self.assertFalse(report["raw_audio_uploaded"])
 
