@@ -123,7 +123,8 @@ object NexaWakeModel {
 }
 
 /** Grammar-limited recogniser. accept() returns true the moment "nexa" is heard. */
-class NexaWakeWord(private val ctx: Context) {
+class NexaWakeWord(private val ctx: Context, sensitivity: String = "normal") {
+    private val highSensitivity = sensitivity.equals("high", ignoreCase = true)
     private var model: Model? = null
     private var recognizer: Recognizer? = null
 
@@ -133,7 +134,8 @@ class NexaWakeWord(private val ctx: Context) {
         return try {
             val loaded = Model(NexaWakeModel.modelDir(ctx).absolutePath)
             model = loaded
-            recognizer = Recognizer(loaded, 16000.0f, GRAMMAR).also { engine ->
+            val grammar = if (highSensitivity) HIGH_GRAMMAR else NORMAL_GRAMMAR
+            recognizer = Recognizer(loaded, 16000.0f, grammar).also { engine ->
                 // vosk-android 0.3.75 (NDK r28c) exposes the native endpointer that the old
                 // 0.3.47 wrapper did not. Eager mode plus short delays is what makes a wake
                 // commit in milliseconds instead of waiting out the default silence window.
@@ -163,7 +165,7 @@ class NexaWakeWord(private val ctx: Context) {
             val partial = engine.partialResult
             val text = JSONObject(partial).optString("partial", "").lowercase()
             val finalText = JSONObject(engine.finalResult).optString("text", "").lowercase()
-            text.contains("nexa") || finalText.contains("nexa")
+            if (highSensitivity) text.contains("nexa") || finalText.contains("nexa") else text.contains("hey nexa") || finalText.contains("hey nexa")
         } catch (t: Throwable) {
             Log.w(TAG, "accept failed", t)
             false
@@ -224,7 +226,8 @@ class NexaWakeWord(private val ctx: Context) {
         private const val COOLDOWN_MS = 60_000L
 
         private const val TAG = "NexaWakeWord"
-        private const val GRAMMAR = """["hey nexa", "hey nexa ai", "nexa", "[unk]"]"""
+        private const val NORMAL_GRAMMAR = """["hey nexa", "hey nexa ai", "[unk]"]"""
+        private const val HIGH_GRAMMAR = """["hey nexa", "hey nexa ai", "nexa", "[unk]"]"""
         /** vosk_api.h: 0 = default, 1 = eager (shortest wait for a commit). */
         private const val ENDPOINTER_MODE_EAGER = 1
         /** Max wait for speech to start, silence that ends an utterance, hard cap. Seconds. */
