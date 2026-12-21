@@ -25,6 +25,7 @@ LANGUAGES = {"as", "hi", "en", "und"}
 CLASSES = {"positive_wake", "hard_negative", "silence", "playback_echo"}
 SPLITS = {"train", "validation", "test"}
 CONSENT_SCOPE = "kws_research_and_training"
+CONSENT_COLUMNS = {"consent_record_id", "speaker_id", "consent_scope", "status", "revocable"}
 
 
 class DatasetError(ValueError):
@@ -54,6 +55,22 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
 
     if not rows:
         raise DatasetError("Dataset manifest is empty; no model training is allowed.")
+
+    consent_manifest = dataset / "metadata" / "consents.csv"
+    if not consent_manifest.is_file():
+        raise DatasetError("Missing metadata/consents.csv; a clip-level consent string is not proof of an auditable consent record.")
+    with consent_manifest.open("r", encoding="utf-8-sig", newline="") as stream:
+        consent_reader = csv.DictReader(stream)
+        missing_consent_columns = CONSENT_COLUMNS - set(consent_reader.fieldnames or [])
+        if missing_consent_columns:
+            raise DatasetError("Consent ledger missing columns: " + ", ".join(sorted(missing_consent_columns)))
+        consent_rows = list(consent_reader)
+    consent_by_id: dict[str, dict[str, str]] = {}
+    for consent_row_number, consent_row in enumerate(consent_rows, start=2):
+        consent_id = (consent_row.get("consent_record_id") or "").strip()
+        if not consent_id or consent_id in consent_by_id:
+            raise DatasetError(f"Consent ledger row {consent_row_number}: missing or duplicate consent_record_id.")
+        consent_by_id[consent_id] = {key: (consent_row.get(key) or "").strip() for key in CONSENT_COLUMNS}
 
     seen_ids: set[str] = set()
     seen_audio_digests: dict[str, str] = {}
@@ -99,6 +116,14 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
         need("source_license")
         if need("consent_scope") != CONSENT_SCOPE:
             raise DatasetError(f"Row {row_number}: explicit KWS training consent is required.")
+        consent_id = need("consent_record_id")
+        consent = consent_by_id.get(consent_id)
+        if consent is None:
+            raise DatasetError(f"Row {row_number}: consent_record_id {consent_id} is absent from metadata/consents.csv.")
+        if consent["speaker_id"] != speaker or consent["consent_scope"] != CONSENT_SCOPE:
+            raise DatasetError(f"Row {row_number}: consent ledger speaker or scope does not match clip.")
+        if consent["status"] != "granted" or consent["revocable"].lower() not in {"true", "yes", "1"}:
+            raise DatasetError(f"Row {row_number}: consent is not actively granted and revocable.")
         if int(need("sample_rate_hz")) != 16000 or int(need("channels")) != 1:
             raise DatasetError(f"Row {row_number}: manifest audio must be 16 kHz mono.")
         if need("sample_format") != "pcm_s16le":
