@@ -79,7 +79,7 @@ def synthesize(espeak: str, output: Path, language: str, repetitions: int) -> di
     manifest = {
         "dataset_type": "SYNTHETIC_SMOKE_TEST_ONLY",
         "languages_generated": [language],
-        "languages_not_generated": ["as"] if language == "en" else ["as"],
+        "languages_not_generated": sorted({"as", "hi", "en"} - {language}),
         "notice": "Not human speech. Not consented volunteer data. Do not use for production training or held-out evaluation.",
         "clips": rows,
     }
