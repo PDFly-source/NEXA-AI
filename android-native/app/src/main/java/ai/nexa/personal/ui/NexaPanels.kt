@@ -1035,7 +1035,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     learnedPreferences = NexaMemory.get(context).learnedPreferences()
                 }
                 Choice("Clear learned", false) {
-                    NexaMemory.get(context).clearLearnedMemory()
+                    NexaMemory.get(context).learnedPreferences().forEach { (key, _) -> NexaMemory.get(context).deleteLearnedPreference(key) }
                     learnedPreferences = emptyList()
                 }
             }
@@ -2373,7 +2373,8 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     NexaField(value=factDrafts[key].orEmpty(),onValueChange={factDrafts=factDrafts+(key to it)},
                         placeholder="Edit saved fact",modifier=Modifier.fillMaxWidth(),singleLine=false)
                 } else Text(value,color=NexaMuted,fontSize=12.sp)
-            } 
+            }
+            }
         }
         if(learned.isNotEmpty()) {
             Text("LEARNED PREFERENCES",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
