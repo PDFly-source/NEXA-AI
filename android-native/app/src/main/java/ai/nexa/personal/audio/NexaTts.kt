@@ -47,8 +47,8 @@ class NexaTts(context: Context) {
         text: String,
         lang: String,
         gender: String,
-        onDone: (() -> Unit)? = null,
-        delivery: NexaSpeechDelivery = NexaSpeechDelivery.AUTO
+        delivery: NexaSpeechDelivery = NexaSpeechDelivery.AUTO,
+        onDone: (() -> Unit)? = null
     ) {
         val parts = chunk(text)
         if (parts.isEmpty()) {
