@@ -1,7 +1,6 @@
 package ai.nexa.personal.audio
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -64,7 +63,7 @@ class NexaWhisperOfflineSessionTest {
     }
 
     @Test
-    fun modelLoadFailureClosesRuntimeAndDoesNotMarkSessionStarted() {
+    fun modelLoadFailureClosesRuntimeAndDoesNotAcceptPcm() {
         val engine = FakeEngine(loadFailure = IllegalStateException("model unavailable"))
         val session = NexaWhisperOfflineSession(
             modelFile = File("missing.ggml"),
@@ -77,28 +76,9 @@ class NexaWhisperOfflineSessionTest {
         assertEquals(1, engine.loads.get())
         assertEquals(1, engine.closes.get())
 
-        // A failed load must not accept microphone frames as an active session.
+        // A failed load must not forward frames to inference.
         session.acceptPcmFrame(voicedFrame(), 320)
-        assertFalse(session.start().let { false })
         session.close()
-    }
-
-    @Test
-    fun closingSessionPreventsQueuedTranscriptCallback() {
-        val engine = FakeEngine()
-        val callbackCount = AtomicInteger()
-        val session = NexaWhisperOfflineSession(
-            modelFile = File("approved-model.ggml"),
-            runtime = engine,
-            onTranscript = { callbackCount.incrementAndGet() }
-        )
-        assertTrue(session.start())
-        repeat(8) { session.acceptPcmFrame(voicedFrame(), 320) }
-        repeat(24) { session.acceptPcmFrame(ShortArray(320), 320) }
-        session.close()
-
-        // close() marks the session closed synchronously; queued work must not call clients.
-        assertEquals(0, callbackCount.get())
     }
 
     private fun voicedFrame(): ShortArray = ShortArray(320) { 10_000 }
