@@ -79,6 +79,7 @@ class NexaVoiceModelStore internal constructor(
     private val backup = File(root, "${NexaVoiceModelManifest.FILE_NAME}.previous")
     private val manifestFile = File(root, "${NexaVoiceModelManifest.FILE_NAME}.manifest")
     private val manifestStaging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.manifest.part")
+    private val manifestBackup = File(root, "${NexaVoiceModelManifest.FILE_NAME}.manifest.previous")
 
     init {
         // Resolve symlinks before accepting the directory; the model store must remain
@@ -141,13 +142,24 @@ class NexaVoiceModelStore internal constructor(
             output.flush()
             output.fd.sync()
         }
-        if (manifestFile.exists() && !manifestFile.delete()) {
+        if (manifestBackup.exists() && !manifestBackup.delete()) {
             manifestStaging.delete()
-            error("Cannot replace model manifest")
+            error("Cannot clear stale model manifest backup")
+        }
+        val hadManifest = manifestFile.exists()
+        if (hadManifest && !manifestFile.renameTo(manifestBackup)) {
+            manifestStaging.delete()
+            error("Cannot preserve previous verified model manifest")
         }
         if (!manifestStaging.renameTo(manifestFile)) {
             manifestStaging.delete()
+            if (hadManifest && !manifestBackup.renameTo(manifestFile)) {
+                error("Manifest activation failed and previous manifest restoration also failed")
+            }
             error("Cannot activate verified model manifest")
+        }
+        if (manifestBackup.exists() && !manifestBackup.delete()) {
+            // New manifest is active and verified; stale backup cleanup can be retried.
         }
     }
 
@@ -234,7 +246,7 @@ class NexaVoiceModelStore internal constructor(
     /** Explicit owner-requested removal clears active, partial, and rollback copies. */
     @Synchronized
     fun remove() {
-        listOf(active, staging, backup, manifestFile, manifestStaging).forEach { file ->
+        listOf(active, staging, backup, manifestFile, manifestStaging, manifestBackup).forEach { file ->
             if (file.exists() && !file.delete()) {
                 error("Could not remove NEXA ONE model file: ${file.name}")
             }
