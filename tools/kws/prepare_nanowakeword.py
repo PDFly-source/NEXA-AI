@@ -78,12 +78,16 @@ def prepare(dataset: Path, output: Path) -> Path:
         "clip_samples": 32000,
         "onnx_opset_version": 17,
         "steps": 20000,
-        "feature_manifest": {
-            "targets": {"volunteer_positive_train": str((output / "train" / "positive").resolve())},
-            "negatives": {"hard_negative_train": str((output / "train" / "negative").resolve())},
-            "targets_val": {"volunteer_positive_validation": str((output / "validation" / "positive").resolve())},
-            "negatives_val": {"hard_negative_validation": str((output / "validation" / "negative").resolve())},
+        # NanoWakeWord E2E consumes directories of WAVs through data_manifest.
+        # Keep held-out test directories out of every trainer input.
+        "data_manifest": {
+            "targets": {"positive_train": str((output / "train" / "positive").resolve())},
+            "negatives": {"negative_train": str((output / "train" / "negative").resolve())},
+            "targets_val": {"positive_validation": str((output / "validation" / "positive").resolve())},
+            "negatives_val": {"negative_validation": str((output / "validation" / "negative").resolve())},
         },
+        "batch_composition": {"positive_train": 64, "negative_train": 192},
+        "stabilization_steps": 5000,
         "distillation": {"enabled": False},
     }
     config_path = output / "nanowakeword.yaml"
