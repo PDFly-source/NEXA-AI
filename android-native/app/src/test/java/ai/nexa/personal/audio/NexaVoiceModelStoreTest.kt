@@ -44,6 +44,35 @@ class NexaVoiceModelStoreTest {
     }
 
     @Test
+    fun modelIsNotReadyUntilPinnedManifestIsPersisted() {
+        val payload = "verified model bytes".toByteArray()
+        val manifest = manifest(payload)
+        val store = store { url -> FakeConnection(url, payload) }
+
+        val installed = store.install(manifest)
+        assertTrue(installed.isFile)
+        assertTrue(store.isReady(manifest))
+        assertEquals(installed, store.verifiedInstalledModel())
+
+        // Simulate a copied model file without its authenticated sidecar manifest.
+        File(File(tempRoot, "nexa-one"), "${NexaVoiceModelManifest.FILE_NAME}.manifest").delete()
+        assertFalse("A bare model file must never be trusted", store.isReady(manifest))
+        assertEquals(null, store.verifiedInstalledModel())
+    }
+
+    @Test
+    fun differentPinnedManifestCannotReuseExistingModel() {
+        val payload = "model data".toByteArray()
+        val first = manifest(payload)
+        val second = first.copy(revision = "b".repeat(40))
+        val store = store { url -> FakeConnection(url, payload) }
+
+        store.install(first)
+        assertTrue(store.isReady(first))
+        assertFalse("A different source revision is not the installed artifact", store.isReady(second))
+    }
+
+    @Test
     fun wrongHashNeverReplacesAnExistingVerifiedModel() {
         val original = "known good model".toByteArray()
         val replacement = "untrusted replacement".toByteArray()
