@@ -63,4 +63,18 @@ class NexaSpeechStyleTest {
         val result = NexaSpeechStyle.resolve("মই দুঃখিত", NexaSpeechDelivery.AUTO, "as-IN")
         assertEquals(NexaSpeechMood.APOLOGETIC, result.mood)
     }
+    @Test
+    fun urgentContextOverridesEmpathyAndApologyCues() {
+        listOf(
+            "I am here with you, but this is an emergency right now",
+            "মই আছোঁ, কিন্তু এইটো জৰুৰী—এতিয়াই আহক",
+            "मुझे खेद है, लेकिन यह आपातकाल है—तुरंत आइए"
+        ).forEachIndexed { index, phrase ->
+            val locale = listOf("en-IN", "as-IN", "hi-IN")[index]
+            val result = NexaSpeechStyle.resolve(phrase, NexaSpeechDelivery.AUTO, locale)
+            assertEquals(NexaSpeechMood.URGENT, result.mood)
+            assertTrue("Urgent delivery should not slow down: $locale", result.rate >= 1.0f)
+        }
+    }
+
 }
