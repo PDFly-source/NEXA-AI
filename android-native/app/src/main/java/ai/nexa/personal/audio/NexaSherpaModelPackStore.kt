@@ -112,6 +112,10 @@ class NexaSherpaModelPackStore internal constructor(
         } else if (active.exists() && backup.exists()) {
             deleteTree(backup)
         }
+        // Staging and partial archive are never authoritative. Remove them on every
+        // startup after resolving active/previous so interrupted downloads cannot linger.
+        deleteTree(staging)
+        deleteTree(archive)
     }
 
     @Synchronized
