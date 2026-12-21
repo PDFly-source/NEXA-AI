@@ -264,7 +264,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         stopRecognizer()
         if (startWhisperListening()) return
         if (NexaPrefs.offlineSpeechOnly) {
-            setState(NexaState.PASSIVE_WAKE)
+            teardown("offline speech model unavailable")
             NexaBus.setStatus("Offline speech model is not installed. Download a verified voice pack or turn off Offline-only mode.")
             return
         }
@@ -313,7 +313,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                             Log.w(TAG, "offline Whisper inference failed", error)
                             stopWhisperListening()
                             if (NexaPrefs.offlineSpeechOnly) {
-                                setState(NexaState.PASSIVE_WAKE)
+                                teardown("offline speech inference failed")
                                 NexaBus.setStatus("Offline speech failed. Check the verified model pack and try again.")
                             } else {
                                 NexaBus.setStatus("Offline speech failed; switching to system speech")
@@ -344,7 +344,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     if (!mic.start()) {
                         session.close()
                         if (NexaPrefs.offlineSpeechOnly) {
-                            setState(NexaState.PASSIVE_WAKE)
+                            teardown("offline microphone unavailable")
                             NexaBus.setStatus("Offline microphone unavailable. Check microphone permission and retry.")
                         } else {
                             NexaBus.setStatus("Offline microphone unavailable; trying system speech")
@@ -364,7 +364,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
                         Log.w(TAG, "offline Whisper model could not load", error)
                         if (NexaPrefs.offlineSpeechOnly) {
-                            setState(NexaState.PASSIVE_WAKE)
+                            teardown("offline model load failed")
                             NexaBus.setStatus("Offline model could not load. Check the verified voice pack and retry.")
                         } else {
                             NexaBus.setStatus("Offline model unavailable; trying system speech")
