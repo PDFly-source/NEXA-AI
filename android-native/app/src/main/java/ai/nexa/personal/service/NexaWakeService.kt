@@ -31,9 +31,8 @@ import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
 import ai.nexa.personal.audio.NexaWakeWord
-import ai.nexa.personal.audio.NexaVoiceModelManifest
+import ai.nexa.personal.audio.NexaVoiceModelStore
 import ai.nexa.personal.audio.NexaWhisperOfflineSession
-import java.io.File
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
@@ -300,8 +299,15 @@ class NexaWakeService : Service(), NexaBubble.Host {
      */
     @SuppressLint("MissingPermission")
     private fun startWhisperListening(): Boolean {
-        val modelFile = File(filesDir, "nexa-one/${NexaVoiceModelManifest.FILE_NAME}")
-        if (!modelFile.isFile || !modelFile.canRead()) return false
+        // Never trust a filename-only model: the store rechecks the persisted pinned
+        // manifest, exact byte count, and SHA-256 before native inference is allowed.
+        val modelFile = try {
+            NexaVoiceModelStore(this).verifiedInstalledModel()
+        } catch (error: Exception) {
+            Log.w(TAG, "offline model verification failed", error)
+            null
+        } ?: return false
+        if (!modelFile.canRead()) return false
 
         setState(NexaState.ACTIVE_LISTENING)
         NexaBus.setStatus("Loading offline Whisper model")
