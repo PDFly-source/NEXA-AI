@@ -97,7 +97,7 @@ class NexaTts(context: Context) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                main.post { if (turn == generation) speakNext(turn) }
+                main.postDelayed({ if (turn == generation) speakNext(turn) }, pauseAfter(line))
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
@@ -208,6 +208,13 @@ class NexaTts(context: Context) {
         }
 
         /** Splits on English and Indic sentence enders, then bounds very long sentences. */
+        internal fun pauseAfter(sentence: String): Long = when {
+            sentence.endsWith("?") || sentence.endsWith("!") || sentence.endsWith("\\u0964") || sentence.endsWith("\\u0965") -> 240L
+            sentence.endsWith(".") -> 210L
+            sentence.endsWith(",") || sentence.endsWith(";") || sentence.endsWith(":") -> 110L
+            else -> 70L
+        }
+
         fun chunk(text: String): List<String> {
             val clean = text.replace("\r", " ").replace("\n", " ")
                 .replace(Regex("\\s+"), " ").trim()
