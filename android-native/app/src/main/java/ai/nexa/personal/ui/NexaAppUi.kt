@@ -109,6 +109,7 @@ fun NexaApp() {
     var showReminderDetail by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
+    var showCallModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
@@ -117,7 +118,7 @@ fun NexaApp() {
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showAutomations || showHeyModal || showReactionTray
+        showReminderDetail || showAutomations || showHeyModal || showCallModal || showReactionTray
     BackHandler(enabled = hasOverlay) {
         when {
             showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
@@ -130,6 +131,7 @@ fun NexaApp() {
             showAutomations -> showAutomations = false
             // Hey NEXA is rendered above Settings, so dismiss it first.
             showHeyModal -> showHeyModal = false
+            showCallModal -> showCallModal = false
             showSettings -> showSettings = false
             showType -> showType = false
             showReactionTray -> showReactionTray = false
@@ -390,12 +392,17 @@ fun NexaApp() {
                 onClose = { showSettings = false },
                 onOpenProfile = { showSettings = false; showProfile = true },
                 onHeyModal = { showHeyModal = true },
+                onCallModal = { showSettings = false; showCallModal = true },
                 tick = tick
             )
         }
 
         if (showHeyModal) {
             HeyNexaModal(onClose = { showHeyModal = false }, tick = tick)
+        }
+
+        if (showCallModal) {
+            CallAssistantModal(onClose = { showCallModal = false }, tick = tick, onRefresh = { tick++ })
         }
 
         if (showProfile) {
