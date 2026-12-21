@@ -49,4 +49,4 @@ jobs:
 
       - name: Compile Kotlin adapter only (no APK packaging)
         working-directory: android-native/sherpa-spike
-        run: gradle --no-daemon :app:compileDebugKotlin
+        run: gradle --no-daemon :app:testDebugUnitTest :app:compileDebugKotlin
