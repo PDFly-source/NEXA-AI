@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Properties
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URI
@@ -76,6 +77,8 @@ class NexaVoiceModelStore internal constructor(
     private val active = File(root, NexaVoiceModelManifest.FILE_NAME)
     private val staging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.part")
     private val backup = File(root, "${NexaVoiceModelManifest.FILE_NAME}.previous")
+    private val manifestFile = File(root, "${NexaVoiceModelManifest.FILE_NAME}.manifest")
+    private val manifestStaging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.manifest.part")
 
     init {
         // Resolve symlinks before accepting the directory; the model store must remain
@@ -84,9 +87,69 @@ class NexaVoiceModelStore internal constructor(
     }
 
     @Synchronized
-    fun isReady(manifest: NexaVoiceModelManifest): Boolean =
-        active.isFile && active.length() == manifest.expectedBytes &&
-            sha256(active).equals(manifest.sha256, ignoreCase = true)
+    fun isReady(manifest: NexaVoiceModelManifest): Boolean {
+        if (!active.isFile || active.length() != manifest.expectedBytes ||
+            !sha256(active).equals(manifest.sha256, ignoreCase = true)
+        ) return false
+        val stored = readManifest() ?: return false
+        return stored == manifest
+    }
+
+    /**
+     * Returns the installed model only when its persisted pinned manifest and content hash
+     * still match. A loose file copied into filesDir is not considered a verified model.
+     */
+    @Synchronized
+    fun verifiedInstalledModel(): File? {
+        val manifest = readManifest() ?: return null
+        return active.takeIf { isReady(manifest) }
+    }
+
+    private fun readManifest(): NexaVoiceModelManifest? {
+        if (!manifestFile.isFile) return null
+        return try {
+            val values = Properties().apply {
+                manifestFile.inputStream().buffered().use { load(it) }
+            }
+            NexaVoiceModelManifest(
+                modelId = values.getProperty("modelId") ?: return null,
+                revision = values.getProperty("revision") ?: return null,
+                sourceUrl = values.getProperty("sourceUrl") ?: return null,
+                license = values.getProperty("license") ?: return null,
+                expectedBytes = values.getProperty("expectedBytes")?.toLongOrNull() ?: return null,
+                sha256 = values.getProperty("sha256") ?: return null
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun persistManifest(manifest: NexaVoiceModelManifest) {
+        val values = Properties().apply {
+            setProperty("modelId", manifest.modelId)
+            setProperty("revision", manifest.revision)
+            setProperty("sourceUrl", manifest.sourceUrl)
+            setProperty("license", manifest.license)
+            setProperty("expectedBytes", manifest.expectedBytes.toString())
+            setProperty("sha256", manifest.sha256.lowercase(Locale.ROOT))
+        }
+        if (manifestStaging.exists() && !manifestStaging.delete()) {
+            error("Cannot clear stale model manifest")
+        }
+        FileOutputStream(manifestStaging).use { output ->
+            values.store(output, "NEXA ONE verified model manifest")
+            output.flush()
+            output.fd.sync()
+        }
+        if (manifestFile.exists() && !manifestFile.delete()) {
+            manifestStaging.delete()
+            error("Cannot replace model manifest")
+        }
+        if (!manifestStaging.renameTo(manifestFile)) {
+            manifestStaging.delete()
+            error("Cannot activate verified model manifest")
+        }
+    }
 
     @Synchronized
     fun install(
@@ -147,6 +210,8 @@ class NexaVoiceModelStore internal constructor(
             if (backup.exists() && !backup.delete()) {
                 // Keep the verified active model; stale backup cleanup can be retried later.
             }
+            // Publish the manifest only after the exact bytes have passed size and SHA-256.
+            persistManifest(manifest)
             return active
         } catch (error: Exception) {
             staging.delete()
@@ -161,7 +226,7 @@ class NexaVoiceModelStore internal constructor(
     /** Explicit owner-requested removal clears active, partial, and rollback copies. */
     @Synchronized
     fun remove() {
-        listOf(active, staging, backup).forEach { file ->
+        listOf(active, staging, backup, manifestFile, manifestStaging).forEach { file ->
             if (file.exists() && !file.delete()) {
                 error("Could not remove NEXA ONE model file: ${file.name}")
             }
