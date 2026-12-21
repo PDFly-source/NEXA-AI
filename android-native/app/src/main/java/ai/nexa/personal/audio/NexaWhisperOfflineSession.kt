@@ -16,11 +16,17 @@ import java.util.concurrent.atomic.AtomicLong
  * sole microphone/session owner and must forward its 16 kHz mono PCM frames here. Wake and
  * command routing are still not wired; this adapter only prevents a competing mic capture path.
  */
+interface NexaWhisperEngine : AutoCloseable {
+    fun load(modelFile: File)
+    fun transcribe(pcm16kMono: ShortArray, language: String): String
+}
+
 class NexaWhisperOfflineSession(
     private val modelFile: File,
     private val language: String = "auto",
     private val onTranscript: (String) -> Unit,
-    private val onError: (Throwable) -> Unit = {}
+    private val onError: (Throwable) -> Unit = {},
+    private val runtime: NexaWhisperEngine = NexaWhisperRuntime()
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val buffer = NexaPcmUtteranceBuffer()
@@ -36,7 +42,6 @@ class NexaWhisperOfflineSession(
         },
         ThreadPoolExecutor.AbortPolicy()
     )
-    private val runtime = NexaWhisperRuntime()
     @Volatile private var started = false
 
     /** Number of completed utterances dropped because inference could not keep up. */
