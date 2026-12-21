@@ -60,6 +60,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     speaker_splits: dict[str, set[str]] = defaultdict(set)
     counts = Counter()
     positive_languages: set[str] = set()
+    positive_languages_by_split: dict[str, set[str]] = defaultdict(set)
 
     for row_number, row in enumerate(rows, start=2):
         def need(key: str) -> str:
@@ -129,6 +130,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             if language == "und":
                 raise DatasetError(f"Row {row_number}: positive wake clips need an explicit language.")
             positive_languages.add(language)
+            positive_languages_by_split[split].add(language)
         counts[(split, clip_class, language)] += 1
 
     populated_splits = {split for split, _, _ in counts}
@@ -147,6 +149,14 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             + ", ".join(sorted(missing_languages))
             + ". Do not substitute TTS or fabricated samples."
         )
+    for split in sorted(SPLITS):
+        missing_in_split = required_languages - positive_languages_by_split[split]
+        if missing_in_split:
+            raise DatasetError(
+                f"Missing consented positive clips in {split} split for: "
+                + ", ".join(sorted(missing_in_split))
+                + ". Each language needs real positive samples in train, validation and test."
+            )
 
     return {
         "clips": len(rows),
