@@ -79,7 +79,6 @@ import ai.nexa.personal.ai.NexaRemoteConfig
 import ai.nexa.personal.ai.NexaOllamaClient
 import ai.nexa.personal.ai.NexaLocalModelStore
 import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
-import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.audio.NexaGeminiTtsPreview
 import ai.nexa.personal.audio.geminiVoiceNameForPreset
 import ai.nexa.personal.core.NexaMemory
@@ -335,7 +334,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             Text("NEXA's target is one offline multilingual voice pack shared by wake detection and voice commands. Microphone audio is analysed on this device when the offline engine is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
-            Text("One pack · English + Hindi + Assamese. The unified Whisper runtime is still being integrated; the currently installed English Vosk wake model is transitional and does not provide Hindi or Assamese wake detection. Do not download separate language packs. Android may stop microphone listening after reboot; tap the NEXA resume notification to start it again.",color=Color(0xFFFFC66D),fontSize=11.sp)
+            Text("One pack target · English + Hindi + Assamese. Legacy Vosk passive wake is disabled. Whisper is used for active speech recognition only; a separately verified multilingual KWS model is still required for passive wake. Do not download separate language packs.",color=Color(0xFFFFC66D),fontSize=11.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
                 Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
@@ -346,10 +345,10 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 }
             }
             WakeSetupRow("⏻","Hey NEXA switch on","Keeps the listener enabled; after a reboot, tap the NEXA resume notification to start listening again.",NexaPrefs.heyNexa, forceAction = true, actionLabel = if (NexaPrefs.heyNexa) "Turn off" else "Turn on") {
-                if (NexaPrefs.heyNexa) { NexaPrefs.heyNexa=false; NexaWakeService.stop(context) } else if (mic && modelReady && notices) { NexaPrefs.heyNexa=true; NexaWakeService.start(context) } else { NexaBus.setStatus("Enable microphone and notifications, then download the voice model before turning on Hey NEXA.") }
+                if (NexaPrefs.heyNexa) { NexaPrefs.heyNexa=false; NexaWakeService.stop(context) } else if (mic && modelReady && notices) { NexaPrefs.heyNexa=true; NexaWakeService.start(context) } else { NexaBus.setStatus("Passive wake is unavailable until the verified multilingual KWS pack is integrated.") }
             }
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning, forceAction = true, actionLabel = if (wakeRunning) "Restart" else "Start") {
-                if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
+                if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Verified multilingual KWS pack is not available yet.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
             }
             WakeSetupRow("⇩","Multilingual wake model", "Not yet available · Assamese + Hindi + English KWS validation pending", false, forceAction = true, actionLabel = "Status") { NexaBus.setStatus("The legacy Vosk passive wake engine is disabled. A verified multilingual KWS model is still required; Whisper remains the active-listening speech recognizer.") }
             if (!modelReady) Text("The multilingual wake/KWS pack is not downloadable yet. The legacy English-only Vosk listener is disabled. Whisper speech recognition and passive wake detection are separate components; Hey NEXA will remain off until a verified KWS pack is installed.", color = Color(0xFFFFC66D), fontSize = 11.sp)
@@ -370,7 +369,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 Text("Test Hey NEXA",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                 Text(if(testStarted)"Listener test started — say 'Hey NEXA'." else "Starts the background listener so you can test wake-word detection.",color=NexaMuted,fontSize=11.sp)
                 NexaGlassButton(NexaGlyphKind.MIC,accent,42.dp) {
-                    if(mic && modelReady){NexaPrefs.heyNexa=true;NexaWakeService.start(context);testStarted=true;NexaBus.setStatus("Test active. Say Hey NEXA.")} else NexaBus.setStatus("Enable microphone and download the voice model first.")
+                    if(mic && modelReady){NexaPrefs.heyNexa=true;NexaWakeService.start(context);testStarted=true;NexaBus.setStatus("Test active. Say Hey NEXA.")} else NexaBus.setStatus("Verified multilingual KWS pack is not available yet.")
                 }
             }
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()) {
@@ -1345,77 +1344,6 @@ private fun pingGemini(key: String): Boolean {
         false
     }
 }
-
-/**
- * One real download button: shows 0..100 while the Vosk archive streams, then starts the wake
- * service itself. It is hidden once the model is on disk.
- */
-@Composable
-internal fun WakeModelDownload(context: Context) {
-    var progress by remember { mutableStateOf(if (NexaWakeModel.ready(context)) 100 else -1) }
-    var failed by remember { mutableStateOf(false) }
-    if (progress >= 100) return
-    Column(Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFFA855F7).copy(alpha = 0.18f))
-                .border(1.dp, Color(0xFFA855F7).copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                .clickable(enabled = progress < 0) {
-                    failed = false
-                    progress = 0
-                    NexaWakeModel.download(
-                        context,
-                        onProgress = { progress = it },
-                        onDone = { ok ->
-                            if (ok) {
-                                progress = 100
-                                NexaPrefs.wakeModelReady = true
-                                if (NexaPrefs.heyNexa) NexaWakeService.start(context)
-                                else NexaBus.setStatus("Wake model installed. Turn on Hey NEXA when you are ready.")
-                            } else {
-                                progress = -1
-                                failed = true
-                            }
-                        }
-                    )
-                }
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = when {
-                    failed -> "Download failed - tap to retry"
-                    progress < 0 -> "Download Hey NEXA model"
-                    progress >= 100 -> "Model ready"
-                    else -> "Downloading $progress%"
-                },
-                color = NexaText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-        if (progress in 0..99) {
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color.White.copy(alpha = 0.12f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress / 100f)
-                        .height(6.dp)
-                        .background(Color(0xFFA855F7))
-                )
-            }
-        }
-    }
-}
-
 
 /** Launch only explicit, user-initiated Android intents. */
 private data class NexaQuickTool(val title: String, val detail: String, val intent: () -> Intent)
