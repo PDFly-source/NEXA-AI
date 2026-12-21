@@ -25,14 +25,16 @@ internal object NexaSherpaSpikeAdapter {
         ),
     )
 
+    internal fun normalizePcm16(pcm16: ShortArray): FloatArray = FloatArray(pcm16.size) { index ->
+        pcm16[index] / 32768.0f
+    }
+
     fun acceptPcm16(
         recognizer: OnlineRecognizer,
         stream: OnlineStream,
         pcm16: ShortArray,
     ): String {
-        val normalized = FloatArray(pcm16.size) { index ->
-            pcm16[index] / 32768.0f
-        }
+        val normalized = normalizePcm16(pcm16)
         stream.acceptWaveform(normalized, sampleRate = 16_000)
         while (recognizer.isReady(stream)) {
             recognizer.decode(stream)
