@@ -31,6 +31,8 @@ import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
 import ai.nexa.personal.audio.NexaWakeWord
+import ai.nexa.personal.audio.NexaWhisperOfflineSession
+import java.io.File
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
@@ -56,6 +58,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var wakeAudio: NexaAudio? = null
     private var bargeAudio: NexaAudio? = null
     private var recognizer: SpeechRecognizer? = null
+    // Whisper reuses the same NexaAudio microphone owner; it never opens a second capture path.
+    private var whisperSession: NexaWhisperOfflineSession? = null
+    private var whisperAudio: NexaAudio? = null
     private var live: NexaLiveSession? = null
     private var playback: NexaPlayback? = null
     private var audioRoute: NexaAudioRoute? = null
@@ -283,6 +288,9 @@ class NexaWakeService : Service(), NexaBubble.Host {
             NexaBus.setStatus("Muted")
             return
         }
+        // Prefer the verified local Whisper runtime when its single model is installed.
+        // Otherwise preserve the existing Android SpeechRecognizer fallback unchanged.
+        if (startWhisperRecognizerIfInstalled()) return
         stopRecognizer()
         setState(NexaState.ACTIVE_LISTENING)
         val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -323,17 +331,71 @@ class NexaWakeService : Service(), NexaBubble.Host {
         main.postDelayed(listenWatchdog, LISTEN_TIMEOUT_MS)
     }
 
+    /**
+     * Starts offline ASR only when the owner has installed the single pinned model.
+     * PCM comes from NexaAudio, the existing microphone owner; no parallel AudioRecord is made.
+     */
+    @SuppressLint("MissingPermission")
+    private fun startWhisperRecognizerIfInstalled(): Boolean {
+        val model = File(filesDir, "nexa-one/nexa-one-multilingual.ggml")
+        if (!model.isFile || !model.canRead()) return false
+        return try {
+            stopRecognizer()
+            val session = NexaWhisperOfflineSession(
+                modelFile = model,
+                // Auto-detection is required for natural Assamese/Hindi/English code-switching.
+                language = "auto",
+                onTranscript = { transcript ->
+                    main.post {
+                        if (state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S) {
+                            handleCommand(transcript, speak = true, typed = false)
+                        }
+                    }
+                },
+                onError = { error -> Log.w(TAG, "offline Whisper inference failed", error) }
+            )
+            session.start()
+            val mic = NexaAudio(
+                onRms = { level ->
+                    NexaBus.setAmplitude(level)
+                    NexaBubble.update(state, level, muted)
+                },
+                onPcm = { frame, read -> session.acceptPcmFrame(frame, read) },
+                frameSamples = WHISPER_FRAME_SAMPLES
+            )
+            if (!mic.start()) {
+                session.close()
+                NexaBus.setStatus("Offline microphone unavailable; trying system speech service")
+                return false
+            }
+            whisperSession = session
+            whisperAudio = mic
+            setState(NexaState.ACTIVE_LISTENING)
+            NexaBus.setStatus("Listening offline · Whisper")
+            main.postDelayed(listenWatchdog, LISTEN_TIMEOUT_MS)
+            true
+        } catch (error: Throwable) {
+            Log.w(TAG, "offline Whisper unavailable; using Android speech fallback", error)
+            try { whisperAudio?.stop() } catch (_: Exception) {}
+            whisperAudio = null
+            try { whisperSession?.close() } catch (_: Exception) {}
+            whisperSession = null
+            false
+        }
+    }
+
     private fun stopRecognizer() {
         main.removeCallbacks(listenWatchdog)
-        val engine = recognizer ?: return
+        // Stop PCM production before closing the session so no callback races native teardown.
+        whisperAudio?.stop()
+        whisperAudio = null
+        whisperSession?.close()
+        whisperSession = null
+        val engine = recognizer
         recognizer = null
-        try {
-            engine.cancel()
-        } catch (_: Exception) {
-        }
-        try {
-            engine.destroy()
-        } catch (_: Exception) {
+        if (engine != null) {
+            try { engine.cancel() } catch (_: Exception) {}
+            try { engine.destroy() } catch (_: Exception) {}
         }
     }
 
@@ -818,6 +880,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
         const val HANDOFF_GAP_MS = 150L
         const val FOLLOWUP_MS = 4000L
         private const val LISTEN_TIMEOUT_MS = 12000L
+        /** 100 ms PCM frames keep segmentation responsive without flooding JNI. */
+        private const val WHISPER_FRAME_SAMPLES = 1600
         private const val BARGE_GRACE_MS = 400L
         private const val BARGE_RMS = 0.42f
         private const val BARGE_FRAMES = 5
