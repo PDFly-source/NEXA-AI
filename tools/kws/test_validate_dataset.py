@@ -75,6 +75,16 @@ class DatasetPreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(DatasetError, "Missing consented"):
             validate(self.root, {"as", "hi", "en"})
 
+    def test_rejects_missing_positive_language_in_validation_or_test(self):
+        rows = [
+            self.add_clip("p0", "as", "train", "speaker-0"),
+            self.add_clip("p1", "hi", "train", "speaker-1"),
+            self.add_clip("p2", "en", "train", "speaker-2"),
+        ]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(DatasetError, "Missing consented positive clips in test split"):
+            validate(self.root, {"as", "hi", "en"})
+
     def test_rejects_speaker_leakage(self):
         rows = [
             self.add_clip("p0", "as", "train", "speaker-0"),
