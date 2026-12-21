@@ -128,16 +128,19 @@ private fun NexaGlassColorWash(modifier: Modifier = Modifier) {
                 .background(Brush.radialGradient(listOf(accent.copy(alpha = .62f), accent.copy(alpha = .16f), Color.Transparent)))
                 .blur(76.dp)
         )
+        // Keep every glass bloom tied to the same live accent as the orb.
+        // Fixed cyan/blue/green washes made Profile & Memory look permanently green
+        // even while the owner cycled the orb palette.
         Box(
             Modifier.align(Alignment.BottomEnd).offset(x = 118.dp, y = 96.dp).size(350.dp)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF22D3EE).copy(alpha = .42f), Color(0xFF2563EB).copy(alpha = .12f), Color.Transparent)))
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = .34f), accent.copy(alpha = .10f), Color.Transparent)))
                 .blur(82.dp)
         )
         Box(
             Modifier.align(Alignment.CenterEnd).offset(x = 122.dp).size(250.dp)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF10B981).copy(alpha = .26f), Color.Transparent)))
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = .20f), accent.copy(alpha = .035f), Color.Transparent)))
                 .blur(68.dp)
         )
         Box(Modifier.matchParentSize().background(Color(0xA8060910)))
