@@ -111,7 +111,13 @@ object NexaPerms {
         val intent = when (id) {
             "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
             "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            "battery" -> if (Build.VERSION.SDK_INT >= 23) {
+                // Open the app-specific exemption confirmation, not the generic battery list.
+                // Android still requires the user to approve the system dialog.
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+            }
             "notif_access" -> Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
             "exact" -> if (Build.VERSION.SDK_INT >= 31)
                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))
