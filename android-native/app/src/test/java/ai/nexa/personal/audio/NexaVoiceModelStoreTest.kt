@@ -61,6 +61,19 @@ class NexaVoiceModelStoreTest {
     }
 
     @Test
+    fun modelStoreRestartLoadsPersistedManifestAndVerifiesBytes() {
+        val payload = "persistent model".toByteArray()
+        val manifest = manifest(payload)
+        val firstStore = store { url -> FakeConnection(url, payload) }
+        val installed = firstStore.install(manifest)
+
+        // New store instance simulates process/service recreation.
+        val restartedStore = NexaVoiceModelStore(tempRoot) { url -> FakeConnection(url, payload) }
+        assertEquals(installed, restartedStore.verifiedInstalledModel())
+        assertTrue(restartedStore.isReady(manifest))
+    }
+
+    @Test
     fun differentPinnedManifestCannotReuseExistingModel() {
         val payload = "model data".toByteArray()
         val first = manifest(payload)
