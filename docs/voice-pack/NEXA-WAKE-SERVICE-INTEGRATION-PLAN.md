@@ -53,3 +53,37 @@ The current `NexaWakeService.kt` was re-read at head `9efa0d9f73632f149f051aa003
 - Whisper GGML compatibility run `50774367865`: pinned Android arm64 shared-GGML compile/link probe passed; this is not proof of successful model inference.
 
 No verified multilingual model manifest is present, so wiring the service to a guessed model path would bypass the existing integrity/license gate. Keep Vosk/SpeechRecognizer behavior explicit until a model family, immutable artifacts, checksums, and licenses are approved; then integrate one PCM owner and test the full lifecycle. Android 16 physical-device and real-audio tests remain outstanding.
+
+
+## Current-head revalidation — 2026-12-21 (c0d56eff51f6227457d3fb02c79ffd4e13d8246e)
+
+This section supersedes older head references above.
+
+### Confirmed implementation boundaries
+
+- NexaWakeService.startPassive() still creates NexaWakeWord and feeds the passive PCM stream to Vosk. NexaWakeWord remains the legacy English wake detector.
+- startListening() still chooses Gemini Live first, then Android SpeechRecognizer. There is no active-command route through NexaWhisperOfflineSession or the Sherpa CTC adapter.
+- NexaPcmUtteranceBuffer segments bounded 16 kHz PCM utterances; NexaWhisperOfflineSession accepts caller-owned PCM and runs serialized inference. These are components, not a connected microphone path.
+- NexaSherpaModelPackStore verifies a five-file archive and per-file hashes transactionally, but it has no production manifest values (pinned model revision, archive URL/size/hash, and independently reviewed per-artifact license evidence).
+- android-native/sherpa-spike is compile-only and is not a production runtime in the app module. Its CTC adapter supports the API shape but does not establish actual model loading or recognition on the target device.
+- Whisper GGML and Sherpa ONNX are different model formats and must not share a store or runtime.
+
+### CI evidence for this exact head
+
+- NEXA CI run 50779536083 — completed, success.
+- Sherpa API compile spike run 50779536102 — completed, success.
+- Whisper GGML compatibility run 50779536148 — completed, success.
+
+These are compile/unit/native compatibility gates only. APK packaging was not run. They do not prove model availability, transcription quality, wake detection, or Android 16 device behavior.
+
+### Work that remains blocked (do not mark complete)
+
+1. Choose and pin one deterministic user-facing voice-pack archive containing the Assamese, Hindi, and English assets. The leading Sherpa CTC candidate needs independent upstream artifact/license verification; no trustworthy production manifest values are currently approved.
+2. Add the production Sherpa runtime dependency and adapter to the app module, including explicit language routing and per-language config/token handling. Keep it separate from Whisper GGML.
+3. Wire one microphone owner in NexaWakeService: feed the existing 16 kHz PCM frames to the offline active-command session when enabled; ensure live duplex and recognizer paths stop before ownership changes; post transcripts to the main thread with generation/state guards and exactly-once routing.
+4. Replace Vosk passive wake only after a tested wake-capable multilingual model/runtime is available. CTC command-recognition models do not automatically provide keyword spotting or reliable always-on wake detection. Do not falsely label a CTC transcript loop as a wake-word detector.
+5. Add production-app tests for service PCM handoff, stale callbacks, teardown, no competing microphone capture, language routing, and model-missing/error behavior.
+6. Run real Assamese, Hindi, English and code-switch audio evaluations in airplane mode; record WER/CER, false-wake/missed-wake rates, latency, RAM, thermal and battery measurements on the Android 16 target handset.
+7. Only after those gates pass, request approval for the API 36 debug APK packaging step. Do not merge, sign/release, deploy, change secrets, or bypass the manual packaging gate.
+
+Status: integration remains incomplete. A successful compile is not an offline voice release.
