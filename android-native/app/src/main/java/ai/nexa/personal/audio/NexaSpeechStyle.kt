@@ -38,9 +38,9 @@ internal object NexaSpeechStyle {
                 "माफ़ कीजिए", "मुझे खेद है", "माफ करना"
             )) -> NexaSpeechMood.APOLOGETIC
             containsAny(normalized, listOf(
-                "i'm here", "i am here", "that sounds hard", "i understand",
-                "মই বুজিছোঁ", "মই আছোঁ", "চিন্তা নকৰিবা", "দুখ", "কষ্ট",
-                "मैं समझता", "मैं समझती", "मैं यहीं हूँ", "चिंता मत"
+                "i'm here", "i am here", "that sounds hard", "i understand", "i'm sorry you're going through this",
+                "মই বুজিছোঁ", "মই আছোঁ", "মই তোমাৰ লগত আছোঁ", "চিন্তা নকৰিবা", "মন বেয়া", "দুখ", "কষ্ট",
+                "मैं समझता", "मैं समझती", "मैं यहीं हूँ", "मैं तुम्हारे साथ हूँ", "बहुत दुख", "मन उदास", "चिंता मत"
             )) -> NexaSpeechMood.EMPATHETIC
             containsAny(normalized, listOf(
                 "hello", "hey", "good morning", "good evening", "নমস্কাৰ",
