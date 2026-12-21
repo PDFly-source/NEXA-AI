@@ -262,6 +262,14 @@ class NexaSherpaModelPackStore internal constructor(
             !Regex("^[A-Za-z]:").containsMatchIn(name)
 
     private fun deleteTree(file: File) {
+        // Never follow a symlink while cleaning app-private staging paths. A replaced
+        // staging/archive directory must not let recovery recursively delete outside files.
+        val absolute = file.absoluteFile
+        val canonical = file.canonicalFile
+        if (canonical != absolute) {
+            if (!file.delete()) error("Could not remove model-pack link: ${file.name}")
+            return
+        }
         if (!file.exists()) return
         if (file.isDirectory) file.listFiles()?.forEach(::deleteTree)
         if (file.exists() && !file.delete()) error("Could not remove model-pack path: ${file.name}")
