@@ -459,3 +459,15 @@ The Android 16 target handset must be used for: offline airplane-mode inference 
 ### Safety / release boundary
 
 PR #48 remains Draft. Do not remove existing Vosk/SpeechRecognizer fallback, activate an unverified model download, change signing secrets, publish a release, merge, deploy, or migrate production without explicit owner approval. The five requested items remain visible blockers until their evidence is attached to this PR.
+
+## Caller ID source implementation follow-up — 2026-12-21
+
+The Android caller-ID source skeleton is now present in PR #48:
+- `NexaCallScreeningService` is declared with `BIND_SCREENING_SERVICE` and the `android.telecom.CallScreeningService` action.
+- `NexaCallerIdPolicy` is a fail-open, display-only policy. Its default response allows the call and preserves the system call log and notification.
+- The service responds to Android before publishing an in-memory UI status, and only publishes when both the app preference and `ROLE_CALL_SCREENING` are held.
+- The settings flow requests the Android role and rechecks it on resume.
+- JVM policy tests cover role gating, unknown/blank numbers, number display, and allow-by-default behavior.
+- A CI guard now checks the manifest declaration, role reference, prompt response, and fail-open policy.
+
+This is source-level implementation plus automated guard coverage. It is **not yet a verified Android system integration**: debug compilation must pass; Android 14+/16 role grant/revoke and incoming-call behavior must be tested on a handset; and the separate full-screen incoming-call notification workflow remains unverified. The earlier audit table's "not implemented" wording should be read as the status before this follow-up. Acceptance remains BLOCKED until device evidence is recorded.
