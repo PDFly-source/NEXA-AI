@@ -56,6 +56,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
         raise DatasetError("Dataset manifest is empty; no model training is allowed.")
 
     seen_ids: set[str] = set()
+    seen_audio_digests: dict[str, str] = {}
     speaker_splits: dict[str, set[str]] = defaultdict(set)
     counts = Counter()
     positive_languages: set[str] = set()
@@ -113,14 +114,27 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
 
         if actual_duration != int(need("duration_ms")):
             raise DatasetError(f"Row {row_number}: duration_ms does not match WAV.")
-        if digest(audio).lower() != need("sha256").lower():
+        actual_digest = digest(audio).lower()
+        declared_digest = need("sha256").lower()
+        if actual_digest != declared_digest:
             raise DatasetError(f"Row {row_number}: SHA-256 mismatch.")
+        previous_clip = seen_audio_digests.get(actual_digest)
+        if previous_clip is not None:
+            raise DatasetError(
+                f"Row {row_number}: duplicate audio content also used by clip_id {previous_clip}."
+            )
+        seen_audio_digests[actual_digest] = clip_id
 
         if clip_class == "positive_wake":
             if language == "und":
                 raise DatasetError(f"Row {row_number}: positive wake clips need an explicit language.")
             positive_languages.add(language)
         counts[(split, clip_class, language)] += 1
+
+    populated_splits = {split for split, _, _ in counts}
+    missing_splits = SPLITS - populated_splits
+    if missing_splits:
+        raise DatasetError("Dataset must contain train, validation and test splits; missing: " + ", ".join(sorted(missing_splits)))
 
     leaked = sorted(speaker for speaker, splits in speaker_splits.items() if len(splits) != 1)
     if leaked:
