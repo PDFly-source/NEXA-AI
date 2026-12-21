@@ -40,6 +40,18 @@ class NexaSpeechStyleTest {
     }
 
     @Test
+    fun supportivePhrasesInThreeLanguagesUseEmpatheticMood() {
+        listOf(
+            "I am here with you",
+            "মই তোমাৰ লগত আছোঁ",
+            "मैं तुम्हारे साथ हूँ"
+        ).forEachIndexed { index, phrase ->
+            val locale = listOf("en-IN", "as-IN", "hi-IN")[index]
+            assertEquals(NexaSpeechMood.EMPATHETIC, NexaSpeechStyle.resolve(phrase, NexaSpeechDelivery.AUTO, locale).mood)
+        }
+    }
+
+    @Test
     fun urgentCueDoesNotUseEmpatheticSlowdown() {
         val result = NexaSpeechStyle.resolve("জৰুৰী, এতিয়াই আহক", NexaSpeechDelivery.AUTO, "as-IN")
         assertEquals(NexaSpeechMood.URGENT, result.mood)
