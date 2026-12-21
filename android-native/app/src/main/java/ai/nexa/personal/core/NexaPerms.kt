@@ -18,7 +18,6 @@ object NexaPerms {
     fun contacts(ctx: Context): Boolean = granted(ctx, Manifest.permission.READ_CONTACTS)
 
     fun phone(ctx: Context): Boolean = granted(ctx, Manifest.permission.CALL_PHONE)
-    fun phoneState(ctx: Context): Boolean = granted(ctx, Manifest.permission.READ_PHONE_STATE)
     fun fullScreenIntent(ctx: Context): Boolean =
         if (Build.VERSION.SDK_INT >= 34) ctx.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent() else true
     fun callScreeningRole(ctx: Context): Boolean =
