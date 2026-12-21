@@ -99,6 +99,19 @@ class NexaSherpaModelPackStore internal constructor(
 
     init {
         require(root.parentFile == filesRoot) { "Unsafe model-pack directory" }
+        recoverInterruptedPromotion()
+    }
+
+    /**
+     * A process can die between active -> previous and staging -> active.
+     * Restore the last known pack before any later install can clean temporary paths.
+     */
+    private fun recoverInterruptedPromotion() {
+        if (!active.exists() && backup.isDirectory) {
+            require(backup.renameTo(active)) { "Cannot restore previous verified model pack" }
+        } else if (active.exists() && backup.exists()) {
+            deleteTree(backup)
+        }
     }
 
     @Synchronized
@@ -117,6 +130,7 @@ class NexaSherpaModelPackStore internal constructor(
         onProgress: (downloadedBytes: Long, expectedBytes: Long) -> Unit = { _, _ -> }
     ): File {
         if (isReady(manifest)) return active
+        recoverInterruptedPromotion()
         root.mkdirs()
         require(root.isDirectory && root.canonicalFile == root && root.parentFile == filesRoot) {
             "Unsafe model-pack directory"
