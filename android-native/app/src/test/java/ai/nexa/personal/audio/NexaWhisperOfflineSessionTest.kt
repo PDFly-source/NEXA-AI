@@ -63,6 +63,35 @@ class NexaWhisperOfflineSessionTest {
     }
 
     @Test
+    fun routesAssameseHindiAndEnglishThroughTheSame16KhzPcmPipeline() {
+        listOf("as", "hi", "en").forEach { language ->
+            val engine = FakeEngine(transcript = "$language transcript")
+            val transcriptLatch = CountDownLatch(1)
+            val transcript = AtomicReference<String>()
+            val session = NexaWhisperOfflineSession(
+                modelFile = File("verified-$language.ggml"),
+                language = language,
+                runtime = engine,
+                onTranscript = {
+                    transcript.set(it)
+                    transcriptLatch.countDown()
+                }
+            )
+
+            assertTrue(session.start())
+            // NexaAudio emits 320-sample frames: 20 ms at 16 kHz mono PCM16.
+            repeat(8) { session.acceptPcmFrame(voicedFrame(), 320) }
+            repeat(24) { session.acceptPcmFrame(ShortArray(320), 320) }
+
+            assertTrue("$language transcript should be emitted", transcriptLatch.await(3, TimeUnit.SECONDS))
+            assertEquals("$language transcript", transcript.get())
+            assertEquals(language, engine.lastLanguage.get())
+            assertTrue("Expected 16 kHz PCM utterance", engine.lastSampleCount.get() >= 8 * 320)
+            session.close()
+        }
+    }
+
+    @Test
     fun modelLoadFailureClosesRuntimeAndDoesNotAcceptPcm() {
         val engine = FakeEngine(loadFailure = IllegalStateException("model unavailable"))
         val session = NexaWhisperOfflineSession(
