@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexa.invalid/schemas/kws-dataset-manifest.schema.json",
+  "title": "NEXA consent-based KWS dataset manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "dataset_id", "consent_policy_version", "audio_contract", "speakers", "clips"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "dataset_id": { "type": "string", "minLength": 1 },
+    "consent_policy_version": { "type": "string", "minLength": 1 },
+    "audio_contract": {
+      "type": "object",
+      "required": ["sample_rate_hz", "channels", "encoding"],
+      "properties": {
+        "sample_rate_hz": { "const": 16000 },
+        "channels": { "const": 1 },
+        "encoding": { "const": "pcm_s16le" }
+      },
+      "additionalProperties": false
+    },
+    "speakers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["speaker_id", "consent_record_id", "consent_scope", "revocable"],
+        "properties": {
+          "speaker_id": { "type": "string", "minLength": 1 },
+          "consent_record_id": { "type": "string", "minLength": 1 },
+          "consent_scope": { "const": "kws_research_and_training" },
+          "revocable": { "const": true }
+        },
+        "additionalProperties": false
+      }
+    },
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["clip_id", "speaker_id", "language", "class", "phrase_variant", "duration_ms", "sha256", "split"],
+        "properties": {
+          "clip_id": { "type": "string", "minLength": 1 },
+          "speaker_id": { "type": "string", "minLength": 1 },
+          "language": { "enum": ["as", "hi", "en", "und" ] },
+          "class": { "enum": ["positive_wake", "hard_negative", "silence", "playback_echo"] },
+          "phrase_variant": { "type": "string" },
+          "duration_ms": { "type": "integer", "minimum": 1 },
+          "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+          "split": { "enum": ["train", "validation", "test"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
