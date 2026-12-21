@@ -479,7 +479,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             scheduleFollowup()
             return
         }
-        engine.speak(answer, NexaPrefs.language, NexaPrefs.voiceGender) {
+        engine.speak(answer, NexaPrefs.language, NexaPrefs.voiceGender, ai.nexa.personal.audio.NexaSpeechDelivery.CALL_STYLE) {
             main.post {
                 stopBargeMonitor()
                 scheduleFollowup()
