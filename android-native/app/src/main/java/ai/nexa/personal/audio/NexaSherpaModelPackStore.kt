@@ -163,7 +163,15 @@ class NexaSherpaModelPackStore internal constructor(
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     val name = entry.name
-                    require(!entry.isDirectory) { "Directory entries are not permitted in the model pack" }
+                    if (entry.isDirectory) {
+                        val directory = name.removeSuffix("/")
+                        require(isSafeArchiveName(directory) &&
+                            expected.keys.any { it.startsWith("$directory/") }) {
+                            "Unexpected or unsafe ZIP directory: $name"
+                        }
+                        zip.closeEntry()
+                        continue
+                    }
                     require(isSafeArchiveName(name) && name in expected) { "Unexpected or unsafe ZIP entry: $name" }
                     require(extracted.add(name)) { "Duplicate ZIP entry: $name" }
                     val spec = expected.getValue(name)
