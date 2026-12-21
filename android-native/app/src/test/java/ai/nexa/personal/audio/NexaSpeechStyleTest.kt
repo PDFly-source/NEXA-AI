@@ -13,6 +13,21 @@ class NexaSpeechStyleTest {
     }
 
     @Test
+    fun callStyleKeepsNaturalGentleDeliveryAcrossAllThreeLanguages() {
+        listOf(
+            "I am here with you",
+            "মই তোমাৰ লগত আছোঁ",
+            "मैं तुम्हारे साथ हूँ"
+        ).forEachIndexed { index, phrase ->
+            val locale = listOf("en-IN", "as-IN", "hi-IN")[index]
+            val result = NexaSpeechStyle.resolve(phrase, NexaSpeechDelivery.CALL_STYLE, locale)
+            assertEquals(NexaSpeechMood.EMPATHETIC, result.mood)
+            assertTrue("Call-style rate must remain calm and intelligible for $locale", result.rate in 0.86f..1.0f)
+            assertTrue("Call-style pitch must stay in the natural range for $locale", result.pitch in 0.90f..1.10f)
+        }
+    }
+
+    @Test
     fun explicitEmpathyCueUsesGentlerProsody() {
         val result = NexaSpeechStyle.resolve("I understand. মই আছোঁ।", NexaSpeechDelivery.AUTO, "as-IN")
         assertEquals(NexaSpeechMood.EMPATHETIC, result.mood)
