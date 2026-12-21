@@ -594,24 +594,45 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private fun startBargeMonitor() {
         stopBargeMonitor()
         bargeFrames = 0
-        val audio = NexaAudio(onRms = { level ->
-            if (System.currentTimeMillis() - speechStartedAt < BARGE_GRACE_MS) return@NexaAudio
-            if (level >= BARGE_RMS) {
-                bargeFrames++
-                if (bargeFrames >= BARGE_FRAMES) {
+        // Use the communication capture path while TTS is playing. VOICE_RECOGNITION
+        // does not consistently enable the device AEC path on Android/OEM builds, so
+        // the phone speaker can be mistaken for the owner's voice and repeatedly cut
+        // NEXA off. Keep this capture short-frame and AEC/NS-enabled.
+        ensureAudioRoute()
+        val audio = NexaAudio(
+            onRms = { level ->
+                if (state != NexaState.SPEAKING_WITH_BARGE_IN) {
                     bargeFrames = 0
-                    main.post {
-                        if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
-                            tts?.stop()
-                            startListening()
+                    return@NexaAudio
+                }
+                if (System.currentTimeMillis() - speechStartedAt < BARGE_GRACE_MS) {
+                    bargeFrames = 0
+                    return@NexaAudio
+                }
+                if (level >= BARGE_RMS) {
+                    bargeFrames++
+                    if (bargeFrames >= BARGE_FRAMES) {
+                        bargeFrames = 0
+                        main.post {
+                            if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
+                                stopBargeMonitor()
+                                tts?.stop()
+                                startListening()
+                            }
                         }
                     }
+                } else {
+                    bargeFrames = 0
                 }
-            } else {
-                bargeFrames = 0
-            }
-        })
-        if (audio.start()) bargeAudio = audio
+            },
+            source = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            frameSamples = LIVE_FRAME_SAMPLES
+        )
+        if (audio.start()) {
+            bargeAudio = audio
+        } else {
+            NexaBus.setStatus("Voice playback active; hands-free interruption unavailable on this audio route")
+        }
     }
 
     private fun stopBargeMonitor() {
