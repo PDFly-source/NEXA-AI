@@ -12,7 +12,6 @@ class NexaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         NexaPrefs.init(this)
-        ai.nexa.personal.service.NexaSmartRuleScheduler.sync(this)
         installCrashGuard()
         createChannels()
     }
