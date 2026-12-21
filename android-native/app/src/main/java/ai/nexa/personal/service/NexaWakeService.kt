@@ -56,6 +56,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var wakeAudio: NexaAudio? = null
     private var whisperSession: NexaWhisperOfflineSession? = null
     private var whisperAudio: NexaAudio? = null
+    private var whisperGeneration = 0L
+    private var whisperTranscriptRouted = false
     private var bargeAudio: NexaAudio? = null
     private var recognizer: SpeechRecognizer? = null
     private var live: NexaLiveSession? = null
@@ -271,6 +273,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
      */
     @SuppressLint("MissingPermission")
     private fun startWhisperListening(): Boolean {
+        val generation = ++whisperGeneration
+        whisperTranscriptRouted = false
         // Never trust a filename-only model: the store rechecks the persisted pinned
         // manifest, exact byte count, and SHA-256 before native inference is allowed.
         val modelFile = try {
@@ -289,7 +293,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 language = "auto",
                 onTranscript = { transcript ->
                     main.post {
-                        if (state == NexaState.ACTIVE_LISTENING && transcript.isNotBlank()) {
+                        if (generation == whisperGeneration && !whisperTranscriptRouted &&
+                            state == NexaState.ACTIVE_LISTENING && transcript.isNotBlank()
+                        ) {
+                            whisperTranscriptRouted = true
                             stopWhisperListening()
                             handleCommand(transcript.trim(), speak = true, typed = false)
                         }
@@ -297,7 +304,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 },
                 onError = { error ->
                     main.post {
-                        if (state == NexaState.ACTIVE_LISTENING) {
+                        if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
                             Log.w(TAG, "offline Whisper failed; falling back to Android speech", error)
                             stopWhisperListening()
                             startSystemRecogniser()
@@ -308,7 +315,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             try {
                 session.start()
                 main.post {
-                    if (state != NexaState.ACTIVE_LISTENING || muted) {
+                    if (generation != whisperGeneration || state != NexaState.ACTIVE_LISTENING || muted) {
                         session.close()
                         return@post
                     }
@@ -338,7 +345,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             } catch (error: Throwable) {
                 session.close()
                 main.post {
-                    if (state == NexaState.ACTIVE_LISTENING) {
+                    if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
                         Log.w(TAG, "offline Whisper model could not load", error)
                         NexaBus.setStatus("Offline model unavailable; trying system speech")
                         startSystemRecogniser()
@@ -350,6 +357,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun stopWhisperListening() {
+        whisperGeneration++
         whisperAudio?.stop()
         whisperAudio = null
         whisperSession?.close()
