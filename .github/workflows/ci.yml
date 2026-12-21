@@ -96,6 +96,22 @@ jobs:
           grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           echo "MainActivity is a pure ComponentActivity rendering Compose"
 
+      - name: Android Caller ID role is declared and fail-open
+        run: |
+          set -e
+          MANIFEST=android-native/app/src/main/AndroidManifest.xml
+          SCREEN=android-native/app/src/main/java/ai/nexa/personal/service/NexaCallScreeningService.kt
+          POLICY=android-native/app/src/main/java/ai/nexa/personal/service/NexaCallerIdPolicy.kt
+          PERMS=android-native/app/src/main/java/ai/nexa/personal/core/NexaPerms.kt
+          grep -q 'NexaCallScreeningService' "$MANIFEST"
+          grep -q 'android.permission.BIND_SCREENING_SERVICE' "$MANIFEST"
+          grep -q 'android.telecom.CallScreeningService' "$MANIFEST"
+          grep -q 'ROLE_CALL_SCREENING' "$PERMS"
+          grep -q 'respondToCall(callDetails, response)' "$SCREEN"
+          grep -q 'fun shouldPublish(enabled: Boolean, roleHeld: Boolean)' "$POLICY"
+          grep -q 'fun decision(): Decision = Decision()' "$POLICY"
+          echo "Caller ID role declared; screening response is fail-open and role-gated"
+
   android-debug-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
