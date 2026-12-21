@@ -178,13 +178,7 @@ class NexaVoiceModelStore internal constructor(
 
         var connection: HttpURLConnection? = null
         try {
-            connection = openConnection(URL(manifest.sourceUrl))
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.requestMethod = "GET"
-            connection.connect()
-            require(connection.responseCode in 200..299) { "Model download failed: HTTP ${connection.responseCode}" }
+            connection = openVerifiedDownloadConnection(URL(manifest.sourceUrl))
             val contentLength = connection.contentLengthLong
             require(contentLength == manifest.expectedBytes) { "Model size does not match the pinned manifest" }
 
@@ -243,6 +237,45 @@ class NexaVoiceModelStore internal constructor(
         }
     }
 
+    /**
+     * Follow a small, bounded HTTPS redirect chain. Model hosts such as Hugging Face
+     * commonly redirect immutable resolve URLs to CDN object storage. Automatic redirects
+     * are disabled so a redirect can never silently downgrade to HTTP or loop indefinitely.
+     */
+    private fun openVerifiedDownloadConnection(initialUrl: URL): HttpURLConnection {
+        var current = initialUrl
+        for (redirectCount in 0..MAX_REDIRECTS) {
+            require(current.protocol.equals("https", ignoreCase = true) && !current.host.isNullOrBlank()) {
+                "Model download redirects must remain HTTPS"
+            }
+            val candidate = openConnection(current)
+            candidate.instanceFollowRedirects = false
+            candidate.connectTimeout = CONNECT_TIMEOUT_MS
+            candidate.readTimeout = READ_TIMEOUT_MS
+            candidate.requestMethod = "GET"
+            candidate.connect()
+            val status = candidate.responseCode
+            if (status in 200..299) return candidate
+            if (status in 300..399) {
+                val location = candidate.getHeaderField("Location")
+                candidate.disconnect()
+                require(!location.isNullOrBlank()) { "Model download redirect omitted Location" }
+                require(redirectCount < MAX_REDIRECTS) { "Too many model download redirects" }
+                val redirected = URL(current, location)
+                require(
+                    redirected.protocol.equals("https", ignoreCase = true) &&
+                        !redirected.host.isNullOrBlank() &&
+                        redirected.userInfo == null
+                ) { "Model download redirects must remain HTTPS without embedded credentials" }
+                current = redirected
+                continue
+            }
+            candidate.disconnect()
+            throw IllegalArgumentException("Model download failed: HTTP $status")
+        }
+        error("Too many model download redirects")
+    }
+
     /** Explicit owner-requested removal clears active, partial, and rollback copies. */
     @Synchronized
     fun remove() {
@@ -269,5 +302,6 @@ class NexaVoiceModelStore internal constructor(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 60_000
+        private const val MAX_REDIRECTS = 5
     }
 }
