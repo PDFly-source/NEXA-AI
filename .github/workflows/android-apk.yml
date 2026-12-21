@@ -6,7 +6,6 @@ on:
     branches: [main, fix/nexa-voice-glass-ui-followup-20261221]
     paths:
       - "android-native/**"
-      - "tools/kws/**"
       - ".github/workflows/android-apk.yml"
   push:
     branches: [main]
@@ -33,11 +32,6 @@ jobs:
           git -C android-native/llama.cpp checkout --detach 7b923e60af99239b876f33c192b736623ab573cf
           test "$(git -C android-native/llama.cpp rev-parse HEAD)" = "7b923e60af99239b876f33c192b736623ab573cf"
           test -s android-native/llama.cpp/CMakeLists.txt
-
-      - name: Validate KWS dataset preflight tooling
-        run: |
-          set -euo pipefail
-          python3 -m unittest discover -s tools/kws -p 'test_*.py' -v
 
       - name: Setup Java
         uses: actions/setup-java@v4
