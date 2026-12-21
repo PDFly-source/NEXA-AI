@@ -45,3 +45,17 @@ This is a useful positive signal for the inspected translation unit, not a compl
 ## Decision
 
 The evidence now supports testing a shared-GGML build instead of immediately isolating/renaming Whisper's GGML target. Do not add JNI, remove Vosk/SpeechRecognizer, or publish a model manifest based on this source audit alone. The candidate Whisper revision remains a feasibility pin, not yet an adopted dependency.
+
+## Follow-up implementation evidence — 2026-12-21
+
+The later PR-head CI work added the Android arm64 Whisper/GGML shared-library build and a JNI-facing link probe. The successful CI run is recorded in the PR discussion/workflow evidence; it proves the configured native targets compile and link, not that a real model loads or transcribes audio on a phone.
+
+The JNI adapter accepts the Whisper language codes `en`, `hi`, and `as`. The pinned upstream whisper.cpp language table includes Assamese as `as` (language ID 91), Hindi as `hi`, and English as `en`. This confirms that the language identifiers are recognized by the upstream tokenizer/runtime; it does **not** establish Assamese accuracy for any particular GGML model. Model training coverage, dialect/code-switch performance, and audio quality still require a selected model and real test utterances.
+
+The native context initialization path is now protected by the same process-wide mutex used for transcription and destruction. This closes the native create-vs-inference/free synchronization gap in the JNI wrapper. The Java offline session remains an opt-in adapter and is not connected to `NexaWakeService`'s existing microphone callback. Do not describe offline recognition as integrated or enabled by default until that service wiring, model delivery/verification, routing, and Android 16 device tests are complete.
+
+References:
+
+- Upstream OpenAI Whisper tokenizer language map: https://github.com/openai/whisper/blob/main/whisper/tokenizer.py
+- Upstream whisper.cpp language table: https://github.com/ggml-org/whisper.cpp/blob/master/src/whisper.cpp
+
