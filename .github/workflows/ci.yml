@@ -6,6 +6,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_debug_apk:
+        description: "Owner-approved API 36 debug APK packaging"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -124,12 +130,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Compile native Android debug APK
+      - name: Compile Kotlin and run Android unit tests
         working-directory: android-native
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Assemble API 36 debug APK (explicit owner approval only)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
+        working-directory: android-native
+        run: gradle --no-daemon :app:assembleDebug
       - name: Verify debug APK exists
+        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
         run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload native debug APK artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
         uses: actions/upload-artifact@v4
         with:
           name: nexa-native-debug-${{ github.sha }}
