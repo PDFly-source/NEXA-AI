@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -114,6 +116,32 @@ internal fun SheetScrim(onClose: () -> Unit, content: @Composable () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Box(modifier = Modifier.clickable(enabled = false) { }) { content() }
+    }
+}
+
+@Composable
+private fun NexaGlassColorWash(modifier: Modifier = Modifier) {
+    val accent = LocalNexaAccent.current
+    Box(modifier) {
+        Box(
+            Modifier.offset(x = (-105).dp, y = (-115).dp).size(370.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = .62f), accent.copy(alpha = .16f), Color.Transparent)))
+                .blur(76.dp)
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd).offset(x = 118.dp, y = 96.dp).size(350.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF22D3EE).copy(alpha = .42f), Color(0xFF2563EB).copy(alpha = .12f), Color.Transparent)))
+                .blur(82.dp)
+        )
+        Box(
+            Modifier.align(Alignment.CenterEnd).offset(x = 122.dp).size(250.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF10B981).copy(alpha = .26f), Color.Transparent)))
+                .blur(68.dp)
+        )
+        Box(Modifier.matchParentSize().background(Color(0xA8060910)))
     }
 }
 
@@ -655,10 +683,11 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.30f), LocalNexaAccent.current.copy(alpha = 0.10f), Color(0xFF0D1214)), radius = 1250f))
+            .background(NexaBackground)
             .systemBarsPadding()
             .padding(18.dp)
     ) {
+        NexaGlassColorWash(Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SheetHeader("Profile & Memory", LocalNexaAccent.current, onClose)
             Spacer(Modifier.height(12.dp))
@@ -1203,11 +1232,11 @@ internal fun SelfTestScreen(onBack: () -> Unit, onClose: () -> Unit, onRequestMi
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xF20A0812))
-            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
+            .background(NexaBackground)
             .systemBarsPadding()
             .padding(18.dp)
     ) {
+        NexaGlassColorWash(Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ProfileSubHeader("Self Test", onBack, onClose)
             Spacer(Modifier.height(12.dp))
@@ -2126,11 +2155,9 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRefresh() }
-    Column(
-        Modifier.fillMaxSize().background(Color(0xF20A0812))
-            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
-            .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
-    ) {
+    Box(Modifier.fillMaxSize().background(NexaBackground)) {
+        NexaGlassColorWash(Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Permissions", onBack, onClose)
         Spacer(Modifier.height(8.dp))
         val profilePermissionIds = setOf("overlay", "mic", "notifications", "battery", "accessibility", "notif_access", "phone", "contacts", "exact")
@@ -2161,6 +2188,7 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
         Choice("Refresh status", false) { onRefresh() }
         Text("Special access may open Android Settings. NEXA does not mark a permission as granted until Android confirms it.",
             color = NexaMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
+        }
     }
 }
 
@@ -2170,11 +2198,9 @@ internal fun ReportScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
-    Column(
-        Modifier.fillMaxSize().background(Color(0xF20A0812))
-            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f))
-            .systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())
-    ) {
+    Box(Modifier.fillMaxSize().background(NexaBackground)) {
+        NexaGlassColorWash(Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(18.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Report", onBack, onClose)
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
@@ -2204,6 +2230,7 @@ internal fun ReportScreen(onBack: () -> Unit, onClose: () -> Unit) {
             }
         }
         if (status.isNotBlank()) Text(status, color = NexaAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        }
     }
 }
 
@@ -2228,8 +2255,9 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
     val reminders = NexaPrefs.reminderList
     val savedFacts = NexaMemory.get(context).factsBlock()
     val savedCount = NexaMemory.get(context).learnedPreferences().size + savedFacts.lineSequence().count { it.isNotBlank() }
-    Column(Modifier.fillMaxSize().background(Color(0xF20A0812))
-            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
+    Box(Modifier.fillMaxSize().background(NexaBackground)) {
+        NexaGlassColorWash(Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Settings", onBack, onClose)
         Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("◉"); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text("Local account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(NexaPrefs.userName.ifBlank { "Profile stored on this device" }, color = NexaMuted, fontSize = 12.sp); Text("No cloud account connection is configured.", color = NexaMuted, fontSize = 10.sp) } } }
@@ -2260,6 +2288,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
             Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(LocalNexaAccent.current).clickable { onRunAgain() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Text("↻ Run again", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) { Text("Replay welcome", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { NexaBus.setStatus("Welcome replay is not available yet.") }); Text("Send feedback", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { onFeedback() }) }
+        }
     }
 }
 
