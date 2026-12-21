@@ -2,6 +2,11 @@ name: Build NEXA Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "android-native/**"
+      - ".github/workflows/android-apk.yml"
   push:
     branches: [main]
     paths:
@@ -14,6 +19,7 @@ permissions:
 jobs:
   debug:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,44 +31,52 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Download and verify pinned sherpa-onnx runtime
+        working-directory: android-native/app
+        run: |
+          set -euo pipefail
+          mkdir -p libs
+          curl --fail --location --retry 3 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar" \
+            --output libs/sherpa-onnx-2.0.4.aar
+          echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  libs/sherpa-onnx-2.0.4.aar" | sha256sum --check
+          test "$(stat -c%s libs/sherpa-onnx-2.0.4.aar)" = "58117176"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
+      - name: Run unit tests
+        working-directory: android-native
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build debug APK
         working-directory: android-native
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      # The release variant differs from debug by the signing config and the ProGuard files, so
-      # compiling it here proves proguard-rules.pro parses and the release sources build without
-      # waiting for the production gate. No keystore is supplied, so this stays unsigned.
-      - name: Compile the release variant (unsigned)
+      # Compile the unsigned release variant only; no release signing key is supplied.
+      - name: Compile release variant (unsigned)
         working-directory: android-native
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Report build facts
+      - name: Verify APK identity and native libraries
         run: |
+          set -euo pipefail
           APK=android-native/app/build/outputs/apk/debug/app-debug.apk
-          ls -l "$APK"
+          test -s "$APK"
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$BUILD_TOOLS/aapt2" dump badging "$APK" | head -3
-
-      - name: Verify wake engine binaries inside the APK
-        run: |
-          set -e
-          APK=android-native/app/build/outputs/apk/debug/app-debug.apk
-          unzip -l "$APK" | grep -E "lib/arm64-v8a/(libvosk|libjnidispatch)\.so"
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libvosk.so"
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libjnidispatch.so"
-          echo "--- resolved native dependencies ---"
-          gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath \
-            | grep -E "jna|vosk-android" | sort -u | head -5
+          echo "--- packaged arm64 native libraries ---"
+          unzip -Z1 "$APK" | grep -E '^lib/arm64-v8a/[^/]+\.so$' | sort
+          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/.*\.so$'
+          echo "--- resolved sherpa runtime dependency ---"
+          gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath | grep -i sherpa
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEXA-AI-debug-apk
+          name: NEXA-AI-debug-apk-api36
           path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
