@@ -115,6 +115,22 @@ class NexaSherpaModelPackStoreTest {
         assertFalse(File(packRoot, "staging").exists())
     }
 
+    @Test fun staleStagingSymlinkDoesNotDeleteFilesOutsidePackRoot() {
+        val packRoot = File(temp, "nexa-sherpa-pack")
+        assertTrue(packRoot.mkdirs())
+        val outside = File(temp, "outside-model-data")
+        assertTrue(outside.mkdir())
+        val sentinel = File(outside, "keep.txt").apply { writeText("do not delete") }
+        val staging = File(packRoot, "staging")
+        Files.createSymbolicLink(staging.toPath(), outside.toPath())
+
+        store { url -> FakeConnection(url, byteArrayOf()) }
+
+        assertTrue(sentinel.isFile)
+        assertTrue(sentinel.readText() == "do not delete")
+        assertFalse(Files.isSymbolicLink(staging.toPath()))
+    }
+
     @Test fun individualModelDigestMismatchNeverPromotesPack() {
         val files = payloads()
         val zip = archive(files)
