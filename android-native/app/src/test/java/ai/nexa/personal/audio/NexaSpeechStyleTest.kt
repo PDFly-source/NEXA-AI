@@ -20,6 +20,14 @@ class NexaSpeechStyleTest {
     }
 
     @Test
+    fun AssameseAndHindiSupportGentleCompanionPhrases() {
+        val assamese = NexaSpeechStyle.resolve("মই তোমাৰ লগত আছোঁ।", NexaSpeechDelivery.AUTO, "as-IN")
+        val hindi = NexaSpeechStyle.resolve("मैं तुम्हारे साथ हूँ।", NexaSpeechDelivery.AUTO, "hi-IN")
+        assertEquals(NexaSpeechMood.EMPATHETIC, assamese.mood)
+        assertEquals(NexaSpeechMood.EMPATHETIC, hindi.mood)
+    }
+
+    @Test
     fun greetingAndJoyCuesAreDetected() {
         assertEquals(
             NexaSpeechMood.GREETING,
