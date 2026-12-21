@@ -13,8 +13,8 @@ android {
         applicationId = "ai.nexa.personal"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10010
-        versionName = "1.1.0"
+        versionCode = 10011
+        versionName = "1.1.1"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
