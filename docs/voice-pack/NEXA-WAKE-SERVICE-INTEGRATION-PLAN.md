@@ -87,3 +87,39 @@ These are compile/unit/native compatibility gates only. APK packaging was not ru
 7. Only after those gates pass, request approval for the API 36 debug APK packaging step. Do not merge, sign/release, deploy, change secrets, or bypass the manual packaging gate.
 
 Status: integration remains incomplete. A successful compile is not an offline voice release.
+
+
+## Current-head revalidation — 2026-12-21 (`b543472b580986b3c7290d779fb229780ab159af`)
+
+This section supersedes every earlier status block in this document.
+
+### Changes now present in the production app module
+
+- Active-command fallback now attempts `NexaWhisperOfflineSession` after Gemini Live declines. It opens one `NexaAudio` capture at 16 kHz mono PCM16 and forwards each frame through `acceptPcmFrame`; completed transcripts are posted to the service main thread and routed to `handleCommand`.
+- The Whisper path is attempted only when `NexaVoiceModelStore.verifiedInstalledModel()` finds an installed model whose persisted sidecar manifest matches the exact model ID, immutable revision, HTTPS source URL, concrete license identifier, expected byte count, and SHA-256. A filename-only model is not trusted.
+- Model-store tests now cover manifest persistence, manifest mismatch, copied model without sidecar, checksum mismatch, truncation, redirect rejection, and oversized downloads.
+- Legacy Vosk passive wake has been disabled in `NexaWakeService.startPassive()`. The UI no longer offers the legacy Vosk archive downloader or treats its presence as multilingual readiness. When passive KWS is unavailable, users must start an active session with the mic control.
+- Whisper ASR and passive KWS are intentionally separate. A CTC ASR model or a Whisper model is not a low-power wake-word detector.
+
+### Important model research finding
+
+The pinned public source `voicute/onnx-wakeword` at revision `636b4ce0aab25f517590e074f8d5d616075593c3` documents support for Hindi and English, but its published language list does not include Assamese. The source repository code is MIT-licensed; custom trained model artifacts are separately generated/licensed and are not covered automatically by the engine's MIT license. Therefore it is not a verified Assamese+Hindi+English drop-in KWS pack. Do not add its Hindi demo model or an unreviewed custom model to the NEXA app as if it satisfied the multilingual requirement.
+
+### Exact CI status for the prior integration commit
+
+- NEXA CI #928 — success.
+- Whisper GGML compatibility #160 — success.
+- Sherpa-ONNX API compile spike #124 — success.
+
+These runs completed before the subsequent current-head model-store, KWS-disable, and UI cleanup commits. They do not verify the latest head. They also do not test acoustic recognition or a physical handset. API 36 APK packaging, artifact verification and upload were skipped by the explicit owner-approval gate.
+
+### Remaining release blockers
+
+1. Approve and pin a real multilingual Whisper GGML model artifact with a real upstream URL, immutable revision, exact byte size, SHA-256 and redistribution license. No production manifest is supplied or fabricated in this branch yet.
+2. Integrate a wake-word/KWS model that genuinely supports the required wake phrase and Assamese/Hindi/English requirements. The reviewed public Voicute candidate does not meet Assamese coverage; its custom-model licensing and artifact need separate review.
+3. Add production-service tests for PCM forwarding, exactly-once transcript routing, stale callback rejection, teardown during inference, watchdog behavior, and no competing microphone owners. Existing session tests use a fake engine and do not prove service-level acoustic recognition.
+4. Run recorded/consented real Assamese, Hindi, English and code-switch speech tests, then airplane-mode tests and measure WER/CER, false/missed wake rate, latency, RAM, thermal behavior and battery drain.
+5. Run physical Android 16 QA on the target Infinix handset, including background restrictions, screen-off capture, permission revocation, reboot/resume, and audio route changes.
+6. Only after the above gates pass, request the explicit owner approval needed for a fresh API 36 debug APK build and artifact verification.
+
+Status: **partial integration only; not a complete offline multilingual voice release.** PR remains draft/open. No merge, production deployment, secret change, release signing or APK packaging was performed.
