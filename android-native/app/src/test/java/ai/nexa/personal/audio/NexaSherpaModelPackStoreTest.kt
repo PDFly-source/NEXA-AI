@@ -95,6 +95,44 @@ class NexaSherpaModelPackStoreTest {
         }
     }
 
+
+    @Test fun interruptedPromotionRestoresPreviousPackOnNextStoreOpen() {
+        val files = payloads()
+        val zip = archive(files)
+        val manifest = manifest(files, zip)
+        val firstStore = store { url -> FakeConnection(url, zip) }
+        val active = firstStore.install(manifest)
+        val packRoot = File(temp, "nexa-sherpa-pack")
+        val backup = File(packRoot, "previous")
+        assertTrue(active.renameTo(backup))
+        assertTrue(File(packRoot, "staging").mkdir())
+
+        val recovered = store { url -> FakeConnection(url, zip) }
+
+        assertTrue(recovered.isReady(manifest))
+        files.forEach { (path, bytes) -> assertArrayEquals(bytes, File(packRoot, "active/$path").readBytes()) }
+        assertFalse(backup.exists())
+        assertFalse(File(packRoot, "staging").exists())
+    }
+
+    @Test fun individualModelDigestMismatchNeverPromotesPack() {
+        val files = payloads()
+        val zip = archive(files)
+        val valid = manifest(files, zip)
+        val altered = valid.copy(files = valid.files.map { entry ->
+            if (entry.path == "hi/model.int8.onnx") entry.copy(sha256 = "f".repeat(64)) else entry
+        })
+        val store = store { url -> FakeConnection(url, zip) }
+
+        try {
+            store.install(altered)
+            throw AssertionError("Expected per-file digest rejection")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("SHA-256 mismatch"))
+        }
+        assertFalse(File(temp, "nexa-sherpa-pack/active").exists())
+    }
+
     private fun store(factory: (URL) -> HttpURLConnection) = NexaSherpaModelPackStore(temp, factory)
 
     private fun payloads(): Map<String, ByteArray> = linkedMapOf(
