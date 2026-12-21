@@ -21,6 +21,13 @@ class NexaTtsChunkTest {
     }
 
     @Test
+    fun dandaAndQuestionMarksReceiveConversationPauses() {
+        assertTrue(NexaTts.pauseAfter("নমস্কাৰ।") >= 200L)
+        assertTrue(NexaTts.pauseAfter("ठीक है।") >= 200L)
+        assertTrue(NexaTts.pauseAfter("Are you okay?") >= 200L)
+    }
+
+    @Test
     fun longSentencesRemainBounded() {
         val chunks = NexaTts.chunk("word ".repeat(100))
         assertTrue(chunks.size > 1)
