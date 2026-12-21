@@ -8,14 +8,14 @@ import java.io.File
  * This runtime is deliberately not wired into NexaWakeService yet. The model artifact,
  * wake/command routing, lifecycle policy, and device performance gates remain separate work.
  */
-class NexaWhisperRuntime : AutoCloseable {
+class NexaWhisperRuntime : NexaWhisperEngine {
     private var nativeHandle: Long = 0L
 
     val isLoaded: Boolean
         @Synchronized get() = nativeHandle != 0L
 
     @Synchronized
-    fun load(modelFile: File) {
+    override fun load(modelFile: File) {
         require(modelFile.isFile && modelFile.canRead()) { "Whisper model file is unavailable" }
         if (nativeHandle != 0L) return
         nativeHandle = nativeCreate(modelFile.absolutePath)
@@ -27,7 +27,7 @@ class NexaWhisperRuntime : AutoCloseable {
      * detection or an explicit supported language code. Calls are serialized natively.
      */
     @Synchronized
-    fun transcribe(pcm16kMono: ShortArray, language: String = "auto"): String {
+    override fun transcribe(pcm16kMono: ShortArray, language: String): String {
         check(nativeHandle != 0L) { "Whisper model has not been loaded" }
         require(pcm16kMono.isNotEmpty()) { "Audio utterance is empty" }
         require(pcm16kMono.size <= MAX_SAMPLES) { "Audio utterance exceeds 30 seconds" }
