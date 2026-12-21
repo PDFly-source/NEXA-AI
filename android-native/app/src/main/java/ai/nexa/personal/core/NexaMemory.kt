@@ -11,15 +11,71 @@ import android.util.Log
  * Contact numbers are resolved here, on the phone, and never placed in a model request.
  */
 class NexaMemory private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB, null, 1) {
+    SQLiteOpenHelper(context.applicationContext, DB, null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS aliases (name TEXT PRIMARY KEY, target TEXT NOT NULL, at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS learned_preferences (name TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = onCreate(db)
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Additive migration: preserve existing turns, facts and aliases.
+        if (oldVersion < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS learned_preferences (name TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)")
+        }
+    }
+
+    fun factsList(): List<Pair<String, String>> = readPairs("facts")
+
+    fun learnedPreferences(): List<Pair<String, String>> = readPairs("learned_preferences")
+
+    private fun readPairs(table: String): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        if (table != "facts" && table != "learned_preferences") return out
+        try {
+            readableDatabase.rawQuery("SELECT name, body FROM $table ORDER BY at DESC", null).use { cursor ->
+                while (cursor.moveToNext()) out.add(cursor.getString(0) to cursor.getString(1))
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "readPairs failed for $table", e)
+        }
+        return out
+    }
+
+    fun updateFact(name: String, value: String): Boolean = updatePair("facts", name, value)
+
+    fun updateLearnedPreference(name: String, value: String): Boolean =
+        updatePair("learned_preferences", name, value)
+
+    private fun updatePair(table: String, name: String, value: String): Boolean {
+        if ((table != "facts" && table != "learned_preferences") || name.isBlank() || value.isBlank()) return false
+        return try {
+            val values = ContentValues().apply {
+                put("body", value.trim())
+                put("at", System.currentTimeMillis())
+            }
+            writableDatabase.update(table, values, "name = ?", arrayOf(name.trim().lowercase())) > 0
+        } catch (e: Exception) {
+            Log.w(TAG, "updatePair failed for $table", e)
+            false
+        }
+    }
+
+    fun deleteFact(name: String): Boolean = deletePair("facts", name)
+
+    fun deleteLearnedPreference(name: String): Boolean = deletePair("learned_preferences", name)
+
+    private fun deletePair(table: String, name: String): Boolean {
+        if ((table != "facts" && table != "learned_preferences") || name.isBlank()) return false
+        return try {
+            writableDatabase.delete(table, "name = ?", arrayOf(name.trim().lowercase())) > 0
+        } catch (e: Exception) {
+            Log.w(TAG, "deletePair failed for $table", e)
+            false
+        }
+    }
 
     fun addTurn(role: String, body: String) {
         val text = body.trim().take(2000)
@@ -155,6 +211,7 @@ class NexaMemory private constructor(context: Context) :
             db.delete("turns", null, null)
             db.delete("facts", null, null)
             db.delete("aliases", null, null)
+            db.delete("learned_preferences", null, null)
         } catch (e: Exception) {
             Log.w(TAG, "clearAll failed", e)
         }
