@@ -44,7 +44,12 @@ class DatasetPreflightTest(unittest.TestCase):
             "consent_scope": "kws_research_and_training",
         }
 
-    def write_rows(self, rows):
+    def write_rows(self, rows, complete_splits=True):
+        if complete_splits:
+            present = {row["split"] for row in rows}
+            for split in ("train", "validation", "test"):
+                if split not in present:
+                    rows.append(self.add_clip(f"filler-{split}", "und", split, f"filler-{split}", cls="silence"))
         with (self.root / "metadata" / "clips.csv").open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=FIELDS)
             writer.writeheader()
@@ -79,6 +84,21 @@ class DatasetPreflightTest(unittest.TestCase):
         row["consent_scope"] = "app_microphone_permission"
         self.write_rows([row])
         with self.assertRaisesRegex(DatasetError, "explicit KWS training consent"):
+            validate(self.root, {"as"})
+
+    def test_rejects_duplicate_audio_content(self):
+        first = self.add_clip("p0", "as", "train", "speaker-0")
+        second = self.add_clip("p1", "hi", "validation", "speaker-1")
+        # Distinct IDs and speakers must not disguise the same underlying recording.
+        (self.root / "audio" / "p1.wav").write_bytes((self.root / "audio" / "p0.wav").read_bytes())
+        second["sha256"] = hashlib.sha256((self.root / "audio" / "p1.wav").read_bytes()).hexdigest()
+        self.write_rows([first, second, self.add_clip("p2", "en", "test", "speaker-2")])
+        with self.assertRaisesRegex(DatasetError, "duplicate audio content"):
+            validate(self.root, {"as", "hi", "en"})
+
+    def test_rejects_missing_required_split(self):
+        self.write_rows([self.add_clip("p0", "as", "train", "speaker-0")], complete_splits=False)
+        with self.assertRaisesRegex(DatasetError, "must contain train, validation and test"):
             validate(self.root, {"as"})
 
     def test_rejects_audio_digest_mismatch(self):
