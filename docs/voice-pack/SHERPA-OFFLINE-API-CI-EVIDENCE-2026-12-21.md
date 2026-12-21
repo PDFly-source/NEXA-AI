@@ -24,6 +24,22 @@ This proves that the isolated Kotlin adapter compiles against the pinned AAR and
 
 The spike does not open a microphone and is not wired to `NexaWakeService`. The production app still has its existing wake/recognition path. No model weights, model manifest, or downloader are approved by this result.
 
+## Latest PR-head CI evidence (2026-12-21)
+
+The current PR #48 head `b9750a9439f66d6b51922ad81d10f6d5b4e28a1a` completed all three relevant workflows successfully:
+
+- [NEXA CI run 50719242684](https://github.com/PDFly-source/NEXA-AI/actions/runs/50719242684): `android-debug-build`, `Whisper Android arm64 shared-GGML compile and link`, and `native-guards` — all success.
+- [Sherpa API compile spike run 50719242645](https://github.com/PDFly-source/NEXA-AI/actions/runs/50719242645): `compile-sherpa-api` — success.
+- [Whisper GGML compatibility run 50719242653](https://github.com/PDFly-source/NEXA-AI/actions/runs/50719242653): Android arm64 shared-GGML compile and link — success.
+
+The NEXA CI run uploaded a **debug-only** artifact:
+- Artifact: `nexa-native-debug-378017e40985b32fb8c054c7e5bd1759001f01f4`
+- Size: 19,179,927 bytes
+- Artifact SHA-256: `38f2ffc4a00b3130e9358c2cca0f7c86668a3e512ad64ecd14a9928809a78957`
+- Retention expiry reported by GitHub: 2026-12-28.
+
+These results establish build/compile/test gates only. They do not establish successful model inference, multilingual accuracy, airplane-mode behavior, or physical Android 16 performance. The artifact is not a signed release APK.
+
 ## Next gates
 
 1. Obtain and independently verify the exact Omnilingual archive and extracted model/token file hashes, sizes, immutable revision, and license notices.
