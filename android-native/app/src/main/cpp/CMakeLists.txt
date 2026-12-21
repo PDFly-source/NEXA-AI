@@ -39,7 +39,7 @@ set(WHISPER_CURL OFF CACHE BOOL "" FORCE)
 
 # Use the exact source checkout supplied by CI/developer setup. This avoids
 # nested FetchContent git clones, which can fail under GitHub Actions credentials.
-set(WHISPER_CPP_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../.deps/whisper.cpp")
+set(WHISPER_CPP_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../../.deps/whisper.cpp")
 if(NOT EXISTS "${WHISPER_CPP_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Pinned whisper.cpp source missing at ${WHISPER_CPP_DIR}. Check out the pinned source into .deps/whisper.cpp before configuring.")
 endif()
