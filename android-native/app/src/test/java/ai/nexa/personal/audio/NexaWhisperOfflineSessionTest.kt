@@ -92,6 +92,34 @@ class NexaWhisperOfflineSessionTest {
     }
 
     @Test
+    fun copiesAudioRecordBufferBeforeTheNextReadReusesIt() {
+        val engine = FakeEngine()
+        val transcriptLatch = CountDownLatch(1)
+        val session = NexaWhisperOfflineSession(
+            modelFile = File("verified-model.ggml"),
+            language = "as",
+            runtime = engine,
+            onTranscript = { transcriptLatch.countDown() }
+        )
+        val reusedAudioRecordBuffer = voicedFrame()
+
+        assertTrue(session.start())
+        repeat(8) {
+            reusedAudioRecordBuffer.fill(10_000)
+            session.acceptPcmFrame(reusedAudioRecordBuffer, 320)
+            // Simulate AudioRecord reusing its frame array immediately after callback return.
+            reusedAudioRecordBuffer.fill(0)
+        }
+        repeat(24) { session.acceptPcmFrame(ShortArray(320), 320) }
+
+        assertTrue("Copied speech frames should survive buffer reuse",
+            transcriptLatch.await(3, TimeUnit.SECONDS))
+        assertTrue("The utterance should contain the original voiced samples",
+            engine.lastSampleCount.get() >= 8 * 320)
+        session.close()
+    }
+
+    @Test
     fun modelLoadFailureClosesRuntimeAndDoesNotAcceptPcm() {
         val engine = FakeEngine(loadFailure = IllegalStateException("model unavailable"))
         val session = NexaWhisperOfflineSession(
