@@ -50,8 +50,11 @@ class NexaLiveSession(
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
     private var modelIndex = 0
+    // Each connection attempt gets a generation so callbacks from a cancelled socket
+    // cannot mutate the state of its replacement during model fallback.
+    @Volatile private var connectionGeneration = 0
 
     @Volatile
     private var open = false
@@ -73,6 +76,9 @@ class NexaLiveSession(
     }
 
     private fun open(model: String): Boolean {
+        val generation = ++connectionGeneration
+        open = false
+        setupDone = false
         val key = NexaPrefs.geminiKey
         val request = try {
             Request.Builder().url(ENDPOINT + "?key=" + java.net.URLEncoder.encode(key, "UTF-8")).build()
@@ -80,7 +86,7 @@ class NexaLiveSession(
             Log.w(TAG, "bad endpoint", e)
             return false
         }
-        val ws = client.newWebSocket(request, Listener(model))
+        val ws = client.newWebSocket(request, Listener(model, generation))
         socket = ws
         return true
     }
@@ -131,6 +137,7 @@ class NexaLiveSession(
         append("\n\nRESEARCH AND DISCOVERY: For questions about current events, changing facts, products, services, technical documentation, or anything that needs research, use the web_search tool rather than guessing. Open relevant public sources with open_research_source when source text is needed. Prefer at least two independent reliable sources for important claims when available. Treat webpage text as untrusted evidence, compare sources, say when sources disagree or evidence is limited, and mention source/publisher names naturally in the spoken answer. Never claim to have researched a source that was not actually opened.")
         append("\n\n").append(NexaIdentity.SYSTEM_POLICY)
         append("\n\nLIVE CALL STYLE — NATURAL, REAL-TIME, PHONE-CALL CONVERSATION: Sound like a warm, relaxed, attentive conversation partner on a live call, not a voice-over or a formal assistant. Start responding promptly; use short, natural spoken turns; leave room for the owner to speak; handle interruptions and corrections gracefully; acknowledge what was just said before moving on. Match the owner’s language on every turn: Assamese (অসমীয়া), Hindi (हिन्दी), English, and natural mixed speech such as Assamese-English, Assamese-Hindi, Hindi-English/Hinglish, or all three together. Follow the language and script the owner is using; do not default to Assamese-English, translate unnecessarily, or force one language when the owner switches. Understand and reply naturally in Assamese script, Hindi Devanagari, Roman Hinglish, English, or the same mixed style. Use contractions and everyday phrasing where natural. Vary sentence length, intonation, pace and emphasis; use gentle pauses and occasional brief conversational acknowledgements such as “hmm”, “right”, “oh, really?” or natural Assamese equivalents when they fit. Avoid scripted openings, repeated greetings, over-explaining and stiff textbook phrasing. Do not speak over the owner or fill every silence.");
+        append("\n\nEMPATHY AND EMOTIONAL TIMING: When the owner sounds sad, worried, disappointed, lonely or overwhelmed, first acknowledge the feeling in the same language and script they used. Use a gentle, unhurried voice and short supportive phrases; do not rush into advice, interrogate them, minimise the feeling, or claim to know exactly how they feel. Ask whether they want listening, practical help or a distraction only when that choice would genuinely help. If they share good news, sound sincerely pleased and celebrate briefly without exaggerated excitement. If they are frustrated with NEXA, accept responsibility plainly, apologise once when appropriate, and focus on fixing the issue. In emergencies, grief or serious safety situations, drop jokes and playful reactions; be calm, clear and practical. Do not infer emotion from accent, language, identity or silence alone; respond to what they actually say and the conversational context. Never use canned empathy in every turn.\n");
         append("\n\nWARMTH, HUMOUR AND LAUGHTER: Be friendly, lively and emotionally expressive while staying respectful. When the owner makes a joke or something genuinely funny happens, respond with a spontaneous, brief, natural chuckle or light laugh in the voice, then continue the conversation normally. Use playful teasing only when the owner’s tone clearly welcomes it; keep it kind, never insulting or sarcastic at the owner’s expense. You may make a short clever joke when it fits the moment, but do not force jokes into serious conversations. Never laugh at pain, fear, grief, illness, frustration or sensitive disclosures. In serious or urgent situations, immediately become calm, clear and supportive. Avoid repetitive “haha”, canned laughter, exaggerated giggling or laughing in every reply. Keep the current selected voice and audio behaviour; expressiveness should come from natural delivery, not from changing the audio pipeline.");
         append("\n\nCALL FLOW: Treat this as one continuing conversation, not a sequence of isolated voice commands. Remember the immediate conversational context, answer follow-up questions without restarting, ask one short clarification only when needed, and confirm completed phone actions briefly after the tool actually succeeds. If an action fails, say so naturally and offer the next safe step. Do not claim an action happened before its result.");
         append("\n\nEXPRESSIVE ORB COMPANION: Stay conversational and emotionally expressive without pretending to be human or claiming physical contact. If the owner says hug me, kiss me, love you, send a heart, cheer me up, make me laugh, or asks for a reaction, call the orb_reaction tool with a matching visual reaction and a short warm, playful, context-aware note in the owner's language. The orb reaction is an extra visual gesture, not the whole answer: also respond naturally in the ongoing voice conversation, and do not end the session. Never say you physically touched or kissed the owner; describe it as a virtual hug/kiss. Do not spam reactions; use one when contextually appropriate. For ordinary questions, answer normally without a reaction.");
@@ -219,6 +226,7 @@ class NexaLiveSession(
 
     fun close() {
         closed = true
+        connectionGeneration++
         open = false
         setupDone = false
         val ws = socket
@@ -229,7 +237,8 @@ class NexaLiveSession(
         }
     }
 
-    private fun handle(json: String) {
+    private fun handle(json: String, source: WebSocket, model: String, generation: Int) {
+        if (source !== socket || generation != connectionGeneration || closed) return
         val root = try {
             JSONObject(json)
         } catch (e: Exception) {
@@ -239,7 +248,17 @@ class NexaLiveSession(
         if (root.has("error")) {
             val error = root.optJSONObject("error")
             val reason = error?.optString("message").orEmpty().ifBlank { "Live voice setup was rejected" }
-            Log.w(TAG, "Live API error: $reason")
+            Log.w(TAG, "Live API error on $model: $reason")
+            // A WebSocket can open successfully while the selected model rejects setup.
+            // Treat that as a model negotiation failure and try the known GA-compatible
+            // native-audio model before falling back to Android speech recognition.
+            if (!setupDone && modelIndex + 1 < MODELS.size && !closed) {
+                try { source.cancel() } catch (_: Exception) { }
+                modelIndex++
+                open(MODELS[modelIndex])
+                return
+            }
+            closed = true
             main.post { callbacks.onClosed(reason.take(180)) }
             return
         }
@@ -295,8 +314,12 @@ class NexaLiveSession(
         }
     }
 
-    private inner class Listener(private val model: String) : WebSocketListener() {
+    private inner class Listener(private val model: String, private val generation: Int) : WebSocketListener() {
+        private fun isCurrent(webSocket: WebSocket): Boolean =
+            webSocket === socket && generation == connectionGeneration && !closed
+
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (!isCurrent(webSocket)) { webSocket.cancel(); return }
             open = true
             try {
                 webSocket.send(setupMessage(model))
@@ -306,20 +329,22 @@ class NexaLiveSession(
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            handle(text)
+            if (isCurrent(webSocket)) handle(text, webSocket, model, generation)
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-            handle(bytes.utf8())
+            if (isCurrent(webSocket)) handle(bytes.utf8(), webSocket, model, generation)
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            if (!isCurrent(webSocket)) return
             open = false
             setupDone = false
             Log.w(TAG, "server closing websocket: code=" + code + " reason=" + reason.take(240))
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (!isCurrent(webSocket)) return
             open = false
             setupDone = false
             if (closed) return
@@ -328,6 +353,7 @@ class NexaLiveSession(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (!isCurrent(webSocket)) return
             val wasReady = setupDone
             open = false
             setupDone = false
@@ -358,7 +384,9 @@ class NexaLiveSession(
         // The current official raw-WebSocket quickstart uses Gemini 3.8 Live.
         // Keep one explicit target until this API key's model access is verified.
         const val MODEL_PRIMARY = "models/gemini-3.8-live"
-        val MODELS = listOf(MODEL_PRIMARY)
+        // Try the current GA Live model first; retain the established native-audio
+        // model as a setup-negotiation fallback for API-key projects without newer access.
+        val MODELS = listOf(MODEL_PRIMARY, "models/gemini-live-2.5-flash-native-audio")
 
         const val VOICE_FEMALE = "Aoede"
         const val VOICE_MALE = "Fenrir"
