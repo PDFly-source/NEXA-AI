@@ -26,6 +26,9 @@ CLASSES = {"positive_wake", "hard_negative", "silence", "playback_echo"}
 SPLITS = {"train", "validation", "test"}
 CONSENT_SCOPE = "kws_research_and_training"
 CONSENT_COLUMNS = {"consent_record_id", "speaker_id", "consent_scope", "status", "revocable"}
+# Keep this allowlist narrow. Add another source only after documenting and
+# reviewing its specific usage rights; arbitrary non-empty strings are unsafe.
+ALLOWED_SOURCE_LICENSES = {"consented-volunteer"}
 
 
 class DatasetError(ValueError):
@@ -119,7 +122,12 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
         need("session_id")
         need("phrase_variant")
         need("consent_record_id")
-        need("source_license")
+        source_license = need("source_license")
+        if source_license not in ALLOWED_SOURCE_LICENSES:
+            raise DatasetError(
+                f"Row {row_number}: unreviewed source_license {source_license!r}; "
+                "allowed values are: " + ", ".join(sorted(ALLOWED_SOURCE_LICENSES)) + "."
+            )
         if need("consent_scope") != CONSENT_SCOPE:
             raise DatasetError(f"Row {row_number}: explicit KWS training consent is required.")
         consent_id = need("consent_record_id")
