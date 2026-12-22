@@ -26,6 +26,9 @@ CLASSES = {"positive_wake", "hard_negative", "silence", "playback_echo"}
 SPLITS = {"train", "validation", "test"}
 CONSENT_SCOPE = "kws_research_and_training"
 CONSENT_COLUMNS = {"consent_record_id", "speaker_id", "consent_scope", "status", "revocable"}
+# Keep this allowlist narrow. Add another source only after documenting and
+# reviewing its specific usage rights; arbitrary non-empty strings are unsafe.
+ALLOWED_SOURCE_LICENSES = {"consented-volunteer"}
 
 
 class DatasetError(ValueError):
@@ -75,6 +78,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     seen_ids: set[str] = set()
     seen_audio_digests: dict[str, str] = {}
     speaker_splits: dict[str, set[str]] = defaultdict(set)
+    session_splits: dict[str, set[str]] = defaultdict(set)
     counts = Counter()
     positive_languages: set[str] = set()
     positive_languages_by_split: dict[str, set[str]] = defaultdict(set)
@@ -116,10 +120,16 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
 
         speaker = need("speaker_id")
         speaker_splits[speaker].add(split)
-        need("session_id")
+        session_id = need("session_id")
+        session_splits[session_id].add(split)
         need("phrase_variant")
         need("consent_record_id")
-        need("source_license")
+        source_license = need("source_license")
+        if source_license not in ALLOWED_SOURCE_LICENSES:
+            raise DatasetError(
+                f"Row {row_number}: unreviewed source_license {source_license!r}; "
+                "allowed values are: " + ", ".join(sorted(ALLOWED_SOURCE_LICENSES)) + "."
+            )
         if need("consent_scope") != CONSENT_SCOPE:
             raise DatasetError(f"Row {row_number}: explicit KWS training consent is required.")
         consent_id = need("consent_record_id")
@@ -180,6 +190,9 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     leaked = sorted(speaker for speaker, splits in speaker_splits.items() if len(splits) != 1)
     if leaked:
         raise DatasetError("Speaker leakage across splits: " + ", ".join(leaked[:10]))
+    leaked_sessions = sorted(session for session, splits in session_splits.items() if len(splits) != 1)
+    if leaked_sessions:
+        raise DatasetError("Session leakage across splits: " + ", ".join(leaked_sessions[:10]))
 
     missing_languages = required_languages - positive_languages
     if missing_languages:
@@ -209,6 +222,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     return {
         "clips": len(rows),
         "speakers": len(speaker_splits),
+        "sessions": len(session_splits),
         "positive_languages": sorted(positive_languages),
         "coverage": [
             {

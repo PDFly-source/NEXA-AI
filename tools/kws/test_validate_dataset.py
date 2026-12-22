@@ -175,5 +175,38 @@ class DatasetPreflightTest(unittest.TestCase):
             validate(self.root, {"as"})
 
 
+    def test_rejects_session_leakage(self):
+        rows = [
+            self.add_clip("p0", "as", "train", "speaker-0"),
+            self.add_clip("p1", "hi", "validation", "speaker-1"),
+            self.add_clip("p2", "en", "test", "speaker-2"),
+        ]
+        rows[1]["session_id"] = rows[0]["session_id"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(DatasetError, "Session leakage"):
+            validate(self.root, {"as", "hi", "en"})
+
+
+    def test_rejects_unreviewed_source_provenance(self):
+        row = self.add_clip("p0", "as", "train", "speaker-0")
+        row["source_license"] = "unknown-public-dataset-license"
+        self.write_rows([row])
+        with self.assertRaisesRegex(DatasetError, "unreviewed source_license"):
+            validate(self.root, {"as"})
+
+    def test_rejects_duplicate_consent_record_ids(self):
+        rows = [
+            self.add_clip("p0", "as", "train", "speaker-0"),
+            self.add_clip("p1", "hi", "validation", "speaker-1"),
+        ]
+        self.write_rows(rows)
+        consent_path = self.root / "metadata" / "consents.csv"
+        with consent_path.open("a", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["consent-speaker-0", "speaker-0", "kws_research_and_training", "granted", "true"])
+        with self.assertRaisesRegex(DatasetError, "duplicate consent_record_id"):
+            validate(self.root, {"as"})
+
+
 if __name__ == "__main__":
     unittest.main()
