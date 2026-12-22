@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexa.invalid/schemas/voice-pack-manifest.schema.json",
+  "title": "NEXA verified voice-pack manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "model_id",
+    "model_revision",
+    "languages",
+    "artifact",
+    "license",
+    "runtime",
+    "input",
+    "output",
+    "provenance",
+    "evaluation"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "languages": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 3,
+      "items": {
+        "enum": [
+          "as",
+          "hi",
+          "en"
+        ]
+      },
+      "allOf": [
+        {
+          "contains": {
+            "const": "as"
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "const": "hi"
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "const": "en"
+          },
+          "minContains": 1
+        }
+      ]
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "bytes",
+        "sha256",
+        "format"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "format": {
+          "const": "onnx"
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spdx_id",
+        "license_url"
+      ],
+      "properties": {
+        "spdx_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "engine_version",
+        "onnx_opset",
+        "abi"
+      ],
+      "properties": {
+        "engine": {
+          "enum": [
+            "onnxruntime"
+          ]
+        },
+        "engine_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "onnx_opset": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "abi": {
+          "enum": [
+            "arm64-v8a"
+          ]
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sample_rate_hz",
+        "channels",
+        "encoding",
+        "frame_samples",
+        "feature_contract"
+      ],
+      "properties": {
+        "sample_rate_hz": {
+          "const": 16000
+        },
+        "channels": {
+          "const": 1
+        },
+        "encoding": {
+          "const": "pcm_s16le"
+        },
+        "frame_samples": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "feature_contract": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tensor_name",
+        "semantics",
+        "threshold"
+      ],
+      "properties": {
+        "tensor_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "semantics": {
+          "const": "wake_probability"
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_repository",
+        "source_revision",
+        "dataset_manifest_sha256",
+        "consent_review"
+      ],
+      "properties": {
+        "source_repository": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "source_revision": {
+          "type": "string",
+          "minLength": 7
+        },
+        "dataset_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "consent_review": {
+          "const": "approved"
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report_url",
+        "per_language_metrics",
+        "device_tested"
+      ],
+      "properties": {
+        "report_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "per_language_metrics": {
+          "type": "object",
+          "required": [
+            "as",
+            "hi",
+            "en"
+          ],
+          "properties": {
+            "as": {
+              "$ref": "#/$defs/metrics"
+            },
+            "hi": {
+              "$ref": "#/$defs/metrics"
+            },
+            "en": {
+              "$ref": "#/$defs/metrics"
+            }
+          },
+          "additionalProperties": false
+        },
+        "device_tested": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "metrics": {
+      "type": "object",
+      "required": [
+        "recall",
+        "false_accepts_per_hour",
+        "test_speakers"
+      ],
+      "properties": {
+        "recall": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "false_accepts_per_hour": {
+          "type": "number",
+          "minimum": 0
+        },
+        "test_speakers": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

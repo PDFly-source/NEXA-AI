@@ -70,7 +70,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var state: NexaState = NexaState.PASSIVE_WAKE
     private var muted = false
     private var passiveRunning = false
-    private var bargeFrames = 0
+    private val bargeGate = NexaBargeInGate()
+    private val liveBargeGate = NexaBargeInGate()
     private var speechStartedAt = 0L
     private var startedAt = 0L
 
@@ -593,25 +594,37 @@ class NexaWakeService : Service(), NexaBubble.Host {
     /** Barge-in: the owner talking over NEXA stops the answer and starts a new turn. */
     private fun startBargeMonitor() {
         stopBargeMonitor()
-        bargeFrames = 0
-        val audio = NexaAudio(onRms = { level ->
-            if (System.currentTimeMillis() - speechStartedAt < BARGE_GRACE_MS) return@NexaAudio
-            if (level >= BARGE_RMS) {
-                bargeFrames++
-                if (bargeFrames >= BARGE_FRAMES) {
-                    bargeFrames = 0
+        bargeGate.reset()
+        // Use the communication capture path while TTS is playing. VOICE_RECOGNITION
+        // does not consistently enable the device AEC path on Android/OEM builds, so
+        // the phone speaker can be mistaken for the owner's voice and repeatedly cut
+        // NEXA off. Keep this capture short-frame and AEC/NS-enabled.
+        ensureAudioRoute()
+        val audio = NexaAudio(
+            onRms = { level ->
+                if (state != NexaState.SPEAKING_WITH_BARGE_IN) {
+                    bargeGate.reset()
+                    return@NexaAudio
+                }
+                val elapsed = System.currentTimeMillis() - speechStartedAt
+                if (bargeGate.accept(level, elapsed)) {
                     main.post {
                         if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
+                            stopBargeMonitor()
                             tts?.stop()
                             startListening()
                         }
                     }
                 }
-            } else {
-                bargeFrames = 0
-            }
-        })
-        if (audio.start()) bargeAudio = audio
+            },
+            source = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            frameSamples = LIVE_FRAME_SAMPLES
+        )
+        if (audio.start()) {
+            bargeAudio = audio
+        } else {
+            NexaBus.setStatus("Voice playback active; hands-free interruption unavailable on this audio route")
+        }
     }
 
     private fun stopBargeMonitor() {
@@ -742,6 +755,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         // initial path after setupComplete; ending an empty stream here can consume the turn.
         liveAudio?.let { stopLiveMic() }
         liveFrames = 0
+        liveBargeGate.reset()
         vad.reset()
         val mic = NexaAudio(
             onRms = { level ->
@@ -749,9 +763,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
                     // Local barge-in: the server also sends interrupted, but the mic must stop
                     // the speaker the instant the owner talks over NEXA.
-                    if (level >= BARGE_RMS) liveFrames++ else liveFrames = 0
-                    if (liveFrames >= 3) {
-                        liveFrames = 0
+                    val elapsed = System.currentTimeMillis() - speechStartedAt
+                    if (liveBargeGate.accept(level, elapsed)) {
                         main.post {
                             playback?.flushNow()
                             setState(NexaState.ACTIVE_LISTENING)
@@ -921,9 +934,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
         const val HANDOFF_GAP_MS = 150L
         const val FOLLOWUP_MS = 4000L
         private const val LISTEN_TIMEOUT_MS = 12000L
-        private const val BARGE_GRACE_MS = 400L
-        private const val BARGE_RMS = 0.42f
-        private const val BARGE_FRAMES = 5
+        // Conservative barge-in gate: 20 ms frames, sustained owner speech required.
+        // A short loud speaker echo or transient must not cut off NEXA's own response.
+        private const val BARGE_GRACE_MS = 900L
+        private const val BARGE_RMS = 0.65f
+        private const val BARGE_FRAMES = 12
         private const val LIVE_SETUP_TIMEOUT_MS = 12000L
         /** Keep a call-style duplex session open between short pauses in natural conversation. */
         private const val LIVE_FOLLOWUP_MS = 30000L

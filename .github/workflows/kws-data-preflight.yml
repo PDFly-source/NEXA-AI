@@ -1,0 +1,42 @@
+name: NEXA KWS dataset preflight
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, fix/nexa-voice-glass-ui-followup-20261221]
+    paths:
+      - "tools/kws/**"
+      - "docs/voice-pack/**"
+      - ".github/workflows/kws-data-preflight.yml"
+  push:
+    branches: [main, fix/android16-qa-barge-in-echo-20261221]
+    paths:
+      - "tools/kws/**"
+      - "docs/voice-pack/**"
+      - ".github/workflows/kws-data-preflight.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dataset-preflight-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pipeline test dependencies
+        run: python -m pip install --disable-pip-version-check PyYAML numpy scipy soundfile
+      - name: Run KWS dataset and NanoWakeWord pipeline unit tests
+        run: python -m unittest discover -s tools/kws -p 'test_*.py' -v
+      - name: Verify no raw voice dataset is committed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files 'tools/kws/**/*.wav' 'tools/kws/**/*.mp3' 'dataset/**/*.wav' 'dataset/**/*.mp3' | grep -q .; then
+            echo "Raw voice recordings must not be committed to the repository." >&2
+            exit 1
+          fi
+          echo "No raw voice recordings tracked in the checked paths."

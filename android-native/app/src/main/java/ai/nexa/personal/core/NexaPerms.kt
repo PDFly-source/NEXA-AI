@@ -111,7 +111,13 @@ object NexaPerms {
         val intent = when (id) {
             "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
             "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            "battery" -> if (Build.VERSION.SDK_INT >= 23) {
+                // Open the app-specific exemption confirmation, not the generic battery list.
+                // Android still requires the user to approve the system dialog.
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+            }
             "notif_access" -> Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
             "exact" -> if (Build.VERSION.SDK_INT >= 31)
                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))
@@ -133,15 +139,26 @@ object NexaPerms {
 
     fun openNotificationAccess(ctx: Context) = open(ctx, Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
 
-    fun openBattery(ctx: Context) = open(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    fun openBattery(ctx: Context) = fix(ctx, "battery")
 
     fun openAppInfo(ctx: Context) = open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
 
     private fun open(ctx: Context, intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
+            return
         } catch (_: Exception) {
+            // OEM Android builds sometimes omit or reject a narrow Settings action.
+            // Fall back to this app's system details page rather than making Fix a no-op.
+        }
+        try {
+            ctx.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            // The system settings app itself is unavailable; do not crash the permission screen.
         }
     }
 }

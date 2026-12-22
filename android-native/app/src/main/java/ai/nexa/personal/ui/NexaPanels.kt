@@ -128,16 +128,19 @@ private fun NexaGlassColorWash(modifier: Modifier = Modifier) {
                 .background(Brush.radialGradient(listOf(accent.copy(alpha = .62f), accent.copy(alpha = .16f), Color.Transparent)))
                 .blur(76.dp)
         )
+        // Keep every glass bloom tied to the same live accent as the orb.
+        // Fixed cyan/blue/green washes made Profile & Memory look permanently green
+        // even while the owner cycled the orb palette.
         Box(
             Modifier.align(Alignment.BottomEnd).offset(x = 118.dp, y = 96.dp).size(350.dp)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF22D3EE).copy(alpha = .42f), Color(0xFF2563EB).copy(alpha = .12f), Color.Transparent)))
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = .34f), accent.copy(alpha = .10f), Color.Transparent)))
                 .blur(82.dp)
         )
         Box(
             Modifier.align(Alignment.CenterEnd).offset(x = 122.dp).size(250.dp)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF10B981).copy(alpha = .26f), Color.Transparent)))
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = .20f), accent.copy(alpha = .035f), Color.Transparent)))
                 .blur(68.dp)
         )
         Box(Modifier.matchParentSize().background(Color(0xA8060910)))
@@ -321,6 +324,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     val accent = Color(0xFFFF7043)
     var sensitivity by remember { mutableStateOf(NexaPrefs.wakeSensitivity) }
     var testStarted by remember { mutableStateOf(false) }
+    var wakeActionFeedback by remember { mutableStateOf("") }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
     // No multilingual KWS artifact is approved yet; legacy Vosk must not unlock this switch.
     val modelReady = false
@@ -345,13 +349,51 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 }
             }
             WakeSetupRow("⏻","Hey NEXA switch on","Keeps the listener enabled; after a reboot, tap the NEXA resume notification to start listening again.",NexaPrefs.heyNexa, forceAction = true, actionLabel = if (NexaPrefs.heyNexa) "Turn off" else "Turn on") {
-                if (NexaPrefs.heyNexa) { NexaPrefs.heyNexa=false; NexaWakeService.stop(context) } else if (mic && modelReady && notices) { NexaPrefs.heyNexa=true; NexaWakeService.start(context) } else { NexaBus.setStatus("Passive wake is unavailable until the verified multilingual KWS pack is integrated.") }
+                if (NexaPrefs.heyNexa) {
+                    NexaPrefs.heyNexa=false
+                    NexaWakeService.stop(context)
+                    wakeActionFeedback = "Hey NEXA has been switched off."
+                } else if (!mic) {
+                    NexaPerms.fix(context,"mic")
+                    wakeActionFeedback = "Microphone permission is required. Grant it, return here, then retry."
+                } else if (!notices) {
+                    NexaPerms.fix(context,"notifications")
+                    wakeActionFeedback = "Notification permission is required for the foreground listener."
+                } else if (!modelReady) {
+                    wakeActionFeedback = "Cannot turn on yet: the verified Assamese + Hindi + English wake/KWS model is not installed. Active Whisper speech recognition is separate and cannot detect the wake phrase."
+                } else {
+                    NexaPrefs.heyNexa=true
+                    NexaWakeService.start(context)
+                    wakeActionFeedback = "Starting the Hey NEXA foreground listener…"
+                }
             }
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning, forceAction = true, actionLabel = if (wakeRunning) "Restart" else "Start") {
-                if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Verified multilingual KWS pack is not available yet.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
+                if(!mic) {
+                    NexaPerms.fix(context,"mic")
+                    wakeActionFeedback = "Microphone permission is missing. Grant it and retry."
+                } else if(!modelReady) {
+                    wakeActionFeedback = "Service not started: the verified multilingual KWS pack is still unavailable. No background listener has been started."
+                } else {
+                    NexaPrefs.heyNexa=true
+                    NexaWakeService.start(context)
+                    wakeActionFeedback = "Starting the foreground listener…"
+                }
             }
-            WakeSetupRow("⇩","Multilingual wake model", "Not yet available · Assamese + Hindi + English KWS validation pending", false, forceAction = true, actionLabel = "Status") { NexaBus.setStatus("The legacy Vosk passive wake engine is disabled. A verified multilingual KWS model is still required; Whisper remains the active-listening speech recognizer.") }
-            if (!modelReady) Text("The multilingual wake/KWS pack is not downloadable yet. The legacy English-only Vosk listener is disabled. Whisper speech recognition and passive wake detection are separate components; Hey NEXA will remain off until a verified KWS pack is installed.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            WakeSetupRow("↓","Voice pack download","One multilingual pack · English + Hindi + Assamese",false,forceAction = true,actionLabel = "Unavailable") {
+                wakeActionFeedback = "Download unavailable: the NEXA multilingual KWS model has not been trained and approved yet. A real download needs the exported model, immutable revision, HTTPS URL, model/data license, exact byte size and independently verified SHA-256. No placeholder or unverified file will be downloaded."
+            }
+            WakeSetupRow("⇩","Multilingual wake model", "Not yet available · Assamese + Hindi + English KWS validation pending", false, forceAction = true, actionLabel = "Status") {
+                wakeActionFeedback = "Model status: NOT INSTALLED. No approved download manifest exists yet (pinned revision, HTTPS source URL, license, exact byte size and SHA-256). A download cannot safely start until those are verified. Whisper is for active speech recognition, not passive wake detection."
+            }
+            if (wakeActionFeedback.isNotBlank()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = .10f)).border(1.dp, accent.copy(alpha = .32f), RoundedCornerShape(14.dp)).padding(12.dp)) {
+                    Text("Hey NEXA setup status", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(wakeActionFeedback, color = NexaMuted, fontSize = 11.sp)
+                }
+            }
+            if (!modelReady) {
+                Text("Voice pack download is not available yet. The secure installer is waiting for an approved multilingual KWS model manifest; no unverified URL or checksum will be used.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            }
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
             WakeSetupRow("♧","Notifications","Lets NEXA keep listening reliably and notify you when needed",notices) { NexaPerms.fix(context,"notifications") }
@@ -369,7 +411,14 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 Text("Test Hey NEXA",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                 Text(if(testStarted)"Listener test started — say 'Hey NEXA'." else "Starts the background listener so you can test wake-word detection.",color=NexaMuted,fontSize=11.sp)
                 NexaGlassButton(NexaGlyphKind.MIC,accent,42.dp) {
-                    if(mic && modelReady){NexaPrefs.heyNexa=true;NexaWakeService.start(context);testStarted=true;NexaBus.setStatus("Test active. Say Hey NEXA.")} else NexaBus.setStatus("Verified multilingual KWS pack is not available yet.")
+                    if(mic && modelReady){
+                        NexaPrefs.heyNexa=true
+                        NexaWakeService.start(context)
+                        testStarted=true
+                        wakeActionFeedback = "Test listener started. Say Hey NEXA."
+                    } else {
+                        wakeActionFeedback = if (!mic) "Grant microphone permission before testing." else "Test unavailable: verified multilingual KWS model is not installed."
+                    }
                 }
             }
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()) {
