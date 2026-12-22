@@ -1,6 +1,7 @@
 package ai.nexa.personal.core
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +21,14 @@ object NexaPerms {
     fun phone(ctx: Context): Boolean = granted(ctx, Manifest.permission.CALL_PHONE)
 
     fun camera(ctx: Context): Boolean = granted(ctx, Manifest.permission.CAMERA)
+
+    /** True only when Android has granted NEXA the real default Caller ID & spam role. */
+    fun callScreeningRole(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val roles = ctx.getSystemService(RoleManager::class.java) ?: return false
+        return roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
+            roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+    }
 
     fun notifications(ctx: Context): Boolean =
         if (Build.VERSION.SDK_INT < 33) true
@@ -61,6 +70,7 @@ object NexaPerms {
         Item("battery", "Battery unrestricted", null),
         Item("notif_access", "Notification access", null),
         Item("phone", "Phone", Manifest.permission.CALL_PHONE),
+        Item("call_screening", "Default Caller ID & spam role", null),
         Item("calllog", "Call log", Manifest.permission.READ_CALL_LOG),
         Item("contacts", "Contacts", Manifest.permission.READ_CONTACTS),
         Item("sms", "SMS", Manifest.permission.READ_SMS),
@@ -77,6 +87,7 @@ object NexaPerms {
         "battery" -> batteryExempt(ctx)
         "notif_access" -> notificationAccess(ctx)
         "phone" -> phone(ctx)
+        "call_screening" -> callScreeningRole(ctx)
         "calllog" -> granted(ctx, Manifest.permission.READ_CALL_LOG)
         "contacts" -> contacts(ctx)
         "sms" -> granted(ctx, Manifest.permission.READ_SMS) && granted(ctx, Manifest.permission.SEND_SMS)
@@ -110,6 +121,14 @@ object NexaPerms {
                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))
             else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
             "dnd" -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            "call_screening" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val roles = ctx.getSystemService(RoleManager::class.java)
+                    if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                        roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+                    } else Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                } else Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+            }
             "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
             else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))

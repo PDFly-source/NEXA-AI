@@ -27,6 +27,7 @@ class NexaTts(context: Context) {
     private var onAllDone: (() -> Unit)? = null
     private var lang = "en-IN"
     private var gender = "female"
+    private var delivery = NexaSpeechDelivery.AUTO
 
     val isSpeaking: Boolean get() = queue.isNotEmpty()
 
@@ -42,7 +43,13 @@ class NexaTts(context: Context) {
         }
     }
 
-    fun speak(text: String, lang: String, gender: String, onDone: (() -> Unit)? = null) {
+    fun speak(
+        text: String,
+        lang: String,
+        gender: String,
+        delivery: NexaSpeechDelivery = NexaSpeechDelivery.AUTO,
+        onDone: (() -> Unit)? = null
+    ) {
         val parts = chunk(text)
         if (parts.isEmpty()) {
             onDone?.invoke()
@@ -51,6 +58,7 @@ class NexaTts(context: Context) {
         stopQueueOnly()
         this.lang = lang
         this.gender = gender
+        this.delivery = delivery
         queue = parts
         index = 0
         onAllDone = onDone
@@ -81,12 +89,15 @@ class NexaTts(context: Context) {
         }
         applyVoice(lang, gender)
         val line = queue[index]
+        val prosody = NexaSpeechStyle.resolve(line, delivery, lang)
+        engine.setSpeechRate(prosody.rate)
+        engine.setPitch(prosody.pitch)
         val id = "nexa-${turn}-${index}"
         index++
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                main.post { if (turn == generation) speakNext(turn) }
+                main.postDelayed({ if (turn == generation) speakNext(turn) }, pauseAfter(line))
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
@@ -112,9 +123,7 @@ class NexaTts(context: Context) {
             if (voices.isEmpty()) return
             val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
             val genderMatches = voices.filter { voice ->
-                val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
-                else name.contains("male") || name.contains("man")
+                matchesVoiceGender(voice.name, wantFemale)
             }
             val candidates = genderMatches.ifEmpty { voices }
             // Prefer a voice whose engine name advertises the selected character. Android
@@ -196,7 +205,28 @@ class NexaTts(context: Context) {
             return if (parts.size >= 2) Locale(parts[0], parts[1]) else Locale(parts[0])
         }
 
+        /**
+         * Android voice names are vendor-defined. Avoid the common substring trap where
+         * "female" also contains "male", and "woman" contains "man".
+         */
+        internal fun matchesVoiceGender(rawName: String, wantFemale: Boolean): Boolean {
+            val name = rawName.lowercase(Locale.US)
+            return if (wantFemale) {
+                name.contains("female") || name.contains("woman") || name.contains("fem")
+            } else {
+                !name.contains("female") && !name.contains("woman") && !name.contains("fem") &&
+                    (name.contains("male") || name.contains("man"))
+            }
+        }
+
         /** Splits on English and Indic sentence enders, then bounds very long sentences. */
+        internal fun pauseAfter(sentence: String): Long = when {
+            sentence.endsWith("?") || sentence.endsWith("!") || sentence.endsWith("\u0964") || sentence.endsWith("\u0965") -> 240L
+            sentence.endsWith(".") -> 210L
+            sentence.endsWith(",") || sentence.endsWith(";") || sentence.endsWith(":") -> 110L
+            else -> 70L
+        }
+
         fun chunk(text: String): List<String> {
             val clean = text.replace("\r", " ").replace("\n", " ")
                 .replace(Regex("\\s+"), " ").trim()
@@ -206,7 +236,7 @@ class NexaTts(context: Context) {
             for (i in clean.indices) {
                 val c = clean[i]
                 current.append(c)
-                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965'
+                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965' || c == ',' || c == ';' || c == ':'
                 if (!end) continue
                 if (c == '.' && i + 1 < clean.length && clean[i + 1] != ' ') continue
                 val sentence = current.toString().trim()

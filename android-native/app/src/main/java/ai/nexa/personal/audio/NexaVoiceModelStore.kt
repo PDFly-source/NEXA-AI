@@ -1,0 +1,188 @@
+package ai.nexa.personal.audio
+
+import android.content.Context
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URI
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Secure single-artifact store for NEXA ONE's future multilingual Whisper model.
+ *
+ * Deliberately contains no model URL or checksum: those values must come from a reviewed,
+ * pinned release manifest after the exact model and its redistribution terms are approved.
+ * Until then, callers cannot construct a valid manifest and no download can be started.
+ */
+data class NexaVoiceModelManifest(
+    val modelId: String,
+    val revision: String,
+    val sourceUrl: String,
+    val license: String,
+    val expectedBytes: Long,
+    val sha256: String
+) {
+    init {
+        require(modelId == MODEL_ID) { "Only the single NEXA ONE model is supported" }
+        require(revision.matches(Regex("[a-fA-F0-9]{40,64}"))) { "Revision must be a pinned 40-64 character commit hash" }
+        val parsedUrl = try {
+            URI(sourceUrl)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Model URL must be a valid HTTPS URI")
+        }
+        require(
+            parsedUrl.scheme.equals("https", ignoreCase = true) &&
+                !parsedUrl.host.isNullOrBlank() &&
+                parsedUrl.userInfo == null &&
+                parsedUrl.fragment == null
+        ) { "Model URL must be HTTPS with a host and no embedded credentials or fragment" }
+        require(license.matches(Regex("[A-Za-z0-9.+-]{2,64}")) && license != "review-required") { "A concrete license identifier is required" }
+        require(expectedBytes in 1..MAX_MODEL_BYTES) { "Invalid model size" }
+        require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "A pinned SHA-256 is required" }
+    }
+
+    companion object {
+        const val MODEL_ID = "nexa-one-multilingual"
+        const val FILE_NAME = "nexa-one-multilingual.ggml"
+        const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
+    }
+}
+
+/**
+ * Installs exactly one app-private model. A partial or unverified file is never made active.
+ * The store does not silently fall back to Android SpeechRecognizer or a cloud endpoint.
+ *
+ * The connection factory is injectable for deterministic lifecycle tests. Production callers
+ * use the default HTTPS URLConnection implementation.
+ */
+class NexaVoiceModelStore internal constructor(
+    filesDirectory: File,
+    private val openConnection: (URL) -> HttpURLConnection = { url ->
+        url.openConnection() as? HttpURLConnection ?: error("Unsupported model connection")
+    }
+) {
+    internal constructor(
+        context: Context,
+        openConnection: (URL) -> HttpURLConnection = { url ->
+            url.openConnection() as? HttpURLConnection ?: error("Unsupported model connection")
+        }
+    ) : this(context.filesDir, openConnection)
+
+    private val filesRoot = filesDirectory.canonicalFile
+    private val root = File(filesRoot, "nexa-one").canonicalFile
+    private val active = File(root, NexaVoiceModelManifest.FILE_NAME)
+    private val staging = File(root, "${NexaVoiceModelManifest.FILE_NAME}.part")
+    private val backup = File(root, "${NexaVoiceModelManifest.FILE_NAME}.previous")
+
+    init {
+        // Resolve symlinks before accepting the directory; the model store must remain
+        // a direct child of the app-private files directory.
+        require(root.parentFile == filesRoot) { "Unsafe model directory" }
+    }
+
+    @Synchronized
+    fun isReady(manifest: NexaVoiceModelManifest): Boolean =
+        active.isFile && active.length() == manifest.expectedBytes &&
+            sha256(active).equals(manifest.sha256, ignoreCase = true)
+
+    @Synchronized
+    fun install(
+        manifest: NexaVoiceModelManifest,
+        onProgress: (downloadedBytes: Long, expectedBytes: Long) -> Unit = { _, _ -> }
+    ): File {
+        if (isReady(manifest)) return active
+        root.mkdirs()
+        require(root.isDirectory && root.canonicalFile == root && root.parentFile == filesRoot) {
+            "Unsafe model directory"
+        }
+
+        if (staging.exists() && !staging.delete()) error("Cannot clear stale partial model")
+
+        var connection: HttpURLConnection? = null
+        try {
+            connection = openConnection(URL(manifest.sourceUrl))
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.requestMethod = "GET"
+            connection.connect()
+            require(connection.responseCode in 200..299) { "Model download failed: HTTP ${connection.responseCode}" }
+            val contentLength = connection.contentLengthLong
+            require(contentLength == manifest.expectedBytes) { "Model size does not match the pinned manifest" }
+
+            var copied = 0L
+            BufferedInputStream(connection.inputStream).use { input ->
+                FileOutputStream(staging).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        copied += count
+                        require(copied <= manifest.expectedBytes) { "Model exceeds expected size" }
+                        output.write(buffer, 0, count)
+                        onProgress(copied, manifest.expectedBytes)
+                    }
+                    output.flush()
+                    output.fd.sync()
+                }
+            }
+            require(copied == manifest.expectedBytes) { "Model download was truncated" }
+            require(sha256(staging).equals(manifest.sha256, ignoreCase = true)) { "Model SHA-256 mismatch" }
+
+            // Preserve the last known-good model if promotion fails. API 24 support
+            // requires same-directory rename plus rollback instead of Files.move (API 26+).
+            if (backup.exists() && !backup.delete()) error("Cannot clear stale model backup")
+            val hadActive = active.exists()
+            if (hadActive && !active.renameTo(backup)) error("Cannot preserve previous model")
+            if (!staging.renameTo(active)) {
+                if (hadActive && !backup.renameTo(active)) {
+                    error("Model promotion failed and previous model restoration also failed")
+                }
+                error("Could not activate verified model")
+            }
+            if (backup.exists() && !backup.delete()) {
+                // Keep the verified active model; stale backup cleanup can be retried later.
+            }
+            return active
+        } catch (error: Exception) {
+            staging.delete()
+            // Propagate the original validation/I/O error without relying on Android Log
+            // so the storage lifecycle remains testable in the local JVM environment.
+            throw error
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    /** Explicit owner-requested removal clears active, partial, and rollback copies. */
+    @Synchronized
+    fun remove() {
+        listOf(active, staging, backup).forEach { file ->
+            if (file.exists() && !file.delete()) {
+                error("Could not remove NEXA ONE model file: ${file.name}")
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    companion object {
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 60_000
+    }
+}

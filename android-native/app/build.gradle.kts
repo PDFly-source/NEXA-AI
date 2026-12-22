@@ -6,15 +6,15 @@ plugins {
 
 android {
     namespace = "ai.nexa.personal"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "ai.nexa.personal"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 10009
-        versionName = "1.0.9"
+        targetSdk = 36
+        versionCode = 10010
+        versionName = "1.1.0"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
@@ -69,6 +69,11 @@ android {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
+    implementation("com.google.mlkit:object-detection:17.0.2")
     testImplementation("junit:junit:4.13.2")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")

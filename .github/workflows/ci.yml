@@ -30,8 +30,8 @@ jobs:
       - name: Version and package identity
         run: |
           set -e
-          grep -q 'versionCode = 10009' android-native/app/build.gradle.kts
-          grep -q 'versionName = "1.0.9"' android-native/app/build.gradle.kts
+          grep -q 'versionCode = 10010' android-native/app/build.gradle.kts
+          grep -q 'versionName = "1.1.0"' android-native/app/build.gradle.kts
           grep -q 'applicationId = "ai.nexa.personal"' android-native/app/build.gradle.kts
           grep -q 'android:name=".service.NexaWakeService"' android-native/app/src/main/AndroidManifest.xml
           grep -q 'android:foregroundServiceType="microphone"' android-native/app/src/main/AndroidManifest.xml
@@ -96,6 +96,22 @@ jobs:
           grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           echo "MainActivity is a pure ComponentActivity rendering Compose"
 
+      - name: Android Caller ID role is declared and fail-open
+        run: |
+          set -e
+          MANIFEST=android-native/app/src/main/AndroidManifest.xml
+          SCREEN=android-native/app/src/main/java/ai/nexa/personal/service/NexaCallScreeningService.kt
+          POLICY=android-native/app/src/main/java/ai/nexa/personal/service/NexaCallerIdPolicy.kt
+          PERMS=android-native/app/src/main/java/ai/nexa/personal/core/NexaPerms.kt
+          grep -q 'NexaCallScreeningService' "$MANIFEST"
+          grep -q 'android.permission.BIND_SCREENING_SERVICE' "$MANIFEST"
+          grep -q 'android.telecom.CallScreeningService' "$MANIFEST"
+          grep -q 'ROLE_CALL_SCREENING' "$PERMS"
+          grep -q 'respondToCall(callDetails, response)' "$SCREEN"
+          grep -q 'fun shouldPublish(enabled: Boolean, roleHeld: Boolean)' "$POLICY"
+          grep -q 'fun decision(): Decision = Decision()' "$POLICY"
+          echo "Caller ID role declared; screening response is fail-open and role-gated"
+
   android-debug-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -120,6 +136,13 @@ jobs:
           ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
           path: android-native/llama.cpp
           persist-credentials: false
+      - name: Check out pinned whisper.cpp source for app build
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: c331e9ca30b539cb5104150cabd654b6d6cd011c
+          path: .deps/whisper.cpp
+          persist-credentials: false
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -136,3 +159,48 @@ jobs:
           path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+  whisper-ggml-compat:
+    name: Whisper Android arm64 shared-GGML compile and link
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout NEXA
+        uses: actions/checkout@v4
+
+      - name: Check out pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
+          path: android-native/llama.cpp
+          persist-credentials: false
+
+      - name: Check out pinned whisper.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: c331e9ca30b539cb5104150cabd654b6d6cd011c
+          path: .deps/whisper.cpp
+          persist-credentials: false
+
+      - name: Install Android NDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Configure shared-GGML Android harness
+        run: |
+          set -euo pipefail
+          test -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+          cmake -S android-native/whisper-compat -B build/whisper-compat \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DLLAMA_CPP_DIR="$GITHUB_WORKSPACE/android-native/llama.cpp" \
+            -DWHISPER_CPP_DIR="$GITHUB_WORKSPACE/.deps/whisper.cpp"
+
+      - name: Compile and link Whisper probe
+        run: cmake --build build/whisper-compat --target nexa-whisper-link-probe --parallel 2
