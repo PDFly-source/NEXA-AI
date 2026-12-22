@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import sys
 import wave
@@ -49,8 +50,59 @@ def score_clip(interpreter: NanoInterpreter, path: Path, chunk_samples: int) -> 
 
 
 def load_rows(root: Path, split: str):
-    with (root / "prepared_manifest.csv").open("r", encoding="utf-8", newline="") as stream:
-        rows = [row for row in csv.DictReader(stream) if row["split"] == split]
+    root = root.resolve(strict=True)
+    manifest = root / "prepared_manifest.csv"
+    with manifest.open("r", encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        required = {"clip_id", "relative_path", "split", "label", "language", "speaker_id", "sha256"}
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError("Prepared manifest missing columns: " + ", ".join(sorted(missing)))
+        all_rows = list(reader)
+
+    if not all_rows:
+        raise ValueError("Prepared manifest is empty.")
+    seen_ids = set()
+    speaker_splits = {}
+    coverage = {}
+    for row in all_rows:
+        clip_id = row["clip_id"].strip()
+        if not clip_id or clip_id in seen_ids:
+            raise ValueError("Prepared manifest has a missing or duplicate clip_id.")
+        seen_ids.add(clip_id)
+        row_split = row["split"].strip()
+        label = row["label"].strip()
+        language = row["language"].strip()
+        speaker = row["speaker_id"].strip()
+        if row_split not in {"train", "validation", "test"}:
+            raise ValueError(f"Unsupported split in prepared manifest: {row_split}")
+        if label not in {"positive", "negative"}:
+            raise ValueError(f"Unsupported label in prepared manifest: {label}")
+        if language not in {"as", "hi", "en", "und"} or not speaker:
+            raise ValueError("Invalid language or missing speaker_id in prepared manifest.")
+        relative = Path(row["relative_path"])
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"Unsafe prepared audio path for clip {clip_id}.")
+        audio = (root / relative).resolve(strict=True)
+        if root not in audio.parents or not audio.is_file():
+            raise ValueError(f"Prepared audio path escapes dataset or is not a file: {clip_id}")
+        digest = hashlib.sha256(audio.read_bytes()).hexdigest()
+        if digest != row["sha256"].strip().lower():
+            raise ValueError(f"Prepared audio SHA-256 mismatch: {clip_id}")
+        speaker_splits.setdefault(speaker, set()).add(row_split)
+        if label == "positive" and language == "und":
+            raise ValueError(f"Positive clip has unknown language: {clip_id}")
+        if language != "und":
+            coverage.setdefault((row_split, language), set()).add(label)
+
+    leaked = sorted(speaker for speaker, splits in speaker_splits.items() if len(splits) != 1)
+    if leaked:
+        raise ValueError("Prepared manifest speaker leakage across splits: " + ", ".join(leaked[:10]))
+    for row_split in ("train", "validation", "test"):
+        for language in ("as", "hi", "en"):
+            if coverage.get((row_split, language), set()) != {"positive", "negative"}:
+                raise ValueError(f"{row_split} split needs positive and negative clips for {language}.")
+    rows = [row for row in all_rows if row["split"] == split]
     if not rows:
         raise ValueError(f"No {split} rows in prepared_manifest.csv")
     return rows
