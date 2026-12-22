@@ -79,7 +79,9 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     positive_languages: set[str] = set()
     positive_languages_by_split: dict[str, set[str]] = defaultdict(set)
     positive_speakers_by_split_language: dict[tuple[str, str], set[str]] = defaultdict(set)
+    positive_sessions_by_split_language: dict[tuple[str, str], set[str]] = defaultdict(set)
     positive_clips_by_split_language = Counter()
+    hard_negative_sessions_by_split_language: dict[tuple[str, str], set[str]] = defaultdict(set)
     negative_splits: set[str] = set()
     hard_negative_languages_by_split: dict[str, set[str]] = defaultdict(set)
     hard_negative_speakers_by_split_language: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -116,7 +118,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
 
         speaker = need("speaker_id")
         speaker_splits[speaker].add(split)
-        need("session_id")
+        session_id = need("session_id")
         need("phrase_variant")
         need("consent_record_id")
         need("source_license")
@@ -162,6 +164,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
         if clip_class == "hard_negative" and language != "und":
             hard_negative_languages_by_split[split].add(language)
             hard_negative_speakers_by_split_language[(split, language)].add(speaker)
+            hard_negative_sessions_by_split_language[(split, language)].add(session_id)
             hard_negative_clips_by_split_language[(split, language)] += 1
         if clip_class == "positive_wake":
             if language == "und":
@@ -169,6 +172,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             positive_languages.add(language)
             positive_languages_by_split[split].add(language)
             positive_speakers_by_split_language[(split, language)].add(speaker)
+            positive_sessions_by_split_language[(split, language)].add(session_id)
             positive_clips_by_split_language[(split, language)] += 1
         counts[(split, clip_class, language)] += 1
 
@@ -216,8 +220,10 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
                 "language": language,
                 "positive_clips": positive_clips_by_split_language[(split, language)],
                 "positive_speakers": len(positive_speakers_by_split_language[(split, language)]),
+                "positive_sessions": len(positive_sessions_by_split_language[(split, language)]),
                 "hard_negative_clips": hard_negative_clips_by_split_language[(split, language)],
                 "hard_negative_speakers": len(hard_negative_speakers_by_split_language[(split, language)]),
+                "hard_negative_sessions": len(hard_negative_sessions_by_split_language[(split, language)]),
             }
             for split in sorted(SPLITS)
             for language in sorted(required_languages)
@@ -226,6 +232,8 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             {"split": split, "class": cls, "language": lang, "clips": count}
             for (split, cls, lang), count in sorted(counts.items())
         ],
+        "coverage_policy_status": "owner_review_required",
+        "coverage_policy_note": "Coverage counts are descriptive only; numeric production minimums are not approved. Preflight PASS does not establish model readiness.",
         "raw_audio_uploaded": False,
     }
 
