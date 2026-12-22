@@ -78,6 +78,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     seen_ids: set[str] = set()
     seen_audio_digests: dict[str, str] = {}
     speaker_splits: dict[str, set[str]] = defaultdict(set)
+    session_splits: dict[str, set[str]] = defaultdict(set)
     counts = Counter()
     positive_languages: set[str] = set()
     positive_languages_by_split: dict[str, set[str]] = defaultdict(set)
@@ -119,7 +120,8 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
 
         speaker = need("speaker_id")
         speaker_splits[speaker].add(split)
-        need("session_id")
+        session_id = need("session_id")
+        session_splits[session_id].add(split)
         need("phrase_variant")
         need("consent_record_id")
         source_license = need("source_license")
@@ -188,6 +190,9 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     leaked = sorted(speaker for speaker, splits in speaker_splits.items() if len(splits) != 1)
     if leaked:
         raise DatasetError("Speaker leakage across splits: " + ", ".join(leaked[:10]))
+    leaked_sessions = sorted(session for session, splits in session_splits.items() if len(splits) != 1)
+    if leaked_sessions:
+        raise DatasetError("Session leakage across splits: " + ", ".join(leaked_sessions[:10]))
 
     missing_languages = required_languages - positive_languages
     if missing_languages:
@@ -217,6 +222,7 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     return {
         "clips": len(rows),
         "speakers": len(speaker_splits),
+        "sessions": len(session_splits),
         "positive_languages": sorted(positive_languages),
         "coverage": [
             {
