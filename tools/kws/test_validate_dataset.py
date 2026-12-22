@@ -78,6 +78,10 @@ class DatasetPreflightTest(unittest.TestCase):
         report = validate(self.root, {"as", "hi", "en"})
         self.assertEqual(report["clips"], 18)
         self.assertEqual(report["positive_languages"], ["as", "en", "hi"])
+        self.assertEqual(len(report["coverage"]), 9)
+        self.assertEqual(report["coverage"][0]["positive_sessions"], 1)
+        self.assertEqual(report["coverage"][0]["hard_negative_sessions"], 1)
+        self.assertEqual(report["coverage_policy_status"], "owner_review_required")
         self.assertFalse(report["raw_audio_uploaded"])
 
     def test_rejects_missing_language_positive(self):
