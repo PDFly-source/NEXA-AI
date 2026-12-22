@@ -66,3 +66,14 @@ Do not start training until:
 The Android APK CI uses synthetic fixtures only to test validator behavior.
 Those fixtures are not training data and must never be copied into a model
 dataset.
+
+
+## Source provenance allowlist
+
+The validator currently accepts only `consented-volunteer` in each clip's
+`source_license` field. This label means the clip was recorded directly from
+a volunteer under the separate, auditable KWS training consent described above;
+it is not a blanket license for third-party audio. Unknown values and public
+corpus names are rejected until their exact terms, redistribution/training
+rights, attribution obligations and applicable restrictions have been reviewed
+and documented here. Never relabel third-party audio as volunteer-recorded.
