@@ -175,6 +175,18 @@ class DatasetPreflightTest(unittest.TestCase):
             validate(self.root, {"as"})
 
 
+    def test_rejects_session_leakage(self):
+        rows = [
+            self.add_clip("p0", "as", "train", "speaker-0"),
+            self.add_clip("p1", "hi", "validation", "speaker-1"),
+            self.add_clip("p2", "en", "test", "speaker-2"),
+        ]
+        rows[1]["session_id"] = rows[0]["session_id"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(DatasetError, "Session leakage"):
+            validate(self.root, {"as", "hi", "en"})
+
+
     def test_rejects_unreviewed_source_provenance(self):
         row = self.add_clip("p0", "as", "train", "speaker-0")
         row["source_license"] = "unknown-public-dataset-license"
