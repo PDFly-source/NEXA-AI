@@ -1,0 +1,111 @@
+name: NEXA Indic Parler TTS smoke
+
+on:
+  push:
+    branches:
+      - feat/kws-indic-parler-tts-smoke-20261222
+    paths:
+      - "tools/kws/**"
+      - ".github/workflows/indic-parler-tts-smoke.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/kws/**"
+      - ".github/workflows/indic-parler-tts-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexa-indic-parler-tts-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-synthetic-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      MODEL_REVISION: "660bc53c64ae83150613264111708a0465211237"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Verify secret is available without exposing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${HF_TOKEN:-}" ]]; then
+            echo "::error::HF_TOKEN repository secret is unavailable to this workflow."
+            exit 1
+          fi
+          echo "HF_TOKEN is present; value is not printed."
+
+      - name: Install pinned CPU inference stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+          python -m pip install \
+            "transformers==4.46.1" \
+            "accelerate==1.2.1" \
+            "sentencepiece==0.2.0" \
+            "protobuf==5.29.2" \
+            "descript-audio-codec==1.0.0" \
+            "descript-audiotools @ git+https://github.com/descriptinc/audiotools" \
+            "soundfile==0.12.1" \
+            "numpy<2" \
+            "scipy==1.14.1"
+          python -m pip install --no-deps "git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68"
+
+      - name: Generate one synthetic WAV per language
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/kws/generate_indic_parler_smoke.py \
+            --revision "${MODEL_REVISION}" \
+            --output "${RUNNER_TEMP}/nexa-indic-tts-smoke" \
+            --clips-per-language 1
+
+      - name: Verify audio contract, hashes and synthetic-only labels
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "${RUNNER_TEMP}/nexa-indic-tts-smoke" <<'PY'
+          import hashlib, json, sys, wave
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          manifest = json.loads((root / "synthetic_manifest.json").read_text(encoding="utf-8"))
+          assert manifest["dataset_type"] == "SYNTHETIC_TTS_SMOKE_ONLY"
+          assert manifest["production_training_eligible"] is False
+          assert manifest["human_recordings"] is False
+          assert manifest["model_revision"] == "660bc53c64ae83150613264111708a0465211237"
+          assert {x["language"] for x in manifest["clips"]} == {"as", "hi", "en"}
+          assert len(manifest["clips"]) == 3
+          for item in manifest["clips"]:
+              path = root / item["path"]
+              with wave.open(str(path), "rb") as wav:
+                  assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth(), wav.getcomptype()) == (16000, 1, 2, "NONE")
+                  assert wav.getnframes() > 0
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              assert digest == item["sha256"]
+              assert item["production_training_eligible"] is False
+          print("TTS WAV validation PASS: Assamese, Hindi, English; 16 kHz mono PCM16; SHA-256 verified.")
+          PY
+
+      - name: Upload synthetic smoke WAVs and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-indic-parler-tts-smoke-${{ github.run_number }}
+          path: ${{ runner.temp }}/nexa-indic-tts-smoke/
+          if-no-files-found: error
+          retention-days: 14
