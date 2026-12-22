@@ -20,7 +20,10 @@ evidence of a trained model, model accuracy, or working passive wake.
 - `validate_dataset.py` requires 16 kHz mono PCM16 WAVs, SHA-256, clip and
   speaker provenance, auditable revocable consent, speaker-disjoint
   train/validation/test splits, all three languages in each split, and
-  language-matched hard negatives.
+  language-matched hard negatives. Its coverage report includes per-language
+  positive and hard-negative clip, speaker, and session counts. These counts
+  are descriptive only until evidence-based numeric minimums are reviewed;
+  preflight PASS is not a production-readiness or model-accuracy PASS.
 - `prepare_nanowakeword.py` prepares a training config only. It does not train.
 - `evaluate_nanowakeword.py` evaluates an already-trained ONNX model only.
   It selects a threshold on validation and reports held-out test metrics.
