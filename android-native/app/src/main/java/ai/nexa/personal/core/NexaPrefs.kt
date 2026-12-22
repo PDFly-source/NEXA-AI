@@ -167,6 +167,41 @@ object NexaPrefs {
         get() = (p().getString("routines", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("routines", value.joinToString("\n")).apply()
 
+
+    var firstName: String
+        get() = p().getString("first_name", "").orEmpty()
+        set(value) = p().edit().putString("first_name", value.trim()).apply()
+    var lastName: String
+        get() = p().getString("last_name", "").orEmpty()
+        set(value) = p().edit().putString("last_name", value.trim()).apply()
+    var profilePhotoUri: String
+        get() = p().getString("profile_photo_uri", "").orEmpty()
+        set(value) = p().edit().putString("profile_photo_uri", value).apply()
+    var showWhatNexaHeard: Boolean
+        get() = p().getBoolean("show_what_nexa_heard", true)
+        set(value) = p().edit().putBoolean("show_what_nexa_heard", value).apply()
+    var notificationReading: Boolean
+        get() = p().getBoolean("notification_reading", false)
+        set(value) = p().edit().putBoolean("notification_reading", value).apply()
+    var bubbleAutoCloseMinutes: Int
+        get() = p().getInt("bubble_auto_close_minutes", 0)
+        set(value) = p().edit().putInt("bubble_auto_close_minutes", value.coerceIn(0, 120)).apply()
+    var wakeSensitivity: String
+        get() = p().getString("wake_sensitivity", "normal").orEmpty()
+        set(value) = p().edit().putString("wake_sensitivity", if (value == "high") "high" else "normal").apply()
+    var continuousLearningEnabled: Boolean
+        get() = p().getBoolean("continuous_learning_enabled", true)
+        set(value) = p().edit().putBoolean("continuous_learning_enabled", value).apply()
+    var smartRuleList: List<String>
+        get() = (p().getString("smart_rule_list", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("smart_rule_list", value.joinToString("\n")).apply()
+    var smartRuleHistory: List<String>
+        get() = (p().getString("smart_rule_history", "") ?: "").split("\n").filter { it.isNotBlank() }.takeLast(100)
+        set(value) = p().edit().putString("smart_rule_history", value.takeLast(100).joinToString("\n")).apply()
+    var smartRuleFiredList: List<String>
+        get() = (p().getString("smart_rule_fired_list", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("smart_rule_fired_list", value.takeLast(100).joinToString("\n")).apply()
+
     fun clearKey() {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()

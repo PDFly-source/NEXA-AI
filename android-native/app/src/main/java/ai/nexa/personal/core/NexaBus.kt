@@ -53,6 +53,10 @@ object NexaBus {
     private val _status = MutableStateFlow("Tap the mic to start")
     val status: StateFlow<String> = _status.asStateFlow()
 
+    // Ephemeral transcript preview for the optional "Show what NEXA heard" setting.
+    private val _recognizedSpeech = MutableStateFlow("")
+    val recognizedSpeech: StateFlow<String> = _recognizedSpeech.asStateFlow()
+
     private val _messages = MutableStateFlow<List<NexaMessage>>(emptyList())
     val messages: StateFlow<List<NexaMessage>> = _messages.asStateFlow()
 
@@ -83,6 +87,14 @@ object NexaBus {
 
     fun setStatus(text: String) {
         _status.value = text
+    }
+
+    fun setRecognizedSpeech(text: String) {
+        _recognizedSpeech.value = text.take(240)
+    }
+
+    fun clearRecognizedSpeech() {
+        _recognizedSpeech.value = ""
     }
 
     fun setMuted(value: Boolean) {
