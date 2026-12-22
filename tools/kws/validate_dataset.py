@@ -78,8 +78,12 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
     counts = Counter()
     positive_languages: set[str] = set()
     positive_languages_by_split: dict[str, set[str]] = defaultdict(set)
+    positive_speakers_by_split_language: dict[tuple[str, str], set[str]] = defaultdict(set)
+    positive_clips_by_split_language = Counter()
     negative_splits: set[str] = set()
     hard_negative_languages_by_split: dict[str, set[str]] = defaultdict(set)
+    hard_negative_speakers_by_split_language: dict[tuple[str, str], set[str]] = defaultdict(set)
+    hard_negative_clips_by_split_language = Counter()
 
     for row_number, row in enumerate(rows, start=2):
         def need(key: str) -> str:
@@ -157,11 +161,15 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
             negative_splits.add(split)
         if clip_class == "hard_negative" and language != "und":
             hard_negative_languages_by_split[split].add(language)
+            hard_negative_speakers_by_split_language[(split, language)].add(speaker)
+            hard_negative_clips_by_split_language[(split, language)] += 1
         if clip_class == "positive_wake":
             if language == "und":
                 raise DatasetError(f"Row {row_number}: positive wake clips need an explicit language.")
             positive_languages.add(language)
             positive_languages_by_split[split].add(language)
+            positive_speakers_by_split_language[(split, language)].add(speaker)
+            positive_clips_by_split_language[(split, language)] += 1
         counts[(split, clip_class, language)] += 1
 
     populated_splits = {split for split, _, _ in counts}
@@ -202,6 +210,18 @@ def validate(dataset: Path, required_languages: set[str]) -> dict:
         "clips": len(rows),
         "speakers": len(speaker_splits),
         "positive_languages": sorted(positive_languages),
+        "coverage": [
+            {
+                "split": split,
+                "language": language,
+                "positive_clips": positive_clips_by_split_language[(split, language)],
+                "positive_speakers": len(positive_speakers_by_split_language[(split, language)]),
+                "hard_negative_clips": hard_negative_clips_by_split_language[(split, language)],
+                "hard_negative_speakers": len(hard_negative_speakers_by_split_language[(split, language)]),
+            }
+            for split in sorted(SPLITS)
+            for language in sorted(required_languages)
+        ],
         "counts": [
             {"split": split, "class": cls, "language": lang, "clips": count}
             for (split, cls, lang), count in sorted(counts.items())
