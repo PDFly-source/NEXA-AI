@@ -53,18 +53,20 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
           python -m pip install \
             "transformers==4.46.1" \
             "accelerate==1.2.1" \
             "sentencepiece==0.2.0" \
-            "protobuf==5.29.2" \
+            "protobuf==4.25.5" \
             "descript-audio-codec==1.0.0" \
             "descript-audiotools @ git+https://github.com/descriptinc/audiotools" \
             "soundfile==0.12.1" \
             "numpy<2" \
             "scipy==1.14.1"
           python -m pip install --no-deps "git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68"
+          python -m pip check
+          python -c "import torch, torchaudio, transformers, soundfile; print('torch', torch.__version__, 'torchaudio', torchaudio.__version__, 'transformers', transformers.__version__)"
 
       - name: Generate one synthetic WAV per language
         shell: bash
