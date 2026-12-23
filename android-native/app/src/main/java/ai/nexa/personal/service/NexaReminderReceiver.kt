@@ -15,8 +15,9 @@ import ai.nexa.personal.core.NexaPrefs
 import java.util.Base64
 
 /** Exact local reminders. The payload is stored in encrypted NexaPrefs and restored after reboot. */
+private const val NEXA_REMINDER_CHANNEL_ID = "nexa_reminders"
+
 object NexaReminderScheduler {
-    private const val CHANNEL_ID = "nexa_reminders"
 
     private fun requestCode(text: String) = text.hashCode() and 0x7fffffff
 
@@ -73,10 +74,10 @@ class NexaReminderReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "NEXA reminders", NotificationManager.IMPORTANCE_HIGH)
+                NotificationChannel(NEXA_REMINDER_CHANNEL_ID, "NEXA reminders", NotificationManager.IMPORTANCE_HIGH)
             )
         }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, NEXA_REMINDER_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("NEXA reminder")
             .setContentText(text)
