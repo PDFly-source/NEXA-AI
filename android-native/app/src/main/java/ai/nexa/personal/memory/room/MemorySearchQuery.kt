@@ -2,16 +2,16 @@ package ai.nexa.personal.memory.room
 
 /**
  * Converts free-form multilingual input to a conservative FTS5 expression.
- * Only Unicode letters, combining marks, digits and underscore are retained as tokens.
- * Every token is quoted, so user text cannot inject FTS operators or malformed syntax.
+ * Unicode terms are quoted and FTS5 boolean/proximity operators are discarded as user tokens.
  */
 object MemorySearchQuery {
     private val tokenPattern = Regex("[\\p{L}\\p{M}\\p{N}_]+")
+    private val reservedOperators = setOf("AND", "OR", "NOT", "NEAR")
 
     fun toFts5Expression(input: String): String? {
         val tokens = tokenPattern.findAll(input)
             .map { it.value.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && it.uppercase() !in reservedOperators }
             .distinct()
             .take(12)
             .toList()
