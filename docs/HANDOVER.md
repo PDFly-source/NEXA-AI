@@ -1,3 +1,23 @@
+## Current baseline — v1.0.9 (versionCode 10009), audited 2026-12-06
+
+> This current-baseline note supersedes any older release/version summary further below in this historical document.
+
+- Latest main source commit at audit: `ab8557eb01920ac77ba6c11c0234badcd53ecfaf`.
+- Current production release: [v1.0.9](https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.9), package `ai.nexa.personal`, versionCode `10009`, minSdk 24, targetSdk 35.
+- Signed APK: [NEXA-1.0.9-release-signed.apk](https://github.com/PDFly-source/NEXA-AI/releases/download/v1.0.9/NEXA-1.0.9-release-signed.apk).
+- AAB: [NEXA-1.0.9-release.aab](https://github.com/PDFly-source/NEXA-AI/releases/download/v1.0.9/NEXA-1.0.9-release.aab).
+- APK SHA-256: `91348085b5835872b9b9fcf412278de2fa19f33a3d13064415de6a58e4e6fdc6`.
+- APK v2 and v3 signatures verified; zipalign successful. Production signer SHA-256 remains `36fa115f458fd44bf3a957a39ff0a6749b636b2416b900a9184ce871e67822de`.
+- Signed release workflow [47657453517](https://github.com/PDFly-source/NEXA-AI/actions/runs/47657453517), CI [47657040156](https://github.com/PDFly-source/NEXA-AI/actions/runs/47657040156), Android debug build [47657040090](https://github.com/PDFly-source/NEXA-AI/actions/runs/47657040090): all succeeded for the latest main commit.
+- **Final target after the 10 phases: NEXA AI v1.1.0 / versionCode 10100.** Do not dispatch a production release until the owner explicitly approves.
+- Preserve the current Orb, package ID, signing certificate and user data. Keep the in-app Gemini API-key Add/Test/Update/Remove experience.
+- Product modes: Offline First + Online First + Auto Hybrid. Google AI Studio/Gemini is the online provider. Cloudflare may be used except **R2 is prohibited**.
+- Phase 1 audit report: [docs/PHASE-1-AUDIT-v1.0.9.md](docs/PHASE-1-AUDIT-v1.0.9.md).
+- Important open security findings: current Gemini requests send the key directly to Google's API using a URL query parameter; encrypted-preferences initialization falls back to plain SharedPreferences. Remediate before the Cloudflare proxy integration and add regression tests.
+- Device runtime features remain NOT TESTED unless separately evidenced on the target device. CI/signing success is not device verification.
+
+---
+
 ## Published production release v1.0.7 — 2026-12-06
 
 Owner approved with `DEPLOY-PRODUCTION`. Release: https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.0.7
