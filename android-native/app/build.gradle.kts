@@ -90,6 +90,4 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
-    // Pinned sherpa-onnx runtime; CI verifies the upstream AAR digest before Gradle compilation.
-    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 }
