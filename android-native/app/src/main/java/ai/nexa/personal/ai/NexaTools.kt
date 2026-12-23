@@ -688,7 +688,7 @@ object NexaTools {
                 if (hasPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
-            if (hasPermission) "Tumhari voice confirmation ke baad $\{pending.contact} ko call start kiya." 
+            if (hasPermission) "Tumhari voice confirmation ke baad ${pending.contact} ko call start kiya." 
             else "Confirmation mil gaya, lekin CALL_PHONE permission nahi hai. Dialer khol diya hai; Call button dabao."
         } catch (e: SecurityException) {
             try {
