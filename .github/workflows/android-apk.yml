@@ -3,7 +3,7 @@ name: Build NEXA Android APK
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, feat/voice-confirmed-communication-20261223, fix/nexa-voice-glass-ui-followup-20261221, fix/android16-qa-barge-in-echo-20261221]
+    branches: [main, feat/voice-confirmed-communication-20261223, fix/vosk-only-android-ci-20261223, fix/nexa-voice-glass-ui-followup-20261221, fix/android16-qa-barge-in-echo-20261221]
     paths:
       - "android-native/**"
       - ".github/workflows/android-apk.yml"
