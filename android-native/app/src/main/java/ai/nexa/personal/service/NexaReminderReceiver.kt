@@ -13,13 +13,17 @@ import androidx.core.app.NotificationCompat
 import ai.nexa.personal.R
 import ai.nexa.personal.core.NexaPrefs
 import java.util.Base64
+import java.security.MessageDigest
+import android.net.Uri
 
 /** Exact local reminders. The payload is stored in encrypted NexaPrefs and restored after reboot. */
 private const val NEXA_REMINDER_CHANNEL_ID = "nexa_reminders"
 
 object NexaReminderScheduler {
 
-    private fun requestCode(text: String) = NexaReminderIdentity.requestCode(text)
+    private fun requestCode(text: String) = 0
+
+    private fun identityUri(text: String) = NexaReminderIdentity.uri(text)
 
     fun schedule(context: Context, text: String, atMillis: Long): Boolean {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -27,6 +31,7 @@ object NexaReminderScheduler {
             return false
         }
         val intent = Intent(context, NexaReminderReceiver::class.java)
+            .setData(Uri.parse(identityUri(text)))
             .putExtra("reminder_text", text)
         val pending = PendingIntent.getBroadcast(
             context, requestCode(text), intent,
@@ -41,6 +46,7 @@ object NexaReminderScheduler {
 
     fun cancel(context: Context, text: String) {
         val intent = Intent(context, NexaReminderReceiver::class.java)
+            .setData(Uri.parse(identityUri(text)))
         val pending = PendingIntent.getBroadcast(
             context, requestCode(text), intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
@@ -87,4 +93,17 @@ class NexaReminderReceiver : BroadcastReceiver() {
         manager.notify(text.hashCode(), notification)
         NexaReminderScheduler.cancel(context, text)
     }
+}
+
+
+/** SHA-256 URI identity avoids PendingIntent collisions from String.hashCode(). */
+internal object NexaReminderIdentity {
+    fun uri(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return "nexa-reminder://schedule/$digest"
+    }
+
+    fun requestCode(text: String): Int = 0
 }
