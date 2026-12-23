@@ -49,6 +49,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_documents WHERE id IN (:ids)")
     suspend fun documentsByIds(ids: List<Long>): List<MemoryDocumentEntity>
 
+    @Query("SELECT * FROM memory_documents WHERE sourceKey IN (:sourceKeys)")
+    suspend fun documentsBySourceKeys(sourceKeys: List<String>): List<MemoryDocumentEntity>
+
     @Query("SELECT COUNT(*) FROM memory_turns")
     suspend fun turnCount(): Int
 
