@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.memory.room.MemoryDocumentEntity
 import ai.nexa.personal.memory.room.MemoryDocumentFtsEntity
 import ai.nexa.personal.memory.room.MemoryFactEntity
@@ -27,8 +29,18 @@ class LegacyMemoryMigrationWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        // Room currently uses the bundled plaintext SQLite driver. Do not copy personal
+        // legacy memory until an encrypted Room-compatible driver is installed and verified.
+        return@withContext if (!MemoryDatabaseEncryption.isVerified) {
+            Result.failure(workDataOf("reason" to "encrypted_memory_database_not_verified"))
+        } else {
+            migrateLegacyDatabase()
+        }
+    }
+
+    private suspend fun migrateLegacyDatabase(): Result {
         val legacyFile = applicationContext.getDatabasePath(LEGACY_DATABASE)
-        if (!legacyFile.exists()) return@withContext Result.success()
+        if (!legacyFile.exists()) return Result.success()
 
         try {
             val room = MemoryRoomDatabase.get(applicationContext)
@@ -136,4 +148,13 @@ internal object LegacyMemorySourceKey {
     fun fact(name: String): String = "legacy-fact:${encode(name)}"
     fun alias(name: String): String = "legacy-alias:${encode(name)}"
     fun preference(name: String): String = "legacy-preference:${encode(name)}"
+}
+
+
+/**
+ * Security gate for legacy-memory migration.
+ * Keep false until the Room driver is cryptographically encrypted and verified on-device.
+ */
+internal object MemoryDatabaseEncryption {
+    const val isVerified: Boolean = false
 }
