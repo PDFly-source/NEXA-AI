@@ -295,7 +295,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     var sensitivity by remember { mutableStateOf(NexaPrefs.wakeSensitivity) }
     var testStarted by remember { mutableStateOf(false) }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
-    val modelReady = NexaWakeModel.ready(context)
+    var modelReady by remember(tick) { mutableStateOf(NexaWakeModel.ready(context)) }
     val mic = NexaPerms.mic(context)
     val notices = NexaPerms.notifications(context)
     val overlay = NexaPerms.overlay(context)
@@ -305,8 +305,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             SheetHeader("Turn on Hey NEXA",accent,onClose)
             Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
-            Text("NEXA's target is one offline multilingual voice pack shared by wake detection and voice commands. Microphone audio is analysed on this device when the offline engine is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
-            Text("One pack · English + Hindi + Assamese. The unified Whisper runtime is still being integrated; the currently installed English Vosk wake model is transitional and does not provide Hindi or Assamese wake detection. Do not download separate language packs. Android may stop microphone listening after reboot; tap the NEXA resume notification to start it again.",color=Color(0xFFFFC66D),fontSize=11.sp)
+            Text("Hey NEXA uses the offline English Vosk wake model. The wake phrase is detected on this device; voice replies and active speech recognition continue through your selected voice setup. Continuous listening uses battery and Android shows the microphone indicator.",color=NexaMuted,fontSize=12.sp)
+            Text("Wake word: English only. Download the Vosk model once, then enable the listener. No Assamese wake model or separate language packs are required.",color=Color(0xFFFFC66D),fontSize=11.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
                 Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
@@ -322,8 +322,15 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning) {
                 if(!mic) NexaPerms.fix(context,"mic") else if(!modelReady) NexaBus.setStatus("Download the voice model first.") else {NexaPrefs.heyNexa=true;NexaWakeService.start(context)}
             }
-            WakeSetupRow("⇩","Legacy English wake engine (temporary)",if(modelReady)"Legacy Vosk model installed · English wake only" else "Temporary compatibility engine · not the multilingual pack",modelReady) { NexaBus.setStatus("The legacy English-only Vosk engine is temporary. The single English + Hindi + Assamese Whisper pack is specified but not yet installed.") }
-            if (!modelReady) Text("The unified multilingual pack is not downloadable yet. The legacy English-only installer is intentionally hidden so NEXA does not offer a separate language pack. Wake listening becomes available after the single shared Whisper pack is integrated.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            WakeSetupRow("⇩","Download English Vosk model",if(modelReady)"Vosk model installed · ready for Hey NEXA" else "Download the offline English wake model",modelReady) {
+                if (!modelReady) {
+                    NexaBus.setStatus("Downloading English Vosk model…")
+                    NexaWakeModel.download(context, { progress -> NexaBus.setStatus("Vosk model download: $progress%") }) { ok ->
+                        modelReady = ok
+                        NexaBus.setStatus(if (ok) "English Vosk model installed. You can turn on Hey NEXA now." else "Vosk model download failed. Check internet and retry.")
+                    }
+                } else NexaBus.setStatus("English Vosk model is ready.")
+            }
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
             WakeSetupRow("♧","Notifications","Lets NEXA keep listening reliably and notify you when needed",notices) { NexaPerms.fix(context,"notifications") }
@@ -347,7 +354,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()) {
                 Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
                 Text("Turn on Hey NEXA",color=if(modelReady&&mic&&notices&&overlay&&battery)accent else NexaMuted,
-                    modifier=Modifier.clickable(enabled=modelReady&&mic&&notices&&overlay&&battery){NexaPrefs.heyNexa=true;NexaWakeService.start(context);onClose()}.padding(12.dp))
+                    modifier=Modifier.clickable(enabled=modelReady&&mic&&notices){NexaPrefs.heyNexa=true;NexaWakeService.start(context);onClose()}.padding(12.dp))
             }
         }
     }
