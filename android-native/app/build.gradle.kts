@@ -13,8 +13,8 @@ android {
         applicationId = "ai.nexa.personal"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10012
-        versionName = "1.1.2"
+        versionCode = 10103
+        versionName = "1.1.3"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
@@ -88,6 +88,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     // Pinned sherpa-onnx runtime; CI verifies the upstream AAR digest before Gradle compilation.
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))

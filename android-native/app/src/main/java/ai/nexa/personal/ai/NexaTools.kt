@@ -119,10 +119,13 @@ object NexaTools {
     // ------------------------------------------------------------------ screen, web, misc
 
     private fun readScreen(): String {
-        val text = NexaAccessibilityService.instance?.readScreenText()
-        if (text.isNullOrBlank()) return "Screen reading is off or the screen is empty."
-        val short = text.replace(Regex("\\s+"), " ").trim()
-        return if (short.length > 600) short.take(600) + "..." else short
+        val service = NexaAccessibilityService.instance
+            ?: return "NEXA Accessibility is not connected. Enable the service in Android Accessibility settings, then return and try again."
+        val packageName = service.activePackage()
+        if (packageName.isBlank()) return "Android is not exposing an active readable screen right now. The app may be showing a protected or system window."
+        val text = service.readScreenText()
+        if (text.isBlank()) return "The active screen exposed no readable accessibility text. Some apps draw text as images or block accessibility; try the user-initiated screenshot OCR option where supported."
+        return "Visible screen content from $packageName (accessibility text; protected fields are omitted):\\n$text"
     }
 
     private fun tapText(query: String): String {

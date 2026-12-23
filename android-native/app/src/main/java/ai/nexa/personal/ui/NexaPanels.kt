@@ -1,5 +1,7 @@
 package ai.nexa.personal.ui
 
+import ai.nexa.personal.audio.NexaWakeModel
+
 import android.content.Context
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ExperimentalGetImage
@@ -8,7 +10,9 @@ import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
@@ -40,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,6 +90,7 @@ import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.service.NexaReminderScheduler
 import ai.nexa.personal.service.NexaWakeService
 import ai.nexa.personal.service.NexaCallControls
 import kotlinx.coroutines.Dispatchers
@@ -326,8 +332,23 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     var testStarted by remember { mutableStateOf(false) }
     var wakeActionFeedback by remember { mutableStateOf("") }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
-    // No multilingual KWS artifact is approved yet; legacy Vosk must not unlock this switch.
-    val modelReady = false
+    var modelReady by remember { mutableStateOf(NexaWakeModel.ready(context)) }
+    var modelDownloadProgress by remember { mutableStateOf(-1) }
+    var modelDownloadFailed by remember { mutableStateOf(false) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun downloadWakeModel() {
+        if (modelDownloadProgress in 0..99) return
+        modelDownloadFailed = false
+        modelDownloadProgress = 0
+        NexaWakeModel.download(context, onProgress = { value -> mainHandler.post { modelDownloadProgress = value } }, onDone = { ok ->
+            mainHandler.post {
+                modelReady = ok && NexaWakeModel.ready(context)
+                modelDownloadProgress = if (modelReady) 100 else -1
+                modelDownloadFailed = !modelReady
+                if (modelReady && NexaPrefs.heyNexa && !wakeRunning) NexaWakeService.start(context)
+            }
+        })
+    }
     val mic = NexaPerms.mic(context)
     val notices = NexaPerms.notifications(context)
     val overlay = NexaPerms.overlay(context)
@@ -337,8 +358,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             SheetHeader("Turn on Hey NEXA",accent,onClose)
             Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
-            Text("NEXA's target is one offline multilingual voice pack shared by wake detection and voice commands. Microphone audio is analysed on this device when the offline engine is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
-            Text("One pack target · English + Hindi + Assamese. Legacy Vosk passive wake is disabled. Whisper is used for active speech recognition only; a separately verified multilingual KWS model is still required for passive wake. Do not download separate language packs.",color=Color(0xFFFFC66D),fontSize=11.sp)
+            Text("Hey NEXA uses the offline wake model on this phone. Microphone audio is analysed locally while listening is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
+            Text("Offline Hey NEXA detection uses the installed Vosk model. The listener runs on this phone and hands the microphone to active voice recognition only after the wake phrase is detected.",color=NexaMuted,fontSize=11.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
                 Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
@@ -360,7 +381,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     NexaPerms.fix(context,"notifications")
                     wakeActionFeedback = "Notification permission is required for the foreground listener."
                 } else if (!modelReady) {
-                    wakeActionFeedback = "Cannot turn on yet: the verified Assamese + Hindi + English wake/KWS model is not installed. Active Whisper speech recognition is separate and cannot detect the wake phrase."
+                    wakeActionFeedback = "Downloading the Hey NEXA model. Keep NEXA open until installation finishes."
+                    downloadWakeModel()
                 } else {
                     NexaPrefs.heyNexa=true
                     NexaWakeService.start(context)
@@ -372,18 +394,21 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     NexaPerms.fix(context,"mic")
                     wakeActionFeedback = "Microphone permission is missing. Grant it and retry."
                 } else if(!modelReady) {
-                    wakeActionFeedback = "Service not started: the verified multilingual KWS pack is still unavailable. No background listener has been started."
+                    wakeActionFeedback = "Downloading the Hey NEXA model before starting the listener."
+                    downloadWakeModel()
                 } else {
                     NexaPrefs.heyNexa=true
                     NexaWakeService.start(context)
                     wakeActionFeedback = "Starting the foreground listener…"
                 }
             }
-            WakeSetupRow("↓","Voice pack download","One multilingual pack · English + Hindi + Assamese",false,forceAction = true,actionLabel = "Unavailable") {
-                wakeActionFeedback = "Download unavailable: the NEXA multilingual KWS model has not been trained and approved yet. A real download needs the exported model, immutable revision, HTTPS URL, model/data license, exact byte size and independently verified SHA-256. No placeholder or unverified file will be downloaded."
+            WakeSetupRow("↓","Voice pack download","Offline Hey NEXA model",modelReady,forceAction = true,actionLabel = when { modelReady -> "Ready"; modelDownloadProgress >= 0 -> "Downloading $modelDownloadProgress%"; modelDownloadFailed -> "Retry"; else -> "Download" }) {
+                if (!modelReady) downloadWakeModel() else wakeActionFeedback = "Hey NEXA model is installed."
             }
-            WakeSetupRow("⇩","Multilingual wake model", "Not yet available · Assamese + Hindi + English KWS validation pending", false, forceAction = true, actionLabel = "Status") {
-                wakeActionFeedback = "Model status: NOT INSTALLED. No approved download manifest exists yet (pinned revision, HTTPS source URL, license, exact byte size and SHA-256). A download cannot safely start until those are verified. Whisper is for active speech recognition, not passive wake detection."
+            if (modelDownloadProgress in 0..99) LinearProgressIndicator(progress = { modelDownloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
+            if (modelDownloadFailed) Text("Model download or extraction failed. Check internet access and retry.",color=Color(0xFFF28B9A),fontSize=11.sp)
+            WakeSetupRow("⇩","Wake model status", if (modelReady) "Installed and ready" else "Not installed",modelReady,forceAction = true,actionLabel = if(modelReady) "Ready" else "Download") {
+                if (!modelReady) downloadWakeModel() else wakeActionFeedback = "Offline Hey NEXA model is ready."
             }
             if (wakeActionFeedback.isNotBlank()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = .10f)).border(1.dp, accent.copy(alpha = .32f), RoundedCornerShape(14.dp)).padding(12.dp)) {
@@ -392,7 +417,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 }
             }
             if (!modelReady) {
-                Text("Voice pack download is not available yet. The secure installer is waiting for an approved multilingual KWS model manifest; no unverified URL or checksum will be used.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+                Text("Download the offline wake model before enabling continuous listening.", color = Color(0xFFFFC66D), fontSize = 11.sp)
             }
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
@@ -1515,6 +1540,16 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
+    var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var photoQuestion by remember { mutableStateOf("") }
+    var photoAnswer by remember { mutableStateOf("") }
+    var photoBusy by remember { mutableStateOf(false) }
+    val photoScope = rememberCoroutineScope()
+    val photoCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        capturedPhoto = bitmap
+        photoAnswer = ""
+        visionStatus = if (bitmap == null) "No photo captured." else "Photo ready. Ask NEXA a question about it."
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1617,7 +1652,50 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                 }
             )
             Text(visionStatus, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-            Text("On-device ML Kit object detection · camera frames are processed locally.", color = NexaMuted, fontSize = 9.sp)
+            Text("Live object labels are processed on this device.", color = NexaMuted, fontSize = 9.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("ASK NEXA ABOUT A PHOTO", color = accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("Capture a still photo, then choose Ask. Only that photo is sent to the configured Gemini vision service; live camera frames stay on-device.", color = NexaMuted, fontSize = 10.sp)
+            Text("Capture photo", color = accent, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = .13f)).clickable(enabled = !photoBusy) {
+                photoCapture.launch(null)
+            }.padding(horizontal = 14.dp, vertical = 10.dp))
+            capturedPhoto?.let { bitmap ->
+                Image(bitmap.asImageBitmap(), contentDescription = "Captured photo preview", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
+                OutlinedTextField(
+                    value = photoQuestion,
+                    onValueChange = { photoQuestion = it.take(1200) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("What would you like to know?") },
+                    placeholder = { Text("Describe this photo…") },
+                    minLines = 2
+                )
+                Text(if (photoBusy) "Analysing photo…" else "Ask NEXA", color = if (photoBusy) NexaMuted else accent,
+                    modifier = Modifier.clickable(enabled = !photoBusy) {
+                        photoBusy = true
+                        photoAnswer = ""
+                        photoScope.launch {
+                            val answer = withContext(Dispatchers.IO) {
+                                val ratio = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+                                val scaled = if (ratio < 1f) Bitmap.createScaledBitmap(
+                                    bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                                    (bitmap.height * ratio).toInt().coerceAtLeast(1), true
+                                ) else bitmap
+                                val stream = ByteArrayOutputStream()
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 82, stream)
+                                if (scaled !== bitmap) scaled.recycle()
+                                ai.nexa.personal.ai.NexaAiClient.askWithImage(
+                                    context, photoQuestion, stream.toByteArray(), "en"
+                                )
+                            }
+                            photoAnswer = answer ?: ai.nexa.personal.ai.NexaAiClient.lastError
+                                ?: "Photo analysis failed. Please try again."
+                            photoBusy = false
+                        }
+                    }.padding(12.dp))
+                if (photoAnswer.isNotBlank()) {
+                    Text(photoAnswer, color = NexaText, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                }
+            }
         } else {
             Text("Camera permission is required for live vision.", color = NexaMuted, fontSize = 12.sp)
             Text("Grant camera permission", color = accent, modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
@@ -2444,8 +2522,10 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
 
 @Composable
 internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
     var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
     var newReminder by remember { mutableStateOf("") }
+    var reminderTime by remember { mutableStateOf("09:00") }
     var status by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(NexaBackground.copy(alpha=.97f)).systemBarsPadding()
         .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
@@ -2454,7 +2534,7 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Text("Reminders",color=NexaText,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
             Spacer(Modifier.weight(1f)); Choice("×",false,onClose)
         }
-        Text("Saved reminder notes · alarms and timed notifications are not scheduled yet.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
+        Text("Scheduled local reminders · NEXA will notify you at the selected time.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
         if(reminders.isEmpty()) SettingsInfoCard { Text("No reminders yet.",color=NexaMuted,fontSize=13.sp) }
         reminders.forEachIndexed { index, reminder ->
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(16.dp))
@@ -2462,23 +2542,45 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 verticalAlignment=Alignment.CenterVertically) {
                 Text(reminder,color=NexaText,fontSize=13.sp,modifier=Modifier.weight(1f))
                 Text("Delete",color=NexaRed,fontSize=11.sp,modifier=Modifier.clickable {
+                    NexaReminderScheduler.cancel(context, reminder)
                     reminders=reminders.toMutableList().also { if(index in it.indices) it.removeAt(index) }
                     NexaPrefs.reminderList=reminders; status="Reminder deleted."
                 }.padding(8.dp))
             }
         }
-        NexaField(value=newReminder,onValueChange={newReminder=it},placeholder="Add a reminder",modifier=Modifier.fillMaxWidth())
+        NexaField(value=newReminder,onValueChange={newReminder=it},placeholder="What should NEXA remind you?",modifier=Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        Choice("＋ Add reminder",false) {
+        NexaField(value=reminderTime,onValueChange={reminderTime=it.filter { ch -> ch.isDigit() || ch==':' }.take(5)},placeholder="Time (24-hour HH:mm)",modifier=Modifier.fillMaxWidth())
+        Text("Uses your phone's local time. If the time has passed today, it schedules for tomorrow.",color=NexaMuted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+        Spacer(Modifier.height(8.dp))
+        Choice("＋ Schedule reminder",false) {
             val cleanReminder = newReminder.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(160)
+            val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(reminderTime.trim())
+            val hour = match?.groupValues?.get(1)?.toIntOrNull()
+            val minute = match?.groupValues?.get(2)?.toIntOrNull()
             when {
                 cleanReminder.isBlank() -> status="Enter a reminder first."
+                match == null || hour == null || hour !in 0..23 || minute == null || minute !in 0..59 -> status="Enter a valid time, for example 09:30."
                 reminders.any { it.equals(cleanReminder, ignoreCase=true) } -> status="That reminder is already saved."
                 reminders.size >= 100 -> status="You can save up to 100 reminders. Delete one before adding another."
                 else -> {
-                    reminders=reminders+cleanReminder
-                    NexaPrefs.reminderList=reminders
-                    newReminder=""; status="Reminder saved."
+                    val calendar = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, hour!!)
+                        set(java.util.Calendar.MINUTE, minute!!)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                        if(timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    }
+                    if(NexaReminderScheduler.schedule(context, cleanReminder, calendar.timeInMillis)) {
+                        reminders=reminders+cleanReminder
+                        NexaPrefs.reminderList=reminders
+                        newReminder=""; status="Reminder scheduled for $reminderTime."
+                    } else {
+                        status="Allow exact alarms for NEXA in Android settings, then try again."
+                        runCatching {
+                            context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
                 }
             }
         }

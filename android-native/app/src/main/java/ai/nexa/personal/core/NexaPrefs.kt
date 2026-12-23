@@ -168,6 +168,10 @@ object NexaPrefs {
         get() = (p().getString("reminders", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("reminders", value.joinToString("\n")).apply()
 
+    var reminderSchedules: List<String>
+        get() = (p().getString("reminder_schedules", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(value) = p().edit().putString("reminder_schedules", value.joinToString("\n")).apply()
+
     var routineList: List<String>
         get() = (p().getString("routines", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("routines", value.joinToString("\n")).apply()
