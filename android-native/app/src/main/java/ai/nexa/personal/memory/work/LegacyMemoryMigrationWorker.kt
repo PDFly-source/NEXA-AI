@@ -97,12 +97,12 @@ class LegacyMemoryMigrationWorker(
                 }
             }
             Log.i(TAG, "Legacy memory copy completed; source database retained")
-            Result.success()
+            return Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.e(TAG, "Legacy memory copy failed; source database retained", error)
-            Result.retry()
+            return Result.retry()
         }
     }
 
