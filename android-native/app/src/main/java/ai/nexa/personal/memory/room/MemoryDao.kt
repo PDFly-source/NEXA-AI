@@ -5,6 +5,7 @@ import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Upsert
+import androidx.room3.Transaction
 
 @Dao
 interface MemoryDao {
@@ -15,6 +16,22 @@ interface MemoryDao {
     @Upsert suspend fun upsertDocument(document: MemoryDocumentEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFts(document: MemoryDocumentFtsEntity)
+
+    /**
+     * Keeps canonical document text and its rebuildable FTS row in one SQLite transaction.
+     * Stable sourceKey makes retries idempotent without leaving a stale searchable index.
+     */
+    @Transaction
+    suspend fun upsertSearchableDocument(document: MemoryDocumentEntity) {
+        val existingId = documentId(document.sourceKey)
+        val rowId = if (existingId == null) {
+            insertDocument(document.copy(id = 0))
+        } else {
+            upsertDocument(document.copy(id = existingId))
+            existingId
+        }
+        upsertFts(MemoryDocumentFtsEntity(rowId, document.title, document.body))
+    }
 
     @Query("SELECT id FROM memory_documents WHERE sourceKey = :sourceKey LIMIT 1")
     suspend fun documentId(sourceKey: String): Long?
