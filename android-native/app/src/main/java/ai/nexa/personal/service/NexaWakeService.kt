@@ -25,6 +25,7 @@ import ai.nexa.personal.ai.NexaAiClient
 import ai.nexa.personal.ai.NexaLiveSession
 import ai.nexa.personal.ai.NexaRouter
 import ai.nexa.personal.ai.NexaTools
+import ai.nexa.personal.ai.NexaCommunicationGate
 import ai.nexa.personal.audio.NexaAudio
 import ai.nexa.personal.audio.NexaAudioRoute
 import ai.nexa.personal.audio.NexaPlayback
