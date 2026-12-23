@@ -12,6 +12,7 @@ class NexaBootReceiver : BroadcastReceiver() {
         NexaPrefs.init(context)
         // Restore local smart-rule checks after reboot/app replacement, independent of wake-word state.
         NexaSmartRuleScheduler.sync(context)
+        NexaReminderScheduler.restore(context)
         if (!NexaPrefs.heyNexa) return
         try {
             NexaWakeService.start(context)
