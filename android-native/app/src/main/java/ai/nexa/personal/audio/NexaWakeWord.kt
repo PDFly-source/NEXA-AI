@@ -126,13 +126,16 @@ object NexaWakeModel {
                 while (true) {
                     val entry = input.nextEntry ?: break
                     val name = entry.name.replace('\\', '/')
-                    val segments = name.split('/')
-                    require(name.isNotBlank() && !name.startsWith("/") &&
+                    // ZIP directory entries conventionally end with '/'; trim only that
+                    // structural suffix before validating path segments.
+                    val normalizedName = name.trimEnd('/')
+                    val segments = normalizedName.split('/')
+                    require(normalizedName.isNotBlank() && !name.startsWith("/") &&
                         !name.matches(Regex("^[A-Za-z]:.*")) &&
                         segments.none { it.isBlank() || it == "." || it == ".." } &&
-                        seen.add(name)) { "Unsafe or duplicate Vosk ZIP entry" }
+                        seen.add(normalizedName)) { "Unsafe or duplicate Vosk ZIP entry" }
 
-                    val target = File(staging, name).canonicalFile
+                    val target = File(staging, normalizedName).canonicalFile
                     require(target.path.startsWith(staging.canonicalPath + File.separator)) {
                         "Vosk ZIP entry escaped staging"
                     }
