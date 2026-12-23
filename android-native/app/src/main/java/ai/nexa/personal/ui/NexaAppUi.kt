@@ -345,6 +345,7 @@ fun NexaApp() {
 
         if (showProfile) {
             ProfileScreen(
+                accent = accent,
                 onClose = { showProfile = false },
                 onSelfTest = {
                     showProfile = false

@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -487,7 +488,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
+internal fun ProfileScreen(accent: Color, onClose: () -> Unit, onSelfTest: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(NexaPrefs.userName) }
@@ -516,12 +517,37 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NexaBackground.copy(alpha = 0.98f))
-            .systemBarsPadding()
-            .padding(18.dp)
+            .background(NexaBackground)
     ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.13f), Color.Transparent),
+                    center = Offset(size.width * 0.16f, size.height * 0.12f),
+                    radius = size.minDimension * 0.88f
+                )
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.18f), Color.Transparent),
+                    center = Offset(size.width * 0.92f, size.height * 0.78f),
+                    radius = size.minDimension * 0.72f
+                )
+            )
+            drawRect(Color(0x6606060C))
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(14.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xB21A1626), Color(0xB20C0A14))))
+                .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(28.dp))
+                .padding(18.dp)
+        ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
+            SheetHeader("Profile & Memory", accent, onClose)
             Spacer(Modifier.height(12.dp))
 
             Label("Your name")
@@ -544,7 +570,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                 "Female voice" to listOf(
                     Triple("Classic", "female", "female_classic"),
                     Triple("Sweet", "female", "female_sweet"),
-                    Triple("Playful", "female", "female_playful"),
+                    Triple("Fun", "female", "female_fun"),
                     Triple("Bold", "female", "female_bold")
                 )
             )
@@ -869,6 +895,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit) {
                 Text("Self Test", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(24.dp))
+        }
         }
     }
 }

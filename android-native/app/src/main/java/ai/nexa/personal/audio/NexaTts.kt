@@ -107,18 +107,25 @@ class NexaTts(context: Context) {
         }
         try {
             val wantFemale = gender != "male"
-            val voices = engine.voices?.filter { it.locale.language == locale.language }?.sortedBy { it.name.lowercase(Locale.US) }
-                ?: return
+            val voices = engine.voices?.filter { it.locale.language == locale.language }
+                ?.sortedBy { it.name.lowercase(Locale.US) } ?: return
             if (voices.isEmpty()) return
             val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
-            val genderMatches = voices.filter { voice ->
-                val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
-                else name.contains("male") || name.contains("man")
+            fun isFemaleName(name: String): Boolean =
+                name.contains("female") || name.contains("woman") || name.contains("fem")
+            fun isMaleName(name: String): Boolean =
+                !isFemaleName(name) && (name.contains("male") || name.contains("man"))
+            val genderMatches = if (wantFemale) {
+                voices.filter { isFemaleName(it.name.lowercase(Locale.US)) }
+                    .ifEmpty { voices.filterNot { isMaleName(it.name.lowercase(Locale.US)) } }
+            } else {
+                voices.filter { isMaleName(it.name.lowercase(Locale.US)) }
+                    .ifEmpty { voices.filterNot { isFemaleName(it.name.lowercase(Locale.US)) } }
             }
+            // Some Android TTS engines expose only opaque voice IDs, not gender metadata.
+            // Prefer an explicitly gender-labelled voice; otherwise use a neutral voice and
+            // adjust pitch rather than accidentally matching "female" as "male".
             val candidates = genderMatches.ifEmpty { voices }
-            // Prefer a voice whose engine name advertises the selected character. Android
-            // engines expose different names, so use a deterministic per-preset fallback.
             val keywords = when (preset) {
                 "male_classic", "female_classic" -> listOf("classic", "standard", "default", "natural")
                 "male_deep" -> listOf("deep", "low", "bass", "rich")
@@ -139,6 +146,16 @@ class NexaTts(context: Context) {
                 else -> 0
             }
             engine.voice = matched ?: candidates[fallbackIndex.coerceAtMost(candidates.lastIndex)]
+            engine.setPitch(
+                when (preset) {
+                    "male_deep" -> 0.78f
+                    "male_classic" -> 0.88f
+                    "male_fun" -> 0.94f
+                    "female_sweet" -> 1.04f
+                    "female_bold" -> 1.02f
+                    else -> 1.0f
+                }
+            )
         } catch (e: Exception) {
             Log.w(TAG, "voice selection failed", e)
         }
