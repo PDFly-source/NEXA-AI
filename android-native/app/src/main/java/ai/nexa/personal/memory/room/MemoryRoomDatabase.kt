@@ -39,18 +39,16 @@ abstract class MemoryRoomDatabase : RoomDatabase() {
                 val app = context.applicationContext
                 val file = app.getDatabasePath(DATABASE_NAME)
                 val passphrase = MemoryDatabaseKeyManager.getOrCreate(app, file)
-                try {
-                    Room.databaseBuilder<MemoryRoomDatabase>(
-                        context = app,
-                        name = file.absolutePath
-                    )
-                        .setDriver(SQLCipherDriver(passphrase, null, null))
-                        .setQueryCoroutineContext(Dispatchers.IO)
-                        .build()
-                        .also { instance = it }
-                } finally {
-                    passphrase.fill(0)
-                }
+                // SQLCipherDriver retains the passphrase for later connection opens;
+                // do not zero this array before Room has finished using the driver.
+                Room.databaseBuilder<MemoryRoomDatabase>(
+                    context = app,
+                    name = file.absolutePath
+                )
+                    .setDriver(SQLCipherDriver(passphrase, null, null))
+                    .setQueryCoroutineContext(Dispatchers.IO)
+                    .build()
+                    .also { instance = it }
             }
         }
 
