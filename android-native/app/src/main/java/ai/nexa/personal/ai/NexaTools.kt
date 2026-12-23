@@ -337,9 +337,9 @@ object NexaTools {
                 OPEN_APP -> openApp(app, a.optString("app_name"))
                 TORCH -> torch(app, a.optString("state"))
                 SET_VOLUME -> volume(app, a)
-                SEND_WHATSAPP -> whatsapp(app, a.optString("contact"), a.optString("message"))
+                SEND_WHATSAPP -> requestWhatsApp(app, a.optString("contact"), a.optString("message"))
                 PLAY_YOUTUBE -> youtube(app, a.optString("query"))
-                CALL_CONTACT -> call(app, a.optString("contact"))
+                CALL_CONTACT -> requestCall(app, a.optString("contact"))
                 READ_CALL_LOG -> readRecentCalls(app)
                 SET_ALARM -> alarm(app, a.optInt("hour", -1), a.optInt("minute", 0))
                 SET_TIMER -> timer(app, a.optInt("seconds", 0))
@@ -648,56 +648,77 @@ object NexaTools {
         }
     }
 
-    /**
-     * Calls are never placed directly by an assistant tool invocation.
-     * Resolve the contact and open the system dialer; the owner reviews and taps Call.
-     */
-    private fun call(ctx: Context, contact: String): String {
+    /** Stage a WhatsApp message, read it back through NEXA TTS, and wait for a spoken yes/no. */
+    private fun requestWhatsApp(ctx: Context, contact: String, message: String): String {
+        if (message.isBlank()) return "Kya message bhejna hai?"
         val number = resolveNumber(ctx, contact)
-        if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
+        if (number.isEmpty()) return "$contact ka number nahi mila ya contact ambiguous hai. Exact number batao."
+        NexaCommunicationGate.request("whatsapp", contact, number, message)
+        return "WhatsApp ke liye $contact ko message tayyar hai. Main poora message padh rahi hoon: $message. Kya isi exact message ko is contact ke WhatsApp par bhejne ke liye aage badhun? 25 seconds ke andar clearly 'Yes send' ya 'No cancel' bolo."
+    }
+
+    /** Stage a phone call, read the contact and number aloud, and wait for a spoken yes/no. */
+    private fun requestCall(ctx: Context, contact: String): String {
+        val number = resolveNumber(ctx, contact)
+        if (number.isEmpty()) return "$contact ka number nahi mila ya contact ambiguous hai. Exact number batao."
+        NexaCommunicationGate.request("call", contact, number, "")
+        return "$contact ko call karna hai. Number hai $number. Kya main abhi call lagaun? 25 seconds ke andar clearly 'Yes call' ya 'No cancel' bolo."
+    }
+
+    /** Called only after NexaCommunicationGate has consumed a valid, fresh affirmative answer. */
+    fun executeConfirmedCommunication(ctx: Context, pending: NexaCommunicationGate.Pending): String {
+        val currentNumber = resolveNumber(ctx, pending.contact)
+        if (currentNumber.isBlank() || currentNumber != pending.number) {
+            return "Contact number badal gaya ya ab verify nahi ho raha. Action cancel kar diya; dobara confirm karo."
+        }
+        return when (pending.kind) {
+            "call" -> placeConfirmedCall(ctx, pending)
+            "whatsapp" -> openConfirmedWhatsAppDraft(ctx, pending)
+            else -> "Unknown communication action cancelled."
+        }
+    }
+
+    private fun placeConfirmedCall(ctx: Context, pending: NexaCommunicationGate.Pending): String {
         return try {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val uri = Uri.parse("tel:${pending.number}")
+            val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx, android.Manifest.permission.CALL_PHONE
+            ) == PackageManager.PERMISSION_GRANTED
+            val intent = Intent(
+                if (hasPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
-            "Dialer opened for $contact. Review the number and tap Call yourself; NEXA has not placed a call."
+            if (hasPermission) "Tumhari voice confirmation ke baad $\{pending.contact} ko call start kiya." 
+            else "Confirmation mil gaya, lekin CALL_PHONE permission nahi hai. Dialer khol diya hai; Call button dabao."
+        } catch (e: SecurityException) {
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${pending.number}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Confirmation mil gaya. Android ne direct call permission nahi di, isliye dialer khol diya."
+            } catch (_: Exception) { "Call start nahi hua; dialer bhi nahi khul paya." }
         } catch (e: Exception) {
-            "Dialer nahi khul paya; koi call place nahi ki gayi."
+            "Call start nahi hua."
         }
     }
 
     /**
-     * WhatsApp is draft-only. Never click the Send button through AccessibilityService.
-     * The owner must inspect the recipient/message and press Send inside WhatsApp.
+     * Android's public WhatsApp deep link can prefill a message but cannot send it.
+     * Never automate the private Send button or pretend that opening the draft means sent.
      */
-    private fun whatsapp(ctx: Context, contact: String, message: String): String {
-        if (message.isBlank()) return "Kya message draft karna hai?"
-        val number = resolveNumber(ctx, contact)
-        if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
-        val digits = number.replace(Regex("[^0-9]"), "")
+    private fun openConfirmedWhatsAppDraft(ctx: Context, pending: NexaCommunicationGate.Pending): String {
         return try {
+            val digits = pending.number.replace(Regex("[^0-9]"), "")
             val url = "https://api.whatsapp.com/send?phone=$digits&text=" +
-                URLEncoder.encode(message, "UTF-8")
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val opened = try {
-                ctx.startActivity(Intent(intent).setPackage("com.whatsapp"))
-                true
+                URLEncoder.encode(pending.message, "UTF-8")
+            val base = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                ctx.startActivity(Intent(base).setPackage("com.whatsapp"))
             } catch (_: Exception) {
-                try {
-                    ctx.startActivity(Intent(intent).setPackage("com.whatsapp.w4b"))
-                    true
-                } catch (_: Exception) {
-                    ctx.startActivity(intent)
-                    true
-                }
+                try { ctx.startActivity(Intent(base).setPackage("com.whatsapp.w4b")) }
+                catch (_: Exception) { ctx.startActivity(base) }
             }
-            if (opened) {
-                "WhatsApp draft opened for $contact. Review the recipient and exact message, then press Send yourself. NEXA has not sent it."
-            } else {
-                "WhatsApp nahi khul paya; message send nahi hua."
-            }
+            "Tumhari voice confirmation mil gayi. WhatsApp mein exact message draft khol diya hai. WhatsApp personal app third-party app ko Send action ka supported public permission nahi deta, isliye message abhi sent nahi hua; ek baar Send button tumhe dabana hoga."
         } catch (e: Exception) {
-            "WhatsApp nahi khul paya; message send nahi hua."
+            "Confirmation mil gaya, lekin WhatsApp draft nahi khul paya. Message send nahi hua."
         }
     }
 
