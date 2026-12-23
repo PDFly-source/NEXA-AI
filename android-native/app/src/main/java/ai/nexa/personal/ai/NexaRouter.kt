@@ -1,6 +1,8 @@
 package ai.nexa.personal.ai
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
@@ -101,7 +103,15 @@ object NexaRouter {
 
         if (task.isBlank()) return "What should I remind you about?"
         if (!NexaReminderScheduler.schedule(ctx, task.take(160), triggerAt)) {
-            return "I need exact-alarm permission to schedule that reminder. Please enable Alarms and reminders for NEXA in Android Settings, then try again."
+            // Open Android's exact-alarm permission page when the user must grant access.
+            // Do not claim the reminder is scheduled until the user grants access and retries.
+            runCatching {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return "Android needs Alarms and reminders permission. I opened its permission page; allow it, then repeat your reminder request."
         }
         return "Reminder set for ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(triggerAt))}: ${task.take(100)}."
     }
