@@ -48,7 +48,7 @@ object NexaReminderScheduler {
         val intent = Intent(context, NexaReminderReceiver::class.java)
             .setData(Uri.parse(identityUri(text)))
         val pending = PendingIntent.getBroadcast(
-            context, requestCode(text), intent,
+            context, 0, intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
         if (pending != null) {
