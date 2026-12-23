@@ -86,7 +86,9 @@ class NexaTts(context: Context) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                main.post { if (turn == generation) speakNext(turn) }
+                // Preserve a short natural breath between TTS chunks. Immediate
+                // QUEUE_FLUSH on the next chunk can sound clipped on slower Android engines.
+                main.postDelayed({ if (turn == generation) speakNext(turn) }, pauseAfter(line))
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
