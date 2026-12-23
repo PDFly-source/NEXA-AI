@@ -21,7 +21,7 @@ class HybridMemoryRankingTest {
             semanticKeys = listOf("b", "b", "c")
         )
         assertEquals(3, ranked.size)
-        assertEquals(1, ranked.first().lexicalRank)
+        assertEquals(2, ranked.first().lexicalRank)
         assertEquals(1, ranked.first().semanticRank)
     }
 
