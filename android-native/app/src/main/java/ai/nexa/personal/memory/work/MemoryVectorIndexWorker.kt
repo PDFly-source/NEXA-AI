@@ -8,6 +8,7 @@ import androidx.work.workDataOf
 import ai.nexa.personal.memory.room.MemoryRoomDatabase
 import ai.nexa.personal.memory.vector.MemoryEmbeddingRegistry
 import ai.nexa.personal.memory.vector.MemoryVectorStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -47,6 +48,8 @@ class MemoryVectorIndexWorker(
                 }
             }
             Result.success(workDataOf("indexed" to indexed, "modelId" to provider.modelId))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             Log.e(TAG, "Vector indexing failed", error)
             Result.retry()
