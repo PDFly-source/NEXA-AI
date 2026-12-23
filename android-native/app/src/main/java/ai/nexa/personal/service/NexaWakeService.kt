@@ -121,7 +121,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     override fun onDestroy() {
-        teardown("destroy")
+        teardown("destroy", preservePause = true)
         tts?.shutdown()
         tts = null
         running = false
@@ -720,9 +720,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
         teardown("closed")
     }
 
-    private fun teardown(why: String) {
-        paused = false
-        NexaPrefs.bubblePaused = false
+    private fun teardown(why: String, preservePause: Boolean = false) {
+        if (!preservePause) {
+            paused = false
+            NexaPrefs.bubblePaused = false
+        }
         NexaCommunicationGate.clear()
         setState(NexaState.TEARDOWN_TO_WAKE)
         main.removeCallbacksAndMessages(null)
