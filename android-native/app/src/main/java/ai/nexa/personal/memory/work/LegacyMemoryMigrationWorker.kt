@@ -12,6 +12,7 @@ import ai.nexa.personal.memory.room.MemoryAliasEntity
 import ai.nexa.personal.memory.room.MemoryPreferenceEntity
 import ai.nexa.personal.memory.room.MemoryRoomDatabase
 import ai.nexa.personal.memory.room.MemoryTurnEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -85,6 +86,8 @@ class LegacyMemoryMigrationWorker(
             }
             Log.i(TAG, "Legacy memory copy completed; source database retained")
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             Log.e(TAG, "Legacy memory copy failed; source database retained", error)
             Result.retry()
