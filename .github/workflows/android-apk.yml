@@ -58,7 +58,7 @@ jobs:
           echo "--- packaged wake-related native libraries ---"
           unzip -l "$APK" | grep -E "lib/arm64-v8a/(libonnxruntime|libvosk|libjnidispatch)\.so" || true
           echo "--- resolved wake-related dependencies ---"
-          gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath \\
+          gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath \
             | grep -E "onnxruntime|jna|vosk-android" | sort -u || true
 
       - name: Upload debug APK
