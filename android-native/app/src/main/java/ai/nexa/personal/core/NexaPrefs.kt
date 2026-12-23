@@ -120,6 +120,11 @@ object NexaPrefs {
         get() = p().getBoolean("bubble_on_hey", true)
         set(value) = p().edit().putBoolean("bubble_on_hey", value).apply()
 
+    /** Owner-requested pause survives service recreation; it never implies microphone access. */
+    var bubblePaused: Boolean
+        get() = p().getBoolean("bubble_paused", false)
+        set(value) = p().edit().putBoolean("bubble_paused", value).apply()
+
     var screenReading: Boolean
         get() = p().getBoolean("screen_reading", false)
         set(value) = p().edit().putBoolean("screen_reading", value).apply()

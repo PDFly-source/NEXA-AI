@@ -34,6 +34,7 @@ class NexaBubble private constructor(
     private val host: Host
 ) {
     interface Host {
+        fun onBubblePause()
         fun onBubbleMute()
         fun onBubbleStop()
         fun onBubbleOpen()
@@ -156,6 +157,7 @@ class NexaBubble private constructor(
 
     private fun handleAction(action: Int) {
         when (action) {
+            ACTION_PAUSE -> host.onBubblePause()
             ACTION_MUTE -> host.onBubbleMute()
             ACTION_STOP -> host.onBubbleStop()
             ACTION_OPEN -> host.onBubbleOpen()
@@ -266,8 +268,9 @@ class NexaBubble private constructor(
             val width = dp(WINDOW_WIDTH - 12f).toFloat()
             val left = cx - width / 2f
             var y = top + gap
-            val labels = listOf(if (muted) "Unmute" else "Mute", "Stop", "Open NEXA")
+            val labels = listOf("Pause / Resume", if (muted) "Unmute" else "Mute", "Stop", "Open NEXA")
             val colors = listOf(
+                accent(),
                 if (muted) 0xFFF59E0B.toInt() else 0xFF1F2937.toInt(),
                 0xFFDC2626.toInt(),
                 accent()
@@ -336,7 +339,7 @@ class NexaBubble private constructor(
             val itemHeight = dp(44f).toFloat()
             val gap = dp(6f).toFloat()
             var start = top + gap
-            for (i in 0 until 3) {
+            for (i in 0 until 4) {
                 if (y >= start && y <= start + itemHeight) return i
                 start += itemHeight + gap
             }
@@ -347,10 +350,11 @@ class NexaBubble private constructor(
     companion object {
         const val BUBBLE_SIZE = 58f
         const val WINDOW_WIDTH = 148f
-        const val MENU_HEIGHT = 150f
-        const val ACTION_MUTE = 0
-        const val ACTION_STOP = 1
-        const val ACTION_OPEN = 2
+        const val MENU_HEIGHT = 200f
+        const val ACTION_PAUSE = 0
+        const val ACTION_MUTE = 1
+        const val ACTION_STOP = 2
+        const val ACTION_OPEN = 3
 
         @Volatile private var instance: NexaBubble? = null
 
