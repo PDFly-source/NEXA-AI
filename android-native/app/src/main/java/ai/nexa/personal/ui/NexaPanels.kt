@@ -1657,7 +1657,6 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             Text("ASK NEXA ABOUT A PHOTO", color = accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             Text("Capture a still photo, then choose Ask. Only that photo is sent to the configured Gemini vision service; live camera frames stay on-device.", color = NexaMuted, fontSize = 10.sp)
             Text("Capture photo", color = accent, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = .13f)).clickable(enabled = !photoBusy) {
-                cameraProvider?.unbindAll()
                 photoCapture.launch(null)
             }.padding(horizontal = 14.dp, vertical = 10.dp))
             capturedPhoto?.let { bitmap ->
