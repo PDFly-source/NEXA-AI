@@ -43,6 +43,12 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_documents ORDER BY updatedAt DESC LIMIT :limit")
     suspend fun recentDocuments(limit: Int): List<MemoryDocumentEntity>
 
+    @Query("SELECT * FROM memory_documents WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun documentsAfter(afterId: Long, limit: Int): List<MemoryDocumentEntity>
+
+    @Query("SELECT * FROM memory_documents WHERE id IN (:ids)")
+    suspend fun documentsByIds(ids: List<Long>): List<MemoryDocumentEntity>
+
     @Query("SELECT COUNT(*) FROM memory_turns")
     suspend fun turnCount(): Int
 
