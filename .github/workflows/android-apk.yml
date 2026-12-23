@@ -69,31 +69,22 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Deliberately placed after artifact upload: keep a build candidate available for QA,
-      # but never report the workflow as release-ready while Vosk remains or ONNX Runtime is absent.
-      - name: Enforce NanoWakeWord release gate
+      # NanoWakeWord candidate #55 failed sealed evaluation. Keep Vosk as the approved
+      # production fallback; this is a package-integrity check, not a release approval.
+      - name: Verify approved Vosk fallback remains packaged
         run: |
           set -euo pipefail
           APK=android-native/app/build/outputs/apk/debug/app-debug.apk
           DEPS="$(gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath)"
-          if grep -RniE 'org\.vosk|com\.alphacephei:vosk|net\.java\.dev\.jna|vosk-model-small' android-native/app/src/main android-native/app/build.gradle.kts; then
-            echo "::error::Release blocked: Vosk/JNA source, model or dependency reference remains."
+          if ! grep -RniE 'org\\.vosk|com\\.alphacephei:vosk-android' android-native/app/src/main android-native/app/build.gradle.kts; then
+            echo "::error::Approved Vosk fallback source/dependency is missing."
             exit 1
           fi
-          if echo "$DEPS" | grep -qiE 'vosk-android|net\.java\.dev\.jna'; then
-            echo "::error::Release blocked: Vosk/JNA dependency remains in debugRuntimeClasspath."
+          if ! echo "$DEPS" | grep -qiE 'com\\.alphacephei:vosk-android'; then
+            echo "::error::Vosk Android dependency is missing from debugRuntimeClasspath."
             exit 1
           fi
-          if ! echo "$DEPS" | grep -qiE 'onnxruntime'; then
-            echo "::error::Release blocked: ONNX Runtime dependency is missing."
-            exit 1
+          if ! unzip -l "$APK" | grep -qiE 'lib/arm64-v8a/.*(vosk|jnidispatch)'; then
+            echo "::warning::No matching ARM64 Vosk native library found in APK listing; device runtime validation remains required."
           fi
-          if unzip -l "$APK" | grep -qiE 'lib/arm64-v8a/(libvosk|libjnidispatch)\.so'; then
-            echo "::error::Release blocked: Vosk/JNA native library remains in APK."
-            exit 1
-          fi
-          if ! unzip -l "$APK" | grep -qiE 'lib/arm64-v8a/libonnxruntime\.so'; then
-            echo "::error::Release blocked: ONNX Runtime ARM64 native library missing from APK."
-            exit 1
-          fi
-          echo "NanoWakeWord package-level release gate passed."
+          echo "Vosk fallback retained. NanoWakeWord is not approved; this workflow is not a final release approval."
