@@ -567,7 +567,8 @@ object NexaTools {
         val memory = NexaMemory.get(ctx)
         val saved = memory.aliasFor(raw)
         if (saved.isNotEmpty()) return saved
-        try {
+        return try {
+            val matches = linkedMapOf<String, String>()
             ctx.contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(
@@ -578,31 +579,23 @@ object NexaTools {
                 arrayOf("%$raw%"),
                 null
             )?.use { cursor ->
-                var best: String? = null
-                var bestName: String? = null
                 while (cursor.moveToNext()) {
                     val number = cursor.getString(0)?.replace(Regex("[^0-9+]"), "") ?: continue
-                    if (number.length < 7) continue
-                    val name = cursor.getString(1)
-                    if (name != null && name.equals(raw, true)) {
-                        best = number
-                        bestName = name
-                        break
-                    }
-                    if (best == null) {
-                        best = number
-                        bestName = name
-                    }
-                }
-                if (best != null) {
-                    bestName?.let { memory.rememberAlias(raw, best!!) }
-                    return best
+                    if (number.replace("+", "").length < 7) continue
+                    val name = cursor.getString(1).orEmpty()
+                    if (name.equals(raw, true)) matches[number] = name
                 }
             }
+            // Never guess between two people or two numbers. Partial matches are not
+            // sufficient for a consequential call or message.
+            if (matches.size != 1) return ""
+            val (number, name) = matches.entries.first()
+            if (name.isNotBlank()) memory.rememberAlias(raw, number)
+            number
         } catch (e: Exception) {
             Log.w(TAG, "contact lookup failed", e)
+            ""
         }
-        return ""
     }
 
     private fun readRecentCalls(ctx: Context): String {
