@@ -5,8 +5,7 @@ import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import kotlinx.coroutines.Dispatchers
-import net.zetetic.database.sqlcipher.SQLiteDatabase
-import net.zetetic.database.sqlcipher.SQLCipherDriver
+import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 
 @Database(
     entities = [
