@@ -128,36 +128,65 @@ object NexaTools {
         return "Visible screen content from $packageName (accessibility text; protected fields are omitted):\\n$text"
     }
 
+    // Accessibility dispatch acceptance is not proof that the target UI changed.
+    // Compare exposed accessibility text immediately and report uncertainty honestly.
+    private fun screenChanged(service: NexaAccessibilityService, before: String): Boolean {
+        val after = service.readScreenText()
+        return before.isNotBlank() && after.isNotBlank() && before != after
+    }
+
     private fun tapText(query: String): String {
         if (query.isBlank()) return "Which control should I tap?"
-        val ok = NexaAccessibilityService.instance?.clickText(query) == true
-        return if (ok) "Tapped $query." else "I could not find \"$query\" on this screen."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.clickText(query)) return "I could not dispatch a tap on \"$query\"."
+        return if (screenChanged(service, before)) "Tapped $query; the visible screen changed."
+        else "Tap was dispatched, but its effect is unverified. Check the screen before continuing."
     }
 
     private fun typeText(text: String): String {
         if (text.isBlank()) return "What should I type?"
-        val ok = NexaAccessibilityService.instance?.typeText(text) == true
-        return if (ok) "Typed it." else "No text field is focused on this screen."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        if (!service.typeText(text)) return "No text field accepted the input."
+        val after = service.readScreenText()
+        return if (after.contains(text.take(80), ignoreCase = false)) "Text appears in the visible screen."
+        else "Text input was dispatched, but I could not verify the resulting field value. Please check it."
     }
+
     private fun tapCoordinate(x: Float, y: Float): String {
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
-        val ok = NexaAccessibilityService.instance?.tapAt(x, y) == true
-        return if (ok) "Tapped that screen position." else "Screen gesture unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.tapAt(x, y)) return "Screen tap could not be dispatched."
+        return if (screenChanged(service, before)) "Tap dispatched and visible screen change detected."
+        else "Tap dispatched, but its effect is unverified. Check the screen."
     }
 
     private fun swipeScreen(fromX: Float, fromY: Float, toX: Float, toY: Float): String {
         if (listOf(fromX, fromY, toX, toY).any { it < 0f }) return "Give me valid start and end coordinates."
-        val ok = NexaAccessibilityService.instance?.swipe(fromX, fromY, toX, toY) == true
-        return if (ok) "Swiped the screen." else "Screen swipe unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.swipe(fromX, fromY, toX, toY)) return "Screen swipe could not be dispatched."
+        return if (screenChanged(service, before)) "Swipe dispatched and visible screen change detected."
+        else "Swipe dispatched, but its effect is unverified. Check the screen."
     }
+
     private fun doubleTap(x: Float, y: Float): String {
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
-        return if (NexaAccessibilityService.instance?.doubleTap(x, y) == true) "Double tapped." else "Double tap unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.doubleTap(x, y)) return "Double tap could not be dispatched."
+        return if (screenChanged(service, before)) "Double tap dispatched and visible screen change detected."
+        else "Double tap dispatched, but its effect is unverified. Check the screen."
     }
 
     private fun longPress(x: Float, y: Float): String {
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
-        return if (NexaAccessibilityService.instance?.longPress(x, y) == true) "Long pressed." else "Long press unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.longPress(x, y)) return "Long press could not be dispatched."
+        return if (screenChanged(service, before)) "Long press dispatched and visible screen change detected."
+        else "Long press dispatched, but its effect is unverified. Check the screen."
     }
 
     private fun openUrl(app: Context, url: String): String {
