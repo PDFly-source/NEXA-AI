@@ -29,11 +29,22 @@ object NexaAutomation {
         NexaPrefs.routineList.firstOrNull { it.substringBefore('|').equals(routineName, true) }?.let { saved ->
             val steps = saved.substringAfter('|', "").split(";;").filter { it.isNotBlank() }
             if (steps.isEmpty()) return "That routine has no steps yet."
-            val results = steps.mapNotNull { route(ctx, it) }
-            return if (results.isEmpty()) "I couldn't run those routine steps." else results.joinToString(". ")
+            val results = steps.mapIndexed { index, step ->
+                val result = runCatching { route(ctx, step) }.getOrNull()
+                when {
+                    result == null -> "${index + 1}: unsupported — $step"
+                    listOf("could not", "couldn't", "not available", "not installed", "permission or hardware", "valid alarm").any { marker -> result.lowercase(Locale.ROOT).contains(marker) } ->
+                        "${index + 1}: failed — $step. $result"
+                    else -> "${index + 1}: completed — $step. $result"
+                }
+            }
+            val completed = results.count { it.contains(": completed —") }
+            val failed = results.count { it.contains(": failed —") }
+            val unsupported = results.count { it.contains(": unsupported —") }
+            return "Routine $routineName finished. $completed completed, $failed failed, $unsupported unsupported. " + results.joinToString(". ")
         }
 
-        if (text.contains("volume") || text.contains("awaaz")) {
+        if (text.contains("volume") || text.contains("awaaz") || text.contains("mute")) {
             val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             when {
@@ -94,7 +105,7 @@ object NexaAutomation {
         }
 
         if (text.contains("what time") || text.contains("time kya") || text == "time" ||
-            text.contains("today date") || text.contains("aaj ki date") || text.contains("what date") ||
+            text.contains("today date") || (text.contains("today") && text.contains("date")) || text.contains("aaj ki date") || text.contains("what date") ||
             text.contains("battery") || text.contains("kitni battery")) {
             val battery = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)

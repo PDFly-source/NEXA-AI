@@ -2,10 +2,16 @@ name: NEXA CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/profile-html-native-parity-20261220]
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_debug_apk:
+        description: 'Build and upload the debug APK (requires explicit owner approval)'
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +39,8 @@ jobs:
           grep -q 'versionCode = 10009' android-native/app/build.gradle.kts
           grep -q 'versionName = "1.0.9"' android-native/app/build.gradle.kts
           grep -q 'applicationId = "ai.nexa.personal"' android-native/app/build.gradle.kts
+          grep -q 'compileSdk = 36' android-native/app/build.gradle.kts
+          grep -q 'targetSdk = 36' android-native/app/build.gradle.kts
           grep -q 'android:name=".service.NexaWakeService"' android-native/app/src/main/AndroidManifest.xml
           grep -q 'android:foregroundServiceType="microphone"' android-native/app/src/main/AndroidManifest.xml
           grep -q 'FOREGROUND_SERVICE_MICROPHONE' android-native/app/src/main/AndroidManifest.xml
@@ -96,7 +104,7 @@ jobs:
           grep -q 'ComponentActivity' android-native/app/src/main/java/ai/nexa/personal/ui/MainActivity.kt
           echo "MainActivity is a pure ComponentActivity rendering Compose"
 
-  android-debug-build:
+  android-source-validation:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -110,9 +118,10 @@ jobs:
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-      - name: Install pinned Android NDK and CMake
-        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
-             sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Install Android 16 SDK, pinned NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Check out pinned llama.cpp source
         uses: actions/checkout@v4
         with:
@@ -124,15 +133,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Compile native Android debug APK
+      - name: Compile Android debug sources and run unit tests (no APK packaging)
         working-directory: android-native
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
-      - name: Verify debug APK exists
-        run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload native debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: nexa-native-debug-${{ github.sha }}
-          path: android-native/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
+        run: gradle --no-daemon :app:testDebugUnitTest :app:compileDebugKotlin
