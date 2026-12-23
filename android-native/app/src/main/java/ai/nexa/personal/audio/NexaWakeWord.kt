@@ -163,7 +163,7 @@ class NexaWakeWord(private val ctx: Context) {
             val partial = engine.partialResult
             val text = JSONObject(partial).optString("partial", "").lowercase()
             val finalText = JSONObject(engine.finalResult).optString("text", "").lowercase()
-            text.contains("nexa") || finalText.contains("nexa")
+            text.contains("hey nexa") || finalText.contains("hey nexa")
         } catch (t: Throwable) {
             Log.w(TAG, "accept failed", t)
             false
