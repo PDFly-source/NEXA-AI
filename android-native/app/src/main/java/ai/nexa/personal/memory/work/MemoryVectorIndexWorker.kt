@@ -1,0 +1,60 @@
+package ai.nexa.personal.memory.work
+
+import android.content.Context
+import android.util.Log
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import ai.nexa.personal.memory.room.MemoryRoomDatabase
+import ai.nexa.personal.memory.vector.MemoryEmbeddingRegistry
+import ai.nexa.personal.memory.vector.MemoryVectorStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Indexes canonical Room documents with an explicitly installed on-device embedding provider. */
+class MemoryVectorIndexWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val provider = MemoryEmbeddingRegistry.provider
+            ?: return@withContext Result.failure(workDataOf("reason" to "No local embedding model installed"))
+        if (provider.dimensions != MemoryVectorStore.EMBEDDING_DIMENSIONS) {
+            return@withContext Result.failure(workDataOf("reason" to "Embedding dimensions mismatch"))
+        }
+
+        try {
+            MemoryVectorStore.init(applicationContext)
+            val dao = MemoryRoomDatabase.get(applicationContext).memoryDao()
+            var afterId = 0L
+            var indexed = 0
+            while (!isStopped) {
+                val batch = dao.documentsAfter(afterId, BATCH_SIZE)
+                if (batch.isEmpty()) break
+                for (document in batch) {
+                    if (isStopped) break
+                    afterId = document.id
+                    if (document.body.isBlank() ||
+                        MemoryVectorStore.hasCurrentVector(document.sourceKey, provider.modelId)
+                    ) continue
+                    val embedding = provider.embed("${document.title}\n${document.body}")
+                    require(embedding.size == provider.dimensions && embedding.all { it.isFinite() }) {
+                        "Local embedding provider returned an invalid vector"
+                    }
+                    MemoryVectorStore.put(document.sourceKey, provider.modelId, embedding)
+                    indexed++
+                }
+            }
+            Result.success(workDataOf("indexed" to indexed, "modelId" to provider.modelId))
+        } catch (error: Exception) {
+            Log.e(TAG, "Vector indexing failed", error)
+            Result.retry()
+        }
+    }
+
+    companion object {
+        private const val TAG = "NexaMemoryVectorIndex"
+        private const val BATCH_SIZE = 64
+    }
+}
