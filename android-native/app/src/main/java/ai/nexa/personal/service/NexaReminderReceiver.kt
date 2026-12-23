@@ -26,6 +26,8 @@ object NexaReminderScheduler {
     private fun identityUri(text: String) = NexaReminderIdentity.uri(text)
 
     fun schedule(context: Context, text: String, atMillis: Long): Boolean {
+        // Do not create an alarm that cannot be durably restored after reboot.
+        if (!NexaPrefs.secureStorageAvailable || text.isBlank() || atMillis <= System.currentTimeMillis()) return false
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
             return false
