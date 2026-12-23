@@ -280,6 +280,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     /** Live speech-to-speech first; the recogniser is the silent fallback. */
     private fun startListening() {
+        // A pending confirmation must use the explicit recogniser path; never let the
+        // general Live model reinterpret "yes/no" as a new unrelated tool request.
+        if (NexaCommunicationGate.peek() != null) {
+            startRecogniser()
+            return
+        }
         if (startLive()) return
         startRecogniser()
     }
@@ -708,6 +714,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun teardown(why: String) {
+        NexaCommunicationGate.clear()
         setState(NexaState.TEARDOWN_TO_WAKE)
         main.removeCallbacksAndMessages(null)
         stopRecognizer()
@@ -743,6 +750,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         muted = !muted
         NexaBus.setMuted(muted)
         if (muted) {
+            NexaCommunicationGate.clear()
             stopRecognizer()
             stopBargeMonitor()
             stopLiveMic()
