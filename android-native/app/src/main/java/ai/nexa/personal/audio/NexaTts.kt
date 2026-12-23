@@ -207,6 +207,16 @@ class NexaTts(context: Context) {
         private const val TAG = "NexaTts"
         private const val MAX_CHUNK = 160
 
+        /** Conversational gap after a speech chunk; terminal punctuation gets a longer breath. */
+        fun pauseAfter(chunk: String): Long {
+            val last = chunk.trimEnd().lastOrNull() ?: return 70L
+            return when (last) {
+                '?', '!', '.', '\u0964', '\u0965' -> 230L
+                ',', ';', ':' -> 100L
+                else -> 70L
+            }
+        }
+
         fun localeOf(lang: String): Locale {
             if (lang.isBlank()) return Locale.getDefault()
             val parts = lang.replace('_', '-').split('-')
@@ -223,7 +233,7 @@ class NexaTts(context: Context) {
             for (i in clean.indices) {
                 val c = clean[i]
                 current.append(c)
-                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965'
+                val end = c == '.' || c == '!' || c == '?' || c == ',' || c == '\u0964' || c == '\u0965'
                 if (!end) continue
                 if (c == '.' && i + 1 < clean.length && clean[i + 1] != ' ') continue
                 val sentence = current.toString().trim()
