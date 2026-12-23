@@ -92,6 +92,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        if (paused && action != ACTION_TOGGLE_PAUSE && action != ACTION_STOP) {
+            NexaBus.setStatus("Paused — microphone off")
+            refreshNotification()
+            return START_STICKY
+        }
         ensureForeground()
         when (action) {
             ACTION_STOP -> {
