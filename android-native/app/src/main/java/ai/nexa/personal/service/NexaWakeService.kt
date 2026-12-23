@@ -92,12 +92,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        // A sticky foreground service must re-enter foreground promptly even when paused.
+        ensureForeground()
         if (paused && action != ACTION_TOGGLE_PAUSE && action != ACTION_STOP) {
             NexaBus.setStatus("Paused — microphone off")
             refreshNotification()
             return START_STICKY
         }
-        ensureForeground()
         when (action) {
             ACTION_STOP -> {
                 teardown("stop")
@@ -748,8 +749,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
         NexaBus.setMuted(false)
         NexaBus.setAmplitude(0f)
         setState(NexaState.PASSIVE_WAKE)
-        NexaBus.setStatus(if (NexaPrefs.heyNexa) "Listening for \"Hey NEXA\"" else "Tap the mic to start")
-        if (NexaPrefs.heyNexa) startPassive() else refreshNotification()
+        if (preservePause && paused) {
+            NexaBus.setStatus("Paused — microphone off")
+            refreshNotification()
+        } else {
+            NexaBus.setStatus(if (NexaPrefs.heyNexa) "Listening for \"Hey NEXA\"" else "Tap the mic to start")
+            if (NexaPrefs.heyNexa) startPassive() else refreshNotification()
+        }
         Log.i(TAG, "session ended: $why")
     }
 
