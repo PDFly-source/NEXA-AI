@@ -21,8 +21,6 @@ private const val NEXA_REMINDER_CHANNEL_ID = "nexa_reminders"
 
 object NexaReminderScheduler {
 
-    private fun requestCode(text: String) = 0
-
     private fun identityUri(text: String) = NexaReminderIdentity.uri(text)
 
     fun schedule(context: Context, text: String, atMillis: Long): Boolean {
@@ -36,7 +34,7 @@ object NexaReminderScheduler {
             .setData(Uri.parse(identityUri(text)))
             .putExtra("reminder_text", text)
         val pending = PendingIntent.getBroadcast(
-            context, requestCode(text), intent,
+            context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
@@ -92,7 +90,7 @@ class NexaReminderReceiver : BroadcastReceiver() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .build()
-        manager.notify(text.hashCode(), notification)
+        manager.notify(NexaReminderIdentity.notificationId(text), notification)
         NexaReminderScheduler.cancel(context, text)
     }
 }
@@ -107,5 +105,12 @@ internal object NexaReminderIdentity {
         return "nexa-reminder://schedule/$digest"
     }
 
-    fun requestCode(text: String): Int = 0
+    /** Stable notification IDs derived from SHA-256, not String.hashCode(). */
+    fun notificationId(text: String): Int {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return ((digest[0].toInt() and 0xff) shl 24) or
+            ((digest[1].toInt() and 0xff) shl 16) or
+            ((digest[2].toInt() and 0xff) shl 8) or
+            (digest[3].toInt() and 0xff)
+    }
 }
