@@ -80,7 +80,7 @@ jobs:
             echo "::error::Approved Vosk fallback source/dependency is missing."
             exit 1
           fi
-          if ! echo "$DEPS" | grep -qiE 'com\\.alphacephei:vosk-android'; then
+          if ! echo "$DEPS" | grep -qiE 'com\.alphacephei:vosk-android'; then
             echo "::error::Vosk Android dependency is missing from debugRuntimeClasspath."
             exit 1
           fi
