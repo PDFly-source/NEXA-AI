@@ -8,6 +8,7 @@ import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
@@ -26,7 +27,7 @@ object NexaWakeModel {
 
     fun root(ctx: Context): File = File(ctx.filesDir, "vosk")
     fun modelDir(ctx: Context): File = File(root(ctx), MODEL_NAME)
-    fun ready(ctx: Context): Boolean = File(modelDir(ctx), "am/final.mdl").exists()
+    fun ready(ctx: Context): Boolean = File(modelDir(ctx), "am/final.mdl").let { it.isFile && it.length() > 0L }
 
     /**
      * Both UI entry points share one serialized installer. A partial download never replaces
@@ -78,7 +79,7 @@ object NexaWakeModel {
                 .header("Accept-Encoding", "identity")
                 .build()
             OkHttpClient.Builder()
-                .callTimeout(java.time.Duration.ofMinutes(8))
+                .callTimeout(8, TimeUnit.MINUTES)
                 .build()
                 .newCall(request)
                 .execute()
