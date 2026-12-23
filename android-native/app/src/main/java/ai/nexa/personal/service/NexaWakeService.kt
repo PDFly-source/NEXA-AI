@@ -533,6 +533,34 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun handleCommand(text: String, speak: Boolean, typed: Boolean) {
+        // A pending consequential action owns the next transcript. Never route that
+        // transcript to the general assistant/model, even if it is ambiguous.
+        val pendingConfirmation = NexaCommunicationGate.peek()
+        if (pendingConfirmation != null) {
+            main.removeCallbacks(listenWatchdog)
+            stopRecognizer()
+            NexaBus.add(NexaMessage("owner", text))
+            setState(NexaState.THINKING_OR_EXECUTING)
+            NexaBus.setExecuting(true)
+            Thread({
+                val (decision, action) = NexaCommunicationGate.decide(text)
+                val result = when (decision) {
+                    NexaCommunicationGate.Decision.CONFIRMED -> {
+                        if (action == null) "Confirmation expired. No action taken."
+                        else NexaTools.executeConfirmedCommunication(this, action)
+                    }
+                    NexaCommunicationGate.Decision.CANCELLED -> "Okay, cancelled. No message sent and no call placed."
+                    NexaCommunicationGate.Decision.EXPIRED -> "Confirmation expired. No action taken. Ask me again if you still want it."
+                    NexaCommunicationGate.Decision.REJECTED -> "I did not hear a clear yes or no. No action taken. Please ask again."
+                    NexaCommunicationGate.Decision.NO_PENDING -> "There is no pending action. Nothing was done."
+                }
+                main.post {
+                    NexaBus.setExecuting(false)
+                    finishTurn(result, speak, typed)
+                }
+            }, "nexa-confirmation").start()
+            return
+        }
         main.removeCallbacks(listenWatchdog)
         stopRecognizer()
         NexaBus.add(NexaMessage("owner", text))
