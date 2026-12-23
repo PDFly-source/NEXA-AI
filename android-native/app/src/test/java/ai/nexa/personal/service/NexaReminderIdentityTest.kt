@@ -20,6 +20,17 @@ class NexaReminderIdentityTest {
         )
     }
 
+    @Test fun notificationIdIsStableAndTextSpecific() {
+        assertEquals(
+            NexaReminderIdentity.notificationId("Pay rent"),
+            NexaReminderIdentity.notificationId("Pay rent")
+        )
+        assertNotEquals(
+            NexaReminderIdentity.notificationId("Pay rent"),
+            NexaReminderIdentity.notificationId("Pay bills")
+        )
+    }
+
     @Test fun identityIsSha256SizedAndNamespaced() {
         val identity = NexaReminderIdentity.uri("মোৰ reminder")
         assertTrue(identity.startsWith("nexa-reminder://schedule/"))
