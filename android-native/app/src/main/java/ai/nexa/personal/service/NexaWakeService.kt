@@ -72,6 +72,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     private var state: NexaState = NexaState.PASSIVE_WAKE
     private var muted = false
+    private var paused = false
     private var passiveRunning = false
     private val bargeGate = NexaBargeInGate()
     private val liveBargeGate = NexaBargeInGate()
@@ -84,6 +85,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         super.onCreate()
         NexaPrefs.init(this)
         callSession = NexaCallSession(this)
+        paused = NexaPrefs.bubblePaused
         tts = NexaTts(this).also { it.prepare() }
         running = true
     }
@@ -102,13 +104,17 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 return START_STICKY
             }
             ACTION_TOGGLE_MUTE -> toggleMute()
+            ACTION_TOGGLE_PAUSE -> togglePause()
             ACTION_TALK -> beginSession(fromWake = false)
             ACTION_TEXT -> {
                 val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
                 if (text.isNotBlank()) handleTyped(text)
             }
             else -> {
-                if (NexaPrefs.heyNexa) startPassive() else NexaBus.setStatus("Tap the mic to start")
+                if (paused) {
+                    NexaBus.setStatus("Paused — microphone off")
+                    if (NexaPrefs.bubbleOnHey && NexaPerms.overlay(this)) NexaBubble.show(this, this)
+                } else if (NexaPrefs.heyNexa) startPassive() else NexaBus.setStatus("Tap the mic to start")
             }
         }
         return START_STICKY
@@ -715,6 +721,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun teardown(why: String) {
+        paused = false
+        NexaPrefs.bubblePaused = false
         NexaCommunicationGate.clear()
         setState(NexaState.TEARDOWN_TO_WAKE)
         main.removeCallbacksAndMessages(null)
@@ -747,7 +755,35 @@ class NexaWakeService : Service(), NexaBubble.Host {
         NexaBubble.update(next, NexaBus.amplitude.value, muted)
     }
 
+    private fun togglePause() {
+        if (!paused) {
+            paused = true
+            NexaPrefs.bubblePaused = true
+            main.removeCallbacksAndMessages(null)
+            stopRecognizer()
+            stopBargeMonitor()
+            stopLive()
+            stopPassive()
+            audioRoute?.stop()
+            audioRoute = null
+            try { tts?.stop() } catch (_: Exception) {}
+            callSession?.end()
+            muted = false
+            NexaBus.setMuted(false)
+            NexaBus.setAmplitude(0f)
+            setState(NexaState.TEARDOWN_TO_WAKE)
+            NexaBus.setStatus("Paused — microphone off")
+            refreshNotification()
+        } else {
+            paused = false
+            NexaPrefs.bubblePaused = false
+            setState(NexaState.PASSIVE_WAKE)
+            beginSession(fromWake = false)
+        }
+    }
+
     private fun toggleMute() {
+        if (paused) return
         muted = !muted
         NexaBus.setMuted(muted)
         if (muted) {
@@ -972,6 +1008,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     // ------------------------------------------------------------------ bubble host
 
+    override fun onBubblePause() = togglePause()
+
     override fun onBubbleMute() = toggleMute()
 
     override fun onBubbleStop() {
@@ -998,6 +1036,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         const val ACTION_TALK = "ai.nexa.action.TALK"
         const val ACTION_TEXT = "ai.nexa.action.TEXT"
         const val ACTION_TOGGLE_MUTE = "ai.nexa.action.TOGGLE_MUTE"
+        const val ACTION_TOGGLE_PAUSE = "ai.nexa.action.TOGGLE_PAUSE"
         const val ACTION_HANGUP = "ai.nexa.action.HANGUP"
         const val EXTRA_TEXT = "extra_text"
 
