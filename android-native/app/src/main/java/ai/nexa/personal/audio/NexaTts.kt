@@ -27,7 +27,6 @@ class NexaTts(context: Context) {
     private var onAllDone: (() -> Unit)? = null
     private var lang = "en-IN"
     private var gender = "female"
-    private var delivery = NexaSpeechDelivery.AUTO
 
     val isSpeaking: Boolean get() = queue.isNotEmpty()
 
@@ -43,13 +42,7 @@ class NexaTts(context: Context) {
         }
     }
 
-    fun speak(
-        text: String,
-        lang: String,
-        gender: String,
-        delivery: NexaSpeechDelivery = NexaSpeechDelivery.AUTO,
-        onDone: (() -> Unit)? = null
-    ) {
+    fun speak(text: String, lang: String, gender: String, onDone: (() -> Unit)? = null) {
         val parts = chunk(text)
         if (parts.isEmpty()) {
             onDone?.invoke()
@@ -58,7 +51,6 @@ class NexaTts(context: Context) {
         stopQueueOnly()
         this.lang = lang
         this.gender = gender
-        this.delivery = delivery
         queue = parts
         index = 0
         onAllDone = onDone
@@ -89,15 +81,12 @@ class NexaTts(context: Context) {
         }
         applyVoice(lang, gender)
         val line = queue[index]
-        val prosody = NexaSpeechStyle.resolve(line, delivery, lang)
-        engine.setSpeechRate(prosody.rate)
-        engine.setPitch(prosody.pitch)
         val id = "nexa-${turn}-${index}"
         index++
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                main.postDelayed({ if (turn == generation) speakNext(turn) }, pauseAfter(line))
+                main.post { if (turn == generation) speakNext(turn) }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
@@ -118,18 +107,25 @@ class NexaTts(context: Context) {
         }
         try {
             val wantFemale = gender != "male"
-            val voices = engine.voices?.filter { it.locale.language == locale.language }?.sortedBy { it.name.lowercase(Locale.US) }
-                ?: return
+            val voices = engine.voices?.filter { it.locale.language == locale.language }
+                ?.sortedBy { it.name.lowercase(Locale.US) } ?: return
             if (voices.isEmpty()) return
             val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
-            val genderMatches = voices.filter { voice ->
-                val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
-                else name.contains("male") || name.contains("man")
+            fun isFemaleName(name: String): Boolean =
+                name.contains("female") || name.contains("woman") || name.contains("fem")
+            fun isMaleName(name: String): Boolean =
+                !isFemaleName(name) && (name.contains("male") || name.contains("man"))
+            val genderMatches = if (wantFemale) {
+                voices.filter { isFemaleName(it.name.lowercase(Locale.US)) }
+                    .ifEmpty { voices.filterNot { isMaleName(it.name.lowercase(Locale.US)) } }
+            } else {
+                voices.filter { isMaleName(it.name.lowercase(Locale.US)) }
+                    .ifEmpty { voices.filterNot { isFemaleName(it.name.lowercase(Locale.US)) } }
             }
+            // Some Android TTS engines expose only opaque voice IDs, not gender metadata.
+            // Prefer an explicitly gender-labelled voice; otherwise use a neutral voice and
+            // adjust pitch rather than accidentally matching "female" as "male".
             val candidates = genderMatches.ifEmpty { voices }
-            // Prefer a voice whose engine name advertises the selected character. Android
-            // engines expose different names, so use a deterministic per-preset fallback.
             val keywords = when (preset) {
                 "male_classic", "female_classic" -> listOf("classic", "standard", "default", "natural")
                 "male_deep" -> listOf("deep", "low", "bass", "rich")
@@ -150,6 +146,16 @@ class NexaTts(context: Context) {
                 else -> 0
             }
             engine.voice = matched ?: candidates[fallbackIndex.coerceAtMost(candidates.lastIndex)]
+            engine.setPitch(
+                when (preset) {
+                    "male_deep" -> 0.78f
+                    "male_classic" -> 0.88f
+                    "male_fun" -> 0.94f
+                    "female_sweet" -> 1.04f
+                    "female_bold" -> 1.02f
+                    else -> 1.0f
+                }
+            )
         } catch (e: Exception) {
             Log.w(TAG, "voice selection failed", e)
         }
@@ -208,13 +214,6 @@ class NexaTts(context: Context) {
         }
 
         /** Splits on English and Indic sentence enders, then bounds very long sentences. */
-        internal fun pauseAfter(sentence: String): Long = when {
-            sentence.endsWith("?") || sentence.endsWith("!") || sentence.endsWith("\u0964") || sentence.endsWith("\u0965") -> 240L
-            sentence.endsWith(".") -> 210L
-            sentence.endsWith(",") || sentence.endsWith(";") || sentence.endsWith(":") -> 110L
-            else -> 70L
-        }
-
         fun chunk(text: String): List<String> {
             val clean = text.replace("\r", " ").replace("\n", " ")
                 .replace(Regex("\\s+"), " ").trim()
@@ -224,7 +223,7 @@ class NexaTts(context: Context) {
             for (i in clean.indices) {
                 val c = clean[i]
                 current.append(c)
-                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965' || c == ',' || c == ';' || c == ':'
+                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965'
                 if (!end) continue
                 if (c == '.' && i + 1 < clean.length && clean[i + 1] != ' ') continue
                 val sentence = current.toString().trim()
