@@ -529,7 +529,7 @@ internal fun ProfileScreen(accent: Color, onClose: () -> Unit, onSelfTest: () ->
             )
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF22D3EE).copy(alpha = 0.20f), Color.Transparent),
+                    colors = listOf(accent.copy(alpha = 0.18f), Color.Transparent),
                     center = Offset(size.width * 0.92f, size.height * 0.78f),
                     radius = size.minDimension * 0.72f
                 )
@@ -547,7 +547,7 @@ internal fun ProfileScreen(accent: Color, onClose: () -> Unit, onSelfTest: () ->
                 .padding(18.dp)
         ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SheetHeader("Profile & Memory", Color(0xFFA855F7), onClose)
+            SheetHeader("Profile & Memory", accent, onClose)
             Spacer(Modifier.height(12.dp))
 
             Label("Your name")
