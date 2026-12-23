@@ -108,6 +108,10 @@
         </service>
 
         <receiver
+            android:name=".service.NexaReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.NexaSmartRuleReceiver"
             android:exported="false" />
 

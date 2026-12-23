@@ -119,10 +119,13 @@ object NexaTools {
     // ------------------------------------------------------------------ screen, web, misc
 
     private fun readScreen(): String {
-        val text = NexaAccessibilityService.instance?.readScreenText()
-        if (text.isNullOrBlank()) return "Screen reading is off or the screen is empty."
-        val short = text.replace(Regex("\\s+"), " ").trim()
-        return if (short.length > 600) short.take(600) + "..." else short
+        val service = NexaAccessibilityService.instance
+            ?: return "NEXA Accessibility is not connected. Enable the service in Android Accessibility settings, then return and try again."
+        val packageName = service.activePackage()
+        if (packageName.isBlank()) return "Android is not exposing an active readable screen right now. The app may be showing a protected or system window."
+        val text = service.readScreenText()
+        if (text.isBlank()) return "The active screen exposed no readable accessibility text. Some apps draw text as images or block accessibility; try the user-initiated screenshot OCR option where supported."
+        return "Visible screen content from $packageName (accessibility text; protected fields are omitted):\\n$text"
     }
 
     private fun tapText(query: String): String {
@@ -645,55 +648,57 @@ object NexaTools {
         }
     }
 
+    /**
+     * Calls are never placed directly by an assistant tool invocation.
+     * Resolve the contact and open the system dialer; the owner reviews and taps Call.
+     */
     private fun call(ctx: Context, contact: String): String {
         val number = resolveNumber(ctx, contact)
         if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
         return try {
-            val canCall = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-            val intent = Intent(if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$number"))
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
-            if (canCall) "$contact ko call kar rahi hoon." else "Dialer opened for $contact. Please tap the call button to place the call."
+            "Dialer opened for $contact. Review the number and tap Call yourself; NEXA has not placed a call."
         } catch (e: Exception) {
-            try {
-                val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
-                dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(dial)
-                "Call permission nahi hai, dialer khol diya."
-            } catch (_: Exception) {
-                "Call nahi kar payi."
-            }
+            "Dialer nahi khul paya; koi call place nahi ki gayi."
         }
     }
 
+    /**
+     * WhatsApp is draft-only. Never click the Send button through AccessibilityService.
+     * The owner must inspect the recipient/message and press Send inside WhatsApp.
+     */
     private fun whatsapp(ctx: Context, contact: String, message: String): String {
-        if (message.isBlank()) return "Kya message bhejna hai?"
+        if (message.isBlank()) return "Kya message draft karna hai?"
         val number = resolveNumber(ctx, contact)
         if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
         val digits = number.replace(Regex("[^0-9]"), "")
-        try {
-            val url = "https://api.whatsapp.com/send?phone=$digits&text=" + URLEncoder.encode(message, "UTF-8")
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            val url = "https://api.whatsapp.com/send?phone=$digits&text=" +
+                URLEncoder.encode(message, "UTF-8")
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val opened = try {
-                ctx.startActivity(Intent(intent).setPackage("com.whatsapp")); true
-            } catch (e: Exception) {
+                ctx.startActivity(Intent(intent).setPackage("com.whatsapp"))
+                true
+            } catch (_: Exception) {
                 try {
-                    ctx.startActivity(Intent(intent).setPackage("com.whatsapp.w4b")); true
-                } catch (e2: Exception) {
-                    ctx.startActivity(intent); true
+                    ctx.startActivity(Intent(intent).setPackage("com.whatsapp.w4b"))
+                    true
+                } catch (_: Exception) {
+                    ctx.startActivity(intent)
+                    true
                 }
             }
-            if (!opened) return "WhatsApp nahi khul paya."
+            if (opened) {
+                "WhatsApp draft opened for $contact. Review the recipient and exact message, then press Send yourself. NEXA has not sent it."
+            } else {
+                "WhatsApp nahi khul paya; message send nahi hua."
+            }
         } catch (e: Exception) {
-            return "WhatsApp nahi khul paya."
+            "WhatsApp nahi khul paya; message send nahi hua."
         }
-        val service = NexaAccessibilityService.instance
-        if (service == null) return "WhatsApp khol diya, message typed hai. Send tap karna hai (accessibility off hai)."
-        repeat(10) {
-            Thread.sleep(450)
-            if (service.clickSendButton()) return "$contact ko WhatsApp message bhej diya."
-        }
-        return "WhatsApp khol diya, message typed hai. Send tap nahi kar payi."
     }
 
     private fun youtube(ctx: Context, query: String): String {
