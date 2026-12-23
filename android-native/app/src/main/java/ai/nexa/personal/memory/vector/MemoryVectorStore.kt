@@ -49,14 +49,16 @@ object MemoryVectorStore {
             query.find().any { it.modelId == modelId && it.embedding?.size == EMBEDDING_DIMENSIONS }
         }
 
-    fun nearest(vector: FloatArray, limit: Int = 8): List<Pair<String, Double>> {
+    fun nearest(vector: FloatArray, modelId: String, limit: Int = 8): List<Pair<String, Double>> {
         require(vector.size == EMBEDDING_DIMENSIONS)
         require(vector.all { it.isFinite() })
         val query: Query<MemoryVectorEntity> = box()
             .query(MemoryVectorEntity_.embedding.nearestNeighbors(vector, limit.coerceIn(1, 50)))
             .build()
         return query.use { q ->
-            q.findWithScores().map { result -> result.get().sourceKey to result.score }
+            q.findWithScores()
+                .filter { result -> result.get().modelId == modelId }
+                .map { result -> result.get().sourceKey to result.score }
         }
     }
 
