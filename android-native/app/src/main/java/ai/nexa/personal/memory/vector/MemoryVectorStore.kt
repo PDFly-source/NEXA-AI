@@ -44,6 +44,11 @@ object MemoryVectorStore {
         return target.put(entity)
     }
 
+    fun hasCurrentVector(sourceKey: String, modelId: String): Boolean =
+        box().query(MemoryVectorEntity_.sourceKey.equal(sourceKey)).build().use { query ->
+            query.find().any { it.modelId == modelId && it.embedding?.size == EMBEDDING_DIMENSIONS }
+        }
+
     fun nearest(vector: FloatArray, limit: Int = 8): List<Pair<String, Double>> {
         require(vector.size == EMBEDDING_DIMENSIONS)
         require(vector.all { it.isFinite() })
