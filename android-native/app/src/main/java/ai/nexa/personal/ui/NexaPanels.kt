@@ -2505,7 +2505,7 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
             val minute = match?.groupValues?.get(2)?.toIntOrNull()
             when {
                 cleanReminder.isBlank() -> status="Enter a reminder first."
-                match == null || hour !in 0..23 || minute !in 0..59 -> status="Enter a valid time, for example 09:30."
+                match == null || hour == null || hour !in 0..23 || minute == null || minute !in 0..59 -> status="Enter a valid time, for example 09:30."
                 reminders.any { it.equals(cleanReminder, ignoreCase=true) } -> status="That reminder is already saved."
                 reminders.size >= 100 -> status="You can save up to 100 reminders. Delete one before adding another."
                 else -> {
