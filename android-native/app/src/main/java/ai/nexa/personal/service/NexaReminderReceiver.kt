@@ -19,7 +19,7 @@ private const val NEXA_REMINDER_CHANNEL_ID = "nexa_reminders"
 
 object NexaReminderScheduler {
 
-    private fun requestCode(text: String) = text.hashCode() and 0x7fffffff
+    private fun requestCode(text: String) = NexaReminderIdentity.requestCode(text)
 
     fun schedule(context: Context, text: String, atMillis: Long): Boolean {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
