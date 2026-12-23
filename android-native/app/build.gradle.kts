@@ -85,7 +85,7 @@ dependencies {
     implementation("androidx.room3:room3-runtime:3.0.3")
     ksp("androidx.room3:room3-compiler:3.0.3")
     implementation("androidx.sqlite:sqlite:2.7.1")
-    implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
+    implementation("net.zetetic:sqlcipher-android:4.20.0@aar")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")
