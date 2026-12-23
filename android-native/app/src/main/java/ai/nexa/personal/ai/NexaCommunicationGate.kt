@@ -43,7 +43,7 @@ internal object NexaCommunicationGate {
             .replace(Regex("[.!?,।॥]+"), " ")
             .replace(Regex("\\s+"), " ")
         val yes = setOf("yes", "yeah", "yep", "send", "call", "confirm", "হয়", "হয়", "হʼয়", "হʼয়", "পঠোৱা", "কৰা", "হ্যাঁ", "हाँ", "জি", "ঠিক আছে", "করো", "পাঠাও", "হां", "haan", "han", "ji", "theek hai", "thik hai", "bhejo", "bhej do", "kar do", "call karo", "yes send", "yes call", "yes confirm", "হয় পঠোৱা", "হয় পঠোৱা", "হ্যাঁ পাঠাও", "haan bhejo", "yes please send", "yes please call")
-        val no = setOf("no", "nope", "cancel", "stop", "নহয়", "নহয়", "নকৰিবা", "বন্ধ", "না", "मत", "रद्द", "रुको", "mat karo")
+        val no = setOf("no", "nope", "cancel", "stop", "নহয়", "নহয়", "নকৰিবা", "বন্ধ", "না", "मत", "रद्द", "रुको", "mat karo", "no cancel", "no send", "no call", "please cancel")
         return when {
             text in yes -> Decision.CONFIRMED to current
             text in no -> Decision.CANCELLED to current
