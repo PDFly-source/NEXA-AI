@@ -100,14 +100,15 @@ class LegacyMemoryMigrationWorker(
         updatedAt: Long
     ) {
         if (body.isBlank()) return
-        val existingId = dao.documentId(sourceKey)
-        val id = if (existingId != null) {
-            dao.upsertDocument(MemoryDocumentEntity(existingId, sourceKey, kind, title, body, "und", updatedAt))
-            existingId
-        } else {
-            dao.insertDocument(MemoryDocumentEntity(sourceKey = sourceKey, kind = kind, title = title, body = body, updatedAt = updatedAt))
-        }
-        dao.upsertFts(MemoryDocumentFtsEntity(id, title, body))
+        dao.upsertSearchableDocument(
+            MemoryDocumentEntity(
+                sourceKey = sourceKey,
+                kind = kind,
+                title = title,
+                body = body,
+                updatedAt = updatedAt
+            )
+        )
     }
 
     private fun hasTable(db: SQLiteDatabase, table: String): Boolean =
