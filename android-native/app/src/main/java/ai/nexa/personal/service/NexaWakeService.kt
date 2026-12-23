@@ -918,9 +918,16 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 }
                 main.post {
                     NexaBus.setExecuting(false)
-                    live?.sendToolResponse(id, name, result)
-                    setState(NexaState.ACTIVE_LISTENING)
-                    NexaBus.setStatus("Listening")
+                    if (name == NexaTools.SEND_WHATSAPP || name == NexaTools.CALL_CONTACT) {
+                        // Switch out of duplex Live mode: the next utterance must be captured
+                        // by the confirmation gate, not interpreted as a fresh model request.
+                        stopLive()
+                        speakAnswer(result)
+                    } else {
+                        live?.sendToolResponse(id, name, result)
+                        setState(NexaState.ACTIVE_LISTENING)
+                        NexaBus.setStatus("Listening")
+                    }
                 }
             }, "nexa-live-tool").start()
         }
