@@ -791,7 +791,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
             paused = false
             NexaPrefs.bubblePaused = false
             setState(NexaState.PASSIVE_WAKE)
-            beginSession(fromWake = false)
+            if (NexaPrefs.heyNexa) {
+                startPassive()
+            } else {
+                NexaBus.setStatus("Ready — tap the mic to start")
+                refreshNotification()
+            }
         }
     }
 
