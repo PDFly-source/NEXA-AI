@@ -21,6 +21,8 @@ object NexaWakeModel {
     private const val TAG = "NexaWakeModel"
     private const val MODEL_NAME = "vosk-model-small-en-us-0.15"
     private const val URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
+    private const val MAX_ARCHIVE_BYTES = 256L * 1024L * 1024L
+    private const val MAX_EXPANDED_BYTES = 512L * 1024L * 1024L
 
     fun root(ctx: Context): File = File(ctx.filesDir, "vosk")
     fun modelDir(ctx: Context): File = File(root(ctx), MODEL_NAME)
@@ -99,26 +101,88 @@ object NexaWakeModel {
         }, "nexa-model").start()
     }
 
+    /**
+     * Extract into a private staging directory and promote only after the Vosk model's
+     * required acoustic model is present. Reject absolute paths, traversal, drive paths,
+     * duplicate entries and oversized expansion before writing outside the staging root.
+     */
     private fun unzip(zip: File, into: File) {
-        into.mkdirs()
-        ZipInputStream(zip.inputStream().buffered()).use { input ->
-            var entry = input.nextEntry
-            while (entry != null) {
-                val name = entry.name
-                if (name.contains("..")) {
-                    entry = input.nextEntry
-                    continue
+        require(zip.isFile && zip.length() in 1..MAX_ARCHIVE_BYTES) { "Invalid Vosk archive size" }
+        val root = into.canonicalFile
+        require(root == into.absoluteFile.canonicalFile) { "Unsafe Vosk model root" }
+        if (!root.exists()) require(root.mkdirs()) { "Cannot create Vosk model root" }
+
+        val staging = File(root, ".\${MODEL_NAME}.staging")
+        val active = File(root, MODEL_NAME)
+        val backup = File(root, ".\${MODEL_NAME}.previous")
+        deleteTree(staging)
+        deleteTree(backup)
+        require(staging.mkdir()) { "Cannot create Vosk staging directory" }
+
+        var expanded = 0L
+        val seen = HashSet<String>()
+        try {
+            ZipInputStream(zip.inputStream().buffered()).use { input ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    val name = entry.name.replace('\\', '/')
+                    val segments = name.split('/')
+                    require(name.isNotBlank() && !name.startsWith("/") &&
+                        !name.matches(Regex("^[A-Za-z]:.*")) &&
+                        segments.none { it.isBlank() || it == "." || it == ".." } &&
+                        seen.add(name)) { "Unsafe or duplicate Vosk ZIP entry" }
+
+                    val target = File(staging, name).canonicalFile
+                    require(target.path.startsWith(staging.canonicalPath + File.separator)) {
+                        "Vosk ZIP entry escaped staging"
+                    }
+                    if (entry.isDirectory) {
+                        require(target.isDirectory || target.mkdirs()) { "Cannot create Vosk directory" }
+                    } else {
+                        target.parentFile?.let { parent ->
+                            require(parent.isDirectory || parent.mkdirs()) { "Cannot create Vosk parent directory" }
+                        }
+                        java.io.FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                expanded += count
+                                require(expanded <= MAX_EXPANDED_BYTES) { "Vosk archive expands beyond safety limit" }
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                            output.fd.sync()
+                        }
+                    }
+                    input.closeEntry()
                 }
-                val file = File(into, name)
-                if (entry.isDirectory) {
-                    file.mkdirs()
-                } else {
-                    file.parentFile?.mkdirs()
-                    file.outputStream().use { output -> input.copyTo(output) }
-                }
-                entry = input.nextEntry
             }
+
+            val extractedModel = File(staging, MODEL_NAME)
+            require(File(extractedModel, "am/final.mdl").isFile &&
+                File(extractedModel, "am/final.mdl").length() > 0L) { "Vosk archive is missing its acoustic model" }
+
+            if (active.exists()) require(active.renameTo(backup)) { "Cannot preserve previous Vosk model" }
+            if (!extractedModel.renameTo(active)) {
+                if (backup.exists()) backup.renameTo(active)
+                error("Cannot activate downloaded Vosk model")
+            }
+            deleteTree(backup)
+        } catch (error: Throwable) {
+            deleteTree(staging)
+            if (!active.exists() && backup.exists()) backup.renameTo(active)
+            throw error
+        } finally {
+            deleteTree(staging)
         }
+    }
+
+    private fun deleteTree(file: File) {
+        if (!file.exists()) return
+        if (file.isDirectory) file.listFiles()?.forEach(::deleteTree)
+        require(!file.exists() || file.delete()) { "Cannot clean Vosk staging file" }
     }
 }
 
