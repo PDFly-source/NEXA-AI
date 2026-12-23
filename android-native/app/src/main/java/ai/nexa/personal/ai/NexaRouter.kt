@@ -1,8 +1,12 @@
 package ai.nexa.personal.ai
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import org.json.JSONObject
+import java.util.Calendar
 import java.util.Locale
+import ai.nexa.personal.service.NexaReminderScheduler
 
 /**
  * The fast path: a deterministic, offline answer for the commands a phone can do in
@@ -20,6 +24,7 @@ object NexaRouter {
 
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
+        reminder(ctx, text)?.let { return it }
         torch(text)?.let { return it }
         alarm(text)?.let { return run(ctx, NexaTools.SET_ALARM, it) }
         timer(text)?.let { return run(ctx, NexaTools.SET_TIMER, it) }
@@ -43,6 +48,72 @@ object NexaRouter {
             }
         }
         return null
+    }
+
+
+    /**
+     * Local voice reminder fast path. Supports unambiguous relative durations and local
+     * clock times; it deliberately asks the assistant/model to clarify unsupported dates.
+     * Exact-alarm permission is never silently bypassed.
+     */
+    private fun reminder(ctx: Context, text: String): String? {
+        if (!text.contains("remind me") && !text.startsWith("reminder ")) return null
+
+        val relative = Regex(
+            "remind me in (\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?) to (.+)"
+        ).find(text)
+        val atTime = Regex(
+            "remind me at (\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)? to (.+)"
+        ).find(text)
+
+        val task: String
+        val triggerAt: Long
+        if (relative != null) {
+            val amount = relative.groupValues[1].toLongOrNull() ?: return "Please tell me a valid reminder duration."
+            val unit = relative.groupValues[2]
+            val multiplier = when {
+                unit.startsWith("hour") -> 3_600_000L
+                unit.startsWith("min") -> 60_000L
+                else -> 1_000L
+            }
+            if (amount <= 0 || amount > 10_000) return "Please choose a reminder duration between one second and a reasonable limit."
+            task = relative.groupValues[3].trim()
+            triggerAt = System.currentTimeMillis() + amount * multiplier
+        } else if (atTime != null) {
+            var hour = atTime.groupValues[1].toIntOrNull() ?: return "Please say the reminder time again."
+            val minute = atTime.groupValues[2].ifBlank { "0" }.toIntOrNull() ?: return "Please say the reminder time again."
+            val meridiem = atTime.groupValues[3]
+            if (minute !in 0..59) return "Please provide a valid minute."
+            if (meridiem == "pm" && hour in 1..11) hour += 12
+            if (meridiem == "am" && hour == 12) hour = 0
+            if (hour !in 0..23 || (meridiem.isNotEmpty() && hour > 23)) return "Please provide a valid time."
+            val now = Calendar.getInstance()
+            val target = (now.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            task = atTime.groupValues[4].trim()
+            triggerAt = target.timeInMillis
+        } else {
+            return "Tell me when: for example, remind me in 10 minutes to call home."
+        }
+
+        if (task.isBlank()) return "What should I remind you about?"
+        if (!NexaReminderScheduler.schedule(ctx, task.take(160), triggerAt)) {
+            // Open Android's exact-alarm permission page when the user must grant access.
+            // Do not claim the reminder is scheduled until the user grants access and retries.
+            runCatching {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return "Android needs Alarms and reminders permission. I opened its permission page; allow it, then repeat your reminder request."
+        }
+        return "Reminder set for ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(triggerAt))}: ${task.take(100)}."
     }
 
     private fun run(ctx: Context, tool: String, args: JSONObject): String = NexaTools.execute(ctx, tool, args)

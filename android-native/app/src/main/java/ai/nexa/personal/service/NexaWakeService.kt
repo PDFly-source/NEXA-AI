@@ -25,11 +25,13 @@ import ai.nexa.personal.ai.NexaAiClient
 import ai.nexa.personal.ai.NexaLiveSession
 import ai.nexa.personal.ai.NexaRouter
 import ai.nexa.personal.ai.NexaTools
+import ai.nexa.personal.ai.NexaCommunicationGate
 import ai.nexa.personal.audio.NexaAudio
 import ai.nexa.personal.audio.NexaAudioRoute
 import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
+import ai.nexa.personal.audio.NexaWakeWord
 import ai.nexa.personal.audio.NexaVoiceModelStore
 import ai.nexa.personal.audio.NexaWhisperOfflineSession
 import ai.nexa.personal.core.NexaBus
@@ -54,6 +56,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
     private var wakeAudio: NexaAudio? = null
+    private var wakeEngine: NexaWakeWord? = null
     private var whisperSession: NexaWhisperOfflineSession? = null
     private var whisperAudio: NexaAudio? = null
     private var whisperGeneration = 0L
@@ -169,19 +172,47 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     // ------------------------------------------------------------------ passive wake
 
-    /**
-     * Fail closed until a multilingual KWS model/runtime has a reviewed artifact manifest.
-     * Whisper is an ASR engine, not a low-power wake-word detector; the legacy Vosk model
-     * only recognises English and must not silently remain the passive engine.
-     */
+    /** Start the offline Vosk listener only after its verified model files are present. */
     private fun startPassive() {
-        passiveRunning = false
-        NexaBus.setWakeRunning(false)
-        NexaBus.setStatus("Multilingual wake model is not installed; tap the mic to talk")
+        if (passiveRunning) return
+        if (!NexaPerms.mic(this)) {
+            NexaBus.setStatus("Microphone permission needed")
+            return
+        }
+        val engine = NexaWakeWord(this)
+        if (!engine.load()) {
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Hey NEXA model is missing or could not load")
+            refreshNotification()
+            return
+        }
+        val audio = NexaAudio(
+            onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level * 0.2f) },
+            onPcm = { buffer, read ->
+                if (state == NexaState.PASSIVE_WAKE && engine.accept(buffer, read)) {
+                    main.post { onWakeDetected() }
+                }
+            }
+        )
+        if (!audio.start()) {
+            engine.close()
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Microphone busy")
+            return
+        }
+        wakeEngine = engine
+        wakeAudio = audio
+        passiveRunning = true
+        NexaBus.setWakeRunning(true)
+        NexaBus.setStatus("Listening for Hey NEXA")
         refreshNotification()
     }
 
     private fun stopPassive() {
+        wakeAudio?.stop()
+        wakeAudio = null
+        wakeEngine?.close()
+        wakeEngine = null
         passiveRunning = false
         NexaBus.setWakeRunning(false)
     }
@@ -250,6 +281,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     /** Live speech-to-speech first; the recogniser is the silent fallback. */
     private fun startListening() {
+        // A pending confirmation must use the explicit recogniser path; never let the
+        // general Live model reinterpret "yes/no" as a new unrelated tool request.
+        if (NexaCommunicationGate.peek() != null) {
+            startRecogniser()
+            return
+        }
         if (startLive()) return
         startRecogniser()
     }
@@ -503,6 +540,34 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun handleCommand(text: String, speak: Boolean, typed: Boolean) {
+        // A pending consequential action owns the next transcript. Never route that
+        // transcript to the general assistant/model, even if it is ambiguous.
+        val pendingConfirmation = NexaCommunicationGate.peek()
+        if (pendingConfirmation != null) {
+            main.removeCallbacks(listenWatchdog)
+            stopRecognizer()
+            NexaBus.add(NexaMessage("owner", text))
+            setState(NexaState.THINKING_OR_EXECUTING)
+            NexaBus.setExecuting(true)
+            Thread({
+                val (decision, action) = NexaCommunicationGate.decide(text)
+                val result = when (decision) {
+                    NexaCommunicationGate.Decision.CONFIRMED -> {
+                        if (action == null) "Confirmation expired. No action taken."
+                        else NexaTools.executeConfirmedCommunication(this, action)
+                    }
+                    NexaCommunicationGate.Decision.CANCELLED -> "Okay, cancelled. No message sent and no call placed."
+                    NexaCommunicationGate.Decision.EXPIRED -> "Confirmation expired. No action taken. Ask me again if you still want it."
+                    NexaCommunicationGate.Decision.REJECTED -> "I did not hear a clear yes or no. No action taken. Please ask again."
+                    NexaCommunicationGate.Decision.NO_PENDING -> "There is no pending action. Nothing was done."
+                }
+                main.post {
+                    NexaBus.setExecuting(false)
+                    finishTurn(result, speak, typed)
+                }
+            }, "nexa-confirmation").start()
+            return
+        }
         main.removeCallbacks(listenWatchdog)
         stopRecognizer()
         NexaBus.add(NexaMessage("owner", text))
@@ -650,6 +715,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun teardown(why: String) {
+        NexaCommunicationGate.clear()
         setState(NexaState.TEARDOWN_TO_WAKE)
         main.removeCallbacksAndMessages(null)
         stopRecognizer()
@@ -685,6 +751,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         muted = !muted
         NexaBus.setMuted(muted)
         if (muted) {
+            NexaCommunicationGate.clear()
             stopRecognizer()
             stopBargeMonitor()
             stopLiveMic()
@@ -860,9 +927,16 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 }
                 main.post {
                     NexaBus.setExecuting(false)
-                    live?.sendToolResponse(id, name, result)
-                    setState(NexaState.ACTIVE_LISTENING)
-                    NexaBus.setStatus("Listening")
+                    if (name == NexaTools.SEND_WHATSAPP || name == NexaTools.CALL_CONTACT) {
+                        // Switch out of duplex Live mode: the next utterance must be captured
+                        // by the confirmation gate, not interpreted as a fresh model request.
+                        stopLive()
+                        speakAnswer(result)
+                    } else {
+                        live?.sendToolResponse(id, name, result)
+                        setState(NexaState.ACTIVE_LISTENING)
+                        NexaBus.setStatus("Listening")
+                    }
                 }
             }, "nexa-live-tool").start()
         }

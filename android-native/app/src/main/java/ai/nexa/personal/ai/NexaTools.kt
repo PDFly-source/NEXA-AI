@@ -119,42 +119,74 @@ object NexaTools {
     // ------------------------------------------------------------------ screen, web, misc
 
     private fun readScreen(): String {
-        val text = NexaAccessibilityService.instance?.readScreenText()
-        if (text.isNullOrBlank()) return "Screen reading is off or the screen is empty."
-        val short = text.replace(Regex("\\s+"), " ").trim()
-        return if (short.length > 600) short.take(600) + "..." else short
+        val service = NexaAccessibilityService.instance
+            ?: return "NEXA Accessibility is not connected. Enable the service in Android Accessibility settings, then return and try again."
+        val packageName = service.activePackage()
+        if (packageName.isBlank()) return "Android is not exposing an active readable screen right now. The app may be showing a protected or system window."
+        val text = service.readScreenText()
+        if (text.isBlank()) return "The active screen exposed no readable accessibility text. Some apps draw text as images or block accessibility; try the user-initiated screenshot OCR option where supported."
+        return "Visible screen content from $packageName (accessibility text; protected fields are omitted):\\n$text"
+    }
+
+    // Accessibility dispatch acceptance is not proof that the target UI changed.
+    // Compare exposed accessibility text immediately and report uncertainty honestly.
+    private fun screenChanged(service: NexaAccessibilityService, before: String): Boolean {
+        val after = service.readScreenText()
+        return before.isNotBlank() && after.isNotBlank() && before != after
     }
 
     private fun tapText(query: String): String {
         if (query.isBlank()) return "Which control should I tap?"
-        val ok = NexaAccessibilityService.instance?.clickText(query) == true
-        return if (ok) "Tapped $query." else "I could not find \"$query\" on this screen."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.clickText(query)) return "I could not dispatch a tap on \"$query\"."
+        return if (screenChanged(service, before)) "Tapped $query; the visible screen changed."
+        else "Tap was dispatched, but its effect is unverified. Check the screen before continuing."
     }
 
     private fun typeText(text: String): String {
         if (text.isBlank()) return "What should I type?"
-        val ok = NexaAccessibilityService.instance?.typeText(text) == true
-        return if (ok) "Typed it." else "No text field is focused on this screen."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        if (!service.typeText(text)) return "No text field accepted the input."
+        val after = service.readScreenText()
+        return if (after.contains(text.take(80), ignoreCase = false)) "Text appears in the visible screen."
+        else "Text input was dispatched, but I could not verify the resulting field value. Please check it."
     }
+
     private fun tapCoordinate(x: Float, y: Float): String {
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
-        val ok = NexaAccessibilityService.instance?.tapAt(x, y) == true
-        return if (ok) "Tapped that screen position." else "Screen gesture unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.tapAt(x, y)) return "Screen tap could not be dispatched."
+        return if (screenChanged(service, before)) "Tap dispatched and visible screen change detected."
+        else "Tap dispatched, but its effect is unverified. Check the screen."
     }
 
     private fun swipeScreen(fromX: Float, fromY: Float, toX: Float, toY: Float): String {
         if (listOf(fromX, fromY, toX, toY).any { it < 0f }) return "Give me valid start and end coordinates."
-        val ok = NexaAccessibilityService.instance?.swipe(fromX, fromY, toX, toY) == true
-        return if (ok) "Swiped the screen." else "Screen swipe unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.swipe(fromX, fromY, toX, toY)) return "Screen swipe could not be dispatched."
+        return if (screenChanged(service, before)) "Swipe dispatched and visible screen change detected."
+        else "Swipe dispatched, but its effect is unverified. Check the screen."
     }
+
     private fun doubleTap(x: Float, y: Float): String {
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
-        return if (NexaAccessibilityService.instance?.doubleTap(x, y) == true) "Double tapped." else "Double tap unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.doubleTap(x, y)) return "Double tap could not be dispatched."
+        return if (screenChanged(service, before)) "Double tap dispatched and visible screen change detected."
+        else "Double tap dispatched, but its effect is unverified. Check the screen."
     }
 
     private fun longPress(x: Float, y: Float): String {
         if (x < 0f || y < 0f) return "Give me a valid screen coordinate."
-        return if (NexaAccessibilityService.instance?.longPress(x, y) == true) "Long pressed." else "Long press unavailable. Check NEXA Accessibility."
+        val service = NexaAccessibilityService.instance ?: return "NEXA Accessibility is not connected."
+        val before = service.readScreenText()
+        if (!service.longPress(x, y)) return "Long press could not be dispatched."
+        return if (screenChanged(service, before)) "Long press dispatched and visible screen change detected."
+        else "Long press dispatched, but its effect is unverified. Check the screen."
     }
 
     private fun openUrl(app: Context, url: String): String {
@@ -334,9 +366,9 @@ object NexaTools {
                 OPEN_APP -> openApp(app, a.optString("app_name"))
                 TORCH -> torch(app, a.optString("state"))
                 SET_VOLUME -> volume(app, a)
-                SEND_WHATSAPP -> whatsapp(app, a.optString("contact"), a.optString("message"))
+                SEND_WHATSAPP -> requestWhatsApp(app, a.optString("contact"), a.optString("message"))
                 PLAY_YOUTUBE -> youtube(app, a.optString("query"))
-                CALL_CONTACT -> call(app, a.optString("contact"))
+                CALL_CONTACT -> requestCall(app, a.optString("contact"))
                 READ_CALL_LOG -> readRecentCalls(app)
                 SET_ALARM -> alarm(app, a.optInt("hour", -1), a.optInt("minute", 0))
                 SET_TIMER -> timer(app, a.optInt("seconds", 0))
@@ -564,7 +596,8 @@ object NexaTools {
         val memory = NexaMemory.get(ctx)
         val saved = memory.aliasFor(raw)
         if (saved.isNotEmpty()) return saved
-        try {
+        return try {
+            val matches = linkedMapOf<String, String>()
             ctx.contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(
@@ -575,31 +608,23 @@ object NexaTools {
                 arrayOf("%$raw%"),
                 null
             )?.use { cursor ->
-                var best: String? = null
-                var bestName: String? = null
                 while (cursor.moveToNext()) {
                     val number = cursor.getString(0)?.replace(Regex("[^0-9+]"), "") ?: continue
-                    if (number.length < 7) continue
-                    val name = cursor.getString(1)
-                    if (name != null && name.equals(raw, true)) {
-                        best = number
-                        bestName = name
-                        break
-                    }
-                    if (best == null) {
-                        best = number
-                        bestName = name
-                    }
-                }
-                if (best != null) {
-                    bestName?.let { memory.rememberAlias(raw, best!!) }
-                    return best
+                    if (number.replace("+", "").length < 7) continue
+                    val name = cursor.getString(1).orEmpty()
+                    if (name.equals(raw, true)) matches[number] = name
                 }
             }
+            // Never guess between two people or two numbers. Partial matches are not
+            // sufficient for a consequential call or message.
+            if (matches.size != 1) return ""
+            val (number, name) = matches.entries.first()
+            if (name.isNotBlank()) memory.rememberAlias(raw, number)
+            number
         } catch (e: Exception) {
             Log.w(TAG, "contact lookup failed", e)
+            ""
         }
-        return ""
     }
 
     private fun readRecentCalls(ctx: Context): String {
@@ -645,55 +670,78 @@ object NexaTools {
         }
     }
 
-    private fun call(ctx: Context, contact: String): String {
+    /** Stage a WhatsApp message, read it back through NEXA TTS, and wait for a spoken yes/no. */
+    private fun requestWhatsApp(ctx: Context, contact: String, message: String): String {
+        if (message.isBlank()) return "Kya message bhejna hai?"
         val number = resolveNumber(ctx, contact)
-        if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
-        return try {
-            val canCall = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-            val intent = Intent(if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$number"))
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(intent)
-            if (canCall) "$contact ko call kar rahi hoon." else "Dialer opened for $contact. Please tap the call button to place the call."
-        } catch (e: Exception) {
-            try {
-                val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
-                dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(dial)
-                "Call permission nahi hai, dialer khol diya."
-            } catch (_: Exception) {
-                "Call nahi kar payi."
-            }
+        if (number.isEmpty()) return "$contact ka number nahi mila ya contact ambiguous hai. Exact number batao."
+        NexaCommunicationGate.request("whatsapp", contact, number, message)
+        return "WhatsApp ke liye $contact ko message tayyar hai. Main poora message padh rahi hoon: $message. Kya isi exact message ko is contact ke WhatsApp par bhejne ke liye aage badhun? 25 seconds ke andar clearly 'Yes send' ya 'No cancel' bolo."
+    }
+
+    /** Stage a phone call, read the contact and number aloud, and wait for a spoken yes/no. */
+    private fun requestCall(ctx: Context, contact: String): String {
+        val number = resolveNumber(ctx, contact)
+        if (number.isEmpty()) return "$contact ka number nahi mila ya contact ambiguous hai. Exact number batao."
+        NexaCommunicationGate.request("call", contact, number, "")
+        return "$contact ko call karna hai. Number hai $number. Kya main abhi call lagaun? 25 seconds ke andar clearly 'Yes call' ya 'No cancel' bolo."
+    }
+
+    /** Called only after NexaCommunicationGate has consumed a valid, fresh affirmative answer. */
+    internal fun executeConfirmedCommunication(ctx: Context, pending: NexaCommunicationGate.Pending): String {
+        val currentNumber = resolveNumber(ctx, pending.contact)
+        if (currentNumber.isBlank() || currentNumber != pending.number) {
+            return "Contact number badal gaya ya ab verify nahi ho raha. Action cancel kar diya; dobara confirm karo."
+        }
+        return when (pending.kind) {
+            "call" -> placeConfirmedCall(ctx, pending)
+            "whatsapp" -> openConfirmedWhatsAppDraft(ctx, pending)
+            else -> "Unknown communication action cancelled."
         }
     }
 
-    private fun whatsapp(ctx: Context, contact: String, message: String): String {
-        if (message.isBlank()) return "Kya message bhejna hai?"
-        val number = resolveNumber(ctx, contact)
-        if (number.isEmpty()) return "$contact ka number nahi mila. Contacts permission check karo."
-        val digits = number.replace(Regex("[^0-9]"), "")
-        try {
-            val url = "https://api.whatsapp.com/send?phone=$digits&text=" + URLEncoder.encode(message, "UTF-8")
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val opened = try {
-                ctx.startActivity(Intent(intent).setPackage("com.whatsapp")); true
-            } catch (e: Exception) {
-                try {
-                    ctx.startActivity(Intent(intent).setPackage("com.whatsapp.w4b")); true
-                } catch (e2: Exception) {
-                    ctx.startActivity(intent); true
-                }
-            }
-            if (!opened) return "WhatsApp nahi khul paya."
+    private fun placeConfirmedCall(ctx: Context, pending: NexaCommunicationGate.Pending): String {
+        return try {
+            val uri = Uri.parse("tel:${pending.number}")
+            val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx, android.Manifest.permission.CALL_PHONE
+            ) == PackageManager.PERMISSION_GRANTED
+            val intent = Intent(
+                if (hasPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+            if (hasPermission) "Tumhari voice confirmation ke baad ${pending.contact} ko call start kiya." 
+            else "Confirmation mil gaya, lekin CALL_PHONE permission nahi hai. Dialer khol diya hai; Call button dabao."
+        } catch (e: SecurityException) {
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${pending.number}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Confirmation mil gaya. Android ne direct call permission nahi di, isliye dialer khol diya."
+            } catch (_: Exception) { "Call start nahi hua; dialer bhi nahi khul paya." }
         } catch (e: Exception) {
-            return "WhatsApp nahi khul paya."
+            "Call start nahi hua."
         }
-        val service = NexaAccessibilityService.instance
-        if (service == null) return "WhatsApp khol diya, message typed hai. Send tap karna hai (accessibility off hai)."
-        repeat(10) {
-            Thread.sleep(450)
-            if (service.clickSendButton()) return "$contact ko WhatsApp message bhej diya."
+    }
+
+    /**
+     * Android's public WhatsApp deep link can prefill a message but cannot send it.
+     * Never automate the private Send button or pretend that opening the draft means sent.
+     */
+    private fun openConfirmedWhatsAppDraft(ctx: Context, pending: NexaCommunicationGate.Pending): String {
+        return try {
+            val digits = pending.number.replace(Regex("[^0-9]"), "")
+            val url = "https://api.whatsapp.com/send?phone=$digits&text=" +
+                URLEncoder.encode(pending.message, "UTF-8")
+            val base = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                ctx.startActivity(Intent(base).setPackage("com.whatsapp"))
+            } catch (_: Exception) {
+                try { ctx.startActivity(Intent(base).setPackage("com.whatsapp.w4b")) }
+                catch (_: Exception) { ctx.startActivity(base) }
+            }
+            "Tumhari voice confirmation mil gayi. WhatsApp mein exact message draft khol diya hai. WhatsApp personal app third-party app ko Send action ka supported public permission nahi deta, isliye message abhi sent nahi hua; ek baar Send button tumhe dabana hoga."
+        } catch (e: Exception) {
+            "Confirmation mil gaya, lekin WhatsApp draft nahi khul paya. Message send nahi hua."
         }
-        return "WhatsApp khol diya, message typed hai. Send tap nahi kar payi."
     }
 
     private fun youtube(ctx: Context, query: String): String {
