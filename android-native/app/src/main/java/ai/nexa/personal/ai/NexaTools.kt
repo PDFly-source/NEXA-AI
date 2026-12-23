@@ -659,7 +659,7 @@ object NexaTools {
     }
 
     /** Called only after NexaCommunicationGate has consumed a valid, fresh affirmative answer. */
-    fun executeConfirmedCommunication(ctx: Context, pending: NexaCommunicationGate.Pending): String {
+    internal fun executeConfirmedCommunication(ctx: Context, pending: NexaCommunicationGate.Pending): String {
         val currentNumber = resolveNumber(ctx, pending.contact)
         if (currentNumber.isBlank() || currentNumber != pending.number) {
             return "Contact number badal gaya ya ab verify nahi ho raha. Action cancel kar diya; dobara confirm karo."
