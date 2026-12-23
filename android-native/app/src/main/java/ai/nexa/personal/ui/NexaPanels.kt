@@ -1,5 +1,7 @@
 package ai.nexa.personal.ui
 
+import ai.nexa.personal.audio.NexaWakeModel
+
 import android.content.Context
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ExperimentalGetImage
@@ -326,8 +328,23 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     var testStarted by remember { mutableStateOf(false) }
     var wakeActionFeedback by remember { mutableStateOf("") }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
-    // No multilingual KWS artifact is approved yet; legacy Vosk must not unlock this switch.
-    val modelReady = false
+    var modelReady by remember { mutableStateOf(NexaWakeModel.ready(context)) }
+    var modelDownloadProgress by remember { mutableStateOf(-1) }
+    var modelDownloadFailed by remember { mutableStateOf(false) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun downloadWakeModel() {
+        if (modelDownloadProgress in 0..99) return
+        modelDownloadFailed = false
+        modelDownloadProgress = 0
+        NexaWakeModel.download(context, onProgress = { value -> mainHandler.post { modelDownloadProgress = value } }, onDone = { ok ->
+            mainHandler.post {
+                modelReady = ok && NexaWakeModel.ready(context)
+                modelDownloadProgress = if (modelReady) 100 else -1
+                modelDownloadFailed = !modelReady
+                if (modelReady && NexaPrefs.heyNexa && !wakeRunning) NexaWakeService.start(context)
+            }
+        })
+    }
     val mic = NexaPerms.mic(context)
     val notices = NexaPerms.notifications(context)
     val overlay = NexaPerms.overlay(context)
@@ -338,7 +355,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             Text("NEXA's target is one offline multilingual voice pack shared by wake detection and voice commands. Microphone audio is analysed on this device when the offline engine is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
-            Text("One pack target · English + Hindi + Assamese. Legacy Vosk passive wake is disabled. Whisper is used for active speech recognition only; a separately verified multilingual KWS model is still required for passive wake. Do not download separate language packs.",color=Color(0xFFFFC66D),fontSize=11.sp)
+            Text("Offline Hey NEXA detection uses the installed Vosk model. The listener runs on this phone and hands the microphone to active voice recognition only after the wake phrase is detected.",color=NexaMuted,fontSize=11.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
                 Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
@@ -360,7 +377,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     NexaPerms.fix(context,"notifications")
                     wakeActionFeedback = "Notification permission is required for the foreground listener."
                 } else if (!modelReady) {
-                    wakeActionFeedback = "Cannot turn on yet: the verified Assamese + Hindi + English wake/KWS model is not installed. Active Whisper speech recognition is separate and cannot detect the wake phrase."
+                    wakeActionFeedback = "Downloading the Hey NEXA model. Keep NEXA open until installation finishes."
+                    downloadWakeModel()
                 } else {
                     NexaPrefs.heyNexa=true
                     NexaWakeService.start(context)
@@ -372,7 +390,8 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     NexaPerms.fix(context,"mic")
                     wakeActionFeedback = "Microphone permission is missing. Grant it and retry."
                 } else if(!modelReady) {
-                    wakeActionFeedback = "Service not started: the verified multilingual KWS pack is still unavailable. No background listener has been started."
+                    wakeActionFeedback = "Downloading the Hey NEXA model before starting the listener."
+                    downloadWakeModel()
                 } else {
                     NexaPrefs.heyNexa=true
                     NexaWakeService.start(context)
@@ -392,7 +411,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 }
             }
             if (!modelReady) {
-                Text("Voice pack download is not available yet. The secure installer is waiting for an approved multilingual KWS model manifest; no unverified URL or checksum will be used.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+                Text("Download the offline wake model before enabling continuous listening.", color = Color(0xFFFFC66D), fontSize = 11.sp)
             }
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
