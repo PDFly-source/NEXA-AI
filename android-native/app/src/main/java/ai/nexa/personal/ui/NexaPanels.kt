@@ -10,7 +10,9 @@ import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
@@ -1538,6 +1540,16 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
+    var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var photoQuestion by remember { mutableStateOf("") }
+    var photoAnswer by remember { mutableStateOf("") }
+    var photoBusy by remember { mutableStateOf(false) }
+    val photoScope = rememberCoroutineScope()
+    val photoCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        capturedPhoto = bitmap
+        photoAnswer = ""
+        visionStatus = if (bitmap == null) "No photo captured." else "Photo ready. Ask NEXA a question about it."
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1640,7 +1652,51 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                 }
             )
             Text(visionStatus, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-            Text("On-device ML Kit object detection · camera frames are processed locally.", color = NexaMuted, fontSize = 9.sp)
+            Text("Live object labels are processed on this device.", color = NexaMuted, fontSize = 9.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("ASK NEXA ABOUT A PHOTO", color = accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("Capture a still photo, then choose Ask. Only that photo is sent to the configured Gemini vision service; live camera frames stay on-device.", color = NexaMuted, fontSize = 10.sp)
+            Text("Capture photo", color = accent, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = .13f)).clickable(enabled = !photoBusy) {
+                cameraProvider?.unbindAll()
+                photoCapture.launch(null)
+            }.padding(horizontal = 14.dp, vertical = 10.dp))
+            capturedPhoto?.let { bitmap ->
+                Image(bitmap.asImageBitmap(), contentDescription = "Captured photo preview", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
+                OutlinedTextField(
+                    value = photoQuestion,
+                    onValueChange = { photoQuestion = it.take(1200) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("What would you like to know?") },
+                    placeholder = { Text("Describe this photo…") },
+                    minLines = 2
+                )
+                Text(if (photoBusy) "Analysing photo…" else "Ask NEXA", color = if (photoBusy) NexaMuted else accent,
+                    modifier = Modifier.clickable(enabled = !photoBusy) {
+                        photoBusy = true
+                        photoAnswer = ""
+                        photoScope.launch {
+                            val answer = withContext(Dispatchers.IO) {
+                                val ratio = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+                                val scaled = if (ratio < 1f) Bitmap.createScaledBitmap(
+                                    bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                                    (bitmap.height * ratio).toInt().coerceAtLeast(1), true
+                                ) else bitmap
+                                val stream = ByteArrayOutputStream()
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 82, stream)
+                                if (scaled !== bitmap) scaled.recycle()
+                                ai.nexa.personal.ai.NexaAiClient.askWithImage(
+                                    context, photoQuestion, stream.toByteArray(), "en"
+                                )
+                            }
+                            photoAnswer = answer ?: ai.nexa.personal.ai.NexaAiClient.lastError
+                                ?: "Photo analysis failed. Please try again."
+                            photoBusy = false
+                        }
+                    }.padding(12.dp))
+                if (photoAnswer.isNotBlank()) {
+                    Text(photoAnswer, color = NexaText, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                }
+            }
         } else {
             Text("Camera permission is required for live vision.", color = NexaMuted, fontSize = 12.sp)
             Text("Grant camera permission", color = accent, modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
