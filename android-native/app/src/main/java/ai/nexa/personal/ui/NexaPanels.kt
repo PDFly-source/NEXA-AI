@@ -354,7 +354,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             SheetHeader("Turn on Hey NEXA",accent,onClose)
             Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
-            Text("NEXA's target is one offline multilingual voice pack shared by wake detection and voice commands. Microphone audio is analysed on this device when the offline engine is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
+            Text("Hey NEXA uses the offline wake model on this phone. Microphone audio is analysed locally while listening is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
             Text("Offline Hey NEXA detection uses the installed Vosk model. The listener runs on this phone and hands the microphone to active voice recognition only after the wake phrase is detected.",color=NexaMuted,fontSize=11.sp)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
@@ -398,11 +398,13 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     wakeActionFeedback = "Starting the foreground listener…"
                 }
             }
-            WakeSetupRow("↓","Voice pack download","One multilingual pack · English + Hindi + Assamese",false,forceAction = true,actionLabel = "Unavailable") {
-                wakeActionFeedback = "Download unavailable: the NEXA multilingual KWS model has not been trained and approved yet. A real download needs the exported model, immutable revision, HTTPS URL, model/data license, exact byte size and independently verified SHA-256. No placeholder or unverified file will be downloaded."
+            WakeSetupRow("↓","Voice pack download","Offline Hey NEXA model",modelReady,forceAction = true,actionLabel = when { modelReady -> "Ready"; modelDownloadProgress >= 0 -> "Downloading $modelDownloadProgress%"; modelDownloadFailed -> "Retry"; else -> "Download" }) {
+                if (!modelReady) downloadWakeModel() else wakeActionFeedback = "Hey NEXA model is installed."
             }
-            WakeSetupRow("⇩","Multilingual wake model", "Not yet available · Assamese + Hindi + English KWS validation pending", false, forceAction = true, actionLabel = "Status") {
-                wakeActionFeedback = "Model status: NOT INSTALLED. No approved download manifest exists yet (pinned revision, HTTPS source URL, license, exact byte size and SHA-256). A download cannot safely start until those are verified. Whisper is for active speech recognition, not passive wake detection."
+            if (modelDownloadProgress in 0..99) LinearProgressIndicator(progress = { modelDownloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
+            if (modelDownloadFailed) Text("Model download or extraction failed. Check internet access and retry.",color=Color(0xFFF28B9A),fontSize=11.sp)
+            WakeSetupRow("⇩","Wake model status", if (modelReady) "Installed and ready" else "Not installed",modelReady,forceAction = true,actionLabel = if(modelReady) "Ready" else "Download") {
+                if (!modelReady) downloadWakeModel() else wakeActionFeedback = "Offline Hey NEXA model is ready."
             }
             if (wakeActionFeedback.isNotBlank()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = .10f)).border(1.dp, accent.copy(alpha = .32f), RoundedCornerShape(14.dp)).padding(12.dp)) {
