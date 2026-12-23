@@ -88,6 +88,7 @@ import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.service.NexaReminderScheduler
 import ai.nexa.personal.service.NexaWakeService
 import ai.nexa.personal.service.NexaCallControls
 import kotlinx.coroutines.Dispatchers
@@ -2466,8 +2467,10 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
 
 @Composable
 internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
     var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
     var newReminder by remember { mutableStateOf("") }
+    var reminderTime by remember { mutableStateOf("09:00") }
     var status by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(NexaBackground.copy(alpha=.97f)).systemBarsPadding()
         .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
@@ -2476,7 +2479,7 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Text("Reminders",color=NexaText,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
             Spacer(Modifier.weight(1f)); Choice("×",false,onClose)
         }
-        Text("Saved reminder notes · alarms and timed notifications are not scheduled yet.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
+        Text("Scheduled local reminders · NEXA will notify you at the selected time.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
         if(reminders.isEmpty()) SettingsInfoCard { Text("No reminders yet.",color=NexaMuted,fontSize=13.sp) }
         reminders.forEachIndexed { index, reminder ->
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(16.dp))
@@ -2484,23 +2487,45 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 verticalAlignment=Alignment.CenterVertically) {
                 Text(reminder,color=NexaText,fontSize=13.sp,modifier=Modifier.weight(1f))
                 Text("Delete",color=NexaRed,fontSize=11.sp,modifier=Modifier.clickable {
+                    NexaReminderScheduler.cancel(context, reminder)
                     reminders=reminders.toMutableList().also { if(index in it.indices) it.removeAt(index) }
                     NexaPrefs.reminderList=reminders; status="Reminder deleted."
                 }.padding(8.dp))
             }
         }
-        NexaField(value=newReminder,onValueChange={newReminder=it},placeholder="Add a reminder",modifier=Modifier.fillMaxWidth())
+        NexaField(value=newReminder,onValueChange={newReminder=it},placeholder="What should NEXA remind you?",modifier=Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        Choice("＋ Add reminder",false) {
+        NexaField(value=reminderTime,onValueChange={reminderTime=it.filter { ch -> ch.isDigit() || ch==':' }.take(5)},placeholder="Time (24-hour HH:mm)",modifier=Modifier.fillMaxWidth())
+        Text("Uses your phone's local time. If the time has passed today, it schedules for tomorrow.",color=NexaMuted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+        Spacer(Modifier.height(8.dp))
+        Choice("＋ Schedule reminder",false) {
             val cleanReminder = newReminder.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(160)
+            val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(reminderTime.trim())
+            val hour = match?.groupValues?.get(1)?.toIntOrNull()
+            val minute = match?.groupValues?.get(2)?.toIntOrNull()
             when {
                 cleanReminder.isBlank() -> status="Enter a reminder first."
+                match == null || hour !in 0..23 || minute !in 0..59 -> status="Enter a valid time, for example 09:30."
                 reminders.any { it.equals(cleanReminder, ignoreCase=true) } -> status="That reminder is already saved."
                 reminders.size >= 100 -> status="You can save up to 100 reminders. Delete one before adding another."
                 else -> {
-                    reminders=reminders+cleanReminder
-                    NexaPrefs.reminderList=reminders
-                    newReminder=""; status="Reminder saved."
+                    val calendar = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, hour!!)
+                        set(java.util.Calendar.MINUTE, minute!!)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                        if(timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    }
+                    if(NexaReminderScheduler.schedule(context, cleanReminder, calendar.timeInMillis)) {
+                        reminders=reminders+cleanReminder
+                        NexaPrefs.reminderList=reminders
+                        newReminder=""; status="Reminder scheduled for $reminderTime."
+                    } else {
+                        status="Allow exact alarms for NEXA in Android settings, then try again."
+                        runCatching {
+                            context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
                 }
             }
         }
