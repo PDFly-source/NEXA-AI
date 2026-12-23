@@ -76,7 +76,7 @@ jobs:
           set -euo pipefail
           APK=android-native/app/build/outputs/apk/debug/app-debug.apk
           DEPS="$(gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath)"
-          if ! grep -RniE 'org\\.vosk|com\\.alphacephei:vosk-android' android-native/app/src/main android-native/app/build.gradle.kts; then
+          if ! grep -RniE 'org\.vosk|com\.alphacephei:vosk-android' android-native/app/src/main android-native/app/build.gradle.kts; then
             echo "::error::Approved Vosk fallback source/dependency is missing."
             exit 1
           fi
