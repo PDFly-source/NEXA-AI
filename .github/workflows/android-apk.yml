@@ -2,6 +2,10 @@ name: Build NEXA Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "android-native/**"
+      - ".github/workflows/android-apk.yml"
   push:
     branches: [main]
     paths:
@@ -23,7 +27,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -32,7 +36,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android-native
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
 
       # The release variant differs from debug by the signing config and the ProGuard files, so
       # compiling it here proves proguard-rules.pro parses and the release sources build without
@@ -48,16 +52,14 @@ jobs:
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$BUILD_TOOLS/aapt2" dump badging "$APK" | head -3
 
-      - name: Verify wake engine binaries inside the APK
+      - name: Report current wake engine (non-release diagnostic)
         run: |
-          set -e
           APK=android-native/app/build/outputs/apk/debug/app-debug.apk
-          unzip -l "$APK" | grep -E "lib/arm64-v8a/(libvosk|libjnidispatch)\.so"
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libvosk.so"
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libjnidispatch.so"
-          echo "--- resolved native dependencies ---"
+          echo "--- packaged wake-related native libraries ---"
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/(libonnxruntime|libvosk|libjnidispatch)\.so" || true
+          echo "--- resolved wake-related dependencies ---"
           gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath \
-            | grep -E "jna|vosk-android" | sort -u | head -5
+            | grep -E "onnxruntime|jna|vosk-android" | sort -u || true
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -66,3 +68,32 @@ jobs:
           path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      # Deliberately placed after artifact upload: keep a build candidate available for QA,
+      # but never report the workflow as release-ready while Vosk remains or ONNX Runtime is absent.
+      - name: Enforce NanoWakeWord release gate
+        run: |
+          set -euo pipefail
+          APK=android-native/app/build/outputs/apk/debug/app-debug.apk
+          DEPS="$(gradle -p android-native -q :app:dependencies --configuration debugRuntimeClasspath)"
+          if grep -RniE 'org\.vosk|com\.alphacephei:vosk|net\.java\.dev\.jna|vosk-model-small' android-native/app/src/main android-native/app/build.gradle.kts; then
+            echo "::error::Release blocked: Vosk/JNA source, model or dependency reference remains."
+            exit 1
+          fi
+          if echo "$DEPS" | grep -qiE 'vosk-android|net\.java\.dev\.jna'; then
+            echo "::error::Release blocked: Vosk/JNA dependency remains in debugRuntimeClasspath."
+            exit 1
+          fi
+          if ! echo "$DEPS" | grep -qiE 'onnxruntime'; then
+            echo "::error::Release blocked: ONNX Runtime dependency is missing."
+            exit 1
+          fi
+          if unzip -l "$APK" | grep -qiE 'lib/arm64-v8a/(libvosk|libjnidispatch)\.so'; then
+            echo "::error::Release blocked: Vosk/JNA native library remains in APK."
+            exit 1
+          fi
+          if ! unzip -l "$APK" | grep -qiE 'lib/arm64-v8a/libonnxruntime\.so'; then
+            echo "::error::Release blocked: ONNX Runtime ARM64 native library missing from APK."
+            exit 1
+          fi
+          echo "NanoWakeWord package-level release gate passed."
