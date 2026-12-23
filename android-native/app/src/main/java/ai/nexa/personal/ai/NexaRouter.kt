@@ -60,10 +60,10 @@ object NexaRouter {
         if (!text.contains("remind me") && !text.startsWith("reminder ")) return null
 
         val relative = Regex(
-            "remind me in (\\\\d{1,3})\\\\s*(seconds?|secs?|minutes?|mins?|hours?) to (.+)"
+            "remind me in (\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?) to (.+)"
         ).find(text)
         val atTime = Regex(
-            "remind me at (\\\\d{1,2})(?::(\\\\d{2}))?\\\\s*(am|pm)? to (.+)"
+            "remind me at (\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)? to (.+)"
         ).find(text)
 
         val task: String
@@ -136,13 +136,13 @@ object NexaRouter {
         if (text.contains("mute") || text.contains("band")) return JSONObject().put("direction", "mute")
         if (text.contains("up") || text.contains("badhao") || text.contains("zyada")) return JSONObject().put("direction", "up")
         if (text.contains("down") || text.contains("kam")) return JSONObject().put("direction", "down")
-        val match = Regex("(\\d{1,3})").find(text) ?: return null
+        val match = Regex("(\d{1,3})").find(text) ?: return null
         return JSONObject().put("level", match.groupValues[1].toInt())
     }
 
     private fun alarm(text: String): JSONObject? {
         if (!text.contains("alarm")) return null
-        val match = Regex("(\\d{1,2})[:.\\s]?(\\d{2})?\\s*(am|pm)?").find(text.replace("alarm", "").trim()) ?: return null
+        val match = Regex("(\d{1,2})[:.\s]?(\d{2})?\s*(am|pm)?").find(text.replace("alarm", "").trim()) ?: return null
         var hour = match.groupValues[1].toIntOrNull() ?: return null
         val minute = match.groupValues[2].toIntOrNull() ?: 0
         val meridiem = match.groupValues[3].lowercase(Locale.US)
@@ -154,7 +154,7 @@ object NexaRouter {
 
     private fun timer(text: String): JSONObject? {
         if (!text.contains("timer")) return null
-        val match = Regex("(\\d{1,3})\\s*(second|sec|minute|min|hour|ghanta|minute)").find(text) ?: return null
+        val match = Regex("(\d{1,3})\s*(second|sec|minute|min|hour|ghanta|minute)").find(text) ?: return null
         val value = match.groupValues[1].toIntOrNull() ?: return null
         val unit = match.groupValues[2]
         val seconds = when {
