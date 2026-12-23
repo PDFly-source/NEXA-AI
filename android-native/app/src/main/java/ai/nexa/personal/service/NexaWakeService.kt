@@ -85,7 +85,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         super.onCreate()
         NexaPrefs.init(this)
         callSession = NexaCallSession(this)
-        paused = NexaPrefs.bubblePaused
+        paused = BubblePauseState.initial(NexaPrefs.bubblePaused)
         tts = NexaTts(this).also { it.prepare() }
         running = true
     }
@@ -94,7 +94,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         val action = intent?.action
         // A sticky foreground service must re-enter foreground promptly even when paused.
         ensureForeground()
-        if (paused && action != ACTION_TOGGLE_PAUSE && action != ACTION_STOP) {
+        if (!BubblePauseState.allowsMicrophoneAction(paused) && action != ACTION_TOGGLE_PAUSE && action != ACTION_STOP) {
             NexaBus.setStatus("Paused — microphone off")
             refreshNotification()
             return START_STICKY
@@ -770,8 +770,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     private fun togglePause() {
         if (!paused) {
-            paused = true
-            NexaPrefs.bubblePaused = true
+            paused = BubblePauseState.next(paused)
+            NexaPrefs.bubblePaused = paused
             main.removeCallbacksAndMessages(null)
             stopRecognizer()
             stopBargeMonitor()
@@ -788,8 +788,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
             NexaBus.setStatus("Paused — microphone off")
             refreshNotification()
         } else {
-            paused = false
-            NexaPrefs.bubblePaused = false
+            paused = BubblePauseState.next(paused)
+            NexaPrefs.bubblePaused = paused
             setState(NexaState.PASSIVE_WAKE)
             if (NexaPrefs.heyNexa) {
                 startPassive()
