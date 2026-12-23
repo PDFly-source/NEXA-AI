@@ -46,7 +46,7 @@ class LegacyMemoryMigrationWorker(
                             val body = c.getString(2).orEmpty()
                             val at = c.getLong(3)
                             dao.upsertTurn(MemoryTurnEntity(id, role, body, at))
-                            indexDocument(dao, "legacy-turn:$id", "turn", role, body, at)
+                            indexDocument(dao, LegacyMemorySourceKey.turn(id), "turn", role, body, at)
                         }
                     }
                 }
@@ -57,7 +57,7 @@ class LegacyMemoryMigrationWorker(
                             val body = c.getString(1).orEmpty()
                             val at = c.getLong(2)
                             dao.upsertFact(MemoryFactEntity(name, body, at))
-                            indexDocument(dao, "legacy-fact:$name", "fact", name, body, at)
+                            indexDocument(dao, LegacyMemorySourceKey.fact(name), "fact", name, body, at)
                         }
                     }
                 }
@@ -68,7 +68,7 @@ class LegacyMemoryMigrationWorker(
                             val target = c.getString(1).orEmpty()
                             val at = c.getLong(2)
                             dao.upsertAlias(MemoryAliasEntity(name, target, at))
-                            indexDocument(dao, "legacy-alias:$name", "alias", name, target, at)
+                            indexDocument(dao, LegacyMemorySourceKey.alias(name), "alias", name, target, at)
                         }
                     }
                 }
@@ -79,7 +79,7 @@ class LegacyMemoryMigrationWorker(
                             val body = c.getString(1).orEmpty()
                             val at = c.getLong(2)
                             dao.upsertPreference(MemoryPreferenceEntity(name, body, at))
-                            indexDocument(dao, "legacy-preference:$name", "preference", name, body, at)
+                            indexDocument(dao, LegacyMemorySourceKey.preference(name), "preference", name, body, at)
                         }
                     }
                 }
@@ -121,4 +121,19 @@ class LegacyMemoryMigrationWorker(
         private const val TAG = "NexaMemoryMigration"
         private const val LEGACY_DATABASE = "nexa-memory.db"
     }
+}
+
+
+/**
+ * Stable namespace-separated keys make each legacy row idempotent across worker retries.
+ * Values are encoded as UTF-8 hex so delimiters in user-provided names cannot collide.
+ */
+internal object LegacyMemorySourceKey {
+    private fun encode(value: String): String =
+        value.toByteArray(Charsets.UTF_8).joinToString("") { byte -> "%02x".format(byte) }
+
+    fun turn(id: Long): String = "legacy-turn:$id"
+    fun fact(name: String): String = "legacy-fact:${encode(name)}"
+    fun alias(name: String): String = "legacy-alias:${encode(name)}"
+    fun preference(name: String): String = "legacy-preference:${encode(name)}"
 }
