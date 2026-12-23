@@ -29,41 +29,15 @@ object NexaWakeModel {
     fun ready(ctx: Context): Boolean = File(modelDir(ctx), "am/final.mdl").exists()
 
     /**
-     * Same download as ensure(), but reports 0..100 so the UI can show a real progress bar
-     * instead of a spinner that never explains itself.
+     * Both UI entry points share one serialized installer. A partial download never replaces
+     * an existing model, and no caller can report ready until extraction and model validation
+     * have completed successfully.
      */
     fun download(ctx: Context, onProgress: (Int) -> Unit, onDone: (Boolean) -> Unit) {
-        Thread {
-            try {
-                if (ready(ctx)) { onProgress(100); onDone(true); return@Thread }
-                val target = File(ctx.cacheDir, "$MODEL_NAME.zip")
-                val request = Request.Builder().url(URL).build()
-                OkHttpClient().newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) { onDone(false); return@Thread }
-                    val total = response.body?.contentLength() ?: -1L
-                    response.body?.byteStream()?.use { input ->
-                        target.outputStream().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var copied = 0L
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read <= 0) break
-                                output.write(buffer, 0, read)
-                                copied += read
-                                if (total > 0) onProgress(((copied * 100) / total).toInt().coerceIn(0, 100))
-                            }
-                        }
-                    }
-                }
-                unzip(target, root(ctx))
-                val ok = ready(ctx)
-                onProgress(if (ok) 100 else 0)
-                onDone(ok)
-            } catch (e: Exception) {
-                Log.w(TAG, "wake model download failed", e)
-                onDone(false)
-            }
-        }.start()
+        Thread({
+            val ok = installFromNetwork(ctx, { percent -> onProgress(percent) }, {})
+            onDone(ok)
+        }, "nexa-vosk-download").start()
     }
 
     fun ensure(ctx: Context, onStatus: (String) -> Unit, onDone: (Boolean) -> Unit) {
@@ -73,33 +47,89 @@ object NexaWakeModel {
             return
         }
         Thread({
-            try {
-                onStatus("Downloading wake model")
-                val target = File(ctx.cacheDir, "$MODEL_NAME.zip")
-                val client = OkHttpClient()
-                client.newCall(Request.Builder().url(URL).build()).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        onStatus("Wake model download failed")
-                        onDone(false)
-                        return@Thread
+            val ok = installFromNetwork(
+                ctx,
+                { onStatus("Downloading wake model: $it%") },
+                { onStatus(it) }
+            )
+            onDone(ok)
+        }, "nexa-vosk-ensure").start()
+    }
+
+    private fun installFromNetwork(
+        ctx: Context,
+        onProgress: (Int) -> Unit,
+        onStatus: (String) -> Unit
+    ): Boolean = synchronized(downloadLock) {
+        if (ready(ctx)) {
+            onProgress(100)
+            onStatus("Wake model ready")
+            return@synchronized true
+        }
+
+        val root = root(ctx)
+        val partial = File(ctx.cacheDir, "$MODEL_NAME.zip.part")
+        val complete = File(ctx.cacheDir, "$MODEL_NAME.zip")
+        try {
+            onStatus("Downloading wake model")
+            partial.delete()
+            val request = Request.Builder()
+                .url(URL)
+                .header("Accept-Encoding", "identity")
+                .build()
+            OkHttpClient.Builder()
+                .callTimeout(java.time.Duration.ofMinutes(8))
+                .build()
+                .newCall(request)
+                .execute()
+                .use { response ->
+                    require(response.isSuccessful) { "Vosk model server returned HTTP ${response.code}" }
+                    val body = response.body ?: error("Vosk model response was empty")
+                    val expected = body.contentLength()
+                    require(expected in 1..MAX_ARCHIVE_BYTES) { "Vosk archive has missing or unsafe Content-Length" }
+                    var copied = 0L
+                    body.byteStream().use { input ->
+                        java.io.FileOutputStream(partial).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                copied += count
+                                require(copied <= MAX_ARCHIVE_BYTES && copied <= expected) {
+                                    "Vosk archive exceeds declared size"
+                                }
+                                output.write(buffer, 0, count)
+                                onProgress(((copied * 100L) / expected).toInt().coerceIn(0, 100))
+                            }
+                            output.flush()
+                            output.fd.sync()
+                        }
                     }
-                    response.body?.byteStream()?.use { input ->
-                        target.outputStream().use { output -> input.copyTo(output) }
+                    require(copied == expected && partial.length() == expected) {
+                        "Vosk archive download was incomplete"
                     }
                 }
-                onStatus("Unpacking wake model")
-                unzip(target, root(ctx))
-                target.delete()
-                val ok = ready(ctx)
-                onStatus(if (ok) "Wake model ready" else "Wake model incomplete")
-                onDone(ok)
-            } catch (e: Exception) {
-                Log.w(TAG, "model download failed", e)
-                onStatus("Wake model download failed")
-                onDone(false)
-            }
-        }, "nexa-model").start()
+
+            if (complete.exists()) require(complete.delete()) { "Cannot replace previous Vosk archive" }
+            require(partial.renameTo(complete)) { "Cannot finalize Vosk archive download" }
+            onStatus("Verifying and unpacking wake model")
+            unzip(complete, root)
+            require(ready(ctx)) { "Vosk model failed its readiness check" }
+            onProgress(100)
+            onStatus("Wake model ready")
+            true
+        } catch (error: Exception) {
+            Log.w(TAG, "Vosk model install failed", error)
+            onStatus("Wake model download or verification failed")
+            false
+        } finally {
+            partial.delete()
+            complete.delete()
+        }
     }
+
+    private val downloadLock = Any()
 
     /**
      * Extract into a private staging directory and promote only after the Vosk model's
