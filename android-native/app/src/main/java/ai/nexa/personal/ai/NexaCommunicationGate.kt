@@ -42,7 +42,7 @@ internal object NexaCommunicationGate {
         val text = transcript.trim().lowercase()
             .replace(Regex("[.!?,।॥]+"), " ")
             .replace(Regex("\\s+"), " ")
-        val yes = setOf("yes", "yeah", "yep", "send", "call", "confirm", "হয়", "হয়", "হʼয়", "হʼয়", "পঠোৱা", "কৰা", "হ্যাঁ", "हाँ", "জি", "ঠিক আছে", "করো", "পাঠাও", "হां", "haan", "han", "ji", "theek hai", "thik hai", "bhejo", "bhej do", "kar do", "call karo")
+        val yes = setOf("yes", "yeah", "yep", "send", "call", "confirm", "হয়", "হয়", "হʼয়", "হʼয়", "পঠোৱা", "কৰা", "হ্যাঁ", "हाँ", "জি", "ঠিক আছে", "করো", "পাঠাও", "হां", "haan", "han", "ji", "theek hai", "thik hai", "bhejo", "bhej do", "kar do", "call karo", "yes send", "yes call", "yes confirm", "হয় পঠোৱা", "হয় পঠোৱা", "হ্যাঁ পাঠাও", "haan bhejo", "yes please send", "yes please call")
         val no = setOf("no", "nope", "cancel", "stop", "নহয়", "নহয়", "নকৰিবা", "বন্ধ", "না", "मत", "रद्द", "रुको", "mat karo")
         return when {
             text in yes -> Decision.CONFIRMED to current
