@@ -103,7 +103,7 @@ class LocalMiniLmEmbeddingProvider private constructor(
         const val MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2@751bff37182d3f1213fa05d7196b954e230abad9:onnx-quantized"
         private const val MAX_TOKENS = 128
         private const val MODEL_SHA256 = "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1"
-        private const val TOKENIZER_SHA256 = "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"
+        private const val TOKENIZER_GIT_BLOB_SHA1 = "c17ed520ed8438736732a54957a69306b8822215"
         private const val MODEL_URL = "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/onnx/model_quantized.onnx"
         private const val TOKENIZER_URL = "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/tokenizer.json"
 
@@ -126,10 +126,10 @@ class LocalMiniLmEmbeddingProvider private constructor(
                 MODEL_URL,
                 MODEL_SHA256
             )
-            val tokenizerFile = verifiedDownload(
+            val tokenizerFile = verifiedGitBlobDownload(
                 File(directory, "tokenizer.json"),
                 TOKENIZER_URL,
-                TOKENIZER_SHA256
+                TOKENIZER_GIT_BLOB_SHA1
             )
             val tokenizerJson = JSONObject(tokenizerFile.readText(Charsets.UTF_8))
             val vocabJson = tokenizerJson.getJSONObject("model").getJSONObject("vocab")
@@ -180,6 +180,37 @@ class LocalMiniLmEmbeddingProvider private constructor(
             }
             check(temporary.renameTo(target)) { "Could not atomically install verified model asset" }
             return target
+        }
+
+        /** Hugging Face exposes this tokenizer as an immutable Git blob (not LFS). */
+        private fun verifiedGitBlobDownload(target: File, url: String, expectedBlobSha1: String): File {
+            if (target.isFile && gitBlobSha1(target) == expectedBlobSha1) return target
+            target.delete()
+            val temporary = File(target.parentFile, target.name + ".download")
+            temporary.delete()
+            val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(2, TimeUnit.MINUTES).callTimeout(3, TimeUnit.MINUTES).build()
+            client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                check(response.isSuccessful) { "Tokenizer download failed: HTTP ${response.code}" }
+                val body = response.body ?: error("Tokenizer response was empty")
+                body.byteStream().use { input -> FileOutputStream(temporary).use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                } }
+            }
+            check(gitBlobSha1(temporary) == expectedBlobSha1) { "Pinned tokenizer Git blob checksum mismatch" }
+            check(temporary.renameTo(target)) { "Could not atomically install verified tokenizer" }
+            return target
+        }
+
+        private fun gitBlobSha1(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-1")
+            digest.update(("blob ${file.length()}\u0000").toByteArray(Charsets.US_ASCII))
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
         }
 
         private fun sha256(file: File): String {
