@@ -3,7 +3,7 @@ package ai.nexa.personal.memory.work
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
-import androidx.room.withTransaction
+import androidx.room3.withWriteTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -45,7 +45,7 @@ class LegacyMemoryMigrationWorker(
         try {
             val room = MemoryRoomDatabase.get(applicationContext)
             val dao = room.memoryDao()
-            room.withTransaction {
+            room.withWriteTransaction {
             SQLiteDatabase.openDatabase(
                 legacyFile.absolutePath,
                 null,
