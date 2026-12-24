@@ -24,6 +24,7 @@ android {
         versionCode = 10103
         versionName = "1.1.3"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
@@ -78,9 +79,13 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
     implementation("androidx.room3:room3-runtime:3.0.3")
     ksp("androidx.room3:room3-compiler:3.0.3")
-    implementation("androidx.sqlite:sqlite-bundled:2.7.1")
+    implementation("androidx.sqlite:sqlite:2.7.1")
+    implementation("net.zetetic:sqlcipher-android:4.20.0@aar")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")
@@ -100,7 +105,6 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     // Sherpa ONNX is retained for verified multilingual offline ASR (not wake-word detection).
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))

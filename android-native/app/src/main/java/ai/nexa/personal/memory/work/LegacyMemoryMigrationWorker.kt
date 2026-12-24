@@ -6,9 +6,7 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.memory.room.MemoryDocumentEntity
-import ai.nexa.personal.memory.room.MemoryDocumentFtsEntity
 import ai.nexa.personal.memory.room.MemoryFactEntity
 import ai.nexa.personal.memory.room.MemoryAliasEntity
 import ai.nexa.personal.memory.room.MemoryPreferenceEntity
@@ -17,7 +15,6 @@ import ai.nexa.personal.memory.room.MemoryTurnEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Copies the legacy SQLite store into Room without modifying or deleting the source DB.
@@ -29,10 +26,10 @@ class LegacyMemoryMigrationWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        // Room currently uses the bundled plaintext SQLite driver. Do not copy personal
-        // legacy memory until an encrypted Room-compatible driver is installed and verified.
-        return@withContext if (!MemoryDatabaseEncryption.isVerified) {
-            Result.failure(workDataOf("reason" to "encrypted_memory_database_not_verified"))
+        // Open the SQLCipher database and perform a real query before copying any owner data.
+        // Failure is terminal for this run: never fall back to plaintext Room.
+        return@withContext if (!MemoryRoomDatabase.verifyEncryptedOpen(applicationContext)) {
+            Result.failure(workDataOf("reason" to "sqlcipher_database_open_verification_failed"))
         } else {
             migrateLegacyDatabase()
         }
@@ -114,7 +111,8 @@ class LegacyMemoryMigrationWorker(
         body: String,
         updatedAt: Long
     ) {
-        if (body.isBlank()) return
+        // Always refresh the canonical row and FTS row, including blank bodies.
+        // Skipping blanks would leave stale searchable text after a legacy row is cleared.
         dao.upsertSearchableDocument(
             MemoryDocumentEntity(
                 sourceKey = sourceKey,
@@ -150,11 +148,3 @@ internal object LegacyMemorySourceKey {
     fun preference(name: String): String = "legacy-preference:${encode(name)}"
 }
 
-
-/**
- * Security gate for legacy-memory migration.
- * Keep false until the Room driver is cryptographically encrypted and verified on-device.
- */
-internal object MemoryDatabaseEncryption {
-    const val isVerified: Boolean = false
-}

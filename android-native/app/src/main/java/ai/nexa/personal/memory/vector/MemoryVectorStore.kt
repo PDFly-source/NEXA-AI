@@ -27,7 +27,7 @@ object MemoryVectorStore {
         (store ?: error("MemoryVectorStore.init() must run first"))
             .boxFor(MemoryVectorEntity::class.java)
 
-    fun put(sourceKey: String, modelId: String, vector: FloatArray): Long {
+    fun put(sourceKey: String, modelId: String, sourceUpdatedAt: Long, vector: FloatArray): Long {
         require(sourceKey.isNotBlank())
         require(modelId.isNotBlank())
         require(vector.size == EMBEDDING_DIMENSIONS) {
@@ -40,13 +40,13 @@ object MemoryVectorStore {
         entity.sourceKey = sourceKey
         entity.modelId = modelId
         entity.embedding = vector.copyOf()
-        entity.updatedAt = System.currentTimeMillis()
+        entity.updatedAt = sourceUpdatedAt
         return target.put(entity)
     }
 
-    fun hasCurrentVector(sourceKey: String, modelId: String): Boolean =
+    fun hasCurrentVector(sourceKey: String, modelId: String, sourceUpdatedAt: Long): Boolean =
         box().query(MemoryVectorEntity_.sourceKey.equal(sourceKey)).build().use { query ->
-            query.find().any { it.modelId == modelId && it.embedding?.size == EMBEDDING_DIMENSIONS }
+            query.find().any { it.modelId == modelId && it.updatedAt == sourceUpdatedAt && it.embedding?.size == EMBEDDING_DIMENSIONS }
         }
 
     fun nearest(vector: FloatArray, modelId: String, limit: Int = 8): List<Pair<String, Double>> {
