@@ -156,10 +156,35 @@ interface MemoryDao {
     }
 
     @Query("DELETE FROM memory_facts WHERE name = :name")
-    suspend fun deleteFact(name: String)
+    suspend fun deleteFact(name: String): Int
 
     @Query("DELETE FROM memory_preferences WHERE name = :name")
-    suspend fun deletePreference(name: String)
+    suspend fun deletePreference(name: String): Int
+
+    @Query("DELETE FROM memory_aliases WHERE name = :name")
+    suspend fun deleteAlias(name: String): Int
+
+    /** Delete canonical rows and their FTS projections atomically. */
+    @Transaction
+    suspend fun deleteFactWithDocument(name: String, sourceKey: String): Boolean {
+        val deleted = deleteFact(name) > 0
+        if (deleted) deleteSearchableDocument(sourceKey)
+        return deleted
+    }
+
+    @Transaction
+    suspend fun deletePreferenceWithDocument(name: String, sourceKey: String): Boolean {
+        val deleted = deletePreference(name) > 0
+        if (deleted) deleteSearchableDocument(sourceKey)
+        return deleted
+    }
+
+    @Transaction
+    suspend fun deleteAliasWithDocument(name: String, sourceKey: String): Boolean {
+        val deleted = deleteAlias(name) > 0
+        if (deleted) deleteSearchableDocument(sourceKey)
+        return deleted
+    }
 
     @Insert
     suspend fun insertDocument(document: MemoryDocumentEntity): Long
