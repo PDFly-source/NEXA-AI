@@ -47,8 +47,8 @@ class RoomBackedNexaMemoryInstrumentedTest {
         assertTrue(memory.deleteAlias("$marker-alias"))
         assertFalse(memory.deleteAlias("$marker-alias"))
 
-        val stale = dao.searchFts(marker, 20)
-        assertTrue("Deleted canonical rows must not remain in FTS", stale.isEmpty())
+        // The test turn deliberately contains the shared marker; verify it before
+        // deleting it, then assert the marker is completely absent from the FTS index.
         val turn = dao.turnByRoleAndBody("owner", "$marker turn")
         assertTrue("Test turn should still exist before isolated cleanup", turn != null)
         assertTrue(
@@ -56,6 +56,8 @@ class RoomBackedNexaMemoryInstrumentedTest {
             dao.deleteTurnWithDocument(requireNotNull(turn).id, "room-turn:owner:" + requireNotNull(turn).id)
         )
         assertFalse(memory.recentTurns().any { it.second == "$marker turn" })
+        val stale = dao.searchFts(marker, 20)
+        assertTrue("Deleted canonical rows must not remain in FTS", stale.isEmpty())
     }
 
     private fun String.encodeTestKey() =
