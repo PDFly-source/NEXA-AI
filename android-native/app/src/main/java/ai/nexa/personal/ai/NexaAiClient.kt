@@ -2,7 +2,9 @@ package ai.nexa.personal.ai
 
 import android.content.Context
 import android.util.Log
-import ai.nexa.personal.core.NexaMemory
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import ai.nexa.personal.core.NexaPrefs
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -69,7 +71,7 @@ object NexaAiClient {
             return null
         }
 
-        val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
+        val memory = try { runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() } } catch (_: Exception) { "" }
         val system = systemPrompt(lang, memory) +
             "\nYou can inspect the attached user-provided photo. Describe only visible evidence, state uncertainty, and do not infer identity or sensitive traits."
         val encoded = android.util.Base64.encodeToString(jpegBytes, android.util.Base64.NO_WRAP)
@@ -128,7 +130,7 @@ object NexaAiClient {
         // Ollama mode is a separate explicit local-server choice. Never silently send its prompt to
         // Gemini if the owner-managed Ollama server is unavailable.
         if (NexaPrefs.ollamaEnabled) {
-            val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
+            val memory = try { runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() } } catch (_: Exception) { "" }
             val answer = NexaOllamaClient.chat(systemPrompt(lang, memory), text) { token -> onLocalToken(token) }
             if (!answer.isNullOrBlank()) {
                 remember(ctx, text, answer)
@@ -142,7 +144,7 @@ object NexaAiClient {
         if (key.isBlank()) return null
 
         val memory = try {
-            NexaMemory.get(ctx).contextBlock()
+            runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() }
         } catch (e: Exception) {
             ""
         }
@@ -249,9 +251,11 @@ object NexaAiClient {
 
     private fun remember(ctx: Context, prompt: String, answer: String) {
         try {
-            val memory = NexaMemory.get(ctx)
-            memory.addTurn("owner", prompt)
-            memory.addTurn("nexa", answer)
+            val memory = RoomBackedNexaMemory(ctx)
+            runBlocking(Dispatchers.IO) {
+                memory.addTurn("owner", prompt)
+                memory.addTurn("nexa", answer)
+            }
         } catch (_: Exception) {
         }
     }
