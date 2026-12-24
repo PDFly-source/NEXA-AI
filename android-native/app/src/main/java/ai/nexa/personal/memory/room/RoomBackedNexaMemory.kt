@@ -113,12 +113,12 @@ class RoomBackedNexaMemory(context: Context) {
     }
 
     suspend fun contextBlock(limit: Int = CONTEXT_TURNS): String {
-        val turns = recentTurns(limit).joinToString("\\n") { (role, body) ->
+        val turns = recentTurns(limit).joinToString("\n") { (role, body) ->
             "${if (role == "owner") "Owner" else "NEXA"}: $body"
         }
         val facts = factsList().take(20).joinToString("; ") { (name, body) -> "$name = $body" }
         return listOfNotNull(turns.takeIf { it.isNotEmpty() },
-            facts.takeIf { it.isNotEmpty() }?.let { "Saved facts: $it" }).joinToString("\\n")
+            facts.takeIf { it.isNotEmpty() }?.let { "Saved facts: $it" }).joinToString("\n")
     }
 
     companion object {
