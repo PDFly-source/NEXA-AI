@@ -153,7 +153,7 @@ jobs:
       - name: Compile Android instrumented tests without packaging an APK
         working-directory: android-native
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
-      - name: Execute Android 16 ARM64 instrumentation tests
+      - name: Execute Android 16 x86_64 emulator instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -169,7 +169,25 @@ jobs:
           # Keep the runner's reusable AVD data; avoid expensive wipe/snapshot operations.
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           working-directory: android-native
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            set -euo pipefail
+            echo 'Waiting for Android system providers to become available...'
+            ready=false
+            for attempt in $(seq 1 90); do
+              if adb shell settings get global device_provisioned 2>/dev/null | grep -qx '1'; then
+                ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != true ]; then
+              echo 'Android settings provider did not become ready within 180 seconds.'
+              adb shell getprop sys.boot_completed || true
+              adb logcat -d -t 1500 -s AndroidRuntime:E SystemServer:E ActivityManager:E || true
+              exit 1
+            fi
+            echo 'Android settings provider is ready; running instrumentation suite.'
+            gradle --no-daemon :app:connectedDebugAndroidTest
         env:
           # GitHub hosted Linux runners may lack KVM; explicitly allow QEMU TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
