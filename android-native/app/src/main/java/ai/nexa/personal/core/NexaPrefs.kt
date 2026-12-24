@@ -16,6 +16,8 @@ object NexaPrefs {
     private const val FILE = "nexa_secure"
 
     @Volatile private var prefs: SharedPreferences? = null
+    @Volatile var secureStorageAvailable: Boolean = false
+        private set
 
     fun init(ctx: Context) {
         if (prefs != null) return
@@ -32,9 +34,12 @@ object NexaPrefs {
                     master,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-                )
+                ).also { secureStorageAvailable = true }
             } catch (e: Exception) {
-                Log.w(TAG, "encrypted store unavailable, using plain prefs", e)
+                // Keep non-sensitive UI preferences available, but never persist secrets or
+                // memory content to this fallback file. Sensitive getters fail closed below.
+                secureStorageAvailable = false
+                Log.w(TAG, "encrypted store unavailable; sensitive persistence disabled", e)
                 app.getSharedPreferences("${FILE}_plain", Context.MODE_PRIVATE)
             }
         }
@@ -47,8 +52,13 @@ object NexaPrefs {
     @Volatile var sessionKey: String = ""
 
     var geminiKey: String
-        get() = p().getString("gemini_key", "").orEmpty().ifBlank { sessionKey }
-        set(value) = p().edit().putString("gemini_key", value.trim()).apply()
+        get() = (if (secureStorageAvailable) p().getString("gemini_key", "").orEmpty() else "")
+            .ifBlank { sessionKey }
+        set(value) {
+            val normalized = value.trim()
+            if (secureStorageAvailable) p().edit().putString("gemini_key", normalized).apply()
+            else sessionKey = normalized
+        }
 
     /** In-process GGUF model selection; Local mode never sends inference over the network. */
     var localModelEnabled: Boolean
@@ -165,17 +175,19 @@ object NexaPrefs {
         get() = p().getString("remote_prompt", "").orEmpty()
         set(value) = p().edit().putString("remote_prompt", value).apply()
 
+    /** User-authored memory is never read from or written to the plaintext fallback. */
     var memoryText: String
-        get() = p().getString("memory_text", "").orEmpty()
-        set(value) = p().edit().putString("memory_text", value).apply()
+        get() = if (secureStorageAvailable) p().getString("memory_text", "").orEmpty() else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("memory_text", value).apply() }
 
+    /** Reminder bodies can be personal; persist them only in the encrypted preferences store. */
     var reminderList: List<String>
-        get() = (p().getString("reminders", "") ?: "").split("\n").filter { it.isNotBlank() }
-        set(value) = p().edit().putString("reminders", value.joinToString("\n")).apply()
+        get() = if (secureStorageAvailable) (p().getString("reminders", "") ?: "").split("\n").filter { it.isNotBlank() } else emptyList()
+        set(value) { if (secureStorageAvailable) p().edit().putString("reminders", value.joinToString("\n")).apply() }
 
     var reminderSchedules: List<String>
-        get() = (p().getString("reminder_schedules", "") ?: "").split("\n").filter { it.isNotBlank() }
-        set(value) = p().edit().putString("reminder_schedules", value.joinToString("\n")).apply()
+        get() = if (secureStorageAvailable) (p().getString("reminder_schedules", "") ?: "").split("\n").filter { it.isNotBlank() } else emptyList()
+        set(value) { if (secureStorageAvailable) p().edit().putString("reminder_schedules", value.joinToString("\n")).apply() }
 
     var routineList: List<String>
         get() = (p().getString("routines", "") ?: "").split("\n").filter { it.isNotBlank() }

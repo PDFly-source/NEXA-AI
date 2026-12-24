@@ -1,0 +1,77 @@
+package ai.nexa.personal.memory.room
+
+import androidx.room3.Dao
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.Query
+import androidx.room3.Upsert
+import androidx.room3.Transaction
+
+@Dao
+interface MemoryDao {
+    @Upsert suspend fun upsertTurn(turn: MemoryTurnEntity)
+    @Upsert suspend fun upsertFact(fact: MemoryFactEntity)
+    @Upsert suspend fun upsertAlias(alias: MemoryAliasEntity)
+    @Upsert suspend fun upsertPreference(preference: MemoryPreferenceEntity)
+    @Upsert suspend fun upsertDocument(document: MemoryDocumentEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFts(document: MemoryDocumentFtsEntity)
+
+    /**
+     * Keeps canonical document text and its rebuildable FTS row in one SQLite transaction.
+     * Stable sourceKey makes retries idempotent without leaving a stale searchable index.
+     */
+    @Transaction
+    suspend fun upsertSearchableDocument(document: MemoryDocumentEntity) {
+        val existingId = documentId(document.sourceKey)
+        val rowId = if (existingId == null) {
+            insertDocument(document.copy(id = 0))
+        } else {
+            upsertDocument(document.copy(id = existingId))
+            existingId
+        }
+        upsertFts(MemoryDocumentFtsEntity(rowId, document.title, document.body))
+    }
+
+    @Query("SELECT id FROM memory_documents WHERE sourceKey = :sourceKey LIMIT 1")
+    suspend fun documentId(sourceKey: String): Long?
+
+    @Insert
+    suspend fun insertDocument(document: MemoryDocumentEntity): Long
+
+    @Query("SELECT * FROM memory_turns ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun recentTurns(limit: Int): List<MemoryTurnEntity>
+
+    @Query("SELECT * FROM memory_facts ORDER BY updatedAt DESC")
+    suspend fun facts(): List<MemoryFactEntity>
+
+    @Query("SELECT * FROM memory_preferences ORDER BY updatedAt DESC")
+    suspend fun preferences(): List<MemoryPreferenceEntity>
+
+    @Query("""
+        SELECT rowid, title, body
+        FROM memory_documents_fts
+        WHERE memory_documents_fts MATCH :query
+        ORDER BY bm25(memory_documents_fts)
+        LIMIT :limit
+    """)
+    suspend fun searchFts(query: String, limit: Int): List<MemoryDocumentFtsEntity>
+
+    @Query("SELECT * FROM memory_documents ORDER BY updatedAt DESC LIMIT :limit")
+    suspend fun recentDocuments(limit: Int): List<MemoryDocumentEntity>
+
+    @Query("SELECT * FROM memory_documents WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun documentsAfter(afterId: Long, limit: Int): List<MemoryDocumentEntity>
+
+    @Query("SELECT * FROM memory_documents WHERE id IN (:ids)")
+    suspend fun documentsByIds(ids: List<Long>): List<MemoryDocumentEntity>
+
+    @Query("SELECT * FROM memory_documents WHERE sourceKey IN (:sourceKeys)")
+    suspend fun documentsBySourceKeys(sourceKeys: List<String>): List<MemoryDocumentEntity>
+
+    @Query("SELECT COUNT(*) FROM memory_turns")
+    suspend fun turnCount(): Int
+
+    @Query("SELECT COUNT(*) FROM memory_documents")
+    suspend fun documentCount(): Int
+}

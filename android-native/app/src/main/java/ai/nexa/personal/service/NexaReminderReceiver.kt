@@ -13,23 +13,28 @@ import androidx.core.app.NotificationCompat
 import ai.nexa.personal.R
 import ai.nexa.personal.core.NexaPrefs
 import java.util.Base64
+import java.security.MessageDigest
+import android.net.Uri
 
 /** Exact local reminders. The payload is stored in encrypted NexaPrefs and restored after reboot. */
 private const val NEXA_REMINDER_CHANNEL_ID = "nexa_reminders"
 
 object NexaReminderScheduler {
 
-    private fun requestCode(text: String) = text.hashCode() and 0x7fffffff
+    private fun identityUri(text: String) = NexaReminderIdentity.uri(text)
 
     fun schedule(context: Context, text: String, atMillis: Long): Boolean {
+        // Do not create an alarm that cannot be durably restored after reboot.
+        if (!NexaPrefs.secureStorageAvailable || text.isBlank() || atMillis <= System.currentTimeMillis()) return false
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
             return false
         }
         val intent = Intent(context, NexaReminderReceiver::class.java)
+            .setData(Uri.parse(identityUri(text)))
             .putExtra("reminder_text", text)
         val pending = PendingIntent.getBroadcast(
-            context, requestCode(text), intent,
+            context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
@@ -41,8 +46,9 @@ object NexaReminderScheduler {
 
     fun cancel(context: Context, text: String) {
         val intent = Intent(context, NexaReminderReceiver::class.java)
+            .setData(Uri.parse(identityUri(text)))
         val pending = PendingIntent.getBroadcast(
-            context, requestCode(text), intent,
+            context, 0, intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
         if (pending != null) {
@@ -84,7 +90,27 @@ class NexaReminderReceiver : BroadcastReceiver() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .build()
-        manager.notify(text.hashCode(), notification)
+        manager.notify(NexaReminderIdentity.notificationId(text), notification)
         NexaReminderScheduler.cancel(context, text)
+    }
+}
+
+
+/** SHA-256 URI identity avoids PendingIntent collisions from String.hashCode(). */
+internal object NexaReminderIdentity {
+    fun uri(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return "nexa-reminder://schedule/$digest"
+    }
+
+    /** Stable notification IDs derived from SHA-256, not String.hashCode(). */
+    fun notificationId(text: String): Int {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return ((digest[0].toInt() and 0xff) shl 24) or
+            ((digest[1].toInt() and 0xff) shl 16) or
+            ((digest[2].toInt() and 0xff) shl 8) or
+            (digest[3].toInt() and 0xff)
     }
 }
