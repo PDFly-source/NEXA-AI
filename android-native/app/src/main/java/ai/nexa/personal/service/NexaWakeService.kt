@@ -38,6 +38,11 @@ import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaState
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * The single owner of the microphone and of the session state machine.
@@ -252,6 +257,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             /* The live socket answers straight from the typed text, so this branch is the only
                place that appends the owner turn on that path. */
             NexaBus.add(NexaMessage("owner", text))
+            persistMemoryTurn("owner", text)
             live?.sendText(text)
             setState(NexaState.THINKING_OR_EXECUTING)
             NexaBus.setStatus("Working on it")
@@ -530,6 +536,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             main.removeCallbacks(listenWatchdog)
             stopRecognizer()
             NexaBus.add(NexaMessage("owner", text))
+            persistMemoryTurn("owner", text)
             setState(NexaState.THINKING_OR_EXECUTING)
             NexaBus.setExecuting(true)
             Thread({
@@ -554,6 +561,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         main.removeCallbacks(listenWatchdog)
         stopRecognizer()
         NexaBus.add(NexaMessage("owner", text))
+        persistMemoryTurn("owner", text)
         setState(NexaState.THINKING_OR_EXECUTING)
         NexaBus.setExecuting(true)
         NexaBus.setStatus("Working on it")
@@ -611,8 +619,21 @@ class NexaWakeService : Service(), NexaBubble.Host {
         else "Abhi jawab nahi mila: $why"
     }
 
+    /** Persist conversation turns to encrypted Room without blocking the audio/UI thread. */
+    private fun persistMemoryTurn(role: String, body: String) {
+        if (body.isBlank()) return
+        memoryPersistenceScope.launch {
+            try {
+                RoomBackedNexaMemory(applicationContext).addTurn(role, body)
+            } catch (error: Exception) {
+                Log.w(TAG, "Encrypted Room memory write failed; live conversation remains available", error)
+            }
+        }
+    }
+
     private fun finishTurn(answer: String, speak: Boolean, typed: Boolean) {
         NexaBus.add(NexaMessage("nexa", answer))
+        persistMemoryTurn("nexa", answer)
         NexaBus.setStatus(answer)
         if (!speak) {
             if (typed) teardown("typed") else scheduleFollowup()
@@ -932,6 +953,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
         override fun onInputText(text: String) {
             NexaBus.add(NexaMessage("owner", text))
+            persistMemoryTurn("owner", text)
             cancelLiveFollowup()
         }
 
@@ -1018,6 +1040,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     companion object {
+        private val memoryPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private const val TAG = "NexaWakeService"
 
         const val ACTION_START = "ai.nexa.action.START"
