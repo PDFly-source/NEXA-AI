@@ -76,6 +76,43 @@ interface MemoryDao {
         upsertSearchableDocument(document)
     }
 
+    @Query("SELECT * FROM memory_turns WHERE id = :id LIMIT 1")
+    suspend fun turnById(id: Long): MemoryTurnEntity?
+
+    @Transaction
+    suspend fun upsertTurnWithDocument(turn: MemoryTurnEntity, document: MemoryDocumentEntity) {
+        upsertTurn(turn)
+        upsertSearchableDocument(document)
+    }
+
+    @Query("DELETE FROM memory_facts")
+    suspend fun deleteAllFacts()
+
+    @Query("DELETE FROM memory_preferences")
+    suspend fun deleteAllPreferences()
+
+    @Query("DELETE FROM memory_aliases")
+    suspend fun deleteAllAliases()
+
+    @Query("DELETE FROM memory_turns")
+    suspend fun deleteAllTurns()
+
+    @Query("DELETE FROM memory_documents")
+    suspend fun deleteAllDocuments()
+
+    @Query("DELETE FROM memory_documents_fts")
+    suspend fun deleteAllFts()
+
+    @Transaction
+    suspend fun clearAllMemory() {
+        deleteAllFts()
+        deleteAllDocuments()
+        deleteAllTurns()
+        deleteAllFacts()
+        deleteAllPreferences()
+        deleteAllAliases()
+    }
+
     @Query("SELECT target FROM memory_aliases WHERE name = :name LIMIT 1")
     suspend fun aliasTarget(name: String): String?
 
