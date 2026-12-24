@@ -37,7 +37,7 @@ internal object MemoryDatabaseKeyManager {
             val ciphertext = Base64.decode(ciphertextText, Base64.NO_WRAP)
             require(iv.size == 12) { "Invalid memory database key IV" }
             val cipher = Cipher.getInstance(CIPHER)
-            cipher.init(Cipher.DECRYPT_MODE, getWrappingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.init(Cipher.DECRYPT_MODE, getWrappingKey(createIfMissing = false), GCMParameterSpec(GCM_TAG_BITS, iv))
             return cipher.doFinal(ciphertext).also {
                 check(it.size == KEY_BYTES) { "Invalid memory database key length" }
             }
@@ -48,7 +48,7 @@ internal object MemoryDatabaseKeyManager {
         }
         val passphrase = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(CIPHER)
-        cipher.init(Cipher.ENCRYPT_MODE, getWrappingKey())
+        cipher.init(Cipher.ENCRYPT_MODE, getWrappingKey(createIfMissing = true))
         val ciphertext = cipher.doFinal(passphrase)
         check(
             prefs.edit()
@@ -59,9 +59,12 @@ internal object MemoryDatabaseKeyManager {
         return passphrase
     }
 
-    private fun getWrappingKey(): SecretKey {
+    private fun getWrappingKey(createIfMissing: Boolean): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        check(createIfMissing) {
+            "Android Keystore wrapping key is missing; refusing to replace the key for an existing encrypted database"
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(
