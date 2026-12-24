@@ -16,7 +16,9 @@ import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import ai.nexa.personal.a11y.NexaAccessibilityService
-import ai.nexa.personal.core.NexaMemory
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import ai.nexa.personal.core.NexaPrefs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -593,8 +595,8 @@ object NexaTools {
         if (raw.isEmpty()) return ""
         val digitsOnly = raw.replace(Regex("[^0-9+]"), "")
         if (digitsOnly.replace("+", "").length >= 7) return digitsOnly
-        val memory = NexaMemory.get(ctx)
-        val saved = memory.aliasFor(raw)
+        val memory = RoomBackedNexaMemory(ctx)
+        val saved = runBlocking(Dispatchers.IO) { memory.aliasFor(raw) }
         if (saved.isNotEmpty()) return saved
         return try {
             val matches = linkedMapOf<String, String>()
@@ -619,7 +621,7 @@ object NexaTools {
             // sufficient for a consequential call or message.
             if (matches.size != 1) return ""
             val (number, name) = matches.entries.first()
-            if (name.isNotBlank()) memory.rememberAlias(raw, number)
+            if (name.isNotBlank()) runBlocking(Dispatchers.IO) { memory.rememberAlias(raw, number) }
             number
         } catch (e: Exception) {
             Log.w(TAG, "contact lookup failed", e)
@@ -850,12 +852,12 @@ object NexaTools {
 
     private fun remember(ctx: Context, name: String, value: String): String {
         if (name.isBlank()) return "Kya yaad rakhna hai?"
-        NexaMemory.get(ctx).rememberFact(name, value)
+        runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).rememberFact(name, value) }
         return "Yaad rakh liya."
     }
 
     private fun recall(ctx: Context, name: String): String {
-        val value = NexaMemory.get(ctx).fact(name)
+        val value = runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).fact(name) }
         return value.ifEmpty { "Yeh maine save nahi kiya." }
     }
 
@@ -863,7 +865,7 @@ object NexaTools {
         if (name.isBlank()) return "Kis naam se save karna hai?"
         val digits = number.replace(Regex("[^0-9+]"), "")
         if (digits.replace("+", "").length < 7) return "Number theek nahi lag raha."
-        NexaMemory.get(ctx).rememberAlias(name, digits)
+        runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).rememberAlias(name, digits) }
         return "$name ko yaad rakh liya."
     }
 }
