@@ -5,11 +5,11 @@ import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -58,26 +58,25 @@ class MemoryRoomWrongKeyRecoveryInstrumentedTest {
         val passphrase = ByteArray(32) { (it * 7 + 11).toByte() }
         val markerId = System.currentTimeMillis()
 
-        val firstProcessDatabase = open(context, name, passphrase)
+        val firstInstance = open(context, name, passphrase)
         try {
-            firstProcessDatabase.memoryDao().upsertTurn(
+            firstInstance.memoryDao().upsertTurn(
                 MemoryTurnEntity(markerId, "owner", "process recovery marker", markerId)
             )
         } finally {
-            // Closing the first Room instance models the database boundary at process death.
-            firstProcessDatabase.close()
+            firstInstance.close()
         }
 
-        val recoveredDatabase = open(context, name, passphrase)
+        val recoveredInstance = open(context, name, passphrase)
         try {
-            val recovered = recoveredDatabase.memoryDao().recentTurns(20)
+            val recovered = recoveredInstance.memoryDao().recentTurns(20)
                 .singleOrNull { it.id == markerId }
             assertTrue(
                 "A fresh Room instance must recover committed encrypted rows",
                 recovered?.body == "process recovery marker"
             )
         } finally {
-            recoveredDatabase.close()
+            recoveredInstance.close()
             file.delete()
         }
     }
