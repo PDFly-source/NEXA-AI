@@ -20,14 +20,16 @@ class MemoryProcessRecoveryTestService : Service() {
             val marker = data.getString("marker").orEmpty()
             Thread {
                 val result = runCatching {
-                    val dao = MemoryRoomDatabase.get(applicationContext).memoryDao()
-                    when (message.what) {
-                        WRITE -> {
-                            dao.upsertTurn(MemoryTurnEntity(id, "owner", marker, id))
-                            dao.turnById(id)?.body == marker
+                    runBlocking {
+                        val dao = MemoryRoomDatabase.get(applicationContext).memoryDao()
+                        when (message.what) {
+                            WRITE -> {
+                                dao.upsertTurn(MemoryTurnEntity(id, "owner", marker, id))
+                                dao.turnById(id)?.body == marker
+                            }
+                            VERIFY -> dao.turnById(id)?.body == marker
+                            else -> false
                         }
-                        VERIFY -> dao.turnById(id)?.body == marker
-                        else -> false
                     }
                 }.getOrDefault(false)
                 val response = Message.obtain(null, RESULT).apply {
@@ -41,6 +43,8 @@ class MemoryProcessRecoveryTestService : Service() {
             true
         })
     }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
