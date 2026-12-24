@@ -111,7 +111,8 @@ class LegacyMemoryMigrationWorker(
         body: String,
         updatedAt: Long
     ) {
-        if (body.isBlank()) return
+        // Always refresh the canonical row and FTS row, including blank bodies.
+        // Skipping blanks would leave stale searchable text after a legacy row is cleared.
         dao.upsertSearchableDocument(
             MemoryDocumentEntity(
                 sourceKey = sourceKey,
