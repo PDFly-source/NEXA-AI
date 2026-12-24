@@ -22,11 +22,20 @@ class MemoryProcessRecoveryTestService : Service() {
                 var failure = ""
                 val result = runCatching {
                     runBlocking {
-                        ai.nexa.personal.core.NexaPrefs.init(applicationContext)
-                        val dao = MemoryRoomDatabase.get(applicationContext).memoryDao()
+                        val database = MemoryRoomDatabase.get(applicationContext)
+                        val dao = database.memoryDao()
                         when (message.what) {
                             WRITE -> {
-                                dao.upsertTurn(MemoryTurnEntity(id, "owner", marker, id))
+                                dao.upsertTurnWithDocument(
+                                    MemoryTurnEntity(id, "owner", marker, id),
+                                    MemoryDocumentEntity(
+                                        sourceKey = "process-recovery:$id",
+                                        kind = "turn",
+                                        title = "owner",
+                                        body = marker,
+                                        updatedAt = id
+                                    )
+                                )
                                 dao.turnById(id)?.body == marker
                             }
                             VERIFY -> dao.turnById(id)?.body == marker
