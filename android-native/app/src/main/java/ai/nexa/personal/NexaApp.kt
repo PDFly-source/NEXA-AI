@@ -14,6 +14,8 @@ class NexaApp : Application() {
         NexaPrefs.init(this)
         installCrashGuard()
         createChannels()
+        // Warm encrypted memory and schedule offline semantic indexing without blocking launch.
+        ai.nexa.personal.memory.work.MemoryStartup.schedule(this)
     }
 
     /** A background failure must never take the phone's assistant down with it. */
