@@ -298,6 +298,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             return
         }
         stopPassive()
+        requestVoiceFocus()
         startedAt = System.currentTimeMillis()
         callSession?.begin()
         if (NexaPrefs.bubbleOnHey) {
@@ -496,9 +497,20 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
         recognizer = engine
         engine.setRecognitionListener(listener)
+        val activeLang = if (NexaPrefs.language in NexaPrefs.enabledLanguages) {
+            NexaPrefs.language
+        } else {
+            NexaPrefs.enabledLanguages.firstOrNull() ?: "en-IN"
+        }
+        val silenceMs = NexaPrefs.silenceTimeoutMs
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, NexaPrefs.language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, activeLang)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, activeLang)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MS, silenceMs)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MS, silenceMs)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1500L)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             // Do not force the Android fallback recogniser into offline mode: some devices
             // expose an on-device engine but have no downloaded language pack. Live API remains
@@ -560,7 +572,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             stopRecognizer()
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                    NexaBus.setStatus("Nothing heard")
+                    NexaBus.setStatus("Didn't catch that — tap mic or try again")
                     teardown("no speech")
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
@@ -577,14 +589,25 @@ class NexaWakeService : Service(), NexaBubble.Host {
         override fun onPartialResults(partialResults: android.os.Bundle?) {
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull().orEmpty()
-            if (text.isNotBlank()) NexaBus.setStatus(text)
+            if (text.isNotBlank() && ai.nexa.personal.audio.NexaSpeechFilter.evaluate(text, null, NexaPrefs.enabledLanguages).accepted) {
+                NexaBus.setStatus(text)
+            }
         }
 
         override fun onResults(results: android.os.Bundle?) {
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()?.trim().orEmpty()
-            if (text.isBlank()) {
-                if (state == NexaState.FOLLOWUP_4S) closeSession() else teardown("empty result")
+            val scores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+            val confidence = scores?.firstOrNull()
+            val decision = ai.nexa.personal.audio.NexaSpeechFilter.evaluate(text, confidence, NexaPrefs.enabledLanguages)
+            if (!decision.accepted) {
+                if (state == NexaState.FOLLOWUP_4S) {
+                    closeSession()
+                } else {
+                    NexaBus.setStatus("Didn't catch that clearly — please repeat.")
+                    stopRecognizer()
+                    startSystemRecogniser()
+                }
                 return
             }
             handleCommand(text, speak = true, typed = false)
@@ -770,7 +793,46 @@ class NexaWakeService : Service(), NexaBubble.Host {
         setState(NexaState.FOLLOWUP_4S)
         NexaBus.setStatus("Listening")
         startListening()
-        main.postDelayed(followupTimeout, FOLLOWUP_MS)
+        main.postDelayed(followupTimeout, NexaPrefs.silenceTimeoutMs)
+    }
+
+    private var voiceFocusRequest: android.media.AudioFocusRequest? = null
+
+    private fun requestVoiceFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAcceptsDelayedFocusGain(false)
+                    .build()
+                voiceFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonVoiceFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                voiceFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                voiceFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private val followupTimeout = Runnable {
@@ -784,6 +846,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun teardown(why: String, preservePause: Boolean = false) {
+        abandonVoiceFocus()
         if (!preservePause) {
             paused = false
             NexaPrefs.bubblePaused = false

@@ -8,8 +8,8 @@ package ai.nexa.personal.service
  */
 internal class NexaBargeInGate(
     private val graceMs: Long = 900L,
-    private val threshold: Float = 0.65f,
-    private val requiredFrames: Int = 12
+    private val threshold: Float = 0.70f,
+    private val requiredFrames: Int = 14
 ) {
     private var consecutiveFrames = 0
 

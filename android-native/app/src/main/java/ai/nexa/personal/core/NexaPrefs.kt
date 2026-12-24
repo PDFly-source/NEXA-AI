@@ -114,6 +114,22 @@ object NexaPrefs {
         get() = p().getString("language", "en-IN").orEmpty()
         set(value) = p().edit().putString("language", value).apply()
 
+    var enabledLanguages: Set<String>
+        get() {
+            val raw = p().getString("enabled_languages", "en-IN,hi-IN,as-IN").orEmpty()
+            val parsed = raw.split(",").map { it.trim() }.filter { it in SUPPORTED_LANGUAGES }.toSet()
+            return parsed.ifEmpty { setOf("en-IN") }
+        }
+        set(value) {
+            val safe = value.filter { it in SUPPORTED_LANGUAGES }.toSet().ifEmpty { setOf("en-IN") }
+            p().edit().putString("enabled_languages", safe.joinToString(",")).apply()
+            if (language !in safe) language = safe.first()
+        }
+
+    var silenceTimeoutMs: Long
+        get() = p().getLong("silence_timeout_ms", 3500L).coerceIn(1500L, 10_000L)
+        set(value) = p().edit().putLong("silence_timeout_ms", value.coerceIn(1500L, 10_000L)).apply()
+
     var themeId: String
         get() = p().getString("theme_id", "cosmic").orEmpty().ifBlank { "cosmic" }
         set(value) = p().edit().putString("theme_id", value.ifBlank { "cosmic" }).apply()
@@ -240,4 +256,6 @@ object NexaPrefs {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()
     }
+
+    val SUPPORTED_LANGUAGES = setOf("en-IN", "hi-IN", "as-IN")
 }

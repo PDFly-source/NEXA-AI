@@ -1131,20 +1131,37 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                                         voicePreset = option.third
                                         NexaPrefs.voiceGender = option.second
                                         NexaPrefs.voicePreset = option.third
-                                        voicePreviewStatus = "Playing voice preview…"
+                                        voicePreviewStatus = "Playing ${option.second} (${option.first}) preview…"
                                         scope.launch {
                                             voicePreviewRunning = true
-                                            voicePreviewStatus = withContext(Dispatchers.IO) {
-                                                val apiKey = key.trim().ifBlank { NexaPrefs.geminiKey.ifBlank { NexaPrefs.sessionKey } }
-                                                if (apiKey.isNotBlank() && !NexaPrefs.offlineSpeechOnly) {
+                                            val apiKey = key.trim().ifBlank { NexaPrefs.geminiKey.ifBlank { NexaPrefs.sessionKey } }
+                                            voicePreviewStatus = if (apiKey.isNotBlank() && !NexaPrefs.offlineSpeechOnly) {
+                                                withContext(Dispatchers.IO) {
                                                     NexaGeminiTtsPreview.speak(
                                                         apiKey,
-                                                        "Hello! I am NEXA, your personal AI companion, created by PKD. You can ask me about my creator, features, voice, local AI, privacy, reminders, routines, and how I can help every day.",
+                                                        "Hello! I am NEXA, your personal AI companion.",
                                                         geminiVoiceNameForPreset(option.third, option.second)
                                                     )
-                                                } else {
-                                                    "Using on-device ${option.second} voice (${option.first})."
                                                 }
+                                            } else {
+                                                val localTts = ai.nexa.personal.audio.NexaTts(context)
+                                                localTts.speak(
+                                                    "Hello! I am NEXA, your personal AI companion.",
+                                                    NexaPrefs.language,
+                                                    option.second
+                                                ) {
+                                                    scope.launch(Dispatchers.Main) {
+                                                        val notice = localTts.lastVoiceNotice()
+                                                        voicePreviewStatus = notice.ifBlank { "Played ${option.second} (${option.first}) preview." }
+                                                        voicePreviewRunning = false
+                                                        localTts.shutdown()
+                                                    }
+                                                }
+                                                delay(3_200L)
+                                                if (voicePreviewRunning) {
+                                                    localTts.shutdown()
+                                                }
+                                                localTts.lastVoiceNotice().ifBlank { "Played ${option.second} (${option.first}) preview." }
                                             }
                                             voicePreviewRunning = false
                                         }
@@ -1196,6 +1213,41 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         NexaPrefs.offlineSpeechOnly = it
                     }
                 )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            var enabledLangs by remember { mutableStateOf(NexaPrefs.enabledLanguages) }
+            var silenceMs by remember { mutableStateOf(NexaPrefs.silenceTimeoutMs) }
+            Column(
+                Modifier.fillMaxWidth()
+                    .nexaGlassRow(accent = LocalNexaAccent.current, selected = false, radius = 16.dp)
+                    .padding(12.dp)
+            ) {
+                Text("Allowed speech languages", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Only enabled languages are accepted; unrelated scripts (CJK, Cyrillic, Arabic, Spanish) are rejected.", color = NexaMuted, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("en-IN" to "English", "hi-IN" to "Hindi", "as-IN" to "Assamese").forEach { (code, label) ->
+                        val on = code in enabledLangs
+                        Choice(label, on) {
+                            val next = if (on && enabledLangs.size > 1) enabledLangs - code else enabledLangs + code
+                            enabledLangs = next
+                            NexaPrefs.enabledLanguages = next
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Speech pause timeout", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Prevents short pauses or background noise from cutting off your sentence.", color = NexaMuted, fontSize = 10.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(2500L to "2.5s", 3500L to "3.5s", 5000L to "5s", 8000L to "8s").forEach { (ms, label) ->
+                        Choice(label, silenceMs == ms) {
+                            silenceMs = ms
+                            NexaPrefs.silenceTimeoutMs = ms
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(14.dp))

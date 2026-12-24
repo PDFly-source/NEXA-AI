@@ -100,6 +100,10 @@ class NexaTts(context: Context) {
         }
     }
 
+    fun lastVoiceNotice(): String = lastAvailabilityNote
+
+    @Volatile private var lastAvailabilityNote: String = ""
+
     private fun applyVoice(lang: String, gender: String) {
         val engine = tts ?: return
         val locale = localeOf(lang)
@@ -111,22 +115,26 @@ class NexaTts(context: Context) {
             val wantFemale = gender != "male"
             val voices = engine.voices?.filter { it.locale.language == locale.language }
                 ?.sortedBy { it.name.lowercase(Locale.US) } ?: return
-            if (voices.isEmpty()) return
-            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
-            fun isFemaleName(name: String): Boolean =
-                name.contains("female") || name.contains("woman") || name.contains("fem")
-            fun isMaleName(name: String): Boolean =
-                !isFemaleName(name) && (name.contains("male") || name.contains("man"))
-            val genderMatches = if (wantFemale) {
-                voices.filter { isFemaleName(it.name.lowercase(Locale.US)) }
-                    .ifEmpty { voices.filterNot { isMaleName(it.name.lowercase(Locale.US)) } }
-            } else {
-                voices.filter { isMaleName(it.name.lowercase(Locale.US)) }
-                    .ifEmpty { voices.filterNot { isFemaleName(it.name.lowercase(Locale.US)) } }
+            if (voices.isEmpty()) {
+                lastAvailabilityNote = "No TTS voice installed for ${locale.displayLanguage}."
+                return
             }
-            // Some Android TTS engines expose only opaque voice IDs, not gender metadata.
-            // Prefer an explicitly gender-labelled voice; otherwise use a neutral voice and
-            // adjust pitch rather than accidentally matching "female" as "male".
+            val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
+            val genderMatches = voices.filter { voice ->
+                val name = voice.name.lowercase(Locale.US)
+                val features = voice.features?.map { it.lowercase(Locale.US) }.orEmpty()
+                val explicitFemale = isFemaleVoice(name, features)
+                val explicitMale = isMaleVoice(name, features)
+                if (wantFemale) explicitFemale || !explicitMale else explicitMale
+            }
+
+            if (!wantFemale && genderMatches.isEmpty()) {
+                // Device TTS engine has no labelled male voice; never pretend a female voice is male.
+                lastAvailabilityNote = "No dedicated male ${locale.displayLanguage} voice installed on this phone; using pitch-adjusted voice."
+            } else {
+                lastAvailabilityNote = ""
+            }
+
             val candidates = genderMatches.ifEmpty { voices }
             val keywords = when (preset) {
                 "male_classic", "female_classic" -> listOf("classic", "standard", "default", "natural")
@@ -148,20 +156,36 @@ class NexaTts(context: Context) {
                 else -> 0
             }
             engine.voice = matched ?: candidates[fallbackIndex.coerceAtMost(candidates.lastIndex)]
-            engine.setPitch(
-                when (preset) {
-                    "male_deep" -> 0.78f
-                    "male_classic" -> 0.88f
-                    "male_fun" -> 0.94f
-                    "female_sweet" -> 1.04f
-                    "female_bold" -> 1.02f
-                    else -> 1.0f
-                }
-            )
+            val (pitch, rate) = presetProsody(preset, wantFemale && genderMatches.isNotEmpty() || !wantFemale && genderMatches.isNotEmpty())
+            engine.setPitch(pitch)
+            engine.setSpeechRate(rate)
         } catch (e: Exception) {
             Log.w(TAG, "voice selection failed", e)
         }
     }
+
+    private fun isFemaleVoice(name: String, features: List<String>): Boolean =
+        name.contains("female") || name.contains("woman") || name.contains("fem") ||
+            features.any { it == "female" || it.contains("gender=female") } ||
+            GOOGLE_FEMALE_SUFFIXES.any { name.contains(it) }
+
+    private fun isMaleVoice(name: String, features: List<String>): Boolean =
+        !isFemaleVoice(name, features) && (
+            name.contains("male") || name.contains("man") ||
+                features.any { it == "male" || it.contains("gender=male") } ||
+                GOOGLE_MALE_SUFFIXES.any { name.contains(it) }
+            )
+
+    private fun presetProsody(preset: String, hasNativeGenderVoice: Boolean): Pair<Float, Float> =
+        when (preset) {
+            "male_deep" -> (if (hasNativeGenderVoice) 0.78f else 0.70f) to 0.92f
+            "male_classic" -> (if (hasNativeGenderVoice) 0.90f else 0.78f) to 0.98f
+            "male_fun" -> (if (hasNativeGenderVoice) 0.98f else 0.86f) to 1.07f
+            "female_sweet" -> 1.12f to 0.96f
+            "female_playful" -> 1.16f to 1.06f
+            "female_bold" -> 0.98f to 1.00f
+            else -> 1.04f to 0.98f // female_classic
+        }
 
     private fun finish(turn: Int, spoken: Boolean) {
         if (turn != generation) return
@@ -208,6 +232,8 @@ class NexaTts(context: Context) {
     companion object {
         private const val TAG = "NexaTts"
         private const val MAX_CHUNK = 160
+        private val GOOGLE_FEMALE_SUFFIXES = listOf("-ena-", "-enc-", "-hia-", "-hic-", "-sfg-", "-tpf-")
+        private val GOOGLE_MALE_SUFFIXES = listOf("-end-", "-ene-", "-hid-", "-hie-", "-iom-", "-iol-", "-gbd-", "-tpd-")
 
         /** Conversational gap after a speech chunk; terminal punctuation gets a longer breath. */
         fun pauseAfter(chunk: String): Long {
