@@ -71,9 +71,12 @@ object MemoryVectorStore {
     }
 
     /** Remove vectors whose canonical Room documents no longer exist. */
-    fun removeMissingSources(activeSourceKeys: Set<String>): Int {
+    fun removeStaleVectors(activeSourceKeys: Set<String>, activeModelId: String): Int {
+        require(activeModelId.isNotBlank())
         val target = box()
-        val stale = target.all.filter { it.sourceKey !in activeSourceKeys }
+        val stale = target.all.filter {
+            it.sourceKey !in activeSourceKeys || it.modelId != activeModelId
+        }
         if (stale.isEmpty()) return 0
         target.remove(stale)
         return stale.size
