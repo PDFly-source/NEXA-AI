@@ -252,6 +252,14 @@ object NexaPrefs {
         get() = (p().getString("smart_rule_fired_list", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(value) = p().edit().putString("smart_rule_fired_list", value.takeLast(100).joinToString("\n")).apply()
 
+    var onboardingCompleted: Boolean
+        get() = p().getBoolean("onboarding_completed", false)
+        set(value) = p().edit().putBoolean("onboarding_completed", value).apply()
+
+    var authEmail: String
+        get() = p().getString("auth_email", "").orEmpty()
+        set(value) = p().edit().putString("auth_email", value.trim()).apply()
+
     fun clearKey() {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()

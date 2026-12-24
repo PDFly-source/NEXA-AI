@@ -102,6 +102,7 @@ fun NexaApp() {
     )
     val lowEndDevice = remember(context) { isLowEndBlurDevice(context) }
 
+    var showOnboarding by remember { mutableStateOf(!NexaPrefs.onboardingCompleted) }
     var showSettings by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
@@ -212,6 +213,17 @@ fun NexaApp() {
 
     CompositionLocalProvider(LocalNexaAccent provides accent, LocalNexaTheme provides activeTheme) {
     MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = secondaryAccent, tertiary = secondaryAccent)) {
+    if (showOnboarding) {
+        OnboardingScreen(
+            accent = accent,
+            secondaryAccent = secondaryAccent,
+            onFinished = {
+                NexaPrefs.onboardingCompleted = true
+                showOnboarding = false
+            }
+        )
+        return@MaterialTheme
+    }
     Box(modifier = Modifier.fillMaxSize().background(NexaGlassTokens.ScreenBg)) {
         NexaBackdropGlow(primary = accent, secondary = secondaryAccent, lowEndDevice = lowEndDevice)
         AmbientGlow(accent = accent, secondaryAccent = secondaryAccent, state = state)
