@@ -8,6 +8,8 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import ai.nexa.personal.memory.room.MemoryRoomDatabase
+import ai.nexa.personal.memory.room.MemoryTurnEntity
+import ai.nexa.personal.memory.room.MemoryDocumentEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
