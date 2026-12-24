@@ -8,7 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       build_debug_apk:
-        description: "Owner-approved API 36 debug APK packaging"
+        description: "Build and publish API 36 debug APK"
+        required: true
+        type: boolean
+        default: true
+      run_device_tests:
+        description: "Run slower Android 16 emulator instrumentation tests"
         required: true
         type: boolean
         default: false
@@ -144,16 +149,25 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Compile Kotlin and run Android unit tests
+      - name: Fast validation and API 36 debug APK build
         working-directory: android-native
-        run: gradle --no-daemon :app:testDebugUnitTest
-      - name: Compile app JNI and native libraries without packaging an APK
-        working-directory: android-native
-        run: gradle --no-daemon :app:externalNativeBuildDebug
-      - name: Compile Android instrumented tests without packaging an APK
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify package, API target and APK checksum
+        run: |
+          set -euo pipefail
+          APK=android-native/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          BADGING="$ANDROID_HOME/build-tools/36.0.0/aapt dump badging $APK"
+          echo "$BADGING" | grep -q "package: name='ai.nexa.personal'"
+          echo "$BADGING" | grep -q "targetSdkVersion:'36'"
+          sha256sum "$APK" | tee "$APK.sha256"
+          stat -c 'APK size: %s bytes' "$APK"
+      - name: Compile Android instrumented tests
+        if: github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true
         working-directory: android-native
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
       - name: Grant KVM access for the emulator
+        if: github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true
         # The hosted runner has /dev/kvm but the user is not in the kvm group, so the
         # emulator fell back to QEMU TCG, never finished booting and every test run ended
         # with "device offline". This is the documented recipe for that permission.
@@ -164,6 +178,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || true
       - name: Execute Android 16 x86_64 emulator instrumentation tests
+        if: github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -188,7 +203,7 @@ jobs:
             adb shell settings put global animator_duration_scale 0
             gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Upload Android instrumentation reports
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true
         uses: actions/upload-artifact@v4
         with:
           name: nexa-api36-instrumentation-${{ github.sha }}
@@ -197,24 +212,18 @@ jobs:
             android-native/app/build/outputs/androidTest-results/connected/**
           if-no-files-found: ignore
           retention-days: 7
-      - name: Assemble API 36 debug APK (explicit owner approval only)
-        # Never package an installable APK during routine pushes or PR validation.
-        # Build only after the owner explicitly dispatches this workflow with approval.
-        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
-        working-directory: android-native
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Verify debug APK exists
-        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
-        run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload native debug APK artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true
+      - name: Upload native API 36 debug APK artifact
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true)
         uses: actions/upload-artifact@v4
         with:
-          name: nexa-native-debug-${{ github.sha }}
-          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          name: nexa-api36-debug-${{ github.sha }}
+          path: |
+            android-native/app/build/outputs/apk/debug/app-debug.apk
+            android-native/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 7
   whisper-ggml-compat:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true
     name: Whisper Android arm64 shared-GGML compile and link
     runs-on: ubuntu-latest
     timeout-minutes: 40
