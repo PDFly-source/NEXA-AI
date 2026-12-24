@@ -18,14 +18,16 @@ class MemoryProcessRecoveryTestService : Service() {
             val payload = message.data
             val id = payload.getLong("turn_id")
             val marker = payload.getString("marker").orEmpty()
+            val operation = payload.getString("operation").orEmpty()
             Thread {
                 var failure = ""
                 val result = runCatching {
                     runBlocking {
                         val database = MemoryRoomDatabase.get(applicationContext)
                         val dao = database.memoryDao()
-                        when (message.what) {
-                            WRITE -> {
+                        when (operation) {
+                            "ping" -> true
+                            "write" -> {
                                 dao.upsertTurnWithDocument(
                                     MemoryTurnEntity(id, "owner", marker, id),
                                     MemoryDocumentEntity(
@@ -42,14 +44,14 @@ class MemoryProcessRecoveryTestService : Service() {
                                 }
                                 true
                             }
-                            VERIFY -> {
+                            "verify" -> {
                                 val persisted = dao.turnById(id)
                                 check(persisted?.body == marker) {
                                     "Fresh process read-back mismatch; id=$id, actual=${persisted?.body}, turns=${dao.turnCount()}"
                                 }
                                 true
                             }
-                            else -> false
+                            else -> error("Unknown recovery operation='$operation', message.what=${message.what}")
                         }
                     }
                 }.onFailure { failure = (it.message ?: it.javaClass.simpleName).take(300) }.getOrDefault(false)
@@ -71,6 +73,7 @@ class MemoryProcessRecoveryTestService : Service() {
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
     companion object {
+        const val PING = 0
         const val WRITE = 1
         const val VERIFY = 2
         const val RESULT = 3
