@@ -107,6 +107,7 @@ dependencies {
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.1")
     // Sherpa ONNX is retained for verified multilingual offline ASR (not wake-word detection).
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 }
