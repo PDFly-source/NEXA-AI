@@ -128,7 +128,7 @@ class RoomBackedNexaMemory(context: Context) {
         private val lastTurnId = AtomicLong(0L)
 
         private fun nextTurnId(now: Long): Long {
-            val candidate = now * 1000L
+            val candidate = now
             while (true) {
                 val previous = lastTurnId.get()
                 val next = maxOf(candidate, previous + 1L)
