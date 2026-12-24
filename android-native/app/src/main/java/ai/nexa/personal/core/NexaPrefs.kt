@@ -114,9 +114,17 @@ object NexaPrefs {
         get() = p().getString("language", "en-IN").orEmpty()
         set(value) = p().edit().putString("language", value).apply()
 
+    var themeId: String
+        get() = p().getString("theme_id", "cosmic").orEmpty().ifBlank { "cosmic" }
+        set(value) = p().edit().putString("theme_id", value.ifBlank { "cosmic" }).apply()
+
     var orbColor: Long
-        get() = p().getLong("orb_color", 0xFFA855F7L)
+        get() = p().getLong("orb_color", 0xFF22D3EEL)
         set(value) = p().edit().putLong("orb_color", value).apply()
+
+    var orbSecondaryColor: Long
+        get() = p().getLong("orb_secondary_color", 0xFF8B5CF6L)
+        set(value) = p().edit().putLong("orb_secondary_color", value).apply()
 
     var orbAutoCycle: Boolean
         get() = p().getBoolean("orb_auto_cycle", false)

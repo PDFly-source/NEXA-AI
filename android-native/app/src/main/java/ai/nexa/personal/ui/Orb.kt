@@ -34,6 +34,7 @@ fun NexaOrb(
     accent: Color,
     muted: Boolean,
     modifier: Modifier = Modifier,
+    secondaryAccent: Color = LocalNexaTheme.current.secondaryColor,
     onTap: () -> Unit = {}
 ) {
     val transition = rememberInfiniteTransition(label = "orb")
@@ -56,7 +57,7 @@ fun NexaOrb(
         label = "breathe"
     )
 
-    val ringColor = if (muted) NexaAmber else if (state == NexaState.THINKING_OR_EXECUTING) NexaGreen else accent
+    val ringColor = if (muted) NexaAmber else if (state == NexaState.THINKING_OR_EXECUTING) secondaryAccent else accent
     val active = state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S
     val scale = when {
         active -> 1f + amplitude * 0.10f
@@ -69,12 +70,12 @@ fun NexaOrb(
         val center = Offset(size.width / 2f, size.height / 2f)
         val core = radius * 0.70f * scale
 
-        // 1. Wide bloom spilling past the sphere.
+        // 1. Wide bloom spilling past the sphere using both theme colours.
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accent.copy(alpha = 0.42f + amplitude * 0.22f),
-                    accent.copy(alpha = 0.16f),
+                    accent.copy(alpha = 0.40f + amplitude * 0.22f),
+                    secondaryAccent.copy(alpha = 0.18f),
                     Color.Transparent
                 ),
                 center = center,
@@ -84,15 +85,15 @@ fun NexaOrb(
             center = center
         )
 
-        // 2. The sphere: bright core, violet body, deep rim.
+        // 2. The sphere: luminous core, primary-to-secondary body, deep rim.
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFF0ABFC),
+                    Color.White.copy(alpha = 0.92f),
                     accent,
-                    Color(0xFF7C3AED),
-                    Color(0xFF3B0764),
-                    Color(0xFF1A0B2E)
+                    secondaryAccent,
+                    secondaryAccent.copy(alpha = 0.45f),
+                    Color(0xFF0A0A16)
                 ),
                 center = Offset(center.x - core * 0.18f, center.y - core * 0.22f),
                 radius = core * 1.25f
@@ -108,7 +109,7 @@ fun NexaOrb(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFF5D0FE).copy(alpha = 0.55f), Color.Transparent),
+                colors = listOf(secondaryAccent.copy(alpha = 0.55f), Color.Transparent),
                 center = swirlCenter,
                 radius = core * 0.72f
             ),
@@ -117,7 +118,7 @@ fun NexaOrb(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF67E8F9).copy(alpha = 0.30f), Color.Transparent),
+                colors = listOf(accent.copy(alpha = 0.38f), Color.Transparent),
                 center = Offset(center.x + core * 0.30f, center.y + core * 0.34f),
                 radius = core * 0.60f
             ),
