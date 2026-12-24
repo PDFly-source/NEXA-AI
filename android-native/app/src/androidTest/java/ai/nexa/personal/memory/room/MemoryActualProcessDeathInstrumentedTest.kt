@@ -88,9 +88,13 @@ class MemoryActualProcessDeathInstrumentedTest {
             latch.countDown()
             true
         })
-        messenger.send(Message.obtain(null, MemoryProcessRecoveryTestService.VERIFY).apply {
+        messenger.send(Message.obtain(null, MemoryProcessRecoveryTestService.PING).apply {
             replyTo = reply
-            data = Bundle().apply { putLong("turn_id", -1L); putString("marker", "") }
+            data = Bundle().apply {
+                putLong("turn_id", -1L)
+                putString("marker", "")
+                putString("operation", "ping")
+            }
         })
         check(latch.await(8, TimeUnit.SECONDS))
         return Bound(messenger, pidRef.get(), connection)
@@ -110,7 +114,11 @@ class MemoryActualProcessDeathInstrumentedTest {
         })
         bound.messenger.send(Message.obtain(null, what).apply {
             replyTo = reply
-            data = Bundle().apply { putLong("turn_id", id); putString("marker", marker) }
+            data = Bundle().apply {
+                putLong("turn_id", id)
+                putString("marker", marker)
+                putString("operation", if (what == MemoryProcessRecoveryTestService.WRITE) "write" else "verify")
+            }
         })
         val completed = latch.await(if (what == MemoryProcessRecoveryTestService.WRITE) 30 else 8, TimeUnit.SECONDS)
         return RequestResult(completed && ok.get(), error.get())
