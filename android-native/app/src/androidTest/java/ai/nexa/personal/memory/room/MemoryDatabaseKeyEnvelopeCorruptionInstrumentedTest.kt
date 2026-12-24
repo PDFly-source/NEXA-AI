@@ -75,6 +75,32 @@ class MemoryDatabaseKeyEnvelopeCorruptionInstrumentedTest {
         }
     }
 
+    @Test
+    fun existingNonEmptyDatabaseWithoutEnvelopeIsRejectedWithoutRekey() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("nexa_memory_key_envelope_v1", Context.MODE_PRIVATE)
+        val original = prefs.all
+        val database = File(context.cacheDir, "missing-envelope-${UUID.randomUUID()}.db")
+        val marker = "existing encrypted database marker".toByteArray(Charsets.UTF_8)
+
+        try {
+            check(prefs.edit().clear().commit())
+            database.writeBytes(marker)
+            var rejected = false
+            try {
+                MemoryDatabaseKeyManager.getOrCreate(context, database)
+            } catch (_: IllegalStateException) {
+                rejected = true
+            }
+            assertTrue("A non-empty database without a wrapped key must fail closed", rejected)
+            assertTrue("The existing database must not be modified", database.readBytes().contentEquals(marker))
+            assertTrue("No replacement envelope may be generated", prefs.all.isEmpty())
+        } finally {
+            restore(prefs, original)
+            database.delete()
+        }
+    }
+
     private fun restore(prefs: SharedPreferences, original: Map<String, *>) {
         val editor = prefs.edit().clear()
         original.forEach { (key, value) ->
