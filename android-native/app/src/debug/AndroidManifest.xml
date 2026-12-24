@@ -4,5 +4,8 @@
             android:name="ai.nexa.personal.memory.room.MemoryProcessRecoveryTestService"
             android:exported="false"
             android:process=":memory_recovery_test" />
+        <service
+            android:name="ai.nexa.personal.memory.vector.MiniLmEmbeddingTestService"
+            android:exported="true" />
     </application>
 </manifest>
