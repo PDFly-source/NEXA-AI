@@ -37,13 +37,17 @@ class MemoryVectorIndexWorker(
                     if (isStopped) break
                     afterId = document.id
                     if (document.body.isBlank() ||
-                        MemoryVectorStore.hasCurrentVector(document.sourceKey, provider.modelId)
+                        MemoryVectorStore.hasCurrentVector(
+                            document.sourceKey,
+                            provider.modelId,
+                            document.updatedAt
+                        )
                     ) continue
                     val embedding = provider.embed("${document.title}\n${document.body}")
                     require(embedding.size == provider.dimensions && embedding.all { it.isFinite() }) {
                         "Local embedding provider returned an invalid vector"
                     }
-                    MemoryVectorStore.put(document.sourceKey, provider.modelId, embedding)
+                    MemoryVectorStore.put(document.sourceKey, provider.modelId, document.updatedAt, embedding)
                     indexed++
                 }
             }
