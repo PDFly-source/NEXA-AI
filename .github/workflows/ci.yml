@@ -108,7 +108,7 @@ jobs:
 
   android-debug-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 17
@@ -157,16 +157,17 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
-          target: google_apis
+          # Android Test Device image is trimmed for CI and boots faster than full Google APIs.
+          target: aosp_atd
           arch: x86_64
           profile: pixel_2
-          cores: 2
-          ram-size: 4096M
-          heap-size: 1024M
-          emulator-boot-timeout: 1200
+          cores: 4
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 420
           disable-animations: true
-          # Clean cold boot with software rendering; allow slow hosted-runner TCG startup.
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-load -no-snapshot-save -wipe-data -gpu swiftshader_indirect
+          # Keep the runner's reusable AVD data; avoid expensive wipe/snapshot operations.
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           working-directory: android-native
           script: gradle --no-daemon :app:connectedDebugAndroidTest
         env:
