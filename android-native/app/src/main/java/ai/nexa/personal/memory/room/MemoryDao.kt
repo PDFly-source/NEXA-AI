@@ -107,6 +107,9 @@ interface MemoryDao {
     @Query("DELETE FROM memory_facts WHERE name = :name")
     suspend fun deleteFact(name: String)
 
+    @Query("DELETE FROM memory_preferences WHERE name = :name")
+    suspend fun deletePreference(name: String)
+
     @Insert
     suspend fun insertDocument(document: MemoryDocumentEntity): Long
 
