@@ -11,7 +11,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.LongBuffer
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.math.sqrt
@@ -56,7 +55,10 @@ class LocalMiniLmEmbeddingProvider private constructor(
             session.run(inputs).use { result ->
                 val outputName = session.outputNames.firstOrNull()
                     ?: error("MiniLM model has no output tensor")
-                val output = result.get(outputName) as? OnnxTensor
+                val outputValue = result.get(outputName).orElseThrow {
+                    IllegalStateException("MiniLM output '$outputName' is missing")
+                }
+                val output = outputValue as? OnnxTensor
                     ?: error("MiniLM output '$outputName' is not a tensor")
                 val shape = output.info.shape
                 val values = output.floatBuffer
