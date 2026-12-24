@@ -19,8 +19,10 @@ class MemoryProcessRecoveryTestService : Service() {
             val id = payload.getLong("turn_id")
             val marker = payload.getString("marker").orEmpty()
             Thread {
+                var failure = ""
                 val result = runCatching {
                     runBlocking {
+                        ai.nexa.personal.core.NexaPrefs.init(applicationContext)
                         val dao = MemoryRoomDatabase.get(applicationContext).memoryDao()
                         when (message.what) {
                             WRITE -> {
@@ -31,10 +33,11 @@ class MemoryProcessRecoveryTestService : Service() {
                             else -> false
                         }
                     }
-                }.getOrDefault(false)
+                }.onFailure { failure = (it.message ?: it.javaClass.simpleName).take(300) }.getOrDefault(false)
                 val response = Message.obtain(null, RESULT).apply {
                     data = Bundle().apply {
                         putBoolean("ok", result)
+                        putString("error", failure)
                         putInt("pid", android.os.Process.myPid())
                     }
                 }

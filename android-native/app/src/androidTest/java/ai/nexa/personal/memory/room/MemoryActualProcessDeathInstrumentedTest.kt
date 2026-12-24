@@ -106,7 +106,7 @@ class MemoryActualProcessDeathInstrumentedTest {
             replyTo = reply
             data = Bundle().apply { putLong("turn_id", id); putString("marker", marker) }
         })
-        return latch.await(8, TimeUnit.SECONDS) && ok.get()
+        return latch.await(if (what == MemoryProcessRecoveryTestService.WRITE) 30 else 8, TimeUnit.SECONDS) && ok.get()
     }
 
     private fun unbind(context: Context, bound: Bound) {

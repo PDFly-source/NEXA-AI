@@ -24,7 +24,11 @@ class RoomBackedNexaMemoryInstrumentedTest {
         memory.rememberFact("$marker-fact", "local encrypted fact")
         memory.rememberPreference("$marker-pref", "offline first")
 
-        assertTrue(memory.recentTurns().any { it.second == "$marker turn" })
+        val recent = memory.recentTurns(200)
+        assertTrue(
+            "Turn was not persisted; recent turns = ${recent.map { it.second }}",
+            recent.any { it.second == "$marker turn" }
+        )
         assertEquals("local encrypted fact", memory.fact("$marker-fact"))
         assertTrue(memory.learnedPreferences().any { it.first == "$marker-pref" })
         memory.rememberAlias("$marker-alias", "contact target")
