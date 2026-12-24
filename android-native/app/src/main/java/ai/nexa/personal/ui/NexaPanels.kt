@@ -1,6 +1,5 @@
 package ai.nexa.personal.ui
 
-import ai.nexa.personal.audio.NexaWakeModel
 
 import android.content.Context
 import androidx.camera.core.ImageAnalysis
@@ -332,23 +331,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     var testStarted by remember { mutableStateOf(false) }
     var wakeActionFeedback by remember { mutableStateOf("") }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
-    var modelReady by remember { mutableStateOf(NexaWakeModel.ready(context)) }
-    var modelDownloadProgress by remember { mutableStateOf(-1) }
-    var modelDownloadFailed by remember { mutableStateOf(false) }
-    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    fun downloadWakeModel() {
-        if (modelDownloadProgress in 0..99) return
-        modelDownloadFailed = false
-        modelDownloadProgress = 0
-        NexaWakeModel.download(context, onProgress = { value -> mainHandler.post { modelDownloadProgress = value } }, onDone = { ok ->
-            mainHandler.post {
-                modelReady = ok && NexaWakeModel.ready(context)
-                modelDownloadProgress = if (modelReady) 100 else -1
-                modelDownloadFailed = !modelReady
-                if (modelReady && NexaPrefs.heyNexa && !wakeRunning) NexaWakeService.start(context)
-            }
-        })
-    }
+    val modelReady = false // Passive wake remains disabled until a verified keyword model is shipped.
     val mic = NexaPerms.mic(context)
     val notices = NexaPerms.notifications(context)
     val overlay = NexaPerms.overlay(context)
@@ -369,55 +352,21 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                     Choice("High",sensitivity=="high"){sensitivity="high";NexaPrefs.wakeSensitivity="high";if(wakeRunning){context.stopService(Intent(context, NexaWakeService::class.java));NexaWakeService.start(context)}}
                 }
             }
-            WakeSetupRow("⏻","Hey NEXA switch on","Keeps the listener enabled; after a reboot, tap the NEXA resume notification to start listening again.",NexaPrefs.heyNexa, forceAction = true, actionLabel = if (NexaPrefs.heyNexa) "Turn off" else "Turn on") {
-                if (NexaPrefs.heyNexa) {
-                    NexaPrefs.heyNexa=false
-                    NexaWakeService.stop(context)
-                    wakeActionFeedback = "Hey NEXA has been switched off."
-                } else if (!mic) {
-                    NexaPerms.fix(context,"mic")
-                    wakeActionFeedback = "Microphone permission is required. Grant it, return here, then retry."
-                } else if (!notices) {
-                    NexaPerms.fix(context,"notifications")
-                    wakeActionFeedback = "Notification permission is required for the foreground listener."
-                } else if (!modelReady) {
-                    wakeActionFeedback = "Downloading the Hey NEXA model. Keep NEXA open until installation finishes."
-                    downloadWakeModel()
-                } else {
-                    NexaPrefs.heyNexa=true
-                    NexaWakeService.start(context)
-                    wakeActionFeedback = "Starting the Hey NEXA foreground listener…"
-                }
+            WakeSetupRow("⏻","Hey NEXA switch on","Passive wake is disabled until the multilingual keyword model and runtime pass verification.",false,forceAction = true,actionLabel = "Unavailable") {
+                NexaPrefs.heyNexa = false
+                NexaWakeService.stop(context)
+                wakeActionFeedback = "Passive wake is not available in this build. Tap the mic to start a voice session."
             }
-            WakeSetupRow("∿","Service running",if(wakeRunning)"Background listener is running" else "Background listener is not running",wakeRunning, forceAction = true, actionLabel = if (wakeRunning) "Restart" else "Start") {
-                if(!mic) {
-                    NexaPerms.fix(context,"mic")
-                    wakeActionFeedback = "Microphone permission is missing. Grant it and retry."
-                } else if(!modelReady) {
-                    wakeActionFeedback = "Downloading the Hey NEXA model before starting the listener."
-                    downloadWakeModel()
-                } else {
-                    NexaPrefs.heyNexa=true
-                    NexaWakeService.start(context)
-                    wakeActionFeedback = "Starting the foreground listener…"
-                }
+            WakeSetupRow("∿","Service running","Passive listener is intentionally disabled; manual voice sessions remain available.",false,forceAction = true,actionLabel = "Disabled") {
+                NexaPrefs.heyNexa = false
+                NexaWakeService.stop(context)
+                wakeActionFeedback = "Passive wake is disabled. Use the mic button to talk to NEXA."
             }
-            WakeSetupRow("↓","Voice pack download","Offline Hey NEXA model",modelReady,forceAction = true,actionLabel = when { modelReady -> "Ready"; modelDownloadProgress >= 0 -> "Downloading $modelDownloadProgress%"; modelDownloadFailed -> "Retry"; else -> "Download" }) {
-                if (!modelReady) downloadWakeModel() else wakeActionFeedback = "Hey NEXA model is installed."
+            WakeSetupRow("↓","Voice pack download","No reviewed, pinned wake-word pack is available yet.",false,forceAction = true,actionLabel = "Not available") {
+                wakeActionFeedback = "Wake-word pack download is unavailable until its model URL, SHA-256, licence and runtime are verified."
             }
-            if (modelDownloadProgress in 0..99) LinearProgressIndicator(progress = { modelDownloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
-            if (modelDownloadFailed) Text("Model download or extraction failed. Check internet access and retry.",color=Color(0xFFF28B9A),fontSize=11.sp)
-            WakeSetupRow("⇩","Wake model status", if (modelReady) "Installed and ready" else "Not installed",modelReady,forceAction = true,actionLabel = if(modelReady) "Ready" else "Download") {
-                if (!modelReady) downloadWakeModel() else wakeActionFeedback = "Offline Hey NEXA model is ready."
-            }
-            if (wakeActionFeedback.isNotBlank()) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = .10f)).border(1.dp, accent.copy(alpha = .32f), RoundedCornerShape(14.dp)).padding(12.dp)) {
-                    Text("Hey NEXA setup status", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text(wakeActionFeedback, color = NexaMuted, fontSize = 11.sp)
-                }
-            }
-            if (!modelReady) {
-                Text("Download the offline wake model before enabling continuous listening.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            WakeSetupRow("⇩","Wake model status","No verified passive wake model installed.",false,forceAction = true,actionLabel = "Unavailable") {
+                wakeActionFeedback = "No verified passive wake model is installed."
             }
             WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
             WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
