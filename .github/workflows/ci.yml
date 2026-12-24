@@ -89,7 +89,8 @@ jobs:
           SERVICE=android-native/app/src/main/java/ai/nexa/personal/service/NexaWakeService.kt
           SESSION=android-native/app/src/main/java/ai/nexa/personal/audio/NexaWhisperOfflineSession.kt
           AUDIO=android-native/app/src/main/java/ai/nexa/personal/audio/NexaAudio.kt
-          grep -q 'Multilingual wake model is not installed' "$SERVICE"
+          ! grep -R -nE 'org\\.vosk|NexaWakeWord|NexaWakeModel|com\\.alphacephei:vosk-android' android-native/app/src/main
+          grep -q 'wake-word engine is not installed' "$SERVICE"
           grep -q 'NexaWhisperOfflineSession' "$SERVICE"
           grep -q 'acceptPcmFrame(frame, read)' "$SERVICE"
           grep -q 'handleCommand(transcript.trim()' "$SERVICE"
