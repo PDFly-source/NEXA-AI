@@ -1,0 +1,52 @@
+package ai.nexa.personal.memory.room
+
+import android.app.Service
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import kotlinx.coroutines.runBlocking
+
+/** Debug-only helper hosted in a dedicated OS process for process-death instrumentation. */
+class MemoryProcessRecoveryTestService : Service() {
+    private val messenger by lazy {
+        Messenger(Handler(Looper.getMainLooper()) { message ->
+            val replyTo = message.replyTo
+            val data = message.data
+            val id = data.getLong("turn_id")
+            val marker = data.getString("marker").orEmpty()
+            Thread {
+                val result = runCatching {
+                    val dao = MemoryRoomDatabase.get(applicationContext).memoryDao()
+                    when (message.what) {
+                        WRITE -> {
+                            dao.upsertTurn(MemoryTurnEntity(id, "owner", marker, id))
+                            dao.turnById(id)?.body == marker
+                        }
+                        VERIFY -> dao.turnById(id)?.body == marker
+                        else -> false
+                    }
+                }.getOrDefault(false)
+                val response = Message.obtain(null, RESULT).apply {
+                    data = Bundle().apply {
+                        putBoolean("ok", result)
+                        putInt("pid", android.os.Process.myPid())
+                    }
+                }
+                runCatching { replyTo?.send(response) }
+            }.start()
+            true
+        })
+    }
+
+    override fun onBind(intent: Intent?): IBinder = messenger.binder
+
+    companion object {
+        const val WRITE = 1
+        const val VERIFY = 2
+        const val RESULT = 3
+    }
+}
