@@ -85,7 +85,6 @@ import ai.nexa.personal.ai.NexaLocalModelStore
 import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
 import ai.nexa.personal.audio.NexaGeminiTtsPreview
 import ai.nexa.personal.audio.geminiVoiceNameForPreset
-import ai.nexa.personal.core.NexaMemory
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
@@ -2326,140 +2325,142 @@ private fun SettingsActionCard(icon: String, title: String, subtitle: String, co
 @Composable
 internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    val memory = remember { NexaMemory.get(context) }
-    remember(memory) {
-        if (memory.fact("app_feature_preferences").isBlank()) {
-            memory.rememberFact(
-                "app_feature_preferences",
-                "User likes app features: rich text, images, drawing, voice notes, categories/tags, search, passkey, local backup, markdown, custom layouts, export, and more."
-            )
-        }
-    }
-    var facts by remember { mutableStateOf<List<Pair<String, String>>>(memory.factsList()) }
-    var learned by remember { mutableStateOf<List<Pair<String, String>>>(memory.learnedPreferences()) }
-    var factDrafts by remember { mutableStateOf<Map<String, String>>(facts.associate { it.first to it.second }) }
-    var drafts by remember { mutableStateOf<Map<String, String>>(learned.associate { it.first to it.second }) }
+    val memory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
+    val scope = rememberCoroutineScope()
+    var facts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var learned by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var factDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var drafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var editing by remember { mutableStateOf(false) }
     var newFactKey by remember { mutableStateOf("") }
     var newFactValue by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Loading encrypted memory…") }
+    var loading by remember { mutableStateOf(true) }
+
     fun refreshMemory() {
-        facts = memory.factsList()
-        learned = memory.learnedPreferences()
-        factDrafts = facts.associate { it.first to it.second }
-        drafts = learned.associate { it.first to it.second }
+        scope.launch {
+            loading = true
+            try {
+                val snapshot = withContext(Dispatchers.IO) {
+                    if (memory.fact("app_feature_preferences").isBlank()) {
+                        memory.rememberFact("app_feature_preferences", "User likes app features: rich text, images, drawing, voice notes, categories/tags, search, passkey, local backup, markdown, custom layouts, export, and more.")
+                    }
+                    memory.factsList() to memory.learnedPreferences()
+                }
+                facts = snapshot.first
+                learned = snapshot.second
+                factDrafts = facts.associate { it.first to it.second }
+                drafts = learned.associate { it.first to it.second }
+                status = ""
+            } catch (error: Exception) {
+                status = "Encrypted memory could not be opened: ${error.message ?: "unknown error"}"
+            } finally {
+                loading = false
+            }
+        }
     }
+
+    LaunchedEffect(memory) { refreshMemory() }
+
     Column(Modifier.fillMaxSize().background(Color(0xF20A0812))
             .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding()
-        .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Choice("← Back",false,onBack); Spacer(Modifier.weight(1f))
-            Text("Saved by NEXA",color=NexaText,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f)); Choice("×",false,onClose)
+        .padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Choice("← Back", false, onBack); Spacer(Modifier.weight(1f))
+            Text("Saved by NEXA", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f)); Choice("×", false, onClose)
         }
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment=Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Things NEXA remembers for you",color=NexaMuted,fontSize=12.sp)
-                Text("${learned.size + facts.size} saved items",color=NexaGreen,fontSize=11.sp)
+                Text("Things NEXA remembers for you", color = NexaMuted, fontSize = 12.sp)
+                Text("${learned.size + facts.size} saved items", color = NexaGreen, fontSize = 11.sp)
             }
-            Choice(if(editing)"Save" else "✎ Edit",editing) {
-                if(editing) {
-                    val hasBlank = drafts.values.any { it.isBlank() } || factDrafts.values.any { it.isBlank() }
-                    if (hasBlank) status = "Saved items cannot be empty. Add text or cancel the edit."
-                    else {
-                        var prefsSaved = true
-                        drafts.forEach { (key,value) ->
-                            val original = learned.firstOrNull { it.first == key }?.second
-                            if (original != value) prefsSaved = memory.updateLearnedPreference(key,value) && prefsSaved
-                        }
-                        var factsSaved = true
-                        factDrafts.forEach { (key,value) ->
-                            val original = facts.firstOrNull { it.first == key }?.second
-                            if (original != value) factsSaved = memory.updateFact(key,value) && factsSaved
-                        }
-                        if (prefsSaved && factsSaved) {
-                            refreshMemory()
-                            status="Memory updates saved."
-                            editing=false
-                        } else {
-                            status="Some changes could not be saved. Your edits are still here; try Save again."
-                            editing=true
-                        }
+            Choice(if (editing) "Save" else "✎ Edit", editing) {
+                if (editing) {
+                    if (drafts.values.any { it.isBlank() } || factDrafts.values.any { it.isBlank() }) status = "Saved items cannot be empty."
+                    else scope.launch {
+                        loading = true
+                        try {
+                            val saved = withContext(Dispatchers.IO) {
+                                var ok = true
+                                drafts.forEach { (key, value) ->
+                                    val old = learned.firstOrNull { it.first == key }?.second
+                                    if (old != value) ok = memory.updateLearnedPreference(key, value) && ok
+                                }
+                                factDrafts.forEach { (key, value) ->
+                                    val old = facts.firstOrNull { it.first == key }?.second
+                                    if (old != value) ok = memory.updateFact(key, value) && ok
+                                }
+                                ok
+                            }
+                            if (saved) { refreshMemory(); editing = false; status = "Memory updates saved." }
+                            else { status = "Some changes could not be saved. Try again."; loading = false }
+                        } catch (error: Exception) { status = "Save failed: ${error.message ?: "unknown error"}"; loading = false }
                     }
                 } else {
-                    factDrafts=facts.associate { it.first to it.second }
-                    drafts=learned.associate { it.first to it.second }
-                    status=""
-                    editing=true
+                    factDrafts = facts.associate { it.first to it.second }
+                    drafts = learned.associate { it.first to it.second }
+                    status = ""
+                    editing = true
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         SettingsInfoCard {
-            Text("ADD A MEMORY",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
+            Text("ADD A MEMORY", color = NexaMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
             Spacer(Modifier.height(7.dp))
-            NexaField(value=newFactKey,onValueChange={newFactKey=it},placeholder="Memory title (e.g. favourite_format)",modifier=Modifier.fillMaxWidth())
+            NexaField(value = newFactKey, onValueChange = { newFactKey = it }, placeholder = "Memory title", modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
-            NexaField(value=newFactValue,onValueChange={newFactValue=it},placeholder="What should NEXA remember?",modifier=Modifier.fillMaxWidth(),singleLine=false)
+            NexaField(value = newFactValue, onValueChange = { newFactValue = it }, placeholder = "What should NEXA remember?", modifier = Modifier.fillMaxWidth(), singleLine = false)
             Spacer(Modifier.height(8.dp))
-            Choice("＋ Add memory",false) {
-                val key=newFactKey.trim().lowercase().replace(Regex("[^a-z0-9_ -]"),"").replace(Regex("[ -]+"),"_").take(60)
-                val value=newFactValue.trim()
+            Choice("＋ Add memory", false) {
+                val key = newFactKey.trim().lowercase().replace(Regex("[^a-z0-9_ -]"), "").replace(Regex("[ -]+"), "_").take(60)
+                val value = newFactValue.trim()
                 when {
-                    key.isBlank() || value.isBlank() -> status="Enter both a title and memory."
-                    value.length > 1000 -> status="Memory text must be 1,000 characters or fewer."
-                    facts.any { it.first == key } -> status="A memory with that title already exists."
-                    facts.size >= 100 -> status="Memory limit reached. Delete an item first."
-                    else -> {
-                        memory.rememberFact(key,value)
-                        refreshMemory()
-                        newFactKey=""; newFactValue=""
-                        status="Memory added."
+                    key.isBlank() || value.isBlank() -> status = "Enter both a title and memory."
+                    value.length > 1000 -> status = "Memory text must be 1,000 characters or fewer."
+                    facts.any { it.first == key } -> status = "A memory with that title already exists."
+                    facts.size >= 100 -> status = "Memory limit reached. Delete an item first."
+                    else -> scope.launch {
+                        try { withContext(Dispatchers.IO) { memory.rememberFact(key, value) }; newFactKey = ""; newFactValue = ""; refreshMemory(); status = "Memory added." }
+                        catch (error: Exception) { status = "Memory could not be saved: ${error.message ?: "unknown error"}" }
                     }
                 }
             }
         }
-        if(facts.isEmpty() && learned.isEmpty()) SettingsInfoCard { Text("Nothing saved yet. Add a memory above or tell NEXA what you want it to remember.",color=NexaMuted,fontSize=13.sp) }
-        if(facts.isNotEmpty()) {
-            Text("SAVED FACTS",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
-            for ((key, value) in facts) { SettingsInfoCard {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-                    Choice("Delete",false) {
-                        if(memory.deleteFact(key)) { refreshMemory(); status="Memory deleted." }
-                        else status="Could not delete this memory. Try again."
-                    }
+        if (loading) Text("Loading encrypted memory…", color = NexaMuted, fontSize = 12.sp)
+        if (facts.isEmpty() && learned.isEmpty() && !loading) SettingsInfoCard { Text("Nothing saved yet. Add a memory above or tell NEXA what to remember.", color = NexaMuted, fontSize = 13.sp) }
+        if (facts.isNotEmpty()) {
+            Text("SAVED FACTS", color = NexaMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
+            for ((key, value) in facts) SettingsInfoCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(key.replace('_', ' '), color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Choice("Delete", false) { scope.launch {
+                        try { val deleted = withContext(Dispatchers.IO) { memory.deleteFact(key) }; refreshMemory(); status = if (deleted) "Memory deleted." else "Could not delete memory." }
+                        catch (error: Exception) { status = "Delete failed: ${error.message ?: "unknown error"}" }
+                    } }
                 }
-                if(editing) {
-                    Spacer(Modifier.height(6.dp))
-                    NexaField(value=factDrafts[key].orEmpty(),onValueChange={factDrafts=factDrafts+(key to it)},
-                        placeholder="Edit saved fact",modifier=Modifier.fillMaxWidth(),singleLine=false)
-                } else Text(value,color=NexaMuted,fontSize=12.sp)
-            }
+                if (editing) { Spacer(Modifier.height(6.dp)); NexaField(value = factDrafts[key].orEmpty(), onValueChange = { factDrafts = factDrafts + (key to it) }, placeholder = "Edit saved fact", modifier = Modifier.fillMaxWidth(), singleLine = false) }
+                else Text(value, color = NexaMuted, fontSize = 12.sp)
             }
         }
-        if(learned.isNotEmpty()) {
-            Text("LEARNED PREFERENCES",color=NexaMuted,fontSize=10.sp,letterSpacing=1.4.sp)
-            for ((key, value) in learned) {
-                SettingsInfoCard {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text(key.replace('_',' '),color=NexaText,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-                        Choice("Delete",false) {
-                            memory.deleteLearnedPreference(key)
-                            refreshMemory()
-                            status="Learned preference deleted."
-                        }
-                    }
-                    if(editing) {
-                        Spacer(Modifier.height(6.dp))
-                        NexaField(value=drafts[key].orEmpty(),onValueChange={drafts=drafts+(key to it)},
-                            placeholder="Edit saved preference",modifier=Modifier.fillMaxWidth(),singleLine=false)
-                    } else Text(value,color=NexaMuted,fontSize=12.sp)
+        if (learned.isNotEmpty()) {
+            Text("LEARNED PREFERENCES", color = NexaMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
+            for ((key, value) in learned) SettingsInfoCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(key.replace('_', ' '), color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Choice("Delete", false) { scope.launch {
+                        try { val deleted = withContext(Dispatchers.IO) { memory.deleteLearnedPreference(key) }; refreshMemory(); status = if (deleted) "Learned preference deleted." else "Preference was not found." }
+                        catch (error: Exception) { status = "Delete failed: ${error.message ?: "unknown error"}" }
+                    } }
                 }
+                if (editing) { Spacer(Modifier.height(6.dp)); NexaField(value = drafts[key].orEmpty(), onValueChange = { drafts = drafts + (key to it) }, placeholder = "Edit saved preference", modifier = Modifier.fillMaxWidth(), singleLine = false) }
+                else Text(value, color = NexaMuted, fontSize = 12.sp)
             }
         }
-        if(status.isNotBlank()) Text(status,color=NexaGreen,fontSize=12.sp)
+        if (status.isNotBlank()) Text(status, color = if (status.contains("failed", true) || status.contains("could not", true)) NexaRed else NexaGreen, fontSize = 12.sp)
+        Choice("↻ Refresh", false) { refreshMemory() }
     }
 }
 
