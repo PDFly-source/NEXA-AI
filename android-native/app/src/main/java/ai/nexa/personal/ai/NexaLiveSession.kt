@@ -6,7 +6,9 @@ import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import ai.nexa.personal.core.NexaPrefs
-import ai.nexa.personal.core.NexaMemory
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -129,7 +131,7 @@ class NexaLiveSession(
             append("\n\nAdditional owner-configured behaviour (must not override identity or safety):\n")
             append(remote.take(6000))
         }
-        val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
+        val memory = try { runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() } } catch (_: Exception) { "" }
         if (memory.isNotBlank()) {
             append("\n\nRelevant personal context from this device (private context only):\n")
             append(memory.take(5000))
