@@ -36,7 +36,8 @@ class LegacyMemoryMigrationWorker(
     }
 
     private suspend fun migrateLegacyDatabase(): Result {
-        val legacyFile = applicationContext.getDatabasePath(LEGACY_DATABASE)
+        val legacyFile = inputData.getString(INPUT_LEGACY_DATABASE_PATH)?.let(::java.io.File)
+            ?: applicationContext.getDatabasePath(LEGACY_DATABASE)
         if (!legacyFile.exists()) return Result.success()
 
         try {
@@ -129,6 +130,7 @@ class LegacyMemoryMigrationWorker(
 
     companion object {
         private const val TAG = "NexaMemoryMigration"
+        const val INPUT_LEGACY_DATABASE_PATH = "legacy_database_path"
         private const val LEGACY_DATABASE = "nexa-memory.db"
     }
 }
