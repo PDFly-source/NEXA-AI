@@ -8,7 +8,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -17,39 +16,27 @@ class MemoryRoomEncryptionInstrumentedTest {
     @Test
     fun existingEnvelopeWithMissingKeystoreAliasFailsClosedWithoutRecreatingAlias() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs: SharedPreferences = context.getSharedPreferences("nexa_memory_key_envelope_v1", Context.MODE_PRIVATE)
-        val original = prefs.all
-        val alias = "nexa_memory_db_wrap_v1"
+        // Use isolated test-only Keystore/preferences names; never touch the live app key.
+        val prefsName = "nexa_memory_missing_alias_instrumented_test"
+        val alias = "nexa_memory_missing_alias_test_v1"
+        val prefs: SharedPreferences = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val aliasExisted = keyStore.containsAlias(alias)
-        assumeFalse("Skip destructive alias-isolation test when a real app key exists", aliasExisted)
+        keyStore.deleteEntry(alias)
+        check(prefs.edit().clear()
+            .putString("iv", android.util.Base64.encodeToString(ByteArray(12), android.util.Base64.NO_WRAP))
+            .putString("ciphertext", android.util.Base64.encodeToString(ByteArray(48), android.util.Base64.NO_WRAP))
+            .commit())
+        val emptyDatabase = context.cacheDir.resolve("missing-keystore-alias-test.db").apply { delete(); createNewFile() }
         try {
-            check(prefs.edit().putString("iv", android.util.Base64.encodeToString(ByteArray(12), android.util.Base64.NO_WRAP))
-                .putString("ciphertext", android.util.Base64.encodeToString(ByteArray(48), android.util.Base64.NO_WRAP)).commit())
-            keyStore.deleteEntry(alias)
-            val emptyDatabase = context.cacheDir.resolve("missing-keystore-alias-test.db").apply { delete(); createNewFile() }
-            try {
-                MemoryDatabaseKeyManager.getOrCreate(context, emptyDatabase)
-                fail("Existing envelope with missing Keystore alias must fail closed")
-            } catch (expected: IllegalStateException) {
-                assertTrue(expected.message.orEmpty().contains("wrapping key is missing"))
-            }
-            val after = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            assertFalse("Missing wrapping alias must not be silently recreated", after.containsAlias(alias))
-        } finally {
-            val restore = prefs.edit().clear()
-            original.forEach { (key, value) ->
-                when (value) {
-                    is String -> restore.putString(key, value)
-                    is Boolean -> restore.putBoolean(key, value)
-                    is Int -> restore.putInt(key, value)
-                    is Long -> restore.putLong(key, value)
-                    is Float -> restore.putFloat(key, value)
-                    is Set<*> -> restore.putStringSet(key, value.filterIsInstance<String>().toSet())
-                }
-            }
-            check(restore.commit())
+            MemoryDatabaseKeyManager.getOrCreate(context, emptyDatabase, keyAlias = alias, prefsName = prefsName)
+            fail("Existing envelope with missing Keystore alias must fail closed")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("wrapping key is missing"))
         }
+        val after = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertFalse("Missing wrapping alias must not be silently recreated", after.containsAlias(alias))
+        prefs.edit().clear().commit()
+        emptyDatabase.delete()
     }
     @Test
     fun roomOpensAndDatabaseHeaderDoesNotExposePlaintextSQLiteSignature() = runBlocking {
