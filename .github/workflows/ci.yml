@@ -157,9 +157,9 @@ jobs:
           set -euo pipefail
           APK=android-native/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          BADGING="$ANDROID_HOME/build-tools/36.0.0/aapt dump badging $APK"
-          echo "$BADGING" | grep -q "package: name='ai.nexa.personal'"
-          echo "$BADGING" | grep -q "targetSdkVersion:'36'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > /tmp/nexa-badging.txt
+          grep -q "package: name='ai.nexa.personal'" /tmp/nexa-badging.txt
+          grep -q "targetSdkVersion:'36'" /tmp/nexa-badging.txt
           sha256sum "$APK" | tee "$APK.sha256"
           stat -c 'APK size: %s bytes' "$APK"
       - name: Compile Android instrumented tests
