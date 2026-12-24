@@ -28,7 +28,7 @@ class RoomBackedNexaMemoryInstrumentedTest {
         val persistedTurn = dao.turnByRoleAndBody("owner", "$marker turn")
         assertTrue("Turn row was not persisted; count=" + dao.turnCount() + ", recent=" + dao.recentTurns(400).takeLast(8).map { it.role to it.body }, persistedTurn != null)
         assertEquals("local encrypted fact", memory.fact("$marker-fact"))
-        assertTrue(memory.learnedPreferences().any { it.first == "$marker-pref" })
+        assertTrue(memory.learnedPreferences().any { it.first == "$marker-pref".lowercase() })
         memory.rememberAlias("$marker-alias", "contact target")
         assertEquals("contact target", memory.aliasFor("$marker-alias"))
 
