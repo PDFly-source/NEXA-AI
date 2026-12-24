@@ -13,20 +13,25 @@ data class VisionModelSpec(
     val fileName: String,
     val url: String,
     val sha256: String,
-    val license: String
+    val license: String,
+    val expectedBytes: Long = 0L
 )
 
 /**
- * Verified offline-first model store for Apache-2.0 YOLOX-Nano (object detection)
+ * Verified offline-first model store for Ultralytics YOLO26n LiteRT (.tflite)
  * and Apache-2.0 PaddleOCRv4 (document & receipt OCR).
  *
- * Note on Ultralytics licensing: official Ultralytics YOLOv8/YOLO11 weights and runtime
- * are AGPL-3.0; NEXA uses Apache-2.0 YOLOX-Nano ONNX on ONNX Runtime to avoid AGPL obligations.
+ * Supports HTTP Range resume, progress reporting, SHA-256 verification, and local caching.
+ *
+ * Licensing note:
+ * - Ultralytics YOLO26n is distributed under AGPL-3.0 / Ultralytics Enterprise License
+ *   (exporting to LiteRT .tflite does NOT change the model's AGPL-3.0 / Enterprise terms).
+ * - Google LiteRT runtime and PaddleOCRv4 are Apache-2.0.
  */
 class NexaVisionModelStore(private val root: File) {
     constructor(context: Context) : this(File(context.applicationContext.filesDir, "models/vision"))
 
-    fun isYoloReady(): Boolean = verifiedFile(YOLOX_NANO) != null
+    fun isYolo26nReady(): Boolean = verifiedFile(YOLO26N_LITERT) != null
 
     fun isOcrReady(): Boolean =
         verifiedFile(PPOCR_DET) != null &&
@@ -40,77 +45,107 @@ class NexaVisionModelStore(private val root: File) {
     }
 
     @Synchronized
-    fun ensureYolo(onProgress: (String) -> Unit = {}): Result<File> =
-        ensureSpec(YOLOX_NANO, onProgress)
+    fun ensureYolo26n(onProgress: (percent: Int, message: String) -> Unit = { _, _ -> }): Result<File> =
+        ensureSpec(YOLO26N_LITERT, onProgress)
 
     @Synchronized
-    fun ensureOcr(onProgress: (String) -> Unit = {}): Result<Triple<File, File, File>> = runCatching {
+    fun ensureOcr(onProgress: (percent: Int, message: String) -> Unit = { _, _ -> }): Result<Triple<File, File, File>> = runCatching {
         val det = ensureSpec(PPOCR_DET, onProgress).getOrThrow()
         val rec = ensureSpec(PPOCR_REC, onProgress).getOrThrow()
         val keys = ensureSpec(PPOCR_KEYS, onProgress).getOrThrow()
         Triple(det, rec, keys)
     }
 
-    private fun ensureSpec(spec: VisionModelSpec, onProgress: (String) -> Unit): Result<File> = runCatching {
+    private fun ensureSpec(spec: VisionModelSpec, onProgress: (Int, String) -> Unit): Result<File> = runCatching {
         root.mkdirs()
-        verifiedFile(spec)?.let { return@runCatching it }
-        onProgress("Downloading ${spec.id} (${spec.license})…")
+        verifiedFile(spec)?.let {
+            onProgress(100, "${spec.id} verified in local cache")
+            return@runCatching it
+        }
         val tmp = File(root, "${spec.fileName}.part")
-        tmp.delete()
+        val existingBytes = if (tmp.isFile) tmp.length() else 0L
+        onProgress(5, "Downloading ${spec.id} (${spec.license})…")
+
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(3, TimeUnit.MINUTES)
-            .callTimeout(4, TimeUnit.MINUTES)
+            .callTimeout(5, TimeUnit.MINUTES)
             .build()
-        client.newCall(Request.Builder().url(spec.url).get().build()).execute().use { resp ->
-            check(resp.isSuccessful) { "Download failed for ${spec.fileName}: HTTP ${resp.code}" }
-            val body = resp.body ?: error("Empty response for ${spec.fileName}")
-            body.byteStream().use { input ->
-                FileOutputStream(tmp).use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
+
+        val reqBuilder = Request.Builder().url(spec.url).get()
+        if (existingBytes > 0L) {
+            reqBuilder.addHeader("Range", "bytes=$existingBytes-")
+        }
+
+        client.newCall(reqBuilder.build()).execute().use { resp ->
+            val isResume = resp.code == 206 && existingBytes > 0L
+            if (resp.code == 416 && existingBytes > 0L) {
+                // Partial file already complete or stale; verify or restart below
+            } else {
+                check(resp.isSuccessful) { "Download failed for ${spec.fileName}: HTTP ${resp.code}" }
+                val body = resp.body ?: error("Empty response for ${spec.fileName}")
+                val contentLen = body.contentLength()
+                val totalBytes = when {
+                    isResume && contentLen > 0L -> existingBytes + contentLen
+                    contentLen > 0L -> contentLen
+                    spec.expectedBytes > 0L -> spec.expectedBytes
+                    else -> 1L
+                }
+                var downloaded = if (isResume) existingBytes else 0L
+                body.byteStream().use { input ->
+                    FileOutputStream(tmp, isResume).use { output ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                            downloaded += n
+                            val pct = ((downloaded * 90L) / totalBytes).toInt().coerceIn(5, 92)
+                            onProgress(pct, "Downloading ${spec.id}: ${downloaded / 1024} KB…")
+                        }
+                        output.fd.sync()
                     }
-                    output.fd.sync()
                 }
             }
         }
-        onProgress("Verifying SHA-256 for ${spec.fileName}…")
+
+        onProgress(95, "Verifying SHA-256 for ${spec.fileName}…")
         val actual = sha256(tmp)
-        check(actual.equals(spec.sha256, ignoreCase = true)) {
-            "SHA-256 mismatch for ${spec.fileName}: expected ${spec.sha256.take(12)}, got ${actual.take(12)}"
+        if (!actual.equals(spec.sha256, ignoreCase = true)) {
+            tmp.delete()
+            error("SHA-256 mismatch for ${spec.fileName}: expected ${spec.sha256.take(12)}, got ${actual.take(12)}")
         }
         val target = File(root, spec.fileName)
         target.delete()
         check(tmp.renameTo(target)) { "Could not install ${spec.fileName}" }
+        onProgress(100, "${spec.id} verified and cached offline")
         target
-    }.onFailure {
-        File(root, "${spec.fileName}.part").delete()
     }
 
     companion object {
-        val YOLOX_NANO = VisionModelSpec(
-            id = "yolox-nano",
-            fileName = "yolox_nano.onnx",
-            url = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx",
-            sha256 = "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
-            license = "Apache-2.0"
+        val YOLO26N_LITERT = VisionModelSpec(
+            id = "yolo26n-litert",
+            fileName = "yolo26n.tflite",
+            url = "https://huggingface.co/opencv/opencv_contribution/resolve/main/yolo26n/yolo26n.tflite",
+            sha256 = "73cfa2b590580be36c3d0b4f606fca9459dc1399e626e9104d9e45ab601d91ff",
+            license = "AGPL-3.0 / Ultralytics Enterprise",
+            expectedBytes = 10_274_278L
         )
         val PPOCR_DET = VisionModelSpec(
             id = "ch_PP-OCRv4_det",
             fileName = "ch_PP-OCRv4_det.onnx",
             url = "https://huggingface.co/OleehyO/paddleocrv4.onnx/resolve/main/ch_PP-OCRv4_det.onnx",
             sha256 = "c255248806ccdf52d6af1e45e362e6b27dcb770c6e2b92707459ee9a20f54587",
-            license = "Apache-2.0"
+            license = "Apache-2.0",
+            expectedBytes = 4_744_262L
         )
         val PPOCR_REC = VisionModelSpec(
             id = "ch_PP-OCRv4_rec",
             fileName = "ch_PP-OCRv4_rec.onnx",
             url = "https://huggingface.co/OleehyO/paddleocrv4.onnx/resolve/main/ch_PP-OCRv4_rec.onnx",
             sha256 = "8cd07d8689f3a0ba58741c97eea1bc4964bc60f005ef1802ba54c8cd4abd28c3",
-            license = "Apache-2.0"
+            license = "Apache-2.0",
+            expectedBytes = 10_825_534L
         )
         val PPOCR_KEYS = VisionModelSpec(
             id = "ppocr_keys_v1",

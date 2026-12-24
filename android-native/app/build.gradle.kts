@@ -109,6 +109,8 @@ dependencies {
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("com.google.ai.edge.litert:litert:1.4.0")
+    implementation("com.google.ai.edge.litert:litert-gpu:1.4.0")
     implementation("com.google.firebase:firebase-auth:23.1.0")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
@@ -117,4 +119,8 @@ dependencies {
     implementation(files("libs/onnxruntime-android-1.28.0-nexa.aar"))
     // Sherpa ONNX is retained for verified multilingual offline ASR (not wake-word detection).
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
