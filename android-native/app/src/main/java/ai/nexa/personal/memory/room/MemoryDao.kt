@@ -33,6 +33,31 @@ interface MemoryDao {
         upsertFts(MemoryDocumentFtsEntity(rowId, document.title, document.body))
     }
 
+    /** Atomically persist each legacy row and its canonical searchable document + FTS row. */
+    @Transaction
+    suspend fun migrateLegacyTurn(turn: MemoryTurnEntity, document: MemoryDocumentEntity) {
+        upsertTurn(turn)
+        upsertSearchableDocument(document)
+    }
+
+    @Transaction
+    suspend fun migrateLegacyFact(fact: MemoryFactEntity, document: MemoryDocumentEntity) {
+        upsertFact(fact)
+        upsertSearchableDocument(document)
+    }
+
+    @Transaction
+    suspend fun migrateLegacyAlias(alias: MemoryAliasEntity, document: MemoryDocumentEntity) {
+        upsertAlias(alias)
+        upsertSearchableDocument(document)
+    }
+
+    @Transaction
+    suspend fun migrateLegacyPreference(preference: MemoryPreferenceEntity, document: MemoryDocumentEntity) {
+        upsertPreference(preference)
+        upsertSearchableDocument(document)
+    }
+
     @Query("SELECT id FROM memory_documents WHERE sourceKey = :sourceKey LIMIT 1")
     suspend fun documentId(sourceKey: String): Long?
 
