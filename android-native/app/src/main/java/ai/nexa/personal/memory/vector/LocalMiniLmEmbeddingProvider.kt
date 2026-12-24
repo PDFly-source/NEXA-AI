@@ -29,7 +29,6 @@ class LocalMiniLmEmbeddingProvider private constructor(
     override val modelId: String = MODEL_ID
     override val dimensions: Int = MemoryVectorStore.EMBEDDING_DIMENSIONS
 
-    @Synchronized
     override suspend fun embed(text: String): FloatArray {
         require(text.isNotBlank()) { "Cannot embed blank text" }
         val encoded = tokenizer.encode(text)
