@@ -56,8 +56,10 @@ class LegacyMemoryMigrationWorker(
                             val role = c.getString(1).orEmpty()
                             val body = c.getString(2).orEmpty()
                             val at = c.getLong(3)
-                            dao.upsertTurn(MemoryTurnEntity(id, role, body, at))
-                            indexDocument(dao, LegacyMemorySourceKey.turn(id), "turn", role, body, at)
+                            dao.migrateLegacyTurn(
+                                MemoryTurnEntity(id, role, body, at),
+                                legacyDocument(LegacyMemorySourceKey.turn(id), "turn", role, body, at)
+                            )
                         }
                     }
                 }
@@ -67,8 +69,10 @@ class LegacyMemoryMigrationWorker(
                             val name = c.getString(0).orEmpty()
                             val body = c.getString(1).orEmpty()
                             val at = c.getLong(2)
-                            dao.upsertFact(MemoryFactEntity(name, body, at))
-                            indexDocument(dao, LegacyMemorySourceKey.fact(name), "fact", name, body, at)
+                            dao.migrateLegacyFact(
+                                MemoryFactEntity(name, body, at),
+                                legacyDocument(LegacyMemorySourceKey.fact(name), "fact", name, body, at)
+                            )
                         }
                     }
                 }
@@ -78,8 +82,10 @@ class LegacyMemoryMigrationWorker(
                             val name = c.getString(0).orEmpty()
                             val target = c.getString(1).orEmpty()
                             val at = c.getLong(2)
-                            dao.upsertAlias(MemoryAliasEntity(name, target, at))
-                            indexDocument(dao, LegacyMemorySourceKey.alias(name), "alias", name, target, at)
+                            dao.migrateLegacyAlias(
+                                MemoryAliasEntity(name, target, at),
+                                legacyDocument(LegacyMemorySourceKey.alias(name), "alias", name, target, at)
+                            )
                         }
                     }
                 }
@@ -89,8 +95,10 @@ class LegacyMemoryMigrationWorker(
                             val name = c.getString(0).orEmpty()
                             val body = c.getString(1).orEmpty()
                             val at = c.getLong(2)
-                            dao.upsertPreference(MemoryPreferenceEntity(name, body, at))
-                            indexDocument(dao, LegacyMemorySourceKey.preference(name), "preference", name, body, at)
+                            dao.migrateLegacyPreference(
+                                MemoryPreferenceEntity(name, body, at),
+                                legacyDocument(LegacyMemorySourceKey.preference(name), "preference", name, body, at)
+                            )
                         }
                     }
                 }
@@ -105,26 +113,19 @@ class LegacyMemoryMigrationWorker(
         }
     }
 
-    private suspend fun indexDocument(
-        dao: ai.nexa.personal.memory.room.MemoryDao,
+    private fun legacyDocument(
         sourceKey: String,
         kind: String,
         title: String,
         body: String,
         updatedAt: Long
-    ) {
-        // Always refresh the canonical row and FTS row, including blank bodies.
-        // Skipping blanks would leave stale searchable text after a legacy row is cleared.
-        dao.upsertSearchableDocument(
-            MemoryDocumentEntity(
-                sourceKey = sourceKey,
-                kind = kind,
-                title = title,
-                body = body,
-                updatedAt = updatedAt
-            )
-        )
-    }
+    ) = MemoryDocumentEntity(
+        sourceKey = sourceKey,
+        kind = kind,
+        title = title,
+        body = body,
+        updatedAt = updatedAt
+    )
 
     private fun hasTable(db: SQLiteDatabase, table: String): Boolean =
         db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use { it.moveToFirst() }
