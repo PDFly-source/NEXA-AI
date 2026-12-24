@@ -1,7 +1,6 @@
 package ai.nexa.personal.auth
 
 import android.content.Context
-import android.util.Patterns
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -11,6 +10,10 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -57,10 +60,38 @@ object NexaAuthManager {
         return !user.isAnonymous
     }
 
+    /**
+     * When Firebase is configured, a signed-out user must authenticate before entering Home.
+     * When Firebase is not configured (missing google-services.json), onboardingCompleted
+     * still gates first-install so local-first features remain accessible without faking auth.
+     */
+    fun shouldShowAuthGate(context: Context): Boolean {
+        if (!NexaPrefs.onboardingCompleted) return true
+        return isFirebaseConfigured(context) && !isSignedIn(context)
+    }
+
+    /** Validates the persisted Firebase session and refreshes the ID token if needed. */
+    suspend fun validateSession(context: Context): Boolean {
+        val user = currentUser(context) ?: return false
+        return suspendCancellableCoroutine { cont ->
+            user.getIdToken(false)
+                .addOnSuccessListener {
+                    NexaPrefs.authEmail = user.email.orEmpty()
+                    if (cont.isActive) cont.resume(true)
+                }
+                .addOnFailureListener {
+                    signOut(context)
+                    if (cont.isActive) cont.resume(false)
+                }
+        }
+    }
+
+    private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+
     fun validateEmail(email: String): String? {
         val trimmed = email.trim()
         if (trimmed.isBlank()) return "Enter your email address."
-        if (!Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) return "Enter a valid email address."
+        if (!EMAIL_REGEX.matches(trimmed)) return "Enter a valid email address."
         return null
     }
 
@@ -101,7 +132,7 @@ object NexaAuthManager {
         } catch (_: GetCredentialCancellationException) {
             AuthResult.Error("Google sign-in cancelled.")
         } catch (e: Exception) {
-            AuthResult.Error(e.localizedMessage ?: "Google sign-in failed.")
+            AuthResult.Error(mapFirebaseError(e, "Google sign-in failed."))
         }
     }
 
@@ -115,7 +146,7 @@ object NexaAuthManager {
                     if (cont.isActive) cont.resume(AuthResult.Success(email, res.user?.isEmailVerified == true))
                 }
                 .addOnFailureListener { err ->
-                    if (cont.isActive) cont.resume(AuthResult.Error(err.localizedMessage ?: "Firebase Google auth failed."))
+                    if (cont.isActive) cont.resume(AuthResult.Error(mapFirebaseError(err, "Firebase Google auth failed.")))
                 }
         }
 
@@ -134,7 +165,7 @@ object NexaAuthManager {
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }
                 .addOnFailureListener { err ->
-                    if (cont.isActive) cont.resume(AuthResult.Error(err.localizedMessage ?: "Email sign-in failed."))
+                    if (cont.isActive) cont.resume(AuthResult.Error(mapFirebaseError(err, "Email sign-in failed.")))
                 }
         }
     }
@@ -155,7 +186,20 @@ object NexaAuthManager {
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }
                 .addOnFailureListener { err ->
-                    if (cont.isActive) cont.resume(AuthResult.Error(err.localizedMessage ?: "Registration failed."))
+                    if (cont.isActive) cont.resume(AuthResult.Error(mapFirebaseError(err, "Registration failed.")))
+                }
+        }
+    }
+
+    suspend fun resendVerificationEmail(context: Context): AuthResult {
+        val user = currentUser(context) ?: return AuthResult.Error("Sign in first to verify your email.")
+        return suspendCancellableCoroutine { cont ->
+            user.sendEmailVerification()
+                .addOnSuccessListener {
+                    if (cont.isActive) cont.resume(AuthResult.Notice("Verification email sent to ${user.email ?: "your address"}."))
+                }
+                .addOnFailureListener { err ->
+                    if (cont.isActive) cont.resume(AuthResult.Error(mapFirebaseError(err, "Could not send verification email.")))
                 }
         }
     }
@@ -170,7 +214,7 @@ object NexaAuthManager {
                     if (cont.isActive) cont.resume(AuthResult.Notice("Password reset email sent to ${email.trim()}."))
                 }
                 .addOnFailureListener { err ->
-                    if (cont.isActive) cont.resume(AuthResult.Error(err.localizedMessage ?: "Could not send password reset email."))
+                    if (cont.isActive) cont.resume(AuthResult.Error(mapFirebaseError(err, "Could not send password reset email.")))
                 }
         }
     }
@@ -180,6 +224,14 @@ object NexaAuthManager {
             runCatching { FirebaseAuth.getInstance().signOut() }
         }
         NexaPrefs.authEmail = ""
+    }
+
+    internal fun mapFirebaseError(error: Throwable, fallback: String): String = when (error) {
+        is FirebaseAuthUserCollisionException -> "An account with this email already exists. Try signing in instead."
+        is FirebaseAuthWeakPasswordException -> "Password is too weak. Use at least 8 characters with letters and numbers."
+        is FirebaseAuthInvalidCredentialsException -> "Invalid email or password. Please check your credentials."
+        is FirebaseAuthInvalidUserException -> "No account found for this email, or the account is disabled."
+        else -> error.localizedMessage ?: fallback
     }
 
     const val MISSING_FIREBASE_MSG =

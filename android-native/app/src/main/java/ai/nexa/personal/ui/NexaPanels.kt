@@ -942,7 +942,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermissions: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit) {
+internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermissions: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit, onSignOut: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val roomMemory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
@@ -1246,6 +1246,83 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                             silenceMs = ms
                             NexaPrefs.silenceTimeoutMs = ms
                         }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Label("Account & Authentication")
+            run {
+                val authAccent = LocalNexaAccent.current
+                val fbReady = remember(context) { ai.nexa.personal.auth.NexaAuthManager.isFirebaseConfigured(context) }
+                val fbUser = remember(context, fbReady) { ai.nexa.personal.auth.NexaAuthManager.currentUser(context) }
+                val signedIn = fbUser != null && !fbUser.isAnonymous
+                var authCardStatus by remember { mutableStateOf("") }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .nexaGlassPanel(authAccent, radius = 18.dp)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        when {
+                            !fbReady -> "Firebase not configured (missing google-services.json) • Local-first mode"
+                            signedIn -> "Signed in: ${fbUser?.email ?: NexaPrefs.authEmail.ifBlank { "Account" }}"
+                            else -> "Not signed in"
+                        },
+                        color = NexaText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (signedIn && fbUser != null) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (fbUser.isEmailVerified) "Email verified" else "Email not verified",
+                                color = if (fbUser.isEmailVerified) Color(0xFF4ADE80) else Color(0xFFFBBF24),
+                                fontSize = 11.sp
+                            )
+                            if (!fbUser.isEmailVerified) {
+                                Text(
+                                    "Resend verification",
+                                    color = authAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable {
+                                        scope.launch {
+                                            val res = ai.nexa.personal.auth.NexaAuthManager.resendVerificationEmail(context)
+                                            authCardStatus = when (res) {
+                                                is ai.nexa.personal.auth.AuthResult.Notice -> res.message
+                                                is ai.nexa.personal.auth.AuthResult.Error -> res.message
+                                                is ai.nexa.personal.auth.AuthResult.Success -> "Verification email sent."
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (authCardStatus.isNotBlank()) {
+                        Text(authCardStatus, color = NexaMuted, fontSize = 11.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .nexaGlassRow(authAccent, selected = false, radius = 14.dp)
+                            .clickable { onSignOut() }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (signedIn) "Sign out" else "Sign in / Switch account",
+                            color = NexaText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

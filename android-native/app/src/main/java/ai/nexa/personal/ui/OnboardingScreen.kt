@@ -64,12 +64,13 @@ import kotlinx.coroutines.launch
 fun OnboardingScreen(
     accent: Color,
     secondaryAccent: Color,
+    initialStep: Int = 0,
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lowEnd = remember(context) { isLowEndBlurDevice(context) }
-    var step by remember { mutableIntStateOf(0) }
+    var step by remember(initialStep) { mutableIntStateOf(initialStep.coerceIn(0, 4)) }
     var showEmailForm by remember { mutableStateOf(false) }
     var isRegisterMode by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -390,6 +391,27 @@ fun OnboardingScreen(
                         if (authFeedback.isNotBlank()) {
                             Spacer(Modifier.height(10.dp))
                             Text(authFeedback, color = Color(0xFFFCA5A5), fontSize = 12.sp, textAlign = TextAlign.Center)
+                            if (firebaseReady && NexaAuthManager.currentUser(context)?.isEmailVerified == false) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "Resend verification email",
+                                    color = accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable(enabled = !authBusy) {
+                                        authBusy = true
+                                        scope.launch {
+                                            val res = NexaAuthManager.resendVerificationEmail(context)
+                                            authFeedback = when (res) {
+                                                is AuthResult.Notice -> res.message
+                                                is AuthResult.Error -> res.message
+                                                is AuthResult.Success -> "Verification email sent."
+                                            }
+                                            authBusy = false
+                                        }
+                                    }
+                                )
+                            }
                         }
 
                         if (!firebaseReady) {

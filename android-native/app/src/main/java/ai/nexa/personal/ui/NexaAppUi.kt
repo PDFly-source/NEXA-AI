@@ -102,7 +102,16 @@ fun NexaApp() {
     )
     val lowEndDevice = remember(context) { isLowEndBlurDevice(context) }
 
-    var showOnboarding by remember { mutableStateOf(!NexaPrefs.onboardingCompleted) }
+    var onboardingInitialStep by remember { mutableIntStateOf(if (NexaPrefs.onboardingCompleted) 4 else 0) }
+    var showOnboarding by remember { mutableStateOf(ai.nexa.personal.auth.NexaAuthManager.shouldShowAuthGate(context)) }
+    LaunchedEffect(Unit) {
+        if (ai.nexa.personal.auth.NexaAuthManager.isFirebaseConfigured(context) &&
+            !ai.nexa.personal.auth.NexaAuthManager.validateSession(context)
+        ) {
+            onboardingInitialStep = 4
+            showOnboarding = true
+        }
+    }
     var showSettings by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
@@ -217,6 +226,7 @@ fun NexaApp() {
         OnboardingScreen(
             accent = accent,
             secondaryAccent = secondaryAccent,
+            initialStep = onboardingInitialStep,
             onFinished = {
                 NexaPrefs.onboardingCompleted = true
                 showOnboarding = false
@@ -436,7 +446,13 @@ fun NexaApp() {
                 },
                 onPermissions = { showProfile = false; showPermissions = true },
                 onReport = { showProfile = false; showReport = true },
-                onSettings = { showProfile = false; showProfileSettings = true }
+                onSettings = { showProfile = false; showProfileSettings = true },
+                onSignOut = {
+                    ai.nexa.personal.auth.NexaAuthManager.signOut(context)
+                    onboardingInitialStep = 4
+                    showProfile = false
+                    showOnboarding = true
+                }
             )
         }
 
