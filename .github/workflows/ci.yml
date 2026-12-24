@@ -164,10 +164,10 @@ jobs:
           # Use the hosted x86_64 runner's KVM acceleration; do not pass -no-accel.
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           working-directory: android-native
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
         env:
           # GitHub hosted Linux runners may lack KVM; explicitly allow QEMU TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Upload Android instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
