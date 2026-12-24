@@ -31,9 +31,13 @@ class MemoryVectorIndexWorker(
             var afterId = 0L
             var indexed = 0
             val activeSourceKeys = linkedSetOf<String>()
+            var completedFullPass = false
             while (!isStopped) {
                 val batch = dao.documentsAfter(afterId, BATCH_SIZE)
-                if (batch.isEmpty()) break
+                if (batch.isEmpty()) {
+                    completedFullPass = true
+                    break
+                }
                 for (document in batch) {
                     if (isStopped) break
                     afterId = document.id
@@ -57,8 +61,8 @@ class MemoryVectorIndexWorker(
                     indexed++
                 }
             }
-            if (isStopped) return@withContext Result.retry()
-            val removed = MemoryVectorStore.removeMissingSources(activeSourceKeys)
+            if (isStopped || !completedFullPass) return@withContext Result.retry()
+            val removed = MemoryVectorStore.removeStaleVectors(activeSourceKeys, provider.modelId)
             Result.success(workDataOf("indexed" to indexed, "removedStale" to removed, "modelId" to provider.modelId))
         } catch (cancelled: CancellationException) {
             throw cancelled
