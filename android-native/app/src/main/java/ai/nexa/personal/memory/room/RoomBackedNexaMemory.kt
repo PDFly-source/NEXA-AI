@@ -17,11 +17,11 @@ class RoomBackedNexaMemory(context: Context) {
         val text = body.trim().take(MAX_TURN_CHARS)
         if (text.isEmpty()) return@withContext
         val now = System.currentTimeMillis()
-        dao.upsertTurn(MemoryTurnEntity(nextTurnId(now), role, text, now))
-        val sourceKey = turnSourceKey(role, nextTurnId(now))
+        val id = nextTurnId(now)
+        dao.upsertTurn(MemoryTurnEntity(id, role, text, now))
         // Turns remain canonical in memory_turns; this document is an independent search projection.
         dao.upsertSearchableDocument(
-            MemoryDocumentEntity(sourceKey = sourceKey, kind = "turn", title = role, body = text, updatedAt = now)
+            MemoryDocumentEntity(sourceKey = turnSourceKey(role, id), kind = "turn", title = role, body = text, updatedAt = now)
         )
     }
 
