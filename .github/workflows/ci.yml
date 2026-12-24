@@ -158,7 +158,7 @@ jobs:
         with:
           api-level: 36
           # Android Test Device image is trimmed for CI and boots faster than full Google APIs.
-          target: aosp_atd
+          target: google_apis
           arch: x86_64
           profile: pixel_2
           cores: 4
@@ -179,7 +179,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nexa-api36-instrumentation-\${{ github.sha }}
+          name: nexa-api36-instrumentation-${{ github.sha }}
           path: |
             android-native/app/build/reports/androidTests/connected/**
             android-native/app/build/outputs/androidTest-results/connected/**
