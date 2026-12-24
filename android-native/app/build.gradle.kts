@@ -83,6 +83,8 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
+    // Instrumentation runs in a separate APK with its own runtime classpath.
+    androidTestImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.1")
     androidTestImplementation("androidx.work:work-testing:2.12.0")
     implementation("androidx.room3:room3-runtime:3.0.3")
     ksp("androidx.room3:room3-compiler:3.0.3")
