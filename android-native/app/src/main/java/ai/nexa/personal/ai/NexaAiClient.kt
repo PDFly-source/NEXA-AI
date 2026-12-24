@@ -193,6 +193,7 @@ object NexaAiClient {
             val memory = NexaMemory.get(ctx)
             memory.addTurn("owner", prompt)
             memory.addTurn("nexa", answer)
+            memory.learnFromOwnerTurn(prompt)
         } catch (_: Exception) {
         }
     }

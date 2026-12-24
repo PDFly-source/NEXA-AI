@@ -90,6 +90,8 @@ fun NexaApp() {
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showPermissions by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -144,8 +146,8 @@ fun NexaApp() {
     }
     LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
-        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showPermissions, showReport, showHeyModal, showAutomations) {
+        while (showSettings || showProfile || showSelfTest || showPermissions || showReport || showHeyModal || showAutomations) {
             tick++
             delay(900)
         }
@@ -349,7 +351,10 @@ fun NexaApp() {
                 onSelfTest = {
                     showProfile = false
                     showSelfTest = true
-                }
+                },
+                onPermissions = { showProfile = false; showPermissions = true },
+                onReport = { showProfile = false; showReport = true },
+                onSettings = { showProfile = false; showSettings = true }
             )
         }
 
@@ -359,6 +364,18 @@ fun NexaApp() {
                 onRequestMic = { askPermissions() },
                 tick = tick
             )
+        }
+
+        if (showPermissions) {
+            PermissionsScreen(
+                onClose = { showPermissions = false },
+                tick = tick,
+                onRefresh = { tick++ }
+            )
+        }
+
+        if (showReport) {
+            ReportScreen(onClose = { showReport = false })
         }
     }
 }
