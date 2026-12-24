@@ -1880,10 +1880,18 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
 private fun NexaNativeCamera(onClose: () -> Unit) {
     val context = LocalContext.current
     val accent = LocalNexaAccent.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
-    var visionStatus by remember { mutableStateOf("Preparing on-device object detection…") }
+    val visionStore = remember(context) { ai.nexa.personal.vision.NexaVisionModelStore(context) }
+    var visionMode by remember { mutableStateOf("yolo") } // "yolo" | "ocr" | "auto"
+    var yoloReady by remember { mutableStateOf(visionStore.isYoloReady()) }
+    var ocrReady by remember { mutableStateOf(visionStore.isOcrReady()) }
+    var liveBoxes by remember { mutableStateOf<List<ai.nexa.personal.vision.DetectedObjectBox>>(emptyList()) }
+    var visionStatus by remember { mutableStateOf("Preparing on-device vision…") }
     var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var photoBoxes by remember { mutableStateOf<List<ai.nexa.personal.vision.DetectedObjectBox>>(emptyList()) }
+    var ocrResult by remember { mutableStateOf<ai.nexa.personal.vision.OcrResult?>(null) }
     var photoQuestion by remember { mutableStateOf("") }
     var photoAnswer by remember { mutableStateOf("") }
     var photoBusy by remember { mutableStateOf(false) }
@@ -1891,7 +1899,22 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
     val photoCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         capturedPhoto = bitmap
         photoAnswer = ""
-        visionStatus = if (bitmap == null) "No photo captured." else "Photo ready. Ask NEXA a question about it."
+        photoBoxes = emptyList()
+        ocrResult = null
+        visionStatus = if (bitmap == null) "No photo captured." else "Photo ready for YOLOX / PaddleOCR or NEXA Q&A."
+    }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.let { bmp ->
+                capturedPhoto = bmp
+                photoAnswer = ""
+                photoBoxes = emptyList()
+                ocrResult = null
+                visionStatus = "Image loaded from gallery."
+            }
+        }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     DisposableEffect(lifecycleOwner) {
@@ -1904,19 +1927,65 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-        .background(Brush.linearGradient(listOf(accent.copy(alpha = .16f), Color(0xFF071317), accent.copy(alpha = .08f)))).border(1.dp, accent.copy(alpha = .42f), RoundedCornerShape(18.dp)).padding(12.dp)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .nexaGlassPanel(accent = accent, secondary = LocalNexaTheme.current.secondaryColor, radius = 22.dp)
+            .padding(12.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("NEXA LIVE VISION", color = accent, fontWeight = FontWeight.Bold)
+            Text("NEXA VISION & OCR", color = accent, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text("✕", color = NexaText, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
         }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Choice("Objects (YOLOX)", visionMode == "yolo") { visionMode = "yolo" }
+            Choice("Receipt / OCR", visionMode == "ocr") { visionMode = "ocr" }
+            Choice("Auto", visionMode == "auto") { visionMode = "auto" }
+        }
         Spacer(Modifier.height(8.dp))
+        if (!yoloReady || !ocrReady) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!yoloReady) {
+                    Text(
+                        "Get YOLOX-Nano (3.6MB)",
+                        color = accent, fontSize = 11.sp,
+                        modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
+                            .clickable(enabled = !photoBusy) {
+                                photoBusy = true
+                                photoScope.launch {
+                                    val res = withContext(Dispatchers.IO) { visionStore.ensureYolo { visionStatus = it } }
+                                    yoloReady = visionStore.isYoloReady()
+                                    visionStatus = res.fold({ "YOLOX-Nano verified (Apache-2.0)." }, { "YOLOX download failed: ${it.message}" })
+                                    photoBusy = false
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                if (!ocrReady) {
+                    Text(
+                        "Get PaddleOCRv4 (15MB)",
+                        color = accent, fontSize = 11.sp,
+                        modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
+                            .clickable(enabled = !photoBusy) {
+                                photoBusy = true
+                                photoScope.launch {
+                                    val res = withContext(Dispatchers.IO) { visionStore.ensureOcr { visionStatus = it } }
+                                    ocrReady = visionStore.isOcrReady()
+                                    visionStatus = res.fold({ "PaddleOCRv4 verified (Apache-2.0)." }, { "PaddleOCR download failed: ${it.message}" })
+                                    photoBusy = false
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         if (granted) {
             val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
             var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
             val cameraDisposed = remember { AtomicBoolean(false) }
-            val detector = remember {
+            val mlkitDetector = remember {
                 ObjectDetection.getClient(
                     ObjectDetectorOptions.Builder()
                         .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
@@ -1925,91 +1994,240 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                         .build()
                 )
             }
+            val yoloxDetector = remember(yoloReady) {
+                if (yoloReady) {
+                    visionStore.verifiedFile(ai.nexa.personal.vision.NexaVisionModelStore.YOLOX_NANO)
+                        ?.let { runCatching { ai.nexa.personal.vision.YoloxObjectDetector(it) }.getOrNull() }
+                } else null
+            }
+            DisposableEffect(yoloxDetector) {
+                onDispose { yoloxDetector?.close() }
+            }
             DisposableEffect(Unit) {
                 cameraDisposed.set(false)
                 onDispose {
-                    // The provider future may complete after the user closes this panel.
-                    // Mark disposal first so its listener cannot bind a camera to a dead screen.
                     cameraDisposed.set(true)
                     cameraProvider?.unbindAll()
-                    detector.close()
+                    mlkitDetector.close()
                     analysisExecutor.shutdown()
                 }
             }
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(14.dp)),
-                factory = { ctx ->
-                    val previewView = PreviewView(ctx).apply {
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
-                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                    }
-                    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                    providerFuture.addListener({
-                        runCatching {
-                            val provider = providerFuture.get()
-                            if (cameraDisposed.get()) {
-                                provider.unbindAll()
-                                return@runCatching
-                            }
-                            cameraProvider = provider
-                            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                            val analysis = ImageAnalysis.Builder()
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .build()
-                            analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+            Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(14.dp))) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val previewView = PreviewView(ctx).apply {
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        }
+                        val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                        providerFuture.addListener({
+                            runCatching {
+                                val provider = providerFuture.get()
                                 if (cameraDisposed.get()) {
-                                    imageProxy.close()
-                                    return@setAnalyzer
+                                    provider.unbindAll()
+                                    return@runCatching
                                 }
-                                val mediaImage = imageProxy.image
-                                if (mediaImage == null) {
-                                    imageProxy.close()
-                                } else {
-                                    try {
-                                        val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                                        detector.process(input)
-                                            .addOnSuccessListener { detected ->
-                                                if (!cameraDisposed.get()) {
-                                                    val summary = if (detected.isEmpty()) "No object detected" else detected.joinToString(" · ") { obj ->
-                                                        obj.labels.firstOrNull()?.text ?: "Object"
-                                                    }.take(100)
-                                                    visionStatus = "$summary (${detected.size})"
-                                                }
+                                cameraProvider = provider
+                                val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                                val analysis = ImageAnalysis.Builder()
+                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                    .build()
+                                analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                    if (cameraDisposed.get()) {
+                                        imageProxy.close()
+                                        return@setAnalyzer
+                                    }
+                                    val activeYolox = yoloxDetector
+                                    if (activeYolox != null && (visionMode == "yolo" || visionMode == "auto")) {
+                                        try {
+                                            val bmp = imageProxy.toBitmap()
+                                            val boxes = activeYolox.detect(bmp)
+                                            bmp.recycle()
+                                            if (!cameraDisposed.get()) {
+                                                liveBoxes = boxes
+                                                visionStatus = if (boxes.isEmpty()) "YOLOX: scanning…" else boxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }.take(110)
                                             }
-                                            .addOnFailureListener { error ->
+                                        } catch (e: Exception) {
+                                            if (!cameraDisposed.get()) visionStatus = "YOLOX error: ${e.localizedMessage}"
+                                        } finally {
+                                            imageProxy.close()
+                                        }
+                                    } else {
+                                        val mediaImage = imageProxy.image
+                                        if (mediaImage == null) {
+                                            imageProxy.close()
+                                        } else {
+                                            try {
+                                                val w = imageProxy.width.toFloat().coerceAtLeast(1f)
+                                                val h = imageProxy.height.toFloat().coerceAtLeast(1f)
+                                                val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                                mlkitDetector.process(input)
+                                                    .addOnSuccessListener { detected ->
+                                                        if (!cameraDisposed.get()) {
+                                                            liveBoxes = detected.map { obj ->
+                                                                val lbl = obj.labels.firstOrNull()?.text ?: "Object"
+                                                                val conf = obj.labels.firstOrNull()?.confidence ?: 0.5f
+                                                                val b = obj.boundingBox
+                                                                ai.nexa.personal.vision.DetectedObjectBox(
+                                                                    lbl, conf,
+                                                                    (b.left / w).coerceIn(0f, 1f),
+                                                                    (b.top / h).coerceIn(0f, 1f),
+                                                                    (b.right / w).coerceIn(0f, 1f),
+                                                                    (b.bottom / h).coerceIn(0f, 1f)
+                                                                )
+                                                            }
+                                                            visionStatus = if (detected.isEmpty()) "No object detected" else liveBoxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }.take(110)
+                                                        }
+                                                    }
+                                                    .addOnFailureListener { error ->
+                                                        if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
+                                                    }
+                                                    .addOnCompleteListener { imageProxy.close() }
+                                            } catch (error: Exception) {
+                                                imageProxy.close()
                                                 if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
                                             }
-                                            .addOnCompleteListener { imageProxy.close() }
-                                    } catch (error: Exception) {
-                                        // ML Kit can fail before returning a Task; never leak the camera frame.
-                                        imageProxy.close()
-                                        if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
+                                        }
                                     }
                                 }
-                            }
-                            provider.unbindAll()
-                            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-                        }.onFailure { error -> visionStatus = "Camera could not start: ${error.localizedMessage ?: "unknown error"}" }
-                    }, ContextCompat.getMainExecutor(ctx))
-                    previewView
+                                provider.unbindAll()
+                                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                            }.onFailure { error -> visionStatus = "Camera could not start: ${error.localizedMessage ?: "unknown error"}" }
+                        }, ContextCompat.getMainExecutor(ctx))
+                        previewView
+                    }
+                )
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    liveBoxes.forEach { box ->
+                        val l = box.left * size.width
+                        val t = box.top * size.height
+                        val r = box.right * size.width
+                        val b = box.bottom * size.height
+                        drawRect(
+                            color = accent,
+                            topLeft = androidx.compose.ui.geometry.Offset(l, t),
+                            size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(2f), (b - t).coerceAtLeast(2f)),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                        )
+                    }
                 }
-            )
+            }
             Text(visionStatus, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-            Text("Live object labels are processed on this device.", color = NexaMuted, fontSize = 9.sp)
-            Spacer(Modifier.height(10.dp))
-            Text("ASK NEXA ABOUT A PHOTO", color = accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            Text("Capture a still photo, then choose Ask. Only that photo is sent to the configured Gemini vision service; live camera frames stay on-device.", color = NexaMuted, fontSize = 10.sp)
-            Text("Capture photo", color = accent, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = .13f)).clickable(enabled = !photoBusy) {
-                photoCapture.launch(null)
-            }.padding(horizontal = 14.dp, vertical = 10.dp))
+            if (liveBoxes.isNotEmpty()) {
+                Text(
+                    "Explain detected objects with NEXA",
+                    color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable {
+                        val summary = liveBoxes.joinToString(", ") { "${it.label} (${(it.confidence * 100).toInt()}%)" }
+                        NexaWakeService.sendText(context, "I am pointing my camera at: $summary. Briefly explain what these are.")
+                    }.padding(vertical = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Capture photo",
+                    color = accent,
+                    modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
+                        .clickable(enabled = !photoBusy) { photoCapture.launch(null) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Text(
+                    "Pick from gallery",
+                    color = NexaText,
+                    modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
+                        .clickable(enabled = !photoBusy) { galleryPicker.launch("image/*") }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
             capturedPhoto?.let { bitmap ->
-                Image(bitmap.asImageBitmap(), contentDescription = "Captured photo preview", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp))) {
+                    Image(bitmap.asImageBitmap(), contentDescription = "Captured photo preview", modifier = Modifier.fillMaxSize())
+                    if (photoBoxes.isNotEmpty()) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            photoBoxes.forEach { box ->
+                                drawRect(
+                                    color = accent,
+                                    topLeft = androidx.compose.ui.geometry.Offset(box.left * size.width, box.top * size.height),
+                                    size = androidx.compose.ui.geometry.Size(((box.right - box.left) * size.width).coerceAtLeast(2f), ((box.bottom - box.top) * size.height).coerceAtLeast(2f)),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Detect Objects",
+                        color = accent, fontSize = 11.sp,
+                        modifier = Modifier.nexaGlassRow(accent, radius = 10.dp)
+                            .clickable(enabled = !photoBusy) {
+                                photoBusy = true
+                                photoScope.launch {
+                                    val res = withContext(Dispatchers.IO) {
+                                        val model = visionStore.ensureYolo { visionStatus = it }.getOrThrow()
+                                        ai.nexa.personal.vision.YoloxObjectDetector(model).use { it.detect(bitmap) }
+                                    }
+                                    yoloReady = visionStore.isYoloReady()
+                                    photoBoxes = res
+                                    visionStatus = if (res.isEmpty()) "No objects detected in photo." else res.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }
+                                    photoBusy = false
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        "Read Text (PaddleOCR)",
+                        color = accent, fontSize = 11.sp,
+                        modifier = Modifier.nexaGlassRow(accent, radius = 10.dp)
+                            .clickable(enabled = !photoBusy) {
+                                photoBusy = true
+                                photoScope.launch {
+                                    val res = withContext(Dispatchers.IO) {
+                                        val (det, rec, keys) = visionStore.ensureOcr { visionStatus = it }.getOrThrow()
+                                        ai.nexa.personal.vision.PaddleOcrEngine(det, rec, keys).use { it.recognize(bitmap) }
+                                    }
+                                    ocrReady = visionStore.isOcrReady()
+                                    ocrResult = res
+                                    visionStatus = if (res.fullText.isBlank()) "No readable text found." else "OCR extracted ${res.blocks.size} line(s) (${(res.averageConfidence * 100).toInt()}% conf)."
+                                    photoBusy = false
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                ocrResult?.takeIf { it.fullText.isNotBlank() }?.let { ocr ->
+                    Spacer(Modifier.height(6.dp))
+                    Column(Modifier.fillMaxWidth().nexaGlassRow(accent, selected = true, radius = 12.dp).padding(10.dp)) {
+                        Text("Extracted Text (${(ocr.averageConfidence * 100).toInt()}% confidence)", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(ocr.fullText, color = NexaText, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Copy", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(ocr.fullText))
+                                visionStatus = "Copied extracted text."
+                            }.padding(4.dp))
+                            Text("Share", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, ocr.fullText)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(Intent.createChooser(share, "Share extracted text"))
+                            }.padding(4.dp))
+                            Text("Ask NEXA about text", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
+                                val q = photoQuestion.ifBlank { "Summarize this receipt or document and highlight key details:" }
+                                NexaWakeService.sendText(context, "$q\n\n${ocr.fullText}")
+                            }.padding(4.dp))
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = photoQuestion,
                     onValueChange = { photoQuestion = it.take(1200) },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("What would you like to know?") },
-                    placeholder = { Text("Describe this photo…") },
+                    placeholder = { Text("Describe this photo or ask about the receipt…") },
                     minLines = 2
                 )
                 Text(if (photoBusy) "Analysing photo…" else "Ask NEXA", color = if (photoBusy) NexaMuted else accent,
