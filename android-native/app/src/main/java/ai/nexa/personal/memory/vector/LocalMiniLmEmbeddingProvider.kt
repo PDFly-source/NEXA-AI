@@ -103,7 +103,7 @@ class LocalMiniLmEmbeddingProvider private constructor(
         const val MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2@751bff37182d3f1213fa05d7196b954e230abad9:onnx-quantized"
         private const val MAX_TOKENS = 128
         private const val MODEL_SHA256 = "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1"
-        private const val TOKENIZER_SHA256 = "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef755862df9b4d2c62a0"
+        private const val TOKENIZER_SHA256 = "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"
         private const val MODEL_URL = "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/onnx/model_quantized.onnx"
         private const val TOKENIZER_URL = "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/tokenizer.json"
 
