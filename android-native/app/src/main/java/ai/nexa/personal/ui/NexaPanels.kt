@@ -507,72 +507,194 @@ internal fun SettingsPopover(
 internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     val context = LocalContext.current
     val accent = LocalNexaAccent.current
+    val scope = rememberCoroutineScope()
+    val kwsStore = remember(context) { ai.nexa.personal.audio.NexaKwsModelStore(context) }
+    var kwsStatus by remember(tick) { mutableStateOf(kwsStore.status()) }
+    var heyEnabled by remember(tick) { mutableStateOf(NexaPrefs.heyNexa) }
     var sensitivity by remember { mutableStateOf(NexaPrefs.wakeSensitivity) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
     var wakeActionFeedback by remember { mutableStateOf("") }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
-    val modelReady = false // Passive wake remains disabled until a verified keyword model is shipped.
+    val modelReady = kwsStatus.installed
     val mic = NexaPerms.mic(context)
     val notices = NexaPerms.notifications(context)
     val overlay = NexaPerms.overlay(context)
     val battery = NexaPerms.batteryExempt(context)
+
     GlassCard(modifier = Modifier.fillMaxWidth(.96f)) {
-        Column(Modifier.fillMaxWidth().heightIn(max=760.dp).verticalScroll(rememberScrollState()).padding(2.dp)) {
-            SheetHeader("Turn on Hey NEXA",accent,onClose)
-            Text(if(NexaPrefs.heyNexa && wakeRunning) "● Running: Hey NEXA is active" else "● Stopped: Hey NEXA switch is off or service is not running",color=if(NexaPrefs.heyNexa && wakeRunning)NexaGreen else Color(0xFFF28B9A),fontSize=12.sp)
+        Column(Modifier.fillMaxWidth().heightIn(max = 760.dp).verticalScroll(rememberScrollState()).padding(2.dp)) {
+            SheetHeader("Turn on Hey NEXA", accent, onClose)
+            Text(
+                if (heyEnabled && wakeRunning) "● Running: Hey NEXA is active offline"
+                else "● Stopped: Hey NEXA switch is off or service is not running",
+                color = if (heyEnabled && wakeRunning) NexaGreen else Color(0xFFF28B9A),
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Hey NEXA uses an offline Sherpa-ONNX Zipformer wake-word model (${kwsStatus.license}, v${kwsStatus.version}) on this phone. Microphone audio is analysed locally; Android shows the microphone indicator while listening.",
+                color = NexaMuted,
+                fontSize = 12.sp
+            )
             Spacer(Modifier.height(12.dp))
-            Text("Hey NEXA uses the offline wake model on this phone. Microphone audio is analysed locally while listening is active; Android shows the microphone indicator and continuous listening uses battery.",color=NexaMuted,fontSize=12.sp)
-            Text("Offline Hey NEXA detection uses the installed Vosk model. The listener runs on this phone and hands the microphone to active voice recognition only after the wake phrase is detected.",color=NexaMuted,fontSize=11.sp)
-            Spacer(Modifier.height(12.dp))
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(12.dp)) {
-                Text("◴  Sensitivity",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                Text("High: activates faster on the first match",color=NexaMuted,fontSize=11.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Choice("Normal",sensitivity=="normal"){sensitivity="normal";NexaPrefs.wakeSensitivity="normal";if(wakeRunning){context.stopService(Intent(context, NexaWakeService::class.java));NexaWakeService.start(context)}}
-                    Choice("High",sensitivity=="high"){sensitivity="high";NexaPrefs.wakeSensitivity="high";if(wakeRunning){context.stopService(Intent(context, NexaWakeService::class.java));NexaWakeService.start(context)}}
+            Column(
+                Modifier.fillMaxWidth()
+                    .nexaGlassRow(accent, selected = false)
+                    .padding(12.dp)
+            ) {
+                Text("◴  Sensitivity", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("High: activates faster on the first match", color = NexaMuted, fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Choice("Normal", sensitivity == "normal") {
+                        sensitivity = "normal"
+                        NexaPrefs.wakeSensitivity = "normal"
+                        if (wakeRunning) {
+                            context.stopService(Intent(context, NexaWakeService::class.java))
+                            NexaWakeService.start(context)
+                        }
+                    }
+                    Choice("High", sensitivity == "high") {
+                        sensitivity = "high"
+                        NexaPrefs.wakeSensitivity = "high"
+                        if (wakeRunning) {
+                            context.stopService(Intent(context, NexaWakeService::class.java))
+                            NexaWakeService.start(context)
+                        }
+                    }
                 }
             }
-            WakeSetupRow("⏻","Hey NEXA switch on","Passive wake is disabled until the multilingual keyword model and runtime pass verification.",false,forceAction = true,actionLabel = "Unavailable") {
-                NexaPrefs.heyNexa = false
-                NexaWakeService.stop(context)
-                wakeActionFeedback = "Passive wake is not available in this build. Tap the mic to start a voice session."
-            }
-            WakeSetupRow("∿","Service running","Passive listener is intentionally disabled; manual voice sessions remain available.",false,forceAction = true,actionLabel = "Disabled") {
-                NexaPrefs.heyNexa = false
-                NexaWakeService.stop(context)
-                wakeActionFeedback = "Passive wake is disabled. Use the mic button to talk to NEXA."
-            }
-            WakeSetupRow("↓","Voice pack download","No reviewed, pinned wake-word pack is available yet.",false,forceAction = true,actionLabel = "Not available") {
-                wakeActionFeedback = "Wake-word pack download is unavailable until its model URL, SHA-256, licence and runtime are verified."
-            }
-            WakeSetupRow("⇩","Wake model status","No verified passive wake model installed.",false,forceAction = true,actionLabel = "Unavailable") {
-                wakeActionFeedback = "No verified passive wake model is installed."
-            }
-            WakeSetupRow("♩","Microphone","Required to hear 'Hey NEXA' on your phone",mic) { NexaPerms.fix(context,"mic") }
-            WakeSetupRow("▱","Display over other apps","Lets NEXA pop up automatically when you say 'Hey NEXA'",overlay) { NexaPerms.openOverlay(context) }
-            WakeSetupRow("♧","Notifications","Lets NEXA keep listening reliably and notify you when needed",notices) { NexaPerms.fix(context,"notifications") }
-            WakeSetupRow("ϟ","Battery unrestricted","Prevents Android from pausing Hey NEXA in background",battery) { NexaPerms.openBattery(context) }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.05f)).padding(12.dp)) {
-                Text("Infinix / Tecno background steps",color=NexaText,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
-                Text("• Enable Auto-start / Background running for NEXA in Phone Master → App management.\n\n• Set Battery optimization to Don't optimize for NEXA.",color=NexaMuted,fontSize=11.sp)
-            }
-            Text("Open Infinix / Tecno background settings",color=NexaText,fontSize=12.sp,modifier=Modifier.clickable{NexaPerms.openAppInfo(context)}.padding(10.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Open battery & auto-start settings",color=NexaText,fontSize=12.sp,modifier=Modifier.weight(1f).clickable{NexaPerms.openBattery(context)}.padding(8.dp))
-                Text("Open App info",color=NexaText,fontSize=12.sp,modifier=Modifier.clickable{NexaPerms.openAppInfo(context)}.padding(8.dp))
-            }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.05f)).padding(12.dp)) {
-                Text("Test Hey NEXA",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                Text("Passive wake testing is disabled until a verified multilingual keyword model is integrated.",color=NexaMuted,fontSize=11.sp)
-                NexaGlassButton(NexaGlyphKind.MIC,accent,42.dp) {
+            WakeSetupRow(
+                "⏻",
+                "Hey NEXA switch",
+                if (heyEnabled) "Enabled; starts automatically with foreground service." else "Off; tap to enable offline wake listening.",
+                heyEnabled,
+                forceAction = true,
+                actionLabel = if (heyEnabled) "Turn off" else "Turn on"
+            ) {
+                if (heyEnabled) {
+                    heyEnabled = false
                     NexaPrefs.heyNexa = false
                     NexaWakeService.stop(context)
-                    wakeActionFeedback = "Passive wake testing is disabled. Tap the main microphone button to start a voice session."
+                    wakeActionFeedback = "Hey NEXA stopped."
+                } else if (!modelReady) {
+                    wakeActionFeedback = "Download and verify the wake-word model first."
+                } else if (!mic) {
+                    NexaPerms.fix(context, "mic")
+                } else {
+                    heyEnabled = true
+                    NexaPrefs.heyNexa = true
+                    NexaWakeService.start(context)
+                    wakeActionFeedback = "Starting offline Hey NEXA listener…"
                 }
             }
-            Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()) {
-                Text("Cancel",color=NexaText,modifier=Modifier.clickable{onClose()}.padding(12.dp))
-                Text("Turn on Hey NEXA",color=if(modelReady&&mic&&notices&&overlay&&battery)accent else NexaMuted,
-                    modifier=Modifier.clickable(enabled=modelReady&&mic&&notices&&overlay&&battery){NexaPrefs.heyNexa=true;NexaWakeService.start(context);onClose()}.padding(12.dp))
+            WakeSetupRow(
+                "∿",
+                "Service running",
+                if (wakeRunning) "Foreground microphone listener is active." else "Service is not currently listening passively.",
+                wakeRunning,
+                forceAction = true,
+                actionLabel = if (wakeRunning) "Stop" else "Start"
+            ) {
+                if (wakeRunning) {
+                    heyEnabled = false
+                    NexaPrefs.heyNexa = false
+                    NexaWakeService.stop(context)
+                } else if (modelReady && mic) {
+                    heyEnabled = true
+                    NexaPrefs.heyNexa = true
+                    NexaWakeService.start(context)
+                } else {
+                    wakeActionFeedback = if (!modelReady) "Install the wake model first." else "Grant Microphone permission first."
+                }
+            }
+            WakeSetupRow(
+                "↓",
+                "Wake-word pack download",
+                "${kwsStatus.modelId} · SHA-256 ${kwsStatus.sha256Prefix}…",
+                modelReady,
+                forceAction = true,
+                actionLabel = when {
+                    downloading -> "${downloadProgress}%"
+                    modelReady -> "Re-verify"
+                    else -> "Download"
+                }
+            ) {
+                if (!downloading) {
+                    downloading = true
+                    downloadProgress = 5
+                    wakeActionFeedback = "Downloading verified wake-word model…"
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            kwsStore.downloadAndInstall { pct, msg ->
+                                scope.launch(Dispatchers.Main) {
+                                    downloadProgress = pct
+                                    wakeActionFeedback = msg
+                                }
+                            }
+                        }
+                        downloading = false
+                        kwsStatus = kwsStore.status()
+                        wakeActionFeedback = res.fold(
+                            onSuccess = { "Verified wake model installed (v${kwsStatus.version})." },
+                            onFailure = { "Download failed: ${it.message ?: "network/checksum error"}. Tap Download to retry." }
+                        )
+                    }
+                }
+            }
+            if (downloading) {
+                LinearProgressIndicator(
+                    progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    color = accent
+                )
+            }
+            WakeSetupRow(
+                "⇩",
+                "Wake model status",
+                if (modelReady) "Installed & SHA-256 verified (v${kwsStatus.version}, ${kwsStatus.license})" else "Not installed yet",
+                modelReady,
+                forceAction = modelReady,
+                actionLabel = if (modelReady) "Remove" else "Missing"
+            ) {
+                if (modelReady) {
+                    heyEnabled = false
+                    NexaPrefs.heyNexa = false
+                    NexaWakeService.stop(context)
+                    kwsStore.uninstall()
+                    kwsStatus = kwsStore.status()
+                    wakeActionFeedback = "Wake model removed."
+                }
+            }
+            WakeSetupRow("♩", "Microphone", "Required to hear 'Hey NEXA' on your phone", mic) { NexaPerms.fix(context, "mic") }
+            WakeSetupRow("▱", "Display over other apps", "Lets NEXA pop up automatically when you say 'Hey NEXA'", overlay) { NexaPerms.openOverlay(context) }
+            WakeSetupRow("♧", "Notifications", "Lets NEXA keep listening reliably and notify you when needed", notices) { NexaPerms.fix(context, "notifications") }
+            WakeSetupRow("ϟ", "Battery unrestricted", "Prevents Android from pausing Hey NEXA in background", battery) { NexaPerms.openBattery(context) }
+            if (wakeActionFeedback.isNotBlank()) {
+                Text(wakeActionFeedback, color = accent, fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
+            }
+            Column(Modifier.fillMaxWidth().nexaGlassRow(accent, selected = false).padding(12.dp)) {
+                Text("Infinix / Tecno background steps", color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("• Enable Auto-start / Background running for NEXA in Phone Master → App management.\n\n• Set Battery optimization to Don't optimize for NEXA.", color = NexaMuted, fontSize = 11.sp)
+            }
+            Text("Open Infinix / Tecno background settings", color = NexaText, fontSize = 12.sp, modifier = Modifier.clickable { NexaPerms.openAppInfo(context) }.padding(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Open battery & auto-start settings", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f).clickable { NexaPerms.openBattery(context) }.padding(8.dp))
+                Text("Open App info", color = NexaText, fontSize = 12.sp, modifier = Modifier.clickable { NexaPerms.openAppInfo(context) }.padding(8.dp))
+            }
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                Text("Cancel", color = NexaText, modifier = Modifier.clickable { onClose() }.padding(12.dp))
+                Text(
+                    "Turn on Hey NEXA",
+                    color = if (modelReady && mic && notices) accent else NexaMuted,
+                    modifier = Modifier.clickable(enabled = modelReady && mic && notices) {
+                        heyEnabled = true
+                        NexaPrefs.heyNexa = true
+                        NexaWakeService.start(context)
+                        onClose()
+                    }.padding(12.dp)
+                )
             }
         }
     }

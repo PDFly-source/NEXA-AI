@@ -60,6 +60,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
     private var wakeAudio: NexaAudio? = null
+    private var kwsController: NexaKwsController? = null
+    private var kwsEngine: ai.nexa.personal.audio.NexaSherpaKwsEngine? = null
     private var whisperSession: NexaWhisperOfflineSession? = null
     private var whisperAudio: NexaAudio? = null
     private var whisperGeneration = 0L
@@ -188,19 +190,82 @@ class NexaWakeService : Service(), NexaBubble.Host {
     // ------------------------------------------------------------------ passive wake
 
     /**
-     * Passive wake is deliberately fail-closed until a reviewed, pinned multilingual
-     * keyword model/runtime is integrated. Never start a legacy Vosk listener here.
+     * Passive wake runs offline Sherpa-ONNX Zipformer KWS when a verified model is installed,
+     * and fails closed otherwise. Never starts a legacy Vosk listener here.
      */
     private fun startPassive() {
-        passiveRunning = false
-        NexaBus.setWakeRunning(false)
-        NexaBus.setStatus("Hey NEXA wake-word engine is not installed; tap the mic to talk")
+        stopPassive()
+        if (!NexaPrefs.heyNexa) {
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Hey NEXA is off")
+            refreshNotification()
+            return
+        }
+        if (!NexaPerms.mic(this)) {
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Microphone permission needed for Hey NEXA")
+            refreshNotification()
+            return
+        }
+        val modelDir = ai.nexa.personal.audio.NexaKwsModelStore(this).verifiedModelDir()
+        if (modelDir == null) {
+            passiveRunning = false
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Hey NEXA wake-word engine is not installed; tap the mic to talk")
+            refreshNotification()
+            return
+        }
+        val engine = ai.nexa.personal.audio.NexaSherpaKwsEngine(
+            modelDir = modelDir,
+            sensitivity = NexaPrefs.wakeSensitivity
+        )
+        val controller = NexaKwsController(
+            factory = NexaKwsEngineFactory { engine },
+            onWake = { main.post { onWakeDetected() } },
+            onFailure = { err ->
+                main.post {
+                    stopPassive()
+                    NexaBus.setStatus("Hey NEXA paused: ${err.message ?: "KWS error"}")
+                    refreshNotification()
+                }
+            }
+        )
+        if (!controller.start()) {
+            controller.close()
+            passiveRunning = false
+            NexaBus.setWakeRunning(false)
+            refreshNotification()
+            return
+        }
+        val audio = NexaAudio(
+            onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level) },
+            onPcm = { frame, read -> engine.acceptPcmFrame(frame, read) },
+            source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            frameSamples = 1600
+        )
+        if (!audio.start()) {
+            controller.close()
+            passiveRunning = false
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Microphone unavailable for Hey NEXA")
+            refreshNotification()
+            return
+        }
+        kwsEngine = engine
+        kwsController = controller
+        wakeAudio = audio
+        passiveRunning = true
+        NexaBus.setWakeRunning(true)
+        NexaBus.setStatus("Hey NEXA is listening offline")
         refreshNotification()
     }
 
     private fun stopPassive() {
         wakeAudio?.stop()
         wakeAudio = null
+        try { kwsController?.close() } catch (_: Exception) {}
+        kwsController = null
+        kwsEngine = null
         passiveRunning = false
         NexaBus.setWakeRunning(false)
     }

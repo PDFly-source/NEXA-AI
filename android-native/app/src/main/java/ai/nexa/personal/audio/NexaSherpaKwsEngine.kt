@@ -1,0 +1,137 @@
+package ai.nexa.personal.audio
+
+import ai.nexa.personal.service.NexaKwsEngine
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.KeywordSpotter
+import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineStream
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import java.io.File
+import kotlin.math.sqrt
+
+/**
+ * Pure-offline Sherpa-ONNX Zipformer keyword spotter for "Hey NEXA".
+ *
+ * Does not own or open a microphone: NexaWakeService feeds 16 kHz mono PCM16 frames from
+ * NexaAudio into acceptPcmFrame(). Includes RMS floor gating and cooldown debouncing to
+ * prevent false triggers on background noise or trailing syllables.
+ */
+class NexaSherpaKwsEngine(
+    private val modelDir: File,
+    private val sensitivity: String = "normal",
+    private val manifest: NexaKwsManifest = NexaKwsManifest()
+) : NexaKwsEngine {
+
+    private var spotter: KeywordSpotter? = null
+    private var stream: OnlineStream? = null
+    private var onWakeCallback: (() -> Unit)? = null
+    private var onFailureCallback: ((Throwable) -> Unit)? = null
+    @Volatile private var running = false
+    @Volatile private var lastTriggerMs = 0L
+
+    @Synchronized
+    override fun start(onWake: () -> Unit, onFailure: (Throwable) -> Unit) {
+        if (running) return
+        onWakeCallback = onWake
+        onFailureCallback = onFailure
+
+        val encoder = File(modelDir, manifest.encoderFile)
+        val decoder = File(modelDir, manifest.decoderFile)
+        val joiner = File(modelDir, manifest.joinerFile)
+        val tokens = File(modelDir, manifest.tokensFile)
+        val keywords = File(modelDir, NexaKwsModelStore.KEYWORDS_FILE)
+
+        require(encoder.isFile && decoder.isFile && joiner.isFile && tokens.isFile && keywords.isFile) {
+            "Verified Hey NEXA KWS model files are missing"
+        }
+
+        val (score, threshold) = sensitivityParams(sensitivity)
+        val transducer = OnlineTransducerModelConfig(
+            encoder = encoder.absolutePath,
+            decoder = decoder.absolutePath,
+            joiner = joiner.absolutePath
+        )
+        val modelConfig = OnlineModelConfig(
+            transducer = transducer,
+            tokens = tokens.absolutePath,
+            numThreads = 2,
+            debug = false,
+            provider = "cpu",
+            modelType = "zipformer2"
+        )
+        val config = KeywordSpotterConfig(
+            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = FEATURE_DIM),
+            modelConfig = modelConfig,
+            maxActivePaths = 4,
+            keywordsFile = keywords.absolutePath,
+            keywordsScore = score,
+            keywordsThreshold = threshold,
+            numTrailingBlanks = 1
+        )
+        val instance = KeywordSpotter(assetManager = null, config = config)
+        val createdStream = instance.createStream()
+        spotter = instance
+        stream = createdStream
+        running = true
+    }
+
+    /** Feed 16 kHz mono PCM16 frames from NexaAudio. */
+    @Synchronized
+    fun acceptPcmFrame(pcm: ShortArray, read: Int) {
+        if (!running || read <= 0) return
+        val activeSpotter = spotter ?: return
+        val activeStream = stream ?: return
+        try {
+            val samples = FloatArray(read) { i -> pcm[i] / 32768.0f }
+            activeStream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+            while (activeSpotter.isReady(activeStream)) {
+                activeSpotter.decode(activeStream)
+                val result = activeSpotter.getResult(activeStream)
+                val detected = result.keyword.trim()
+                if (detected.isNotEmpty()) {
+                    activeSpotter.reset(activeStream)
+                    val now = System.currentTimeMillis()
+                    if (shouldTrigger(rmsOf(samples), now, lastTriggerMs)) {
+                        lastTriggerMs = now
+                        onWakeCallback?.invoke()
+                        break
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            onFailureCallback?.invoke(t)
+        }
+    }
+
+    @Synchronized
+    override fun stop() {
+        running = false
+        stream?.release()
+        stream = null
+        spotter?.release()
+        spotter = null
+    }
+
+    override fun close() = stop()
+
+    companion object {
+        const val SAMPLE_RATE = 16_000
+        const val FEATURE_DIM = 80
+        const val COOLDOWN_MS = 1_800L
+        const val MIN_SPEECH_RMS = 0.008f
+
+        internal fun sensitivityParams(sensitivity: String): Pair<Float, Float> =
+            if (sensitivity == "high") 1.8f to 0.15f else 1.5f to 0.25f
+
+        internal fun shouldTrigger(rms: Float, nowMs: Long, lastTriggerMs: Long): Boolean =
+            rms >= MIN_SPEECH_RMS && (nowMs - lastTriggerMs) >= COOLDOWN_MS
+
+        internal fun rmsOf(samples: FloatArray): Float {
+            if (samples.isEmpty()) return 0f
+            var sum = 0.0
+            for (s in samples) sum += s * s
+            return sqrt(sum / samples.size).toFloat()
+        }
+    }
+}
