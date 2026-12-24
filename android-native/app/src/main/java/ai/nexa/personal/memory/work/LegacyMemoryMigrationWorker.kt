@@ -26,8 +26,9 @@ class LegacyMemoryMigrationWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        // This performs a real SQLCipher open and Room query. Never trust a static flag.
-        if (!MemoryRoomDatabase.verifyEncryptedOpen(applicationContext)) {
+        // PR #65 still uses the bundled plaintext Room driver. Keep owner-data migration
+        // fail-closed until the dependent SQLCipher PR is integrated and device-verified.
+        if (!MemoryDatabaseEncryption.isVerified) {
             return@withContext Result.failure(
                 workDataOf("reason" to "encrypted_memory_database_not_verified")
             )
@@ -147,4 +148,13 @@ internal object LegacyMemorySourceKey {
     fun fact(name: String): String = "legacy-fact:${encode(name)}"
     fun alias(name: String): String = "legacy-alias:${encode(name)}"
     fun preference(name: String): String = "legacy-preference:${encode(name)}"
+}
+
+
+/**
+ * Security gate for legacy-memory migration.
+ * This branch must remain closed while Room uses the bundled plaintext SQLite driver.
+ */
+internal object MemoryDatabaseEncryption {
+    const val isVerified: Boolean = false
 }
