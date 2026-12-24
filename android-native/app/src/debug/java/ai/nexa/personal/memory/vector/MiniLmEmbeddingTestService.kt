@@ -30,7 +30,7 @@ class MiniLmEmbeddingTestService : Service() {
                     }
                 } catch (failure: Throwable) {
                     response.putBoolean("ok", false)
-                    response.putString("error", (failure.message ?: failure.javaClass.simpleName).take(500))
+                    response.putString("error", (failure.stackTraceToString()).take(4000))
                 }
                 runCatching {
                     replyTo?.send(Message.obtain(null, RESULT).apply { data = response })
