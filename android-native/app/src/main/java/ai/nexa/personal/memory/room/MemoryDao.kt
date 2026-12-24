@@ -141,6 +141,20 @@ interface MemoryDao {
     @Query("DELETE FROM memory_turns WHERE id = :id")
     suspend fun deleteTurn(id: Long)
 
+    @Query("SELECT id FROM memory_documents WHERE sourceKey LIKE 'room-turn:%'")
+    suspend fun turnDocumentIds(): List<Long>
+
+    @Query("DELETE FROM memory_turns")
+    suspend fun deleteAllTurns()
+
+    @Transaction
+    suspend fun clearAllTurnsAndSearchProjection() {
+        val ids = turnDocumentIds()
+        ids.forEach { deleteFts(it) }
+        ids.forEach { deleteDocumentRow(it) }
+        deleteAllTurns()
+    }
+
     @Query("DELETE FROM memory_facts WHERE name = :name")
     suspend fun deleteFact(name: String)
 
