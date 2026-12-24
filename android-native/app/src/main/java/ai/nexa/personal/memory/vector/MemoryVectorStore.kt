@@ -69,6 +69,20 @@ object MemoryVectorStore {
         target.remove(existing)
         return true
     }
+
+    /** Remove vectors whose canonical Room documents no longer exist. */
+    fun removeMissingSources(activeSourceKeys: Set<String>): Int {
+        val target = box()
+        val stale = target.all.filter { it.sourceKey !in activeSourceKeys }
+        if (stale.isEmpty()) return 0
+        target.remove(stale)
+        return stale.size
+    }
+
+    /** Clear only the rebuildable vector index; canonical Room memory is managed separately. */
+    fun clear() {
+        box().removeAll()
+    }
 }
 
 /** A real model adapter must be installed before vectors can be generated. No fake vectors. */
