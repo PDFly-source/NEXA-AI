@@ -3,6 +3,7 @@ package ai.nexa.personal.memory.work
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -44,6 +45,7 @@ class LegacyMemoryMigrationWorker(
         try {
             val room = MemoryRoomDatabase.get(applicationContext)
             val dao = room.memoryDao()
+            room.withTransaction {
             SQLiteDatabase.openDatabase(
                 legacyFile.absolutePath,
                 null,
@@ -103,7 +105,8 @@ class LegacyMemoryMigrationWorker(
                     }
                 }
             }
-            Log.i(TAG, "Legacy memory copy completed; source database retained")
+            }
+            Log.i(TAG, "Legacy memory copy completed atomically; source database retained")
             return Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
