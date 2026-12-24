@@ -2304,14 +2304,24 @@ private fun ProfileSubHeader(title: String, onBack: () -> Unit, onClose: () -> U
 @Composable
 internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRunAgain: () -> Unit, onFeedback: () -> Unit, onSavedMemory: () -> Unit, onReminders: () -> Unit) {
     val context = LocalContext.current
+    val roomMemory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
+    var savedCount by remember { mutableStateOf(0) }
+    var memoryStatus by remember { mutableStateOf("") }
+    LaunchedEffect(roomMemory) {
+        try {
+            savedCount = withContext(Dispatchers.IO) {
+                roomMemory.factsList().size + roomMemory.learnedPreferences().size
+            }
+        } catch (error: Exception) {
+            memoryStatus = "Encrypted memory unavailable: ${error.message ?: "unknown error"}"
+        }
+    }
     var showHeard by remember { mutableStateOf(NexaPrefs.showWhatNexaHeard) }
     var bubbleMinutes by remember { mutableStateOf(NexaPrefs.bubbleAutoCloseMinutes) }
     val apiKeySaved = NexaPrefs.geminiKey.isNotBlank() || NexaPrefs.sessionKey.isNotBlank()
     val memory = NexaPrefs.memoryText.trim()
     val memoryPreview = if (memory.isBlank()) "None" else memory.take(40)
     val reminders = NexaPrefs.reminderList
-    val savedFacts = NexaMemory.get(context).factsBlock()
-    val savedCount = NexaMemory.get(context).learnedPreferences().size + savedFacts.lineSequence().count { it.isNotBlank() }
     Box(Modifier.fillMaxSize().background(NexaBackground)) {
         NexaGlassColorWash(Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
@@ -2326,6 +2336,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
             Text("Memory (first 40 chars): “$memoryPreview”", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             Text("✓ Added to system instruction for voice session", color = NexaGreen, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
         }
+        if (memoryStatus.isNotBlank()) Text(memoryStatus, color = NexaRed, fontSize = 11.sp)
         SettingsActionCard("🧠", "Saved by NEXA", "Things NEXA remembers for you", savedCount, onSavedMemory)
         SettingsActionCard("🔔", "Reminders", "Your upcoming reminders", reminders.size, onReminders)
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { Text("🎙", fontSize = 22.sp); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text("Show what NEXA heard", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text("Show recognized speech briefly under orb (RAM only)", color = NexaMuted, fontSize = 11.sp) }; Switch(checked = showHeard, onCheckedChange = { showHeard = it; NexaPrefs.showWhatNexaHeard = it }) } }
