@@ -58,6 +58,33 @@ interface MemoryDao {
         upsertSearchableDocument(document)
     }
 
+    @Transaction
+    suspend fun upsertFactWithDocument(fact: MemoryFactEntity, document: MemoryDocumentEntity) {
+        upsertFact(fact)
+        upsertSearchableDocument(document)
+    }
+
+    @Transaction
+    suspend fun upsertPreferenceWithDocument(preference: MemoryPreferenceEntity, document: MemoryDocumentEntity) {
+        upsertPreference(preference)
+        upsertSearchableDocument(document)
+    }
+
+    @Transaction
+    suspend fun upsertAliasWithDocument(alias: MemoryAliasEntity, document: MemoryDocumentEntity) {
+        upsertAlias(alias)
+        upsertSearchableDocument(document)
+    }
+
+    @Query("SELECT target FROM memory_aliases WHERE name = :name LIMIT 1")
+    suspend fun aliasTarget(name: String): String?
+
+    @Query("SELECT * FROM memory_aliases ORDER BY updatedAt DESC")
+    suspend fun aliases(): List<MemoryAliasEntity>
+
+    @Query("DELETE FROM memory_aliases WHERE name = :name")
+    suspend fun deleteAlias(name: String)
+
     @Query("SELECT id FROM memory_documents WHERE sourceKey = :sourceKey LIMIT 1")
     suspend fun documentId(sourceKey: String): Long?
 
