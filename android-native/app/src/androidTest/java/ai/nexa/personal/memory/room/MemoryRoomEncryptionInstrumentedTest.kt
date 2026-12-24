@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -21,6 +22,7 @@ class MemoryRoomEncryptionInstrumentedTest {
         val alias = "nexa_memory_db_wrap_v1"
         val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val aliasExisted = keyStore.containsAlias(alias)
+        assumeFalse("Skip destructive alias-isolation test when a real app key exists", aliasExisted)
         try {
             check(prefs.edit().putString("iv", android.util.Base64.encodeToString(ByteArray(12), android.util.Base64.NO_WRAP))
                 .putString("ciphertext", android.util.Base64.encodeToString(ByteArray(48), android.util.Base64.NO_WRAP)).commit())
@@ -46,11 +48,6 @@ class MemoryRoomEncryptionInstrumentedTest {
                 }
             }
             check(restore.commit())
-            if (aliasExisted) {
-                // The test never has access to the original secret key bytes; avoid destructive
-                // execution on a test installation where this alias was already provisioned.
-                // CI test installs are isolated, and the test is skipped when an alias exists.
-            }
         }
     }
     @Test
