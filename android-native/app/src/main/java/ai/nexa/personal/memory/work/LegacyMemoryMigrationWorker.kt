@@ -15,6 +15,7 @@ import ai.nexa.personal.memory.room.MemoryTurnEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Copies the legacy SQLite store into Room without modifying or deleting the source DB.
@@ -36,7 +37,7 @@ class LegacyMemoryMigrationWorker(
     }
 
     private suspend fun migrateLegacyDatabase(): Result {
-        val legacyFile = inputData.getString(INPUT_LEGACY_DATABASE_PATH)?.let(::java.io.File)
+        val legacyFile = inputData.getString(INPUT_LEGACY_DATABASE_PATH)?.let(::File)
             ?: applicationContext.getDatabasePath(LEGACY_DATABASE)
         if (!legacyFile.exists()) return Result.success()
 
