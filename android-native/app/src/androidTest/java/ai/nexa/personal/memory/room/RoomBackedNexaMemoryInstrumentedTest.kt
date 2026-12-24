@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,16 +27,29 @@ class RoomBackedNexaMemoryInstrumentedTest {
         assertTrue(memory.recentTurns().any { it.second == "$marker turn" })
         assertEquals("local encrypted fact", memory.fact("$marker-fact"))
         assertTrue(memory.learnedPreferences().any { it.first == "$marker-pref" })
+        memory.rememberAlias("$marker-alias", "contact target")
+        assertEquals("contact target", memory.aliasFor("$marker-alias"))
 
         val indexed = MemoryRoomDatabase.get(context).memoryDao()
             .searchFts("offline", 50)
         assertTrue("Room-backed preference must be searchable through FTS",
             indexed.any { it.title == "$marker-pref" })
 
-        // Remove only this test's rows so the app's existing memory is untouched.
+        // Exercise CRUD and ensure canonical rows and FTS projections stay in sync.
+        assertTrue(memory.updateFact("$marker-fact", "updated encrypted fact"))
+        assertEquals("updated encrypted fact", memory.fact("$marker-fact"))
+        assertTrue(memory.updateLearnedPreference("$marker-pref", "offline only"))
+        assertTrue(memory.deleteFact("$marker-fact"))
+        assertFalse(memory.deleteFact("$marker-fact"))
+        assertTrue(memory.deleteLearnedPreference("$marker-pref"))
+        assertTrue(memory.deleteAlias("$marker-alias"))
+        assertFalse(memory.deleteAlias("$marker-alias"))
+
         val dao = MemoryRoomDatabase.get(context).memoryDao()
-        dao.deleteSearchableDocument("room-fact:" + "$marker-fact".encodeTestKey())
-        dao.deleteSearchableDocument("room-preference:" + "$marker-pref".encodeTestKey())
+        val stale = dao.searchFts("$marker-fact", 20) + dao.searchFts("$marker-pref", 20)
+        assertTrue("Deleted canonical rows must not remain in FTS", stale.isEmpty())
+        memory.clearTurns()
+        assertFalse(memory.recentTurns().any { it.second == "$marker turn" })
     }
 
     private fun String.encodeTestKey() =
