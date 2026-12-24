@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/long-term-memory-room-objectbox-20261223]
   push:
-    branches: [main]
+    branches: [main, feat/sqlcipher-room3-keystore-20261224]
   workflow_dispatch:
     inputs:
       build_debug_apk:
@@ -153,14 +153,14 @@ jobs:
       - name: Assemble API 36 debug APK (explicit owner approval only)
         # One-time owner-approved debug packaging for the current NEXA PR branch.
         # Keep the normal workflow_dispatch boolean gate for all other branches.
-        if: (github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/nexa-voice-glass-ui-followup-20261221')
+        if: (github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true) || ((github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/sqlcipher-room3-keystore-20261224') || (github.event_name == 'push' && github.ref_name == 'feat/sqlcipher-room3-keystore-20261224'))
         working-directory: android-native
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify debug APK exists
-        if: (github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/nexa-voice-glass-ui-followup-20261221')
+        if: (github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true) || ((github.event_name == 'pull_request' || github.event_name == 'push') && github.event.pull_request.head.ref == 'feat/sqlcipher-room3-keystore-20261224')
         run: test -s android-native/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload native debug APK artifact
-        if: (github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/nexa-voice-glass-ui-followup-20261221')
+        if: (github.event_name == 'workflow_dispatch' && inputs.build_debug_apk == true) || ((github.event_name == 'pull_request' || github.event_name == 'push') && github.event.pull_request.head.ref == 'feat/sqlcipher-room3-keystore-20261224')
         uses: actions/upload-artifact@v4
         with:
           name: nexa-native-debug-${{ github.sha }}
