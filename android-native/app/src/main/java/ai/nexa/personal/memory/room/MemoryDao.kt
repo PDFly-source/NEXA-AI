@@ -79,6 +79,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_turns WHERE id = :id LIMIT 1")
     suspend fun turnById(id: Long): MemoryTurnEntity?
 
+    @Query("SELECT * FROM memory_turns WHERE role = :role AND body = :body ORDER BY createdAt DESC LIMIT 1")
+    suspend fun turnByRoleAndBody(role: String, body: String): MemoryTurnEntity?
+
     @Transaction
     suspend fun upsertTurnWithDocument(turn: MemoryTurnEntity, document: MemoryDocumentEntity) {
         upsertTurn(turn)
