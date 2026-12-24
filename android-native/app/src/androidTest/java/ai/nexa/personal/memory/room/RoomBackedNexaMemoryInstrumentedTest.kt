@@ -48,7 +48,12 @@ class RoomBackedNexaMemoryInstrumentedTest {
         val dao = MemoryRoomDatabase.get(context).memoryDao()
         val stale = dao.searchFts(marker, 20)
         assertTrue("Deleted canonical rows must not remain in FTS", stale.isEmpty())
-        memory.clearTurns()
+        val turn = dao.turnByRoleAndBody("owner", "$marker turn")
+        assertTrue("Test turn should still exist before isolated cleanup", turn != null)
+        assertTrue(
+            "Test cleanup must delete only its own turn and FTS projection",
+            dao.deleteTurnWithDocument(requireNotNull(turn).id, "room-turn:owner:" + requireNotNull(turn).id)
+        )
         assertFalse(memory.recentTurns().any { it.second == "$marker turn" })
     }
 
