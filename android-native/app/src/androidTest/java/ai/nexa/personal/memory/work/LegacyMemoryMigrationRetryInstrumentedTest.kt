@@ -56,7 +56,9 @@ class LegacyMemoryMigrationRetryInstrumentedTest {
             }
 
             // A fresh worker instance simulates process recreation before WorkManager retry.
-            val retryWorker = TestListenableWorkerBuilder<LegacyMemoryMigrationWorker>(context).build()
+            val retryWorker = TestListenableWorkerBuilder<LegacyMemoryMigrationWorker>(context)
+                .setInputData(workDataOf(LegacyMemoryMigrationWorker.INPUT_LEGACY_DATABASE_PATH to legacyFile.absolutePath))
+                .build()
             val retryResult = retryWorker.doWork()
             assertTrue("A corrected legacy source must complete migration", retryResult is ListenableWorker.Result.Success)
 
@@ -65,6 +67,10 @@ class LegacyMemoryMigrationRetryInstrumentedTest {
             assertEquals("Only two new canonical rows should have been created", before + 2, dao.documentCount())
             assertTrue("Recovered fact must be searchable after retry", dao.searchFts("recovered", 20).any { it.title == factName })
         } finally {
+            dao.deleteSearchableDocument(turnKey)
+            dao.deleteSearchableDocument(factKey)
+            dao.deleteTurn(turnId)
+            dao.deleteFact(factName)
             legacyFile.delete()
         }
     }
