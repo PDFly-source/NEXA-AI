@@ -38,7 +38,13 @@ class MemoryProcessRecoveryTestService : Service() {
                                 )
                                 dao.turnById(id)?.body == marker
                             }
-                            VERIFY -> dao.turnById(id)?.body == marker
+                            VERIFY -> {
+                                val persisted = dao.turnById(id)
+                                check(persisted?.body == marker) {
+                                    "Fresh process read-back mismatch; id=$id, actual=${persisted?.body}, turns=${dao.turnCount()}"
+                                }
+                                true
+                            }
                             else -> false
                         }
                     }
