@@ -328,7 +328,6 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     val context = LocalContext.current
     val accent = Color(0xFFFF7043)
     var sensitivity by remember { mutableStateOf(NexaPrefs.wakeSensitivity) }
-    var testStarted by remember { mutableStateOf(false) }
     var wakeActionFeedback by remember { mutableStateOf("") }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
     val modelReady = false // Passive wake remains disabled until a verified keyword model is shipped.
@@ -383,16 +382,11 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha=.05f)).padding(12.dp)) {
                 Text("Test Hey NEXA",color=NexaText,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                Text(if(testStarted)"Listener test started — say 'Hey NEXA'." else "Starts the background listener so you can test wake-word detection.",color=NexaMuted,fontSize=11.sp)
+                Text("Passive wake testing is disabled until a verified multilingual keyword model is integrated.",color=NexaMuted,fontSize=11.sp)
                 NexaGlassButton(NexaGlyphKind.MIC,accent,42.dp) {
-                    if(mic && modelReady){
-                        NexaPrefs.heyNexa=true
-                        NexaWakeService.start(context)
-                        testStarted=true
-                        wakeActionFeedback = "Test listener started. Say Hey NEXA."
-                    } else {
-                        wakeActionFeedback = if (!mic) "Grant microphone permission before testing." else "Test unavailable: verified multilingual KWS model is not installed."
-                    }
+                    NexaPrefs.heyNexa = false
+                    NexaWakeService.stop(context)
+                    wakeActionFeedback = "Passive wake testing is disabled. Tap the main microphone button to start a voice session."
                 }
             }
             Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()) {
