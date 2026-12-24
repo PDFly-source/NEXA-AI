@@ -31,7 +31,7 @@ def elf_hash(name: bytes) -> int:
 
 def relabel(so: bytes, abi: str) -> bytes:
     data = bytearray(so)
-    assert data[:4] == b"\\x7fELF" and data[4] == 2 and data[5] == 1, f"{abi}: expected ELF64 little-endian"
+    assert data[:4] == bytes([0x7f]) + b"ELF" and data[4] == 2 and data[5] == 1, f"{abi}: expected ELF64 little-endian"
     section_offset, = struct.unpack_from("<Q", data, 0x28)
     entry_size, section_count = struct.unpack_from("<HH", data, 0x3A)
     sections = [
@@ -51,7 +51,7 @@ def relabel(so: bytes, abi: str) -> bytes:
         for _ in range(auxiliary_count):
             _, _, _, name_offset, next_auxiliary = struct.unpack_from("<IHHII", data, auxiliary_position)
             name_position = string_table_offset + name_offset
-            if data[name_position:name_position + len(OLD) + 1] == OLD + b"\\0":
+            if data[name_position:name_position + len(OLD) + 1] == OLD + bytes([0]):
                 data[name_position:name_position + len(NEW)] = NEW
                 struct.pack_into("<I", data, auxiliary_position, elf_hash(NEW))
                 changed += 1
