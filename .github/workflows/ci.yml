@@ -145,6 +145,12 @@ jobs:
             --output libs/sherpa-onnx-2.0.4.aar
           echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  libs/sherpa-onnx-2.0.4.aar" | sha256sum --check
           test "$(stat -c%s libs/sherpa-onnx-2.0.4.aar)" = "58117176"
+      - name: Build compatible dual-ABI ONNX Runtime AAR
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.28.0/onnxruntime-android-1.28.0.aar" --output /tmp/onnxruntime-android-1.28.0.aar
+          python3 android-native/tools/make_ort_aar.py /tmp/onnxruntime-android-1.28.0.aar
+          test -s android-native/app/libs/onnxruntime-android-1.28.0-nexa.aar
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
