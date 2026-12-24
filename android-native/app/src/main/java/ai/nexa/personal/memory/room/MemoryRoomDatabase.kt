@@ -63,6 +63,11 @@ abstract class MemoryRoomDatabase : RoomDatabase() {
         } catch (_: Exception) {
             encryptionVerified = false
             false
+        } catch (_: LinkageError) {
+            // Missing/incompatible SQLCipher native libraries are a verification failure too.
+            // Do not let an UnsatisfiedLinkError crash the migration worker or bypass this gate.
+            encryptionVerified = false
+            false
         }
 
         fun isEncryptionVerified(): Boolean = encryptionVerified
