@@ -45,6 +45,7 @@ class MemoryRoomEncryptionInstrumentedTest {
                     is Int -> restore.putInt(key, value)
                     is Long -> restore.putLong(key, value)
                     is Float -> restore.putFloat(key, value)
+                    is Set<*> -> restore.putStringSet(key, value.filterIsInstance<String>().toSet())
                 }
             }
             check(restore.commit())
