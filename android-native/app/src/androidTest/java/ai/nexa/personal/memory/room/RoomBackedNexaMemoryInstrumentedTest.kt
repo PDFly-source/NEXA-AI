@@ -49,7 +49,6 @@ class RoomBackedNexaMemoryInstrumentedTest {
         assertTrue(memory.deleteAlias("$marker-alias"))
         assertFalse(memory.deleteAlias("$marker-alias"))
 
-        val dao = MemoryRoomDatabase.get(context).memoryDao()
         val stale = dao.searchFts(marker, 20)
         assertTrue("Deleted canonical rows must not remain in FTS", stale.isEmpty())
         val turn = dao.turnByRoleAndBody("owner", "$marker turn")
