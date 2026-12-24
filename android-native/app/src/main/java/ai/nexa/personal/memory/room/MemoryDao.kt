@@ -149,8 +149,11 @@ interface MemoryDao {
         return true
     }
 
-    @Query("SELECT id FROM memory_documents WHERE sourceKey LIKE 'room-turn:%'")
+    @Query("SELECT id FROM memory_documents WHERE kind = 'turn'")
     suspend fun turnDocumentIds(): List<Long>
+
+    @Query("SELECT sourceKey FROM memory_documents")
+    suspend fun allDocumentSourceKeys(): List<String>
 
     @Transaction
     suspend fun clearAllTurnsAndSearchProjection() {
