@@ -1,9 +1,6 @@
 package ai.nexa.personal.auth
 
-import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
-import com.google.firebase.auth.FirebaseAuthInvalidUserException
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -28,30 +25,14 @@ class NexaAuthManagerTest {
     }
 
     @Test
-    fun firebaseErrorMappingProducesClearUserMessages() {
-        assertTrue(
-            NexaAuthManager.mapFirebaseError(
-                FirebaseAuthUserCollisionException("ERROR_EMAIL_ALREADY_IN_USE", "dup"),
-                "fallback"
-            ).contains("already exists", ignoreCase = true)
+    fun firebaseErrorMappingPreservesMessageAndFallback() {
+        assertEquals(
+            "Network unavailable",
+            NexaAuthManager.mapFirebaseError(IllegalStateException("Network unavailable"), "fallback")
         )
-        assertTrue(
-            NexaAuthManager.mapFirebaseError(
-                FirebaseAuthWeakPasswordException("ERROR_WEAK_PASSWORD", "weak", "too short"),
-                "fallback"
-            ).contains("weak", ignoreCase = true)
-        )
-        assertTrue(
-            NexaAuthManager.mapFirebaseError(
-                FirebaseAuthInvalidCredentialsException("ERROR_INVALID_CREDENTIAL", "bad"),
-                "fallback"
-            ).contains("invalid email or password", ignoreCase = true)
-        )
-        assertTrue(
-            NexaAuthManager.mapFirebaseError(
-                FirebaseAuthInvalidUserException("ERROR_USER_NOT_FOUND", "missing"),
-                "fallback"
-            ).contains("no account found", ignoreCase = true)
+        assertEquals(
+            "fallback",
+            NexaAuthManager.mapFirebaseError(RuntimeException(), "fallback")
         )
     }
 

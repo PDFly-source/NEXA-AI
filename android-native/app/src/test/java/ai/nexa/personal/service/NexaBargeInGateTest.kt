@@ -12,7 +12,7 @@ class NexaBargeInGateTest {
 
     @Test fun rejectsShortSpeakerEchoAndRequiresSustainedSpeech() {
         val gate = NexaBargeInGate()
-        repeat(11) { assertFalse(gate.accept(0.90f, 1_200L)) }
+        repeat(13) { assertFalse(gate.accept(0.90f, 1_200L)) }
         assertTrue(gate.accept(0.90f, 1_220L))
     }
 
@@ -20,7 +20,7 @@ class NexaBargeInGateTest {
         val gate = NexaBargeInGate()
         repeat(6) { assertFalse(gate.accept(0.90f, 1_200L)) }
         assertFalse(gate.accept(0.10f, 1_220L))
-        repeat(11) { assertFalse(gate.accept(0.90f, 1_240L)) }
+        repeat(13) { assertFalse(gate.accept(0.90f, 1_240L)) }
         assertTrue(gate.accept(0.90f, 1_460L))
     }
 
@@ -32,8 +32,8 @@ class NexaBargeInGateTest {
 
     @Test fun resetsAfterAcceptedInterruption() {
         val gate = NexaBargeInGate()
-        repeat(12) { gate.accept(0.90f, 1_200L + it * 20L) }
-        repeat(11) { assertFalse(gate.accept(0.90f, 1_500L + it * 20L)) }
-        assertTrue(gate.accept(0.90f, 1_720L))
+        repeat(14) { gate.accept(0.90f, 1_200L + it * 20L) }
+        repeat(13) { assertFalse(gate.accept(0.90f, 1_500L + it * 20L)) }
+        assertTrue(gate.accept(0.90f, 1_760L))
     }
 }
