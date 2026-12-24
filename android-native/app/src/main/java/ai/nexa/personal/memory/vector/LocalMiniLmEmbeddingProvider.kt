@@ -140,8 +140,11 @@ class LocalMiniLmEmbeddingProvider private constructor(
                 vocab[token] = vocabJson.getInt(token)
             }
             val tokenizer = MiniLmWordPieceTokenizer(vocab, MAX_TOKENS)
+            // Initialize ORT's native runtime before constructing SessionOptions.
+            // Android's Java wrapper loads the native library through OrtEnvironment.
+            val environment = OrtEnvironment.getEnvironment()
             val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
-            val session = OrtEnvironment.getEnvironment().createSession(model.absolutePath, options)
+            val session = environment.createSession(model.absolutePath, options)
             check(session.inputNames.contains("input_ids") && session.inputNames.contains("attention_mask")) {
                 "Pinned MiniLM model inputs do not match the tokenizer adapter"
             }
