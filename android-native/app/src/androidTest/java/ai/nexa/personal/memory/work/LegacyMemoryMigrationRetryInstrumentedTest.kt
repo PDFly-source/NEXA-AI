@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
 import ai.nexa.personal.memory.room.MemoryRoomDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -23,7 +24,7 @@ class LegacyMemoryMigrationRetryInstrumentedTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue("SQLCipher Room must be verified before migration", MemoryRoomDatabase.verifyEncryptedOpen(context))
         val dao = MemoryRoomDatabase.get(context).memoryDao()
-        val legacyFile = context.getDatabasePath("nexa-memory.db")
+        val legacyFile = File(context.cacheDir, "legacy-retry-${UUID.randomUUID()}.db")
         val turnId = System.currentTimeMillis()
         val turnKey = LegacyMemorySourceKey.turn(turnId)
         val factName = "retry-${UUID.randomUUID()}"
@@ -42,9 +43,11 @@ class LegacyMemoryMigrationRetryInstrumentedTest {
         }
 
         try {
-            val firstWorker = TestListenableWorkerBuilder<LegacyMemoryMigrationWorker>(context).build()
+            val firstWorker = TestListenableWorkerBuilder<LegacyMemoryMigrationWorker>(context)
+                .setInputData(workDataOf(LegacyMemoryMigrationWorker.INPUT_LEGACY_DATABASE_PATH to legacyFile.absolutePath))
+                .build()
             val firstResult = firstWorker.doWork()
-            assertEquals("A recoverable mid-copy failure must request WorkManager retry", ListenableWorker.Result.retry(), firstResult)
+            assertTrue("A recoverable mid-copy failure must request WorkManager retry", firstResult is ListenableWorker.Result.Retry)
             assertNotNull("Rows copied before failure remain safely persisted", dao.documentsBySourceKeys(listOf(turnKey)).singleOrNull())
 
             SQLiteDatabase.openDatabase(legacyFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { legacy ->
@@ -55,7 +58,7 @@ class LegacyMemoryMigrationRetryInstrumentedTest {
             // A fresh worker instance simulates process recreation before WorkManager retry.
             val retryWorker = TestListenableWorkerBuilder<LegacyMemoryMigrationWorker>(context).build()
             val retryResult = retryWorker.doWork()
-            assertEquals(ListenableWorker.Result.success(), retryResult)
+            assertTrue("A corrected legacy source must complete migration", retryResult is ListenableWorker.Result.Success)
 
             val migrated = dao.documentsBySourceKeys(listOf(turnKey, factKey))
             assertEquals("Retry must leave exactly one canonical row per source key", 2, migrated.size)
