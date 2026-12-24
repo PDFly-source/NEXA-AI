@@ -18,9 +18,8 @@ class RoomBackedNexaMemory(context: Context) {
         if (text.isEmpty()) return@withContext
         val now = System.currentTimeMillis()
         val id = nextTurnId(now)
-        dao.upsertTurn(MemoryTurnEntity(id, role, text, now))
-        // Turns remain canonical in memory_turns; this document is an independent search projection.
-        dao.upsertSearchableDocument(
+        dao.upsertTurnWithDocument(
+            MemoryTurnEntity(id, role, text, now),
             MemoryDocumentEntity(sourceKey = turnSourceKey(role, id), kind = "turn", title = role, body = text, updatedAt = now)
         )
     }
@@ -112,18 +111,11 @@ class RoomBackedNexaMemory(context: Context) {
     suspend fun turnCount(): Int = dao.turnCount()
 
     suspend fun clearTurns() {
-        val turns = dao.recentTurns(MAX_TURNS)
-        turns.forEach { turn ->
-            dao.deleteSearchableDocument(turnSourceKey(turn.role, turn.id))
-            dao.deleteTurn(turn.id)
-        }
+        dao.clearAllTurnsAndSearchProjection()
     }
 
     suspend fun clearAll() {
-        clearTurns()
-        factsList().forEach { deleteFact(it.first) }
-        learnedPreferences().forEach { deleteLearnedPreference(it.first) }
-        dao.aliases().forEach { deleteAlias(it.name) }
+        dao.clearAllMemory()
     }
 
     suspend fun contextBlock(limit: Int = CONTEXT_TURNS): String {
