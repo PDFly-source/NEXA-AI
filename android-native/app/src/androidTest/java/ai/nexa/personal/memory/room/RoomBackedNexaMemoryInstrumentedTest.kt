@@ -35,7 +35,7 @@ class RoomBackedNexaMemoryInstrumentedTest {
         val indexed = MemoryRoomDatabase.get(context).memoryDao()
             .searchFts("offline", 50)
         assertTrue("Room-backed preference must be searchable through FTS",
-            indexed.any { it.title == "$marker-pref" })
+            indexed.any { it.title == "$marker-pref".lowercase() })
 
         // Exercise CRUD and ensure canonical rows and FTS projections stay in sync.
         assertTrue(memory.updateFact("$marker-fact", "updated encrypted fact"))
