@@ -55,9 +55,8 @@ class LocalMiniLmEmbeddingProvider private constructor(
             session.run(inputs).use { result ->
                 val outputName = session.outputNames.firstOrNull()
                     ?: error("MiniLM model has no output tensor")
-                val outputValue = result.get(outputName).orElseThrow {
-                    IllegalStateException("MiniLM output '$outputName' is missing")
-                }
+                val outputValue = result.get(outputName).orElse(null)
+                    ?: error("MiniLM output '$outputName' is missing")
                 val output = outputValue as? OnnxTensor
                     ?: error("MiniLM output '$outputName' is not a tensor")
                 val shape = output.info.shape
