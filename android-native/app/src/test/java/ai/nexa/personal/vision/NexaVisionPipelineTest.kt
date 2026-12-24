@@ -82,4 +82,39 @@ class NexaVisionPipelineTest {
         val sorted = PaddleOcrEngine.sortReadingOrder(blocks)
         assertEquals(listOf("Left1", "Right1", "Line2"), sorted.map { it.text })
     }
+
+    @Test
+    fun offlineCacheValidatesSha256AndRejectsCorruptFiles() {
+        val tempDir = java.nio.file.Files.createTempDirectory("nexa-vision-test").toFile()
+        try {
+            val store = NexaVisionModelStore(tempDir)
+            val payload = "efficientdet-lite0-test-payload".toByteArray()
+            val expectedSha = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(payload)
+                .joinToString("") { "%02x".format(it) }
+            val spec = VisionModelSpec(
+                id = "test-efficientdet",
+                fileName = "efficientdet_lite0.tflite",
+                url = "https://127.0.0.1:1/unreachable.tflite",
+                sha256 = expectedSha,
+                license = "Apache-2.0",
+                expectedBytes = payload.size.toLong()
+            )
+            // Missing file -> null
+            assertNull(store.verifiedFile(spec))
+
+            // Corrupt file -> rejected
+            val target = java.io.File(tempDir, spec.fileName)
+            target.writeBytes("corrupted-bytes".toByteArray())
+            assertNull(store.verifiedFile(spec))
+
+            // Valid SHA-256 file -> persisted offline & returned without network
+            target.writeBytes(payload)
+            val cached = store.verifiedFile(spec)
+            assertNotNull(cached)
+            assertEquals(target.absolutePath, cached!!.absolutePath)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

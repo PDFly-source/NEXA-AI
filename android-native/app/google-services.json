@@ -12,7 +12,12 @@
           "package_name": "ai.nexa.personal"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "992799079447-cjko1d93plc3ohqcrhcvrvptot7349hs.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCSGHJ3oICr5xyzfTEtlXVHnGkKUpr00J4"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "992799079447-cjko1d93plc3ohqcrhcvrvptot7349hs.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
