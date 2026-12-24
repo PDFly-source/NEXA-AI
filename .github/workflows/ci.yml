@@ -164,30 +164,14 @@ jobs:
           cores: 4
           ram-size: 2048M
           heap-size: 512M
-          emulator-boot-timeout: 420
+          emulator-boot-timeout: 600
           disable-animations: true
           # Keep the runner's reusable AVD data; avoid expensive wipe/snapshot operations.
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           working-directory: android-native
-          script: |
-            set -euo pipefail
-            echo 'Waiting for Android system providers to become available...'
-            ready=false
-            for attempt in $(seq 1 90); do
-              if adb shell settings get global device_provisioned 2>/dev/null | grep -qx '1'; then
-                ready=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$ready" != true ]; then
-              echo 'Android settings provider did not become ready within 180 seconds.'
-              adb shell getprop sys.boot_completed || true
-              adb logcat -d -t 1500 -s AndroidRuntime:E SystemServer:E ActivityManager:E || true
-              exit 1
-            fi
-            echo 'Android settings provider is ready; running instrumentation suite.'
-            gradle --no-daemon :app:connectedDebugAndroidTest
+          # The runner already waits for sys.boot_completed. Keep this a single shell
+          # command: its script input is executed as separate sh invocations per line.
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
         env:
           # GitHub hosted Linux runners may lack KVM; explicitly allow QEMU TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
