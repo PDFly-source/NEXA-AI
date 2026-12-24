@@ -81,7 +81,8 @@ class LegacyMemoryMigrationRetryInstrumentedTest {
                 .build()
             val firstResult = firstWorker.doWork()
             assertTrue("A recoverable mid-copy failure must request WorkManager retry", firstResult is ListenableWorker.Result.Retry)
-            assertNotNull("Rows copied before failure remain safely persisted", dao.documentsBySourceKeys(listOf(turnKey)).singleOrNull())
+            assertTrue("Failed migration transaction must roll back every copied row", dao.documentsBySourceKeys(listOf(turnKey, factKey)).isEmpty())
+            assertEquals("Rollback must restore the original document count", before, dao.documentCount())
 
             SQLiteDatabase.openDatabase(legacyFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { legacy ->
                 legacy.execSQL("ALTER TABLE facts ADD COLUMN body TEXT NOT NULL DEFAULT ''")
