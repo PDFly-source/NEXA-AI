@@ -28,6 +28,8 @@ class MemoryActualProcessDeathInstrumentedTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val markerId = System.currentTimeMillis()
         val marker = "actual-process-death-${UUID.randomUUID()}"
+        val serviceIntent = Intent(context, MemoryProcessRecoveryTestService::class.java)
+        context.startService(serviceIntent)
         val first = bind(context)
         try {
             assertTrue("First process must persist encrypted row", request(first, MemoryProcessRecoveryTestService.WRITE, markerId, marker))
@@ -57,6 +59,7 @@ class MemoryActualProcessDeathInstrumentedTest {
             }
         } finally {
             runCatching { first.connection?.let { context.unbindService(it) } }
+            runCatching { context.stopService(serviceIntent) }
         }
     }
 
