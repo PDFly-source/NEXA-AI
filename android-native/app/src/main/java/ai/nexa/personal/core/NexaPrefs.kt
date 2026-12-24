@@ -260,6 +260,14 @@ object NexaPrefs {
         get() = p().getString("auth_email", "").orEmpty()
         set(value) = p().edit().putString("auth_email", value.trim()).apply()
 
+    var cloudSyncEnabled: Boolean
+        get() = p().getBoolean("cloud_sync_enabled", false)
+        set(value) = p().edit().putBoolean("cloud_sync_enabled", value).apply()
+
+    var lastCloudSyncAt: Long
+        get() = p().getLong("last_cloud_sync_at", 0L)
+        set(value) = p().edit().putLong("last_cloud_sync_at", value).apply()
+
     fun clearKey() {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()

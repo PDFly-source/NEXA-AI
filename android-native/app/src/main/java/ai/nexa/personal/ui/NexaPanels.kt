@@ -1306,6 +1306,63 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                             }
                         }
                     }
+                    if (signedIn && fbUser != null) {
+                        var syncEnabled by remember { mutableStateOf(NexaPrefs.cloudSyncEnabled) }
+                        var syncBusy by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (syncEnabled) "Cloud Sync: On (settings only)" else "Cloud Sync: Off (local-only)",
+                                color = NexaText,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                if (syncEnabled) "Turn Off" else "Enable",
+                                color = authAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable(enabled = !syncBusy) {
+                                    syncEnabled = !syncEnabled
+                                    NexaPrefs.cloudSyncEnabled = syncEnabled
+                                    if (!syncEnabled) {
+                                        authCardStatus = "Cloud sync disabled. Private memory remains local."
+                                    }
+                                }
+                            )
+                        }
+                        if (syncEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .nexaGlassRow(authAccent, selected = true, radius = 12.dp)
+                                    .clickable(enabled = !syncBusy) {
+                                        syncBusy = true
+                                        authCardStatus = "Syncing settings to Cloud Firestore…"
+                                        scope.launch {
+                                            val res = ai.nexa.personal.auth.NexaFirestoreSync.syncNow(context)
+                                            authCardStatus = when (res) {
+                                                is ai.nexa.personal.auth.SyncResult.Success -> res.message
+                                                is ai.nexa.personal.auth.SyncResult.OfflineOrDisabled -> res.message
+                                                is ai.nexa.personal.auth.SyncResult.Error -> "Sync failed (retry): ${res.message}"
+                                            }
+                                            syncBusy = false
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    if (syncBusy) "Syncing…" else "Sync Settings Now",
+                                    color = NexaText,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                     if (authCardStatus.isNotBlank()) {
                         Text(authCardStatus, color = NexaMuted, fontSize = 11.sp)
                     }
@@ -1962,11 +2019,11 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
     var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     val visionStore = remember(context) { ai.nexa.personal.vision.NexaVisionModelStore(context) }
     var visionMode by remember { mutableStateOf("yolo") } // "yolo" | "ocr" | "auto"
-    var yoloReady by remember { mutableStateOf(visionStore.isYolo26nReady()) }
+    var yoloReady by remember { mutableStateOf(visionStore.isObjectDetectorReady()) }
     var ocrReady by remember { mutableStateOf(visionStore.isOcrReady()) }
     var downloadProgress by remember { mutableStateOf(0) }
     var liveBoxes by remember { mutableStateOf<List<ai.nexa.personal.vision.DetectedObjectBox>>(emptyList()) }
-    var visionStatus by remember { mutableStateOf("Preparing on-device YOLO26n LiteRT vision…") }
+    var visionStatus by remember { mutableStateOf("Preparing on-device EfficientDet-Lite0 MediaPipe vision…") }
     var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
     var photoBoxes by remember { mutableStateOf<List<ai.nexa.personal.vision.DetectedObjectBox>>(emptyList()) }
     var ocrResult by remember { mutableStateOf<ai.nexa.personal.vision.OcrResult?>(null) }
@@ -1979,7 +2036,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
         photoAnswer = ""
         photoBoxes = emptyList()
         ocrResult = null
-        visionStatus = if (bitmap == null) "No photo captured." else "Photo ready for YOLO26n / PaddleOCR or NEXA Q&A."
+        visionStatus = if (bitmap == null) "No photo captured." else "Photo ready for EfficientDet-Lite0 / PaddleOCR or NEXA Q&A."
     }
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -2017,7 +2074,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Choice("Objects (YOLO26n)", visionMode == "yolo") { visionMode = "yolo" }
+            Choice("Objects (EfficientDet)", visionMode == "yolo") { visionMode = "yolo" }
             Choice("Receipt / OCR", visionMode == "ocr") { visionMode = "ocr" }
             Choice("Auto", visionMode == "auto") { visionMode = "auto" }
         }
@@ -2026,7 +2083,7 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!yoloReady) {
                     Text(
-                        "Get YOLO26n LiteRT (9.8MB)",
+                        "Get EfficientDet-Lite0 (4.4MB)",
                         color = accent, fontSize = 11.sp,
                         modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
                             .clickable(enabled = !photoBusy) {
@@ -2034,17 +2091,17 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                                 downloadProgress = 5
                                 photoScope.launch {
                                     val res = withContext(Dispatchers.IO) {
-                                        visionStore.ensureYolo26n { pct, msg ->
+                                        visionStore.ensureObjectDetector { pct, msg ->
                                             photoScope.launch(Dispatchers.Main) {
                                                 downloadProgress = pct
                                                 visionStatus = msg
                                             }
                                         }
                                     }
-                                    yoloReady = visionStore.isYolo26nReady()
+                                    yoloReady = visionStore.isObjectDetectorReady()
                                     visionStatus = res.fold(
-                                        { "YOLO26n LiteRT verified (AGPL-3.0 / Enterprise)." },
-                                        { "YOLO26n download failed: ${it.message}" }
+                                        { "EfficientDet-Lite0 INT8 verified (Apache-2.0)." },
+                                        { "EfficientDet-Lite0 download failed: ${it.message}" }
                                     )
                                     photoBusy = false
                                 }
@@ -2103,8 +2160,8 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
             }
             val yoloDetector = remember(yoloReady) {
                 if (yoloReady) {
-                    visionStore.verifiedFile(ai.nexa.personal.vision.NexaVisionModelStore.YOLO26N_LITERT)
-                        ?.let { runCatching { ai.nexa.personal.vision.Yolo26nLiteRtDetector(it, context) }.getOrNull() }
+                    visionStore.verifiedFile(ai.nexa.personal.vision.NexaVisionModelStore.EFFICIENTDET_LITE0_INT8)
+                        ?.let { runCatching { ai.nexa.personal.vision.EfficientDetMediaPipeDetector(it, context) }.getOrNull() }
                 } else null
             }
             DisposableEffect(yoloDetector) {
@@ -2145,18 +2202,25 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                                         imageProxy.close()
                                         return@setAnalyzer
                                     }
-                                    val activeYolo = yoloDetector
-                                    if (activeYolo != null && (visionMode == "yolo" || visionMode == "auto")) {
+                                    val activeDetector = yoloDetector
+                                    if (activeDetector != null && (visionMode == "yolo" || visionMode == "auto")) {
                                         try {
-                                            val bmp = imageProxy.toBitmap()
-                                            val boxes = activeYolo.detect(bmp)
-                                            bmp.recycle()
+                                            val rawBmp = imageProxy.toBitmap()
+                                            val rot = imageProxy.imageInfo.rotationDegrees
+                                            val bmp = if (rot != 0) {
+                                                val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }
+                                                Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true).also {
+                                                    if (it !== rawBmp && !rawBmp.isRecycled) rawBmp.recycle()
+                                                }
+                                            } else rawBmp
+                                            val boxes = activeDetector.detect(bmp)
+                                            if (!bmp.isRecycled) bmp.recycle()
                                             if (!cameraDisposed.get()) {
                                                 liveBoxes = boxes
-                                                visionStatus = if (boxes.isEmpty()) "YOLO26n (${activeYolo.backendName}): scanning…" else boxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }.take(110)
+                                                visionStatus = if (boxes.isEmpty()) "EfficientDet-Lite0 (${activeDetector.backendName}): scanning…" else boxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }.take(110)
                                             }
                                         } catch (e: Exception) {
-                                            if (!cameraDisposed.get()) visionStatus = "YOLO26n error: ${e.localizedMessage}"
+                                            if (!cameraDisposed.get()) visionStatus = "EfficientDet error: ${e.localizedMessage}"
                                         } finally {
                                             imageProxy.close()
                                         }
@@ -2276,11 +2340,11 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                                 photoScope.launch {
                                     val res = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            val model = visionStore.ensureYolo26n { _, msg -> visionStatus = msg }.getOrThrow()
-                                            ai.nexa.personal.vision.Yolo26nLiteRtDetector(model, context).use { it.detect(bitmap) }
+                                            val model = visionStore.ensureObjectDetector { _, msg -> visionStatus = msg }.getOrThrow()
+                                            ai.nexa.personal.vision.EfficientDetMediaPipeDetector(model, context).use { it.detect(bitmap) }
                                         }
                                     }
-                                    yoloReady = visionStore.isYolo26nReady()
+                                    yoloReady = visionStore.isObjectDetectorReady()
                                     res.fold(
                                         onSuccess = { boxes ->
                                             photoBoxes = boxes

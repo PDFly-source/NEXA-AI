@@ -18,20 +18,19 @@ data class VisionModelSpec(
 )
 
 /**
- * Verified offline-first model store for Ultralytics YOLO26n LiteRT (.tflite)
+ * Verified offline-first model store for Google MediaPipe EfficientDet-Lite0 INT8 (.tflite)
  * and Apache-2.0 PaddleOCRv4 (document & receipt OCR).
  *
  * Supports HTTP Range resume, progress reporting, SHA-256 verification, and local caching.
  *
- * Licensing note:
- * - Ultralytics YOLO26n is distributed under AGPL-3.0 / Ultralytics Enterprise License
- *   (exporting to LiteRT .tflite does NOT change the model's AGPL-3.0 / Enterprise terms).
- * - Google LiteRT runtime and PaddleOCRv4 are Apache-2.0.
+ * Licensing:
+ * - Google MediaPipe EfficientDet-Lite0 INT8 (.tflite) is Apache-2.0 (COCO annotations CC BY 4.0).
+ * - MediaPipe Tasks Vision runtime and PaddleOCRv4 are Apache-2.0.
  */
 class NexaVisionModelStore(private val root: File) {
     constructor(context: Context) : this(File(context.applicationContext.filesDir, "models/vision"))
 
-    fun isYolo26nReady(): Boolean = verifiedFile(YOLO26N_LITERT) != null
+    fun isObjectDetectorReady(): Boolean = verifiedFile(EFFICIENTDET_LITE0_INT8) != null
 
     fun isOcrReady(): Boolean =
         verifiedFile(PPOCR_DET) != null &&
@@ -45,8 +44,8 @@ class NexaVisionModelStore(private val root: File) {
     }
 
     @Synchronized
-    fun ensureYolo26n(onProgress: (percent: Int, message: String) -> Unit = { _, _ -> }): Result<File> =
-        ensureSpec(YOLO26N_LITERT, onProgress)
+    fun ensureObjectDetector(onProgress: (percent: Int, message: String) -> Unit = { _, _ -> }): Result<File> =
+        ensureSpec(EFFICIENTDET_LITE0_INT8, onProgress)
 
     @Synchronized
     fun ensureOcr(onProgress: (percent: Int, message: String) -> Unit = { _, _ -> }): Result<Triple<File, File, File>> = runCatching {
@@ -123,13 +122,13 @@ class NexaVisionModelStore(private val root: File) {
     }
 
     companion object {
-        val YOLO26N_LITERT = VisionModelSpec(
-            id = "yolo26n-litert",
-            fileName = "yolo26n.tflite",
-            url = "https://huggingface.co/opencv/opencv_contribution/resolve/main/yolo26n/yolo26n.tflite",
-            sha256 = "73cfa2b590580be36c3d0b4f606fca9459dc1399e626e9104d9e45ab601d91ff",
-            license = "AGPL-3.0 / Ultralytics Enterprise",
-            expectedBytes = 10_274_278L
+        val EFFICIENTDET_LITE0_INT8 = VisionModelSpec(
+            id = "efficientdet-lite0-int8",
+            fileName = "efficientdet_lite0.tflite",
+            url = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite",
+            sha256 = "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb",
+            license = "Apache-2.0",
+            expectedBytes = 4_602_795L
         )
         val PPOCR_DET = VisionModelSpec(
             id = "ch_PP-OCRv4_det",

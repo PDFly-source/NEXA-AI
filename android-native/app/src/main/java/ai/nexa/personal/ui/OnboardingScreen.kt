@@ -163,7 +163,7 @@ fun OnboardingScreen(
                         Spacer(Modifier.height(14.dp))
                         val features = listOf(
                             "Talk your way" to "English, Hindi or Assamese. Just speak, NEXA answers by voice.",
-                            "Show NEXA anything" to "Use YOLO26n LiteRT camera vision or PaddleOCR receipts and ask what it sees.",
+                            "Show NEXA anything" to "Use EfficientDet-Lite0 MediaPipe vision or PaddleOCR receipts and ask what it sees.",
                             "Hands-free phone control" to "Open apps, call, torch, brightness and volume by voice.",
                             "Search, maps and music" to "Find things, weather, news, directions and play songs.",
                             "Remembers you" to "Encrypted local SQLCipher memory for your name, notes and reminders.",
@@ -210,7 +210,7 @@ fun OnboardingScreen(
                         val points = listOf(
                             "Local-first encrypted Room + SQLCipher memory with Android Keystore AES-256-GCM.",
                             "Microphone and camera activate only with your permission and intent.",
-                            "Offline voice, wake-word, YOLO26n LiteRT vision, and PaddleOCR run on-device.",
+                            "Offline voice, wake-word, EfficientDet-Lite0 MediaPipe vision, and PaddleOCR run on-device.",
                             "No ads. We never sell your personal data."
                         )
                         Column(

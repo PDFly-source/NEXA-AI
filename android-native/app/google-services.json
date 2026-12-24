@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "992799079447",
+    "project_id": "nexa-ai-c0954",
+    "storage_bucket": "nexa-ai-c0954.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:992799079447:android:793272eed999f203633052",
+        "android_client_info": {
+          "package_name": "ai.nexa.personal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSGHJ3oICr5xyzfTEtlXVHnGkKUpr00J4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
