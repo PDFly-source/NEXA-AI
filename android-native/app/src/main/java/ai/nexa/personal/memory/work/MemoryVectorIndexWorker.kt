@@ -19,8 +19,12 @@ class MemoryVectorIndexWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val provider = MemoryEmbeddingRegistry.provider
-            ?: return@withContext Result.failure(workDataOf("reason" to "No local embedding model installed"))
+        val provider = try {
+            MemoryEmbeddingRegistry.provider ?: ai.nexa.personal.memory.vector.LocalMiniLmEmbeddingProvider.getOrLoad(applicationContext)
+        } catch (error: Exception) {
+            Log.e(TAG, "Pinned local MiniLM model could not be prepared", error)
+            return@withContext Result.retry()
+        }
         if (provider.dimensions != MemoryVectorStore.EMBEDDING_DIMENSIONS) {
             return@withContext Result.failure(workDataOf("reason" to "Embedding dimensions mismatch"))
         }
