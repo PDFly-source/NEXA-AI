@@ -15,9 +15,9 @@ class MemoryProcessRecoveryTestService : Service() {
     private val messenger by lazy {
         Messenger(Handler(Looper.getMainLooper()) { message ->
             val replyTo = message.replyTo
-            val data = message.data
-            val id = data.getLong("turn_id")
-            val marker = data.getString("marker").orEmpty()
+            val payload = message.data
+            val id = payload.getLong("turn_id")
+            val marker = payload.getString("marker").orEmpty()
             Thread {
                 val result = runCatching {
                     runBlocking {
