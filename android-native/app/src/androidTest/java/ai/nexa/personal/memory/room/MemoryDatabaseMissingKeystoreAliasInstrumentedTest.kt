@@ -1,7 +1,6 @@
 package ai.nexa.personal.memory.room
 
 import android.content.Context
-import android.security.keystore.KeyStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -22,7 +21,6 @@ class MemoryDatabaseMissingKeystoreAliasInstrumentedTest {
         val prefsName = "nexa_test_envelope_${UUID.randomUUID()}"
         val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val database = File(context.cacheDir, "keystore-loss-${UUID.randomUUID()}.db")
-        database.writeBytes(byteArrayOf(1, 2, 3, 4))
         val keyStore = JavaKeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
         try {
@@ -32,6 +30,7 @@ class MemoryDatabaseMissingKeystoreAliasInstrumentedTest {
             val originalCiphertext = prefs.getString("ciphertext", null)
             assertNotNull(originalIv)
             assertNotNull(originalCiphertext)
+            database.writeBytes(byteArrayOf(1, 2, 3, 4))
 
             keyStore.deleteEntry(alias)
 
