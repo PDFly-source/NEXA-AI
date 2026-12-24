@@ -32,7 +32,8 @@ class MemoryActualProcessDeathInstrumentedTest {
         context.startService(serviceIntent)
         val first = bind(context)
         try {
-            assertTrue("First process must persist encrypted row", request(first, MemoryProcessRecoveryTestService.WRITE, markerId, marker))
+            val write = request(first, MemoryProcessRecoveryTestService.WRITE, markerId, marker)
+        assertTrue("First process must persist encrypted row: ${write.error}", write.ok)
             val oldPid = first.pid
             unbind(context, first)
 
@@ -53,7 +54,8 @@ class MemoryActualProcessDeathInstrumentedTest {
             val second = bind(context)
             try {
                 assertNotEquals("OS must start a fresh process", oldPid, second.pid)
-                assertTrue("Fresh process must decrypt and read the committed row", request(second, MemoryProcessRecoveryTestService.VERIFY, markerId, marker))
+                val verify = request(second, MemoryProcessRecoveryTestService.VERIFY, markerId, marker)
+                assertTrue("Fresh process must decrypt and read the committed row: ${verify.error}", verify.ok)
             } finally {
                 unbind(context, second)
             }
@@ -94,11 +96,15 @@ class MemoryActualProcessDeathInstrumentedTest {
         return Bound(messenger, pidRef.get(), connection)
     }
 
-    private fun request(bound: Bound, what: Int, id: Long, marker: String): Boolean {
+    private data class RequestResult(val ok: Boolean, val error: String)
+
+    private fun request(bound: Bound, what: Int, id: Long, marker: String): RequestResult {
         val latch = CountDownLatch(1)
         val ok = AtomicReference(false)
+        val error = AtomicReference("Timed out waiting for database process response")
         val reply = Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
             ok.set(message.data.getBoolean("ok"))
+            error.set(message.data.getString("error").orEmpty())
             latch.countDown()
             true
         })
@@ -106,7 +112,8 @@ class MemoryActualProcessDeathInstrumentedTest {
             replyTo = reply
             data = Bundle().apply { putLong("turn_id", id); putString("marker", marker) }
         })
-        return latch.await(if (what == MemoryProcessRecoveryTestService.WRITE) 30 else 8, TimeUnit.SECONDS) && ok.get()
+        val completed = latch.await(if (what == MemoryProcessRecoveryTestService.WRITE) 30 else 8, TimeUnit.SECONDS)
+        return RequestResult(completed && ok.get(), error.get())
     }
 
     private fun unbind(context: Context, bound: Bound) {
