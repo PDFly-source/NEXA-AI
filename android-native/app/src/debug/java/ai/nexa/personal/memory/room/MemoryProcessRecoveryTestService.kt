@@ -36,7 +36,11 @@ class MemoryProcessRecoveryTestService : Service() {
                                         updatedAt = id
                                     )
                                 )
-                                dao.turnById(id)?.body == marker
+                                val persisted = dao.turnById(id)
+                                check(persisted?.body == marker) {
+                                    "Room write read-back mismatch; id=$id, actual=${persisted?.body}, turns=${dao.turnCount()}"
+                                }
+                                true
                             }
                             VERIFY -> {
                                 val persisted = dao.turnById(id)

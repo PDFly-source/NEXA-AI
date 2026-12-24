@@ -33,7 +33,7 @@ class MemoryActualProcessDeathInstrumentedTest {
         val first = bind(context)
         try {
             val write = request(first, MemoryProcessRecoveryTestService.WRITE, markerId, marker)
-        assertTrue("First process must persist encrypted row: ${write.error}", write.ok)
+            assertTrue("First process must persist encrypted row: ${write.error}", write.ok)
             val oldPid = first.pid
             unbind(context, first)
 
