@@ -1,6 +1,8 @@
 package ai.nexa.personal.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
@@ -52,6 +54,8 @@ import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.ai.NexaRemoteConfig
 import ai.nexa.personal.ai.NexaOllamaClient
 import ai.nexa.personal.ai.NexaLocalModelStore
+import ai.nexa.personal.ai.NexaModelCatalogue
+import ai.nexa.personal.ai.NexaModelDownloader
 import ai.nexa.personal.ai.NexaLocalModelRuntimeManager
 import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.audio.NexaTts
@@ -1342,6 +1346,9 @@ private fun NexaLocalModelManagerPanel() {
     var enabled by remember { mutableStateOf(NexaLocalModelRuntimeManager.isEnabled(context)) }
     var status by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
+    var installingId by remember { mutableStateOf("") }
+    var installProgress by remember { mutableStateOf(0) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !importing) {
@@ -1369,6 +1376,68 @@ private fun NexaLocalModelManagerPanel() {
             Text(if (importing) "Importing model…" else "Import GGUF model", color = NexaText, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(8.dp))
+        Label("Download on this phone")
+        Text(
+            "Sizes and SHA-256 come from the publisher. NEXA verifies the GGUF header, the exact size and the digest before the model can be used.",
+            color = NexaMuted, fontSize = 10.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        NexaModelCatalogue.models.forEach { descriptor ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(descriptor.displayName, color = NexaText, fontSize = 12.sp)
+                        Text(
+                            NexaModelCatalogue.sizeLabel(descriptor.expectedSizeBytes) + " · " + descriptor.license + " · " + descriptor.publisher,
+                            color = NexaMuted, fontSize = 10.sp
+                        )
+                    }
+                    val busy = installingId.isNotEmpty()
+                    Text(
+                        if (installingId == descriptor.id) installProgress.toString() + "%" else "Install",
+                        color = if (busy && installingId != descriptor.id) NexaMuted else Color(0xFF22D3EE),
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable(enabled = !busy) {
+                            installingId = descriptor.id
+                            installProgress = 0
+                            status = "Downloading " + descriptor.displayName + "…"
+                            scope.launch {
+                                runCatching {
+                                    NexaModelDownloader.download(context, descriptor) { p ->
+                                        mainHandler.post { installProgress = p.percent }
+                                    }
+                                }.onSuccess { model ->
+                                    models = NexaLocalModelStore.list(context)
+                                    selected = model.file.absolutePath
+                                    NexaLocalModelRuntimeManager.setSelectedPath(context, selected)
+                                    NexaLocalModelRuntimeManager.setEnabled(context, false)
+                                    enabled = false
+                                    status = "Installed, verified and selected: " + model.file.name
+                                }.onFailure { error ->
+                                    status = error.message ?: "Model download failed."
+                                }
+                                installingId = ""
+                            }
+                        }
+                    )
+                }
+                if (installingId == descriptor.id) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(installProgress / 100f).height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color(0xFF22D3EE))
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         if (models.isEmpty()) Text("No local models imported yet.", color = NexaMuted, fontSize = 12.sp)
         models.forEach { model ->
             Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
