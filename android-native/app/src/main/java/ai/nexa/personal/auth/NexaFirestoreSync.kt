@@ -55,7 +55,7 @@ object NexaFirestoreSync {
         val prefs = buildPreferencesPayload(
             uid = uid,
             themeId = NexaPrefs.themeId,
-            autoCycle = NexaPrefs.themeAutoCycle,
+            autoCycle = NexaPrefs.orbAutoCycle,
             enabledLanguages = NexaPrefs.enabledLanguages.toList().sorted(),
             silenceTimeoutMs = NexaPrefs.silenceTimeoutMs,
             headsetAutoRoute = NexaPrefs.headsetAutoRoute,
@@ -64,9 +64,9 @@ object NexaFirestoreSync {
         )
         val automation = buildAutomationPayload(
             uid = uid,
-            heyNexaEnabled = NexaPrefs.wakeEnabled,
+            heyNexaEnabled = NexaPrefs.heyNexa,
             wakeSensitivity = NexaPrefs.wakeSensitivity,
-            bubbleEnabled = NexaPrefs.bubbleEnabled,
+            bubbleEnabled = NexaPrefs.bubbleOnHey,
             showHeard = NexaPrefs.showWhatNexaHeard,
             notificationReading = NexaPrefs.notificationReading,
             timestampValue = FieldValue.serverTimestamp()
