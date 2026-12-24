@@ -20,6 +20,37 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class LegacyMemoryMigrationRetryInstrumentedTest {
     @Test
+    fun legacyTurnAndSearchIndexAreWrittenAsOneDaoOperation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue("SQLCipher Room must be verified before memory writes", MemoryRoomDatabase.verifyEncryptedOpen(context))
+        val dao = MemoryRoomDatabase.get(context).memoryDao()
+        val id = System.currentTimeMillis() + 17L
+        val key = LegacyMemorySourceKey.turn(id)
+        val body = "atomic migration verification"
+        try {
+            dao.migrateLegacyTurn(
+                MemoryTurnEntity(id, "owner", body, id),
+                MemoryDocumentEntity(
+                    sourceKey = key,
+                    kind = "turn",
+                    title = "owner",
+                    body = body,
+                    updatedAt = id
+                )
+            )
+
+            assertTrue("Canonical turn row must be persisted", dao.recentTurns(100).any { it.id == id && it.body == body })
+            assertNotNull("Canonical searchable document must be persisted", dao.documentsBySourceKeys(listOf(key)).singleOrNull())
+            val documentId = dao.documentId(key)
+            assertNotNull("Canonical document id must exist", documentId)
+            assertTrue("FTS row must be visible with its canonical document", dao.searchFts("atomic", 20).any { it.rowId == documentId })
+        } finally {
+            dao.deleteSearchableDocument(key)
+            dao.deleteTurn(id)
+        }
+    }
+
+    @Test
     fun failedPartialCopyCanBeRetriedByANewWorkerWithoutDuplicateDocuments() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue("SQLCipher Room must be verified before migration", MemoryRoomDatabase.verifyEncryptedOpen(context))
