@@ -52,10 +52,8 @@ class RoomBackedNexaMemory(context: Context) {
 
     suspend fun deleteFact(name: String): Boolean {
         val key = name.trim().lowercase()
-        if (fact(key).isEmpty()) return false
-        dao.deleteFact(key)
-        dao.deleteSearchableDocument(factSourceKey(key))
-        return true
+        if (key.isEmpty()) return false
+        return dao.deleteFactWithDocument(key, factSourceKey(key))
     }
 
     suspend fun rememberPreference(name: String, value: String) {
@@ -81,10 +79,8 @@ class RoomBackedNexaMemory(context: Context) {
 
     suspend fun deleteLearnedPreference(name: String): Boolean {
         val key = name.trim().lowercase()
-        if (learnedPreferences().none { it.first == key }) return false
-        dao.deletePreference(key)
-        dao.deleteSearchableDocument(preferenceSourceKey(key))
-        return true
+        if (key.isEmpty()) return false
+        return dao.deletePreferenceWithDocument(key, preferenceSourceKey(key))
     }
 
     suspend fun rememberAlias(name: String, target: String) {
@@ -102,10 +98,8 @@ class RoomBackedNexaMemory(context: Context) {
 
     suspend fun deleteAlias(name: String): Boolean {
         val key = name.trim().lowercase()
-        if (dao.aliasTarget(key).isNullOrEmpty()) return false
-        dao.deleteAlias(key)
-        dao.deleteSearchableDocument(aliasSourceKey(key))
-        return true
+        if (key.isEmpty()) return false
+        return dao.deleteAliasWithDocument(key, aliasSourceKey(key))
     }
 
     suspend fun turnCount(): Int = dao.turnCount()
