@@ -36,6 +36,25 @@ interface MemoryDao {
     @Query("SELECT id FROM memory_documents WHERE sourceKey = :sourceKey LIMIT 1")
     suspend fun documentId(sourceKey: String): Long?
 
+    @Query("DELETE FROM memory_documents_fts WHERE rowid = :rowId")
+    suspend fun deleteFts(rowId: Long)
+
+    @Query("DELETE FROM memory_documents WHERE id = :id")
+    suspend fun deleteDocumentRow(id: Long)
+
+    @Transaction
+    suspend fun deleteSearchableDocument(sourceKey: String) {
+        val id = documentId(sourceKey) ?: return
+        deleteFts(id)
+        deleteDocumentRow(id)
+    }
+
+    @Query("DELETE FROM memory_turns WHERE id = :id")
+    suspend fun deleteTurn(id: Long)
+
+    @Query("DELETE FROM memory_facts WHERE name = :name")
+    suspend fun deleteFact(name: String)
+
     @Insert
     suspend fun insertDocument(document: MemoryDocumentEntity): Long
 
