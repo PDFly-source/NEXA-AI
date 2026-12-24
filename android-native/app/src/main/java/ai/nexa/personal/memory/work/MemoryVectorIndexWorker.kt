@@ -30,12 +30,14 @@ class MemoryVectorIndexWorker(
             val dao = MemoryRoomDatabase.get(applicationContext).memoryDao()
             var afterId = 0L
             var indexed = 0
+            val activeSourceKeys = linkedSetOf<String>()
             while (!isStopped) {
                 val batch = dao.documentsAfter(afterId, BATCH_SIZE)
                 if (batch.isEmpty()) break
                 for (document in batch) {
                     if (isStopped) break
                     afterId = document.id
+                    activeSourceKeys += document.sourceKey
                     if (document.body.isBlank()) {
                         // A cleared canonical document must not retain an old semantic vector.
                         MemoryVectorStore.remove(document.sourceKey)
@@ -55,7 +57,9 @@ class MemoryVectorIndexWorker(
                     indexed++
                 }
             }
-            Result.success(workDataOf("indexed" to indexed, "modelId" to provider.modelId))
+            if (isStopped) return@withContext Result.retry()
+            val removed = MemoryVectorStore.removeMissingSources(activeSourceKeys)
+            Result.success(workDataOf("indexed" to indexed, "removedStale" to removed, "modelId" to provider.modelId))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
