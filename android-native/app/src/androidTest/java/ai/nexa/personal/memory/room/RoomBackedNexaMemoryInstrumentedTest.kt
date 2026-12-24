@@ -18,7 +18,7 @@ class RoomBackedNexaMemoryInstrumentedTest {
         assertTrue("SQLCipher must be verified before Room memory use",
             MemoryRoomDatabase.verifyEncryptedOpen(context))
         val memory = RoomBackedNexaMemory(context)
-        val marker = "RoomFacade-${System.currentTimeMillis()}"
+        val marker = "RoomFacade${System.currentTimeMillis()}"
 
         memory.addTurn("owner", "$marker turn")
         memory.rememberFact("$marker-fact", "local encrypted fact")
