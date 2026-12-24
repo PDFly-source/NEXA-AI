@@ -2168,12 +2168,21 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                                 photoBusy = true
                                 photoScope.launch {
                                     val res = withContext(Dispatchers.IO) {
-                                        val model = visionStore.ensureYolo { visionStatus = it }.getOrThrow()
-                                        ai.nexa.personal.vision.YoloxObjectDetector(model).use { it.detect(bitmap) }
+                                        runCatching {
+                                            val model = visionStore.ensureYolo { visionStatus = it }.getOrThrow()
+                                            ai.nexa.personal.vision.YoloxObjectDetector(model).use { it.detect(bitmap) }
+                                        }
                                     }
                                     yoloReady = visionStore.isYoloReady()
-                                    photoBoxes = res
-                                    visionStatus = if (res.isEmpty()) "No objects detected in photo." else res.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }
+                                    res.fold(
+                                        onSuccess = { boxes ->
+                                            photoBoxes = boxes
+                                            visionStatus = if (boxes.isEmpty()) "No objects detected in photo." else boxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }
+                                        },
+                                        onFailure = { err ->
+                                            visionStatus = "Object detection failed: ${err.message ?: "unknown error"}"
+                                        }
+                                    )
                                     photoBusy = false
                                 }
                             }.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -2186,12 +2195,21 @@ private fun NexaNativeCamera(onClose: () -> Unit) {
                                 photoBusy = true
                                 photoScope.launch {
                                     val res = withContext(Dispatchers.IO) {
-                                        val (det, rec, keys) = visionStore.ensureOcr { visionStatus = it }.getOrThrow()
-                                        ai.nexa.personal.vision.PaddleOcrEngine(det, rec, keys).use { it.recognize(bitmap) }
+                                        runCatching {
+                                            val (det, rec, keys) = visionStore.ensureOcr { visionStatus = it }.getOrThrow()
+                                            ai.nexa.personal.vision.PaddleOcrEngine(det, rec, keys).use { it.recognize(bitmap) }
+                                        }
                                     }
                                     ocrReady = visionStore.isOcrReady()
-                                    ocrResult = res
-                                    visionStatus = if (res.fullText.isBlank()) "No readable text found." else "OCR extracted ${res.blocks.size} line(s) (${(res.averageConfidence * 100).toInt()}% conf)."
+                                    res.fold(
+                                        onSuccess = { ocr ->
+                                            ocrResult = ocr
+                                            visionStatus = if (ocr.fullText.isBlank()) "No readable text found." else "OCR extracted ${ocr.blocks.size} line(s) (${(ocr.averageConfidence * 100).toInt()}% conf)."
+                                        },
+                                        onFailure = { err ->
+                                            visionStatus = "OCR failed: ${err.message ?: "unknown error"}"
+                                        }
+                                    )
                                     photoBusy = false
                                 }
                             }.padding(horizontal = 10.dp, vertical = 6.dp)
