@@ -101,6 +101,33 @@ class MemoryDatabaseKeyEnvelopeCorruptionInstrumentedTest {
         }
     }
 
+    @Test
+    fun incompleteEnvelopeIsRejectedWithoutGeneratingReplacementKey() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("nexa_memory_key_envelope_v1", Context.MODE_PRIVATE)
+        val original = prefs.all
+        val database = File(context.cacheDir, "incomplete-envelope-\${UUID.randomUUID()}.db")
+        database.delete()
+
+        try {
+            val partialIv = Base64.encodeToString(ByteArray(12) { 7 }, Base64.NO_WRAP)
+            check(prefs.edit().clear().putString("iv", partialIv).commit())
+
+            var rejected = false
+            try {
+                MemoryDatabaseKeyManager.getOrCreate(context, database)
+            } catch (_: IllegalStateException) {
+                rejected = true
+            }
+            assertTrue("A partial key envelope must fail closed", rejected)
+            assertTrue("The partial envelope must remain untouched", prefs.getString("iv", null) == partialIv)
+            assertTrue("No ciphertext or replacement envelope may be generated", prefs.getString("ciphertext", null) == null)
+        } finally {
+            restore(prefs, original)
+            database.delete()
+        }
+    }
+
     private fun restore(prefs: SharedPreferences, original: Map<String, *>) {
         val editor = prefs.edit().clear()
         original.forEach { (key, value) ->
