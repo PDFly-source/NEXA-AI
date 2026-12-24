@@ -21,7 +21,7 @@ class MiniLmWordPieceTokenizerTest {
     fun splitsPunctuationAndGreedyWordPieces() {
         val encoded = MiniLmWordPieceTokenizer(vocab, 8).encode("playing, hello!")
         assertArrayEquals(longArrayOf(2, 8, 9, 11, 4, 6, 3, 0), encoded.inputIds)
-        assertEquals(7, encoded.attentionMask.sum())
+        assertEquals(7L, encoded.attentionMask.sum())
     }
 
     @Test
