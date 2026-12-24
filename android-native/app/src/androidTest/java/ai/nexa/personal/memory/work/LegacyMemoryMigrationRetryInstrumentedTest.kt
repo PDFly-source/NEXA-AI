@@ -1,0 +1,68 @@
+package ai.nexa.personal.memory.work
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import ai.nexa.personal.memory.room.MemoryRoomDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class LegacyMemoryMigrationRetryInstrumentedTest {
+    @Test
+    fun failedPartialCopyCanBeRetriedByANewWorkerWithoutDuplicateDocuments() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue("SQLCipher Room must be verified before migration", MemoryRoomDatabase.verifyEncryptedOpen(context))
+        val dao = MemoryRoomDatabase.get(context).memoryDao()
+        val legacyFile = context.getDatabasePath("nexa-memory.db")
+        val turnId = System.currentTimeMillis()
+        val turnKey = LegacyMemorySourceKey.turn(turnId)
+        val factName = "retry-${UUID.randomUUID()}"
+        val factKey = LegacyMemorySourceKey.fact(factName)
+        val before = dao.documentCount()
+
+        legacyFile.parentFile?.mkdirs()
+        legacyFile.delete()
+        SQLiteDatabase.openOrCreateDatabase(legacyFile, null).use { legacy ->
+            legacy.execSQL("CREATE TABLE turns (id INTEGER PRIMARY KEY, role TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)")
+            legacy.execSQL("INSERT INTO turns(id, role, body, at) VALUES(?, 'owner', 'retry turn', ?)", arrayOf(turnId, turnId))
+            // Deliberately malformed first attempt: the worker copies turns, then fails
+            // while reading facts. This models a transiently incomplete legacy database.
+            legacy.execSQL("CREATE TABLE facts (name TEXT PRIMARY KEY, at INTEGER NOT NULL)")
+            legacy.execSQL("INSERT INTO facts(name, at) VALUES(?, ?)", arrayOf(factName, turnId))
+        }
+
+        try {
+            val firstWorker = TestListenableWorkerBuilder<LegacyMemoryMigrationWorker>(context).build()
+            val firstResult = firstWorker.doWork()
+            assertEquals("A recoverable mid-copy failure must request WorkManager retry", ListenableWorker.Result.retry(), firstResult)
+            assertNotNull("Rows copied before failure remain safely persisted", dao.documentsBySourceKeys(listOf(turnKey)).singleOrNull())
+
+            SQLiteDatabase.openDatabase(legacyFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { legacy ->
+                legacy.execSQL("ALTER TABLE facts ADD COLUMN body TEXT NOT NULL DEFAULT ''")
+                legacy.execSQL("UPDATE facts SET body='recovered fact' WHERE name=?", arrayOf(factName))
+            }
+
+            // A fresh worker instance simulates process recreation before WorkManager retry.
+            val retryWorker = TestListenableWorkerBuilder<LegacyMemoryMigrationWorker>(context).build()
+            val retryResult = retryWorker.doWork()
+            assertEquals(ListenableWorker.Result.success(), retryResult)
+
+            val migrated = dao.documentsBySourceKeys(listOf(turnKey, factKey))
+            assertEquals("Retry must leave exactly one canonical row per source key", 2, migrated.size)
+            assertEquals("Only two new canonical rows should have been created", before + 2, dao.documentCount())
+            assertTrue("Recovered fact must be searchable after retry", dao.searchFts("recovered", 20).any { it.title == factName })
+        } finally {
+            legacyFile.delete()
+        }
+    }
+}
