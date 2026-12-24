@@ -73,7 +73,7 @@ class MemoryRoomEncryptionInstrumentedTest {
             MemoryDocumentEntity(
                 sourceKey = sourceKey,
                 kind = "test",
-                title = "NexaFtsNewToken",
+                title = "ClearedDocument",
                 body = "",
                 updatedAt = 3L
             )
