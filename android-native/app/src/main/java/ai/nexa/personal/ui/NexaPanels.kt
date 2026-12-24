@@ -642,6 +642,7 @@ internal fun TypeModePanel(
 internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermissions: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val roomMemory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
     var firstName by remember { mutableStateOf(NexaPrefs.firstName.ifBlank {
         NexaPrefs.userName.substringBefore(" ").takeIf { NexaPrefs.userName.isNotBlank() }.orEmpty()
     }) }
@@ -687,8 +688,18 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     var ollamaModel by remember { mutableStateOf(NexaPrefs.ollamaModel) }
     var ollamaPill by remember { mutableStateOf("") }
     var memory by remember { mutableStateOf(NexaPrefs.memoryText) }
-    var savedFacts by remember { mutableStateOf(NexaMemory.get(context).factsBlock()) }
-    var learnedPreferences by remember { mutableStateOf(NexaMemory.get(context).learnedPreferences()) }
+    var savedFacts by remember { mutableStateOf("") }
+    var learnedPreferences by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var memoryStatus by remember { mutableStateOf("") }
+    LaunchedEffect(roomMemory) {
+        try {
+            val snapshot = withContext(Dispatchers.IO) { roomMemory.factsList() to roomMemory.learnedPreferences() }
+            savedFacts = snapshot.first.joinToString("\\n") { (key, value) -> "$key: $value" }
+            learnedPreferences = snapshot.second
+        } catch (error: Exception) {
+            memoryStatus = "Encrypted memory unavailable: ${error.message ?: "unknown error"}"
+        }
+    }
     var continuousLearning by remember { mutableStateOf(NexaPrefs.continuousLearningEnabled) }
     var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
     var remotePill by remember { mutableStateOf("") }
@@ -754,7 +765,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         firstName = it
                         NexaPrefs.firstName = it
                         NexaPrefs.userName = listOf(it.trim(), lastName.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
-                        if (NexaPrefs.userName.isNotBlank()) NexaMemory.get(context).rememberFact("preferred_name", NexaPrefs.userName)
+                        if (NexaPrefs.userName.isNotBlank()) runCatching { scope.launch { withContext(Dispatchers.IO) { roomMemory.rememberFact("preferred_name", NexaPrefs.userName) } } }.onFailure { memoryStatus = "Name memory save failed: ${it.message ?: "unknown error"}" }
                     },
                     placeholder = "First Name",
                     modifier = Modifier.weight(1f)
@@ -765,7 +776,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         lastName = it
                         NexaPrefs.lastName = it
                         NexaPrefs.userName = listOf(firstName.trim(), it.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
-                        if (NexaPrefs.userName.isNotBlank()) NexaMemory.get(context).rememberFact("preferred_name", NexaPrefs.userName)
+                        if (NexaPrefs.userName.isNotBlank()) runCatching { scope.launch { withContext(Dispatchers.IO) { roomMemory.rememberFact("preferred_name", NexaPrefs.userName) } } }.onFailure { memoryStatus = "Name memory save failed: ${it.message ?: "unknown error"}" }
                     },
                     placeholder = "Last Name",
                     modifier = Modifier.weight(1f)
@@ -1075,13 +1086,23 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             }
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Choice("Refresh", false) { savedFacts = NexaMemory.get(context).factsBlock() }
+                Choice("Refresh", false) {
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { roomMemory.factsList() } }
+                            .onSuccess { savedFacts = it.joinToString("\\n") { (key, value) -> "$key: $value" }; memoryStatus = "" }
+                            .onFailure { memoryStatus = "Memory refresh failed: ${it.message ?: "unknown error"}" }
+                    }
+                }
                 Choice("Clear memory", false) {
-                    NexaMemory.get(context).clearAll()
-                    savedFacts = ""
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { roomMemory.clearAll() } }
+                            .onSuccess { savedFacts = ""; learnedPreferences = emptyList(); memoryStatus = "Encrypted memory cleared." }
+                            .onFailure { memoryStatus = "Memory clear failed: ${it.message ?: "unknown error"}" }
+                    }
                 }
             }
 
+            if (memoryStatus.isNotBlank()) Text(memoryStatus, color = if (memoryStatus.contains("failed", true) || memoryStatus.contains("unavailable", true)) NexaRed else NexaGreen, fontSize = 11.sp)
             Spacer(Modifier.height(14.dp))
             Label("Memory & learning")
             Text("NEXA learns only explicit preference statements. Learning is stored on this device and can be paused or cleared here.", color = NexaMuted, fontSize = 11.sp)
@@ -1099,19 +1120,37 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(preferenceValue, color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Text("Forget", color = NexaRed, fontSize = 11.sp, modifier = Modifier.clickable {
-                            NexaMemory.get(context).deleteLearnedPreference(preferenceKey)
-                            learnedPreferences = NexaMemory.get(context).learnedPreferences()
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        roomMemory.deleteLearnedPreference(preferenceKey)
+                                        roomMemory.learnedPreferences()
+                                    }
+                                }.onSuccess { learnedPreferences = it }
+                                 .onFailure { memoryStatus = "Preference delete failed: ${it.message ?: "unknown error"}" }
+                            }
                         })
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Choice("Refresh learned", false) {
-                    learnedPreferences = NexaMemory.get(context).learnedPreferences()
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { roomMemory.learnedPreferences() } }
+                            .onSuccess { learnedPreferences = it }
+                            .onFailure { memoryStatus = "Preference refresh failed: ${it.message ?: "unknown error"}" }
+                    }
                 }
                 Choice("Clear learned", false) {
-                    NexaMemory.get(context).learnedPreferences().forEach { (key, _) -> NexaMemory.get(context).deleteLearnedPreference(key) }
-                    learnedPreferences = emptyList()
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                roomMemory.learnedPreferences().forEach { (key, _) -> roomMemory.deleteLearnedPreference(key) }
+                                roomMemory.learnedPreferences()
+                            }
+                        }.onSuccess { learnedPreferences = it }
+                         .onFailure { memoryStatus = "Preference clear failed: ${it.message ?: "unknown error"}" }
+                    }
                 }
             }
 
