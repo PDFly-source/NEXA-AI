@@ -108,7 +108,7 @@ jobs:
 
   android-debug-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 17
@@ -153,6 +153,27 @@ jobs:
       - name: Compile Android instrumented tests without packaging an APK
         working-directory: android-native
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
+      - name: Execute Android 16 ARM64 instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-accel
+          working-directory: android-native
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
+      - name: Upload Android instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-api36-instrumentation-\${{ github.sha }}
+          path: |
+            android-native/app/build/reports/androidTests/connected/**
+            android-native/app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Assemble API 36 debug APK (explicit owner approval only)
         # Never package an installable APK during routine pushes or PR validation.
         # Build only after the owner explicitly dispatches this workflow with approval.
