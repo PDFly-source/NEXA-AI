@@ -36,8 +36,12 @@ class MemoryVectorIndexWorker(
                 for (document in batch) {
                     if (isStopped) break
                     afterId = document.id
-                    if (document.body.isBlank() ||
-                        MemoryVectorStore.hasCurrentVector(
+                    if (document.body.isBlank()) {
+                        // A cleared canonical document must not retain an old semantic vector.
+                        MemoryVectorStore.remove(document.sourceKey)
+                        continue
+                    }
+                    if (MemoryVectorStore.hasCurrentVector(
                             document.sourceKey,
                             provider.modelId,
                             document.updatedAt
