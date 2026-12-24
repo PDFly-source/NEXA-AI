@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Coroutine-first Room implementation of NEXA's memory API.
- * It coexists with the legacy synchronous facade until all call sites are migrated.
+ * Production AI and Live Voice call sites use this coroutine-first Room facade.
  * Legacy SQLite remains untouched; the explicit migration worker is the only copy path.
  */
 class RoomBackedNexaMemory(context: Context) {
