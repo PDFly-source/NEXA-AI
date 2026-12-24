@@ -106,7 +106,7 @@ class MemoryDatabaseKeyEnvelopeCorruptionInstrumentedTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("nexa_memory_key_envelope_v1", Context.MODE_PRIVATE)
         val original = prefs.all
-        val database = File(context.cacheDir, "incomplete-envelope-\${UUID.randomUUID()}.db")
+        val database = File(context.cacheDir, "incomplete-envelope-${UUID.randomUUID()}.db")
         database.delete()
 
         try {
