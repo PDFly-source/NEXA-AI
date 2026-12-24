@@ -150,6 +150,9 @@ jobs:
       - name: Compile app JNI and native libraries without packaging an APK
         working-directory: android-native
         run: gradle --no-daemon :app:externalNativeBuildDebug
+      - name: Compile Android instrumented tests without packaging an APK
+        working-directory: android-native
+        run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
       - name: Assemble API 36 debug APK (explicit owner approval only)
         # Never package an installable APK during routine pushes or PR validation.
         # Build only after the owner explicitly dispatches this workflow with approval.
