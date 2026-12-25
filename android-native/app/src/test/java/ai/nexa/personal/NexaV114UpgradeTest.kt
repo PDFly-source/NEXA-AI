@@ -30,36 +30,51 @@ class NexaV114UpgradeTest {
         val validJson = """
             {
               "promptVersion": "1.1.4-20261225",
-              "minimumAppVersion": "1.1.0",
+              "minimumAppVersion": 10100,
               "systemPrompt": "CORE SYSTEM PROMPT — NEXA ONE\nCreator: PKD",
-              "updatedAt": 1766650000000,
-              "configurationVersion": "2026.12.25-v1.1.4",
+              "updatedAt": "2026-12-25T13:00:00Z",
+              "configurationVersion": 1,
               "integrityHash": "$hash"
             }
         """.trimIndent()
-        val parsed = NexaPromptManager.parseAndValidate(validJson, currentAppVersion = "1.1.4")
-        assertNotNull(parsed)
-        assertEquals("1.1.4-20261225", parsed!!.promptVersion)
+        val parsed = NexaPromptManager.parseAndValidate(validJson, currentAppVersionCode = 10104)
+        assertEquals("1.1.4-20261225", parsed.promptVersion)
 
         val tamperedJson = validJson.replace(hash, "0".repeat(64))
-        assertEquals(null, NexaPromptManager.parseAndValidate(tamperedJson, currentAppVersion = "1.1.4"))
+        assertTrue(runCatching { NexaPromptManager.parseAndValidate(tamperedJson, currentAppVersionCode = 10104) }.isFailure)
 
-        val futureMinVersionJson = validJson.replace("\"1.1.0\"", "\"9.9.0\"")
-        assertEquals(null, NexaPromptManager.parseAndValidate(futureMinVersionJson, currentAppVersion = "1.1.4"))
+        val futureMinVersionJson = validJson.replace("10100", "99999")
+        assertTrue(runCatching { NexaPromptManager.parseAndValidate(futureMinVersionJson, currentAppVersionCode = 10104) }.isFailure)
     }
 
     @Test
     fun providerRouter_enforcesZeroCostLocalFirstOrder() {
-        val order = NexaProviderRouter.priorityOrder()
-        assertEquals(
-            listOf(
-                ProviderPriorityTier.LOCAL_GGUF,
-                ProviderPriorityTier.LOCAL_OLLAMA,
-                ProviderPriorityTier.OWNER_EXTERNAL_API,
-                ProviderPriorityTier.OFFLINE_FALLBACK
-            ),
-            order
+        val gguf = NexaProviderRouter.resolveActiveProvider(
+            localModelInstalled = true,
+            localModelEnabled = true,
+            ollamaEnabled = true,
+            ollamaUrl = "http://localhost:11434",
+            geminiKey = "test-key"
         )
+        assertEquals(ProviderPriorityTier.LOCAL_GGUF, gguf.activeTier)
+
+        val ollama = NexaProviderRouter.resolveActiveProvider(
+            localModelInstalled = false,
+            localModelEnabled = false,
+            ollamaEnabled = true,
+            ollamaUrl = "http://localhost:11434",
+            geminiKey = "test-key"
+        )
+        assertEquals(ProviderPriorityTier.LOCAL_OLLAMA, ollama.activeTier)
+
+        val offline = NexaProviderRouter.resolveActiveProvider(
+            localModelInstalled = false,
+            localModelEnabled = false,
+            ollamaEnabled = false,
+            ollamaUrl = "",
+            geminiKey = ""
+        )
+        assertEquals(ProviderPriorityTier.OFFLINE_FALLBACK, offline.activeTier)
     }
 
     @Test

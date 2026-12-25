@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 
@@ -31,7 +32,7 @@ abstract class MemoryRoomDatabase : RoomDatabase() {
         @Volatile private var encryptionVerified = false
 
         val MIGRATION_1_2 = object : androidx.room3.migration.Migration(1, 2) {
-            override fun migrate(connection: androidx.sqlite.SQLiteConnection) {
+            override suspend fun migrate(connection: androidx.sqlite.SQLiteConnection) {
                 connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS alarm_records (

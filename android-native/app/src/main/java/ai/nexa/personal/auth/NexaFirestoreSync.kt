@@ -289,8 +289,8 @@ object NexaFirestoreSync {
             target.outputStream().use { output -> input.copyTo(output) }
         } ?: error("Unable to read selected image.")
         check(target.exists() && target.length() > 0L) { "Profile photo file verification failed." }
-        val oldPath = NexaPrefs.profilePhotoPath
-        NexaPrefs.profilePhotoPath = target.absolutePath
+        val oldPath = NexaPrefs.profilePhotoUri
+        NexaPrefs.profilePhotoUri = target.absolutePath
         if (oldPath.isNotBlank() && oldPath != target.absolutePath) {
             runCatching { java.io.File(oldPath).delete() }
         }

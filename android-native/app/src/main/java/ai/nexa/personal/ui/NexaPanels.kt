@@ -2924,8 +2924,12 @@ internal fun ProfileSettingsScreen(
                 }
             )
         }
-        val promptDiag = remember { ai.nexa.personal.ai.NexaPromptManager.diagnostics() }
-        val routerDiag = remember { ai.nexa.personal.ai.NexaProviderRouter.inspect(context) }
+        val promptDiag = remember { ai.nexa.personal.ai.NexaPromptManager.currentDiagnostics() }
+        val routerDiag = remember {
+            ai.nexa.personal.ai.NexaProviderRouter.resolveActiveProvider(
+                localModelInstalled = NexaPrefs.localModelEnabled
+            )
+        }
         SettingsInfoCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingsStatusIcon("⚡")
@@ -2937,7 +2941,7 @@ internal fun ProfileSettingsScreen(
                         color = NexaMuted,
                         fontSize = 11.sp
                     )
-                    Text(routerDiag.summary, color = NexaGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(routerDiag.statusDetail, color = NexaGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
