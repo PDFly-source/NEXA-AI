@@ -261,8 +261,8 @@ object NexaPrefs {
         set(value) = p().edit().putInt("onboarding_version", value).apply()
 
     var onboardingStep: Int
-        get() = p().getInt("onboarding_step", 0).coerceIn(0, 3)
-        set(value) = p().edit().putInt("onboarding_step", value.coerceIn(0, 3)).apply()
+        get() = p().getInt("onboarding_step", 0).coerceIn(0, 4)
+        set(value) = p().edit().putInt("onboarding_step", value.coerceIn(0, 4)).apply()
 
     fun shouldShowOnboarding(): Boolean =
         !onboardingCompleted || onboardingVersion < CURRENT_ONBOARDING_VERSION
@@ -292,6 +292,6 @@ object NexaPrefs {
         p().edit().remove("gemini_key").apply()
     }
 
-    const val CURRENT_ONBOARDING_VERSION = 2
+    const val CURRENT_ONBOARDING_VERSION = 3
     val SUPPORTED_LANGUAGES = setOf("en-IN", "hi-IN", "as-IN")
 }

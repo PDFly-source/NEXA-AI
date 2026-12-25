@@ -4,7 +4,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -17,7 +21,7 @@ class OnboardingAndAuthUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun allThreeOnboardingScreensRenderAndNavigateWithNextAndBack() {
+    fun allFiveHtmlScreensRenderAndNavigateWithNextAndBack() {
         composeRule.setContent {
             OnboardingScreen(
                 accent = Color(0xFF22D3EE),
@@ -27,29 +31,81 @@ class OnboardingAndAuthUiTest {
             )
         }
 
-        // Screen 1: Welcome
-        composeRule.onNodeWithText("Your private AI assistant").assertIsDisplayed()
+        // Screen 1: Meet NEXA
+        composeRule.onNodeWithText("Meet NEXA").assertIsDisplayed()
         composeRule.onNodeWithText("Next").performClick()
 
-        // Screen 2: Features
-        composeRule.onNodeWithText("What NEXA ONE can do").assertIsDisplayed()
+        // Screen 2: What NEXA can do
+        composeRule.onNodeWithText("What NEXA can do").assertIsDisplayed()
         composeRule.onNodeWithText("Local Brain & Encrypted Memory").assertIsDisplayed()
         composeRule.onNodeWithText("Next").performClick()
 
-        // Screen 3: Permissions & Setup
+        // Screen 3: Privacy & Safety
+        composeRule.onNodeWithText("Privacy & Safety").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").performClick()
+
+        // Screen 4: Permissions & Setup
         composeRule.onNodeWithText("Permissions & Setup").assertIsDisplayed()
-        composeRule.onNodeWithText("Microphone (Required for Voice)").assertIsDisplayed()
-        composeRule.onNodeWithText("Camera (Required for Vision & OCR)").assertIsDisplayed()
+        composeRule.onNodeWithText("Microphone").assertIsDisplayed()
+        composeRule.onNodeWithText("Camera").assertIsDisplayed()
 
-        // Back navigation to Screen 2
+        // Back navigation to Screen 3 & Screen 2
         composeRule.onNodeWithText("‹ Back").performClick()
-        composeRule.onNodeWithText("What NEXA ONE can do").assertIsDisplayed()
+        composeRule.onNodeWithText("Privacy & Safety").assertIsDisplayed()
+        composeRule.onNodeWithText("‹ Back").performClick()
+        composeRule.onNodeWithText("What NEXA can do").assertIsDisplayed()
 
-        // Forward to Screen 3 and Get Started -> Auth
+        // Forward to Screen 4 and Get Started -> Screen 5 Sign in to NEXA ONE
+        composeRule.onNodeWithText("Next").performClick()
         composeRule.onNodeWithText("Next").performClick()
         composeRule.onNodeWithText("Get Started").performClick()
         composeRule.onNodeWithText("Sign in to NEXA ONE").assertIsDisplayed()
         composeRule.onNodeWithText("Continue with Google").assertIsDisplayed()
         composeRule.onNodeWithText("Continue with Email").assertIsDisplayed()
+
+        // Back to setup from Auth
+        composeRule.onNodeWithText("‹ Back to setup").performClick()
+        composeRule.onNodeWithText("Permissions & Setup").assertIsDisplayed()
+    }
+
+    @Test
+    fun onboardingSupportsHorizontalSwipeLeftAndSwipeRight() {
+        composeRule.setContent {
+            OnboardingScreen(
+                accent = Color(0xFF22D3EE),
+                secondaryAccent = Color(0xFF8B5CF6),
+                initialStep = 0,
+                onFinished = {}
+            )
+        }
+
+        // Screen 1 -> swipeLeft -> Screen 2
+        composeRule.onNodeWithText("Meet NEXA").assertIsDisplayed()
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("What NEXA can do").assertIsDisplayed()
+
+        // Screen 2 -> swipeLeft -> Screen 3
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Privacy & Safety").assertIsDisplayed()
+
+        // Screen 3 -> swipeLeft -> Screen 4
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Permissions & Setup").assertIsDisplayed()
+
+        // Screen 4 -> swipeRight -> Screen 3 -> Screen 2 -> Screen 1
+        composeRule.onRoot().performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Privacy & Safety").assertIsDisplayed()
+
+        composeRule.onRoot().performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("What NEXA can do").assertIsDisplayed()
+
+        composeRule.onRoot().performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Meet NEXA").assertIsDisplayed()
     }
 }

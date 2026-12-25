@@ -104,7 +104,7 @@ fun NexaApp() {
 
     var onboardingInitialStep by androidx.compose.runtime.saveable.rememberSaveable {
         mutableIntStateOf(
-            if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 3
+            if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 4
         )
     }
     var showOnboarding by androidx.compose.runtime.saveable.rememberSaveable {
@@ -114,7 +114,7 @@ fun NexaApp() {
         if (ai.nexa.personal.auth.NexaAuthManager.ensureInitialized(context) &&
             !ai.nexa.personal.auth.NexaAuthManager.validateSession(context)
         ) {
-            onboardingInitialStep = if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 3
+            onboardingInitialStep = if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 4
             showOnboarding = true
         }
     }
@@ -455,7 +455,7 @@ fun NexaApp() {
                 onSettings = { showProfile = false; showProfileSettings = true },
                 onSignOut = {
                     ai.nexa.personal.auth.NexaAuthManager.signOut(context)
-                    onboardingInitialStep = 3
+                    onboardingInitialStep = 4
                     showProfile = false
                     showOnboarding = true
                 }
@@ -493,7 +493,7 @@ fun NexaApp() {
                 onReminders = { showProfileSettings = false; showReminderDetail = true },
                 onSignIn = {
                     showProfileSettings = false
-                    onboardingInitialStep = 3
+                    onboardingInitialStep = 4
                     showOnboarding = true
                 },
                 onReplayOnboarding = {
