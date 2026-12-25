@@ -263,6 +263,13 @@ jobs:
             android-native/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 7
+      - name: Upload prebuilt native AARs for Runner 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-prebuilt-libs-${{ github.sha }}
+          path: android-native/app/libs/*.aar
+          if-no-files-found: error
+          retention-days: 1
   whisper-ggml-compat:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/feat/sqlcipher-room3-keystore-20261224') || (github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true)
     name: Whisper Android arm64 shared-GGML compile and link
@@ -337,19 +344,11 @@ jobs:
           ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
           path: android-native/llama.cpp
           persist-credentials: false
-      - name: Download pinned Sherpa ONNX runtime AAR
-        working-directory: android-native/app
-        run: |
-          set -euo pipefail
-          mkdir -p libs
-          curl --fail --location --retry 3 \
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar" \
-            --output libs/sherpa-onnx-2.0.4.aar
-      - name: Build compatible dual-ABI ONNX Runtime AAR
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.28.0/onnxruntime-android-1.28.0.aar" --output /tmp/onnxruntime-android-1.28.0.aar
-          python3 android-native/tools/make_ort_aar.py /tmp/onnxruntime-android-1.28.0.aar
+      - name: Download prebuilt native AARs from Runner 1
+        uses: actions/download-artifact@v4
+        with:
+          name: nexa-prebuilt-libs-${{ github.sha }}
+          path: android-native/app/libs
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
