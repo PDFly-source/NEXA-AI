@@ -373,7 +373,7 @@ object NexaAlarmEngine {
             runCatching {
                 ai.nexa.personal.audio.NexaTts(context.applicationContext).speak(
                     "${title}: ${item.title}",
-                    NexaPrefs.voiceLanguage,
+                    NexaPrefs.language,
                     NexaPrefs.voiceGender
                 )
             }
