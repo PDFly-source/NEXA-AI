@@ -74,4 +74,26 @@ class NexaPhase6InstrumentedTest {
         val status = kws.status()
         assertFalse(status.modelId.isBlank())
     }
+
+    @Test
+    fun signOutClearsSessionAndPreservesLocalEncryptedMemory() = kotlinx.coroutines.runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        NexaPrefs.init(context)
+        NexaPrefs.markOnboardingCompleted(NexaPrefs.CURRENT_ONBOARDING_VERSION)
+        val memory = ai.nexa.personal.memory.room.RoomBackedNexaMemory(context)
+        memory.rememberFact("signout_preserve_key", "preserve_local_memory_value")
+
+        NexaPrefs.authEmail = "xbooom9@gmail.com"
+        NexaPrefs.lastCloudSyncAt = 1_700_000_000_000L
+
+        val res = ai.nexa.personal.auth.NexaAuthManager.signOutAndClearSession(context)
+        assertTrue(res is ai.nexa.personal.auth.AuthResult.Success)
+        assertEquals("", NexaPrefs.authEmail)
+        assertEquals(0L, NexaPrefs.lastCloudSyncAt)
+        assertFalse(ai.nexa.personal.auth.NexaAuthManager.authState.value.isSignedIn)
+        assertEquals(ai.nexa.personal.auth.AuthProviderKind.LOCAL, ai.nexa.personal.auth.NexaAuthManager.authState.value.provider)
+        assertEquals(null, com.google.firebase.auth.FirebaseAuth.getInstance().currentUser)
+        assertTrue(ai.nexa.personal.auth.NexaAuthManager.shouldShowAuthGate(context))
+        assertEquals("preserve_local_memory_value", memory.fact("signout_preserve_key"))
+    }
 }

@@ -150,6 +150,11 @@ object NexaAuthManager {
         )
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun setTestAuthState(state: NexaAuthState) {
+        _authState.value = state
+    }
+
     internal fun stateFromDetails(
         uid: String,
         email: String,
@@ -387,9 +392,34 @@ object NexaAuthManager {
     }
 
     /**
-     * Signs out from Firebase Auth and clears Credential Manager state while preserving
+     * Signs out from Firebase Auth and awaits Credential Manager session cleanup while preserving
      * local encrypted Room memory and onboarding completion state.
+     * Never reports success if Firebase sign-out or credential cleanup fails.
      */
+    suspend fun signOutAndClearSession(context: Context): AuthResult {
+        val appCtx = context.applicationContext
+        if (isFirebaseConfigured(appCtx)) {
+            val fbErr = runCatching { FirebaseAuth.getInstance().signOut() }.exceptionOrNull()
+            if (fbErr != null) {
+                return AuthResult.Error("Sign-out failed: ${fbErr.localizedMessage ?: "Firebase error"}")
+            }
+        }
+        val credErr = withContext(Dispatchers.IO) {
+            runCatching {
+                CredentialManager.create(appCtx)
+                    .clearCredentialState(ClearCredentialStateRequest())
+            }.exceptionOrNull()
+        }
+        if (credErr != null && credErr !is androidx.credentials.exceptions.ClearCredentialUnsupportedException) {
+            return AuthResult.Error("Failed to clear Google credential session: ${credErr.localizedMessage ?: "unknown error"}")
+        }
+        NexaPrefs.authEmail = ""
+        NexaPrefs.lastCloudSyncAt = 0L
+        refreshAuthState(null)
+        return AuthResult.Success(email = "", emailVerified = false)
+    }
+
+    /** Synchronous wrapper for non-UI session invalidation paths. */
     fun signOut(context: Context) {
         if (isFirebaseConfigured(context)) {
             runCatching { FirebaseAuth.getInstance().signOut() }

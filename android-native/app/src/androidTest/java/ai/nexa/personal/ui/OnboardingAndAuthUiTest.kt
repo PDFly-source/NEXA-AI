@@ -1,5 +1,7 @@
 package ai.nexa.personal.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -107,5 +109,61 @@ class OnboardingAndAuthUiTest {
         composeRule.onRoot().performTouchInput { swipeRight() }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Meet NEXA").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsSignOutRedirectsToSignInScreenNotLocalAccount() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        ai.nexa.personal.core.NexaPrefs.init(context)
+        ai.nexa.personal.auth.NexaAuthManager.setTestAuthState(
+            ai.nexa.personal.auth.NexaAuthState(
+                isSignedIn = true,
+                provider = ai.nexa.personal.auth.AuthProviderKind.GOOGLE,
+                uid = "test-uid-google",
+                email = "xbooom9@gmail.com",
+                displayName = "Test User"
+            )
+        )
+
+        var showSettings by androidx.compose.runtime.mutableStateOf(true)
+        var showSignIn by androidx.compose.runtime.mutableStateOf(false)
+
+        composeRule.setContent {
+            if (showSignIn) {
+                OnboardingScreen(
+                    accent = Color(0xFF22D3EE),
+                    secondaryAccent = Color(0xFF8B5CF6),
+                    initialStep = OnboardingFlowLogic.STEP_AUTH,
+                    onFinished = {}
+                )
+            } else if (showSettings) {
+                ProfileSettingsScreen(
+                    onBack = { showSettings = false },
+                    onClose = { showSettings = false },
+                    onRunAgain = {},
+                    onFeedback = {},
+                    onSavedMemory = {},
+                    onReminders = {},
+                    onSignIn = {
+                        showSettings = false
+                        showSignIn = true
+                    },
+                    onSignOutSuccess = {
+                        showSettings = false
+                        showSignIn = true
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("xbooom9@gmail.com").assertIsDisplayed()
+        composeRule.onNodeWithText("↪ Sign out").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { showSignIn }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Sign in to NEXA ONE").assertIsDisplayed()
+        composeRule.onNodeWithText("Continue with Google").assertIsDisplayed()
+        composeRule.onNodeWithText("Continue with Email").assertIsDisplayed()
+        composeRule.onNodeWithText("Local account").assertDoesNotExist()
     }
 }

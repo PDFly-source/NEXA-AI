@@ -62,7 +62,9 @@ import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaState
 import ai.nexa.personal.service.NexaWakeService
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.PI
@@ -136,6 +138,37 @@ fun NexaApp() {
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
     var reactionNote by remember { mutableStateOf("") }
+    val appScope = rememberCoroutineScope()
+    val centralAuthState by ai.nexa.personal.auth.NexaAuthManager.authState.collectAsState()
+    var wasSignedIn by remember { mutableStateOf(centralAuthState.isSignedIn) }
+
+    fun navigateToSignInAfterSignOut() {
+        showSettings = false
+        showType = false
+        showProfile = false
+        showSelfTest = false
+        showPermissions = false
+        showReport = false
+        showProfileSettings = false
+        showSavedMemoryDetail = false
+        showReminderDetail = false
+        showAutomations = false
+        showHeyModal = false
+        showCallModal = false
+        showVisionModal = false
+        showReactionTray = false
+        onboardingInitialStep = OnboardingFlowLogic.STEP_AUTH
+        showOnboarding = true
+    }
+
+    LaunchedEffect(centralAuthState.isSignedIn) {
+        if (wasSignedIn && !centralAuthState.isSignedIn &&
+            ai.nexa.personal.auth.NexaAuthManager.isFirebaseConfigured(context)
+        ) {
+            navigateToSignInAfterSignOut()
+        }
+        wasSignedIn = centralAuthState.isSignedIn
+    }
 
     val cameraOpenRequest by NexaBus.cameraOpenRequest.collectAsState()
     LaunchedEffect(cameraOpenRequest) {
@@ -148,9 +181,9 @@ fun NexaApp() {
     }
 
     // Keep Android system Back consistent with the visible in-app navigation.
-    val hasOverlay = showSettings || showType || showProfile || showSelfTest ||
+    val hasOverlay = !showOnboarding && (showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray
+        showReminderDetail || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray)
     BackHandler(enabled = hasOverlay) {
         when {
             showVisionModal -> showVisionModal = false
@@ -470,10 +503,12 @@ fun NexaApp() {
                 onReport = { showProfile = false; showReport = true },
                 onSettings = { showProfile = false; showProfileSettings = true },
                 onSignOut = {
-                    ai.nexa.personal.auth.NexaAuthManager.signOut(context)
-                    onboardingInitialStep = 4
-                    showProfile = false
-                    showOnboarding = true
+                    appScope.launch {
+                        val res = ai.nexa.personal.auth.NexaAuthManager.signOutAndClearSession(context)
+                        if (res is ai.nexa.personal.auth.AuthResult.Success) {
+                            navigateToSignInAfterSignOut()
+                        }
+                    }
                 }
             )
         }
@@ -509,8 +544,11 @@ fun NexaApp() {
                 onReminders = { showProfileSettings = false; showReminderDetail = true },
                 onSignIn = {
                     showProfileSettings = false
-                    onboardingInitialStep = 4
+                    onboardingInitialStep = OnboardingFlowLogic.STEP_AUTH
                     showOnboarding = true
+                },
+                onSignOutSuccess = {
+                    navigateToSignInAfterSignOut()
                 },
                 onReplayOnboarding = {
                     showProfileSettings = false

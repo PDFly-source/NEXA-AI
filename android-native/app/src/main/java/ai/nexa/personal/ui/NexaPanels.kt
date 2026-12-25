@@ -2694,6 +2694,7 @@ internal fun ProfileSettingsScreen(
     onSavedMemory: () -> Unit,
     onReminders: () -> Unit,
     onSignIn: () -> Unit = {},
+    onSignOutSuccess: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -2789,8 +2790,24 @@ internal fun ProfileSettingsScreen(
                             .background(Color.White.copy(alpha = 0.08f))
                             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
                             .clickable(enabled = !accountBusy) {
-                                ai.nexa.personal.auth.NexaAuthManager.signOut(context)
-                                accountStatus = "Signed out. Local encrypted memory preserved."
+                                accountBusy = true
+                                accountStatus = ""
+                                scope.launch {
+                                    when (val res = ai.nexa.personal.auth.NexaAuthManager.signOutAndClearSession(context)) {
+                                        is ai.nexa.personal.auth.AuthResult.Success -> {
+                                            accountBusy = false
+                                            onSignOutSuccess()
+                                        }
+                                        is ai.nexa.personal.auth.AuthResult.Error -> {
+                                            accountBusy = false
+                                            accountStatus = res.message
+                                        }
+                                        is ai.nexa.personal.auth.AuthResult.Notice -> {
+                                            accountBusy = false
+                                            accountStatus = res.message
+                                        }
+                                    }
+                                }
                             }
                             .padding(horizontal = 16.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
