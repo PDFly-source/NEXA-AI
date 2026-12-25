@@ -138,4 +138,22 @@ class NexaPhase6FeaturesTest {
         assertFalse(NexaOtaUpdater.isUpdateEligible(manifest, installedVersionCode = 10300, deviceSdkInt = 36))
         assertFalse(NexaOtaUpdater.isUpdateEligible(manifest, installedVersionCode = 10103, deviceSdkInt = 21))
     }
+
+    @Test
+    fun otaSigningCertificateContinuityRejectsMismatchedAndEmptyCerts() {
+        val certA = setOf("ea75b7e464b72b2675c342f7381dc9562a900a371e1e139eb95001c9275b2f36")
+        val certB = setOf("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        assertTrue(NexaOtaUpdater.doSigningCertificatesMatch(certA, certA))
+        assertFalse(NexaOtaUpdater.doSigningCertificatesMatch(certA, certB))
+        assertFalse(NexaOtaUpdater.doSigningCertificatesMatch(emptySet(), certA))
+        assertFalse(NexaOtaUpdater.doSigningCertificatesMatch(certA, emptySet()))
+    }
+
+    @Test
+    fun fcmDeepLinkRequestStoresAndConsumes() {
+        ai.nexa.personal.core.NexaBus.requestDeepLink("nexa://ota")
+        assertEquals("nexa://ota", ai.nexa.personal.core.NexaBus.deepLinkRequest.value)
+        ai.nexa.personal.core.NexaBus.consumeDeepLinkRequest()
+        assertEquals(null, ai.nexa.personal.core.NexaBus.deepLinkRequest.value)
+    }
 }

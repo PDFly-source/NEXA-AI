@@ -2948,14 +2948,54 @@ internal fun ProfileSettingsScreen(
         SettingsInfoCard {
             val accent = LocalNexaAccent.current
             val notifHistory by ai.nexa.personal.service.NexaNotificationCenter.history.collectAsState()
+            val fcmDiag by ai.nexa.personal.service.NexaNotificationCenter.diagnostics.collectAsState()
             var catRefresh by remember { mutableStateOf(0) }
-            LaunchedEffect(Unit) { ai.nexa.personal.service.NexaNotificationCenter.loadHistory() }
-            Text("🔔 Push Notifications & Categories", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            var notifPermGranted by remember { mutableStateOf(ai.nexa.personal.service.NexaNotificationCenter.hasPostNotificationPermission(context)) }
+            val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                notifPermGranted = granted
+            }
+            LaunchedEffect(Unit) {
+                ai.nexa.personal.service.NexaNotificationCenter.loadHistory()
+                ai.nexa.personal.service.NexaNotificationCenter.refreshFcmToken()
+            }
+            Text("🔔 Push Notifications & Diagnostics", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                if (NexaPerms.notifications(context)) "Notifications enabled · ${notifHistory.size} saved in history"
-                else "POST_NOTIFICATIONS permission needed for Android 13+",
-                color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                if (notifPermGranted) "Permission: Granted · ${notifHistory.size} saved in history"
+                else "Permission: POST_NOTIFICATIONS needed for Android 13+",
+                color = if (notifPermGranted) NexaGreen else NexaRed,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 2.dp)
             )
+            Text(
+                if (fcmDiag.tokenRegistered) "FCM Token: Registered (${fcmDiag.maskedTokenSuffix})"
+                else "FCM Token: Pending registration",
+                color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp)
+            )
+            Text("Status: ${fcmDiag.lastDeliveryStatus}", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+            if (fcmDiag.lastError.isNotBlank()) {
+                Text("Error: ${fcmDiag.lastError}", color = NexaRed, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!notifPermGranted && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    Choice("Grant Permission", false) {
+                        notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                Choice("Refresh Token", false) {
+                    ai.nexa.personal.service.NexaNotificationCenter.refreshFcmToken()
+                }
+                Choice("Test Notification", false) {
+                    ai.nexa.personal.service.NexaNotificationCenter.recordAndDisplay(
+                        context = context,
+                        title = "NEXA Push Diagnostic",
+                        body = "Notification channel & deep-link tap navigation ready.",
+                        category = ai.nexa.personal.service.NexaNotificationCategory.NEXA_UPDATES,
+                        deepLink = "nexa://ota"
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             ai.nexa.personal.service.NexaNotificationCategory.entries.forEach { cat ->
                 val enabled = remember(catRefresh) { ai.nexa.personal.service.NexaNotificationCenter.isCategoryEnabled(cat) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3011,6 +3051,11 @@ internal fun ProfileSettingsScreen(
                 if (otaState.stage == ai.nexa.personal.core.OtaStage.AVAILABLE && manifest != null) {
                     Choice("Download & Verify", false) {
                         ai.nexa.personal.core.NexaOtaUpdater.downloadAndVerifyUpdate(context, manifest, currentCode)
+                    }
+                    if (!manifest.mandatory) {
+                        Choice("Later", false) {
+                            ai.nexa.personal.core.NexaOtaUpdater.skipUpdate(manifest)
+                        }
                     }
                 }
                 val apk = otaState.verifiedApk

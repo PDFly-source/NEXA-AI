@@ -209,6 +209,10 @@ object NexaOtaUpdater {
                 }
 
                 _state.value = OtaState(OtaStage.VERIFYING, 90, "Verifying SHA-256 & signing certificate…", manifest)
+                if (manifest.apkSizeBytes > 0L && partFile.length() != manifest.apkSizeBytes) {
+                    partFile.delete()
+                    error("Downloaded APK size (${partFile.length()} B) does not match manifest (${manifest.apkSizeBytes} B).")
+                }
                 val actualSha = sha256(partFile)
                 check(actualSha.equals(manifest.apkSha256, ignoreCase = true)) {
                     partFile.delete()
@@ -246,6 +250,22 @@ object NexaOtaUpdater {
         }
     }
 
+    fun skipUpdate(manifest: NexaOtaManifest) {
+        if (manifest.mandatory) return
+        NexaPrefs.otaSkippedVersionCode = manifest.versionCode
+        _state.value = OtaState(
+            stage = OtaStage.UP_TO_DATE,
+            progress = 100,
+            message = "Update v${manifest.latestVersionName} postponed.",
+            manifest = manifest
+        )
+    }
+
+    fun doSigningCertificatesMatch(installedCerts: Set<String>, archiveCerts: Set<String>): Boolean {
+        if (installedCerts.isEmpty() || archiveCerts.isEmpty()) return false
+        return installedCerts.intersect(archiveCerts).isNotEmpty()
+    }
+
     fun verifyApkIdentityAndSignature(context: Context, apkFile: File, currentVersionCode: Int): Boolean {
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -272,8 +292,7 @@ object NexaOtaUpdater {
 
         val installedCerts = extractCertSha256Set(getInstalledPackageInfo(pm, context.packageName, flags))
         val archiveCerts = extractCertSha256Set(archiveInfo)
-        if (installedCerts.isEmpty() || archiveCerts.isEmpty()) return false
-        return installedCerts.intersect(archiveCerts).isNotEmpty()
+        return doSigningCertificatesMatch(installedCerts, archiveCerts)
     }
 
     private fun getInstalledPackageInfo(pm: PackageManager, pkg: String, flags: Int): PackageInfo? = runCatching {

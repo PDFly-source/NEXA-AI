@@ -180,6 +180,29 @@ fun NexaApp() {
         }
     }
 
+    val deepLinkRequest by NexaBus.deepLinkRequest.collectAsState()
+    LaunchedEffect(deepLinkRequest) {
+        val link = deepLinkRequest?.lowercase()
+        if (link != null) {
+            when {
+                link.contains("ota") || link.contains("settings") || link.contains("notification") -> {
+                    showProfileSettings = true
+                }
+                link.contains("reminder") -> {
+                    showReminderDetail = true
+                }
+                link.contains("automation") -> {
+                    showAutomations = true
+                }
+                link.contains("vision") || link.contains("camera") -> {
+                    visionInitialMode = "auto"
+                    showVisionModal = true
+                }
+            }
+            NexaBus.consumeDeepLinkRequest()
+        }
+    }
+
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = !showOnboarding && (showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||

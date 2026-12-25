@@ -77,6 +77,10 @@ object NexaBus {
     private val _cameraOpenRequest = MutableStateFlow<String?>(null)
     val cameraOpenRequest: StateFlow<String?> = _cameraOpenRequest.asStateFlow()
 
+    // Notification tap deep-link trigger (e.g. "nexa://ota", "nexa://settings", "nexa://reminders").
+    private val _deepLinkRequest = MutableStateFlow<String?>(null)
+    val deepLinkRequest: StateFlow<String?> = _deepLinkRequest.asStateFlow()
+
     val sessionActive: Boolean
         get() = _state.value != NexaState.PASSIVE_WAKE
 
@@ -127,6 +131,16 @@ object NexaBus {
 
     fun consumeCameraOpenRequest() {
         _cameraOpenRequest.value = null
+    }
+
+    fun requestDeepLink(link: String?) {
+        if (!link.isNullOrBlank()) {
+            _deepLinkRequest.value = link.trim().take(200)
+        }
+    }
+
+    fun consumeDeepLinkRequest() {
+        _deepLinkRequest.value = null
     }
 
     fun add(message: NexaMessage) {

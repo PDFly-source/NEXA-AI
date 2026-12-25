@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NexaPrefs.init(this)
+        handleNotificationDeepLink(intent)
         // The service is the session; the activity is only a window onto it.
         try {
             NexaWakeService.start(this)
@@ -33,6 +34,19 @@ class MainActivity : ComponentActivity() {
                     NexaApp()
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationDeepLink(intent)
+    }
+
+    private fun handleNotificationDeepLink(intent: android.content.Intent?) {
+        val link = intent?.getStringExtra(ai.nexa.personal.service.NexaNotificationCenter.EXTRA_DEEP_LINK)
+        if (!link.isNullOrBlank()) {
+            ai.nexa.personal.core.NexaBus.requestDeepLink(link)
         }
     }
 }

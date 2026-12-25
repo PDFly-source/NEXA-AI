@@ -21,6 +21,7 @@ class NexaApp : Application() {
         // crash the helper before it can bind.
         if (isPrimaryProcess()) {
             ai.nexa.personal.memory.work.MemoryStartup.schedule(this)
+            ai.nexa.personal.service.NexaNotificationCenter.refreshFcmToken()
         }
     }
 

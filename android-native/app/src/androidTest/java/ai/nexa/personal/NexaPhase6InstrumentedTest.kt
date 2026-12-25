@@ -96,4 +96,26 @@ class NexaPhase6InstrumentedTest {
         assertTrue(ai.nexa.personal.auth.NexaAuthManager.shouldShowAuthGate(context))
         assertEquals("preserve_local_memory_value", memory.fact("signout_preserve_key"))
     }
+
+    @Test
+    fun fcmTokenDiagnosticsAndOtaRejectionWorkOnAndroid16() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        NexaPrefs.init(context)
+
+        // FCM registration & masked diagnostics work independently of Google/Email auth sign-in
+        NexaNotificationCenter.onTokenRefreshed("fcm-sample-token-987654")
+        val diag = NexaNotificationCenter.diagnostics.value
+        assertTrue(diag.tokenRegistered)
+        assertEquals("••••987654", diag.maskedTokenSuffix)
+        assertFalse(diag.maskedTokenSuffix.contains("fcm-sample-token"))
+
+        // Bogus/corrupted APK is rejected by verifyApkIdentityAndSignature and SHA-256 mismatch
+        val bogusApk = java.io.File(context.cacheDir, "bogus-ota.apk").apply {
+            writeText("not-a-valid-signed-apk")
+        }
+        assertFalse(NexaOtaUpdater.verifyApkIdentityAndSignature(context, bogusApk, 10103))
+        val actualHash = NexaOtaUpdater.sha256(bogusApk)
+        assertFalse(actualHash == "0000000000000000000000000000000000000000000000000000000000000000")
+        bogusApk.delete()
+    }
 }

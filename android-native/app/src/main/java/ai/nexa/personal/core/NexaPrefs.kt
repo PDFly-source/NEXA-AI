@@ -341,7 +341,7 @@ object NexaPrefs {
         p().edit().remove("gemini_key").apply()
     }
 
-    const val DEFAULT_OTA_MANIFEST_URL = "https://raw.githubusercontent.com/PDFly-source/NEXA-AI/main/ota/manifest.json"
+    const val DEFAULT_OTA_MANIFEST_URL = "https://raw.githubusercontent.com/PDFly-source/NEXA-AI/feat/sqlcipher-room3-keystore-20261224/ota/manifest.json"
     const val CURRENT_ONBOARDING_VERSION = 3
     val SUPPORTED_LANGUAGES = setOf("en-IN", "hi-IN", "as-IN")
 }

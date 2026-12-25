@@ -71,11 +71,33 @@ data class NexaNotificationRecord(
     }
 }
 
+data class FcmDiagnosticStatus(
+    val tokenRegistered: Boolean = false,
+    val maskedTokenSuffix: String = "",
+    val lastTokenRefreshAtMs: Long = 0L,
+    val lastDeliveryStatus: String = "No notifications received yet",
+    val lastError: String = ""
+)
+
 object NexaNotificationCenter {
     const val EXTRA_DEEP_LINK = "nexa_deep_link"
 
     private val _history = MutableStateFlow<List<NexaNotificationRecord>>(emptyList())
     val history: StateFlow<List<NexaNotificationRecord>> = _history.asStateFlow()
+
+    private val _diagnostics = MutableStateFlow(FcmDiagnosticStatus())
+    val diagnostics: StateFlow<FcmDiagnosticStatus> = _diagnostics.asStateFlow()
+
+    fun syncDiagnosticsFromPrefs() {
+        val stored = NexaPrefs.fcmToken
+        if (stored.isNotBlank()) {
+            _diagnostics.value = _diagnostics.value.copy(
+                tokenRegistered = true,
+                maskedTokenSuffix = "••••" + stored.takeLast(6),
+                lastError = ""
+            )
+        }
+    }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -154,8 +176,14 @@ object NexaNotificationCenter {
         val arr = JSONArray().apply { updated.forEach { put(it.toJson()) } }
         NexaPrefs.notificationHistoryJson = arr.toString()
 
-        if (!isCategoryEnabled(category)) return false
-        if (!hasPostNotificationPermission(context)) return false
+        if (!isCategoryEnabled(category)) {
+            _diagnostics.value = _diagnostics.value.copy(lastDeliveryStatus = "Suppressed (${category.displayName} disabled)")
+            return false
+        }
+        if (!hasPostNotificationPermission(context)) {
+            _diagnostics.value = _diagnostics.value.copy(lastDeliveryStatus = "Blocked (POST_NOTIFICATIONS permission denied)")
+            return false
+        }
 
         ensureChannels(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
@@ -178,6 +206,10 @@ object NexaNotificationCenter {
             .setContentIntent(pi)
             .build()
         nm.notify(record.id.hashCode(), notification)
+        _diagnostics.value = _diagnostics.value.copy(
+            lastDeliveryStatus = "Delivered (${category.displayName}): ${record.title}",
+            lastError = ""
+        )
         return true
     }
 
@@ -187,22 +219,39 @@ object NexaNotificationCenter {
         }
     }
 
+    fun onTokenRefreshed(token: String) {
+        if (token.isBlank()) return
+        NexaPrefs.fcmToken = token
+        _diagnostics.value = _diagnostics.value.copy(
+            tokenRegistered = true,
+            maskedTokenSuffix = "••••" + token.takeLast(6),
+            lastTokenRefreshAtMs = System.currentTimeMillis(),
+            lastError = ""
+        )
+    }
+
     fun refreshFcmToken(onResult: (Result<String>) -> Unit = {}) {
+        syncDiagnosticsFromPrefs()
         runCatching {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val token = task.result.orEmpty()
                     if (token.isNotBlank()) {
-                        NexaPrefs.fcmToken = token
+                        onTokenRefreshed(token)
                         onResult(Result.success(token))
                     } else {
-                        onResult(Result.failure(IllegalStateException("Empty FCM token")))
+                        val err = IllegalStateException("Empty FCM token")
+                        _diagnostics.value = _diagnostics.value.copy(lastError = err.message ?: "Empty token")
+                        onResult(Result.failure(err))
                     }
                 } else {
-                    onResult(Result.failure(task.exception ?: IllegalStateException("FCM token fetch failed")))
+                    val err = task.exception ?: IllegalStateException("FCM token fetch failed")
+                    _diagnostics.value = _diagnostics.value.copy(lastError = err.localizedMessage ?: "FCM token fetch failed")
+                    onResult(Result.failure(err))
                 }
             }
         }.onFailure { err ->
+            _diagnostics.value = _diagnostics.value.copy(lastError = err.localizedMessage ?: "FCM unavailable")
             onResult(Result.failure(err))
         }
     }
@@ -211,9 +260,7 @@ object NexaNotificationCenter {
 class NexaMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         NexaPrefs.init(applicationContext)
-        if (token.isNotBlank()) {
-            NexaPrefs.fcmToken = token
-        }
+        NexaNotificationCenter.onTokenRefreshed(token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
