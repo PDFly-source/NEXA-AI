@@ -241,8 +241,11 @@ object NexaVisionSession {
 
         val parts = mutableListOf<String>()
         if (snap.objects.isNotEmpty()) {
-            val summary = snap.objects.take(5).joinToString(", ") { box ->
-                "${box.label} (${(box.confidence * 100).toInt()}%, ${describeRegion(box)})"
+            val summary = snap.objectCounts.entries.joinToString(", ") { (label, count) ->
+                val topBox = snap.objects.filter { it.label == label }.maxByOrNull { it.confidence }
+                val topConf = ((topBox?.confidence ?: 0f) * 100).toInt()
+                val region = topBox?.let { describeRegion(it) } ?: "in frame"
+                if (count > 1) "$count $label ($topConf%, $region)" else "$label ($topConf%, $region)"
             }
             parts += "Visible scene (${snap.backend}): $summary"
         }
