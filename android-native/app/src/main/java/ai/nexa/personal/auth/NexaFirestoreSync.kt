@@ -411,8 +411,7 @@ object NexaFirestoreSync {
         bubbleEnabled: Boolean,
         showHeard: Boolean,
         notificationReading: Boolean,
-        timestampValue: Any,
-        alarmsJson: List<String> = emptyList()
+        timestampValue: Any
     ): Map<String, Any> = mapOf(
         "uid" to uid,
         "heyNexaEnabled" to heyNexaEnabled,
@@ -420,7 +419,6 @@ object NexaFirestoreSync {
         "bubbleEnabled" to bubbleEnabled,
         "showHeard" to showHeard,
         "notificationReading" to notificationReading,
-        "alarms" to alarmsJson.take(50),
         "updatedAt" to timestampValue
     )
 
