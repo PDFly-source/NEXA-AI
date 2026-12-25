@@ -92,13 +92,13 @@ class NexaV114InstrumentedTest {
         NexaPrefs.memoryText = "Secret A"
         val mem = RoomBackedNexaMemory(context)
         mem.rememberFact("city", "Guwahati")
-        assertTrue(mem.listFacts().isNotEmpty())
+        assertTrue(mem.listFacts().getOrDefault(emptyList()).isNotEmpty())
 
         NexaFirestoreSync.clearAccountLocalState(context)
         assertEquals("", NexaPrefs.firstName)
         assertEquals("", NexaPrefs.memoryText)
         assertEquals("", NexaPrefs.lastAuthenticatedUid)
-        assertTrue(mem.listFacts().isEmpty())
+        assertTrue(mem.listFacts().getOrDefault(emptyList()).isEmpty())
     }
 
     @Test
