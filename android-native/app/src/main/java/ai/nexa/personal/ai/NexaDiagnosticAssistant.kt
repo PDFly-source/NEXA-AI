@@ -20,10 +20,11 @@ object NexaDiagnosticAssistant {
     fun handleIfDiagnosticQuery(context: Context, raw: String): String? {
         val t = raw.lowercase().trim()
         val looksLikeDiagnostic = t.contains("check") || t.contains("चेक") || t.contains("চেক") ||
-            t.contains("thik karo") || t.contains("ঠিক কৰো") || t.contains("ঠিক করো") ||
-            t.contains("karan") || t.contains("কাৰণ") || t.contains("কারণ") ||
+            t.contains("thik karo") || t.contains("ঠিক কৰো") || t.contains("ঠিক করো") || t.contains("ठीक करो") ||
+            t.contains("karan") || t.contains("কাৰণ") || t.contains("কারণ") || t.contains("कारण") ||
             t.contains("diagnostic") || t.contains("ডায়াগনষ্টিক") ||
-            t.contains("nahi aa") || t.contains("নহী হুৱা") || t.contains("নহী মিল") || t.contains("নহী ৰহা")
+            t.contains("nahi aa") || t.contains("নহী হুৱা") || t.contains("নহী মিল") || t.contains("নহী ৰহা") ||
+            t.contains("नहीं हुआ") || t.contains("नहीं मिल") || t.contains("नहीं रहा")
         if (!looksLikeDiagnostic) return null
 
         // 1. Voice / audio stuttering

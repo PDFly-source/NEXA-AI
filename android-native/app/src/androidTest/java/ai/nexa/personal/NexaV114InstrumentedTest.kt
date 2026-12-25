@@ -85,19 +85,26 @@ class NexaV114InstrumentedTest {
     }
 
     @Test
-    fun accountIsolation_clearAccountLocalStateWipesProfileAndMemories() = runBlocking {
+    fun accountIsolation_switchingUidWipesPriorAccountMemories() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         NexaPrefs.init(context)
+        NexaPrefs.lastAuthenticatedUid = "uid_account_A"
         NexaPrefs.firstName = "AccountA"
         NexaPrefs.memoryText = "Secret A"
         val mem = RoomBackedNexaMemory(context)
         mem.rememberFact("city", "Guwahati")
         assertTrue(mem.factsList().isNotEmpty())
 
-        NexaFirestoreSync.clearAccountLocalState(context)
+        // Same UID login preserves local state
+        NexaFirestoreSync.isolateForAuthenticatedUid(context, "uid_account_A")
+        assertEquals("AccountA", NexaPrefs.firstName)
+        assertTrue(mem.factsList().isNotEmpty())
+
+        // Switching to Account B must wipe Account A's local profile, memoryText, and Room facts
+        NexaFirestoreSync.isolateForAuthenticatedUid(context, "uid_account_B")
         assertEquals("", NexaPrefs.firstName)
         assertEquals("", NexaPrefs.memoryText)
-        assertEquals("", NexaPrefs.lastAuthenticatedUid)
+        assertEquals("uid_account_B", NexaPrefs.lastAuthenticatedUid)
         assertTrue(mem.factsList().isEmpty())
     }
 

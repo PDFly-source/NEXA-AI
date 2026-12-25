@@ -157,17 +157,21 @@ object NexaFirestoreSync {
         }
     }
 
-    suspend fun restoreFromCloud(context: Context, forceOnSignIn: Boolean = false): SyncResult {
-        val uid = NexaAuthManager.currentUser(context)?.uid.orEmpty()
-        if (!NexaAuthManager.isFirebaseConfigured(context) || uid.isBlank()) {
-            return SyncResult.OfflineOrDisabled("Sign in with a cloud account to restore data.")
-        }
-        // Account switch isolation: if previous local data belonged to a different UID, wipe local first.
+    suspend fun isolateForAuthenticatedUid(context: Context, uid: String) {
+        if (uid.isBlank()) return
         val previousUid = NexaPrefs.lastAuthenticatedUid
         if (previousUid.isNotBlank() && previousUid != uid) {
             clearAccountLocalState(context)
         }
         NexaPrefs.lastAuthenticatedUid = uid
+    }
+
+    suspend fun restoreFromCloud(context: Context, forceOnSignIn: Boolean = false): SyncResult {
+        val uid = NexaAuthManager.currentUser(context)?.uid.orEmpty()
+        if (!NexaAuthManager.isFirebaseConfigured(context) || uid.isBlank()) {
+            return SyncResult.OfflineOrDisabled("Sign in with a cloud account to restore data.")
+        }
+        isolateForAuthenticatedUid(context, uid)
 
         if (!NexaPrefs.cloudSyncEnabled && !forceOnSignIn) {
             return SyncResult.OfflineOrDisabled("Cloud sync is disabled.")

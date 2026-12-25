@@ -427,10 +427,9 @@ object NexaAuthManager {
         if (credErr != null && credErr !is androidx.credentials.exceptions.ClearCredentialUnsupportedException) {
             return AuthResult.Error("Failed to clear Google credential session: ${credErr.localizedMessage ?: "unknown error"}")
         }
-        withContext(Dispatchers.IO) {
-            NexaFirestoreSync.clearAccountLocalState(appCtx)
-        }
         testAuthStateOverride = false
+        NexaPrefs.authEmail = ""
+        NexaPrefs.lastCloudSyncAt = 0L
         refreshAuthState(null)
         return AuthResult.Success(email = "", emailVerified = false)
     }
@@ -446,7 +445,6 @@ object NexaAuthManager {
                 CredentialManager.create(appCtx)
                     .clearCredentialState(ClearCredentialStateRequest())
             }
-            NexaFirestoreSync.clearAccountLocalState(appCtx)
         }
         NexaPrefs.authEmail = ""
         NexaPrefs.lastCloudSyncAt = 0L
