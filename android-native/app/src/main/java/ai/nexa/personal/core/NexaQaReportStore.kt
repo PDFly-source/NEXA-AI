@@ -104,7 +104,7 @@ data class QaRunReport(
     val buildNumber: Int = 10104,
     val commitSha: String = "unknown",
     val device: String = "${Build.MANUFACTURER} ${Build.MODEL}",
-    val androidVersion: String = "Android ${Build.VERSION.RELEASE ?: Build.SDK_INT} (API ${Build.VERSION.SDK_INT})",
+    val androidVersion: String = "Android ${Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString()} (API ${Build.VERSION.SDK_INT})",
     val startedAt: Long = System.currentTimeMillis(),
     val completedAt: Long = System.currentTimeMillis(),
     val tests: List<QaTestCaseResult> = emptyList()

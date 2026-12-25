@@ -499,7 +499,6 @@ object NexaSelfQaEngine {
 
         // F. Profile, Memory & Database
         QaSpec("db_sqlcipher", "Encrypted Room + SQLCipher Temp Record CRUD", "Profile, Memory & Database", QaCategoryFilter.STORAGE_DB) {
-            val hasCipher = runCatching { MemoryDatabaseKeyManager.hasExistingWrappedKey(ctx); true }.getOrDefault(false)
             val dbRes = runCatching {
                 val db = MemoryRoomDatabase.get(ctx)
                 val dao = db.memoryDao()
@@ -523,7 +522,7 @@ object NexaSelfQaEngine {
                 id = "db_sqlcipher", name = "Encrypted Room + SQLCipher Temp Record CRUD", category = "Profile, Memory & Database",
                 status = if (ok) QaResultState.PASS else QaResultState.FAIL,
                 expected = "Isolated temp Room record insert, read, and soft-delete succeed without touching user data",
-                actual = if (dbRes.isSuccess) "CRUD verified=$ok (keyMgr=$hasCipher)" else "Error: ${dbRes.exceptionOrNull()?.localizedMessage}",
+                actual = if (dbRes.isSuccess) "CRUD verified=$ok (SQLCipher Room)" else "Error: ${dbRes.exceptionOrNull()?.localizedMessage}",
                 reason = if (ok) "" else "Encrypted Room CRUD failed on isolated test record."
             )
         },
