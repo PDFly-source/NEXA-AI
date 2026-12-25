@@ -8,6 +8,9 @@ import ai.nexa.personal.auth.NexaFirestoreSync
 import ai.nexa.personal.core.NexaCloudClient
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaQaReportStore
+import ai.nexa.personal.core.QaResultState
+import ai.nexa.personal.core.QaRunReport
+import ai.nexa.personal.core.QaTestCaseResult
 import ai.nexa.personal.service.BubblePauseState
 import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmVoiceParser
@@ -15,6 +18,7 @@ import ai.nexa.personal.service.NexaNotificationCategory
 import ai.nexa.personal.service.NexaRecurrence
 import ai.nexa.personal.service.NexaScheduleKind
 import ai.nexa.personal.service.NexaScheduledItem
+import ai.nexa.personal.vision.DetectedObjectBox
 import ai.nexa.personal.vision.NexaVisionSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
