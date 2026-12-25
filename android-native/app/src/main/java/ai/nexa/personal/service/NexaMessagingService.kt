@@ -19,6 +19,7 @@ import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -178,6 +179,27 @@ object NexaNotificationCenter {
         _history.value = updated
         val arr = JSONArray().apply { updated.forEach { put(it.toJson()) } }
         NexaPrefs.notificationHistoryJson = arr.toString()
+        val appCtx = context.applicationContext
+        val currentUid = ai.nexa.personal.auth.NexaAuthManager.currentUser(appCtx)?.uid.orEmpty()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                ai.nexa.personal.memory.room.MemoryRoomDatabase.get(appCtx)
+                    .memoryDao()
+                    .upsertNotificationHistory(
+                        ai.nexa.personal.memory.room.NotificationHistoryEntity(
+                            id = record.id,
+                            uid = currentUid,
+                            title = record.title,
+                            message = record.body,
+                            category = record.category.name,
+                            createdAt = record.timestamp,
+                            deliveryStatus = "delivered",
+                            relatedScheduleId = record.deepLink,
+                            isRead = false
+                        )
+                    )
+            }
+        }
 
         if (!isCategoryEnabled(category)) {
             _diagnostics.value = _diagnostics.value.copy(lastDeliveryStatus = "Suppressed (${category.displayName} disabled)")

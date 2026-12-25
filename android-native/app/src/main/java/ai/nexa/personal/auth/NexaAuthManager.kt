@@ -289,7 +289,7 @@ object NexaAuthManager {
             ) {
                 val tokenCred = GoogleIdTokenCredential.createFrom(credential.data)
                 val firebaseCred = GoogleAuthProvider.getCredential(tokenCred.idToken, null)
-                signInFirebaseCredential(firebaseCred)
+                signInFirebaseCredential(activityContext, firebaseCred)
             } else {
                 AuthResult.Error("Unsupported credential type returned by Google.")
             }
@@ -319,12 +319,16 @@ object NexaAuthManager {
         else -> detail?.takeIf { it.isNotBlank() } ?: "Google sign-in failed."
     }
 
-    private suspend fun signInFirebaseCredential(credential: com.google.firebase.auth.AuthCredential): AuthResult =
+    private suspend fun signInFirebaseCredential(
+        context: Context,
+        credential: com.google.firebase.auth.AuthCredential
+    ): AuthResult =
         suspendCancellableCoroutine { cont ->
             FirebaseAuth.getInstance().signInWithCredential(credential)
                 .addOnSuccessListener { res ->
                     val user = res.user
                     refreshAuthState(user)
+                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext) }
                     val email = user?.email.orEmpty()
                     if (cont.isActive) cont.resume(AuthResult.Success(email, user?.isEmailVerified == true))
                 }
@@ -343,6 +347,7 @@ object NexaAuthManager {
                 .addOnSuccessListener { res ->
                     val user = res.user
                     refreshAuthState(user)
+                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext) }
                     val resolvedEmail = user?.email ?: email.trim()
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }

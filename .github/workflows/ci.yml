@@ -392,3 +392,18 @@ jobs:
           test "$RUNNER1_SHA1" = "$RUNNER2_SHA1"
           test "$RUNNER1_SHA256" = "$RUNNER2_SHA256"
           echo "STABLE_DEBUG_SIGNING_VERIFIED"
+
+  worker-typecheck:
+    name: Cloudflare Worker TypeScript typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Worker devDependencies & run tsc --noEmit
+        working-directory: cloudflare-worker
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck

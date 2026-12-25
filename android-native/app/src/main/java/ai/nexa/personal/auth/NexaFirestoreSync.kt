@@ -193,4 +193,124 @@ object NexaFirestoreSync {
         "schemaVersion" to schemaVersion,
         "lastSyncAt" to timestampValue
     )
+
+    suspend fun restoreFromCloud(context: Context): SyncResult {
+        if (!NexaPrefs.cloudSyncEnabled) {
+            return SyncResult.OfflineOrDisabled("Cloud sync is disabled.")
+        }
+        val uid = NexaAuthManager.currentUser(context)?.uid.orEmpty()
+        if (!NexaAuthManager.isFirebaseConfigured(context) || uid.isBlank()) {
+            return SyncResult.OfflineOrDisabled("Sign in with a cloud account to restore preferences.")
+        }
+        val db = runCatching { FirebaseFirestore.getInstance() }.getOrElse {
+            return SyncResult.Error("Firestore unavailable: ${it.localizedMessage}")
+        }
+        val userDoc = db.collection("users").document(uid)
+        val profile = fetchDoc(userDoc.collection("profile").document("main"))
+        val prefs = fetchDoc(userDoc.collection("preferences").document("main"))
+        val automation = fetchDoc(userDoc.collection("automation").document("main"))
+        if (profile == null && prefs == null && automation == null) {
+            return SyncResult.OfflineOrDisabled("No cloud backup found for this account.")
+        }
+        val applied = applyCloudSnapshot(
+            profile = profile,
+            preferences = prefs,
+            automation = automation,
+            localLastUpdatedMs = NexaPrefs.lastCloudSyncAt
+        )
+        val now = System.currentTimeMillis()
+        if (applied) {
+            NexaAuthManager.notifySyncSuccess(now, "Restored at ${NexaAuthManager.formatSyncTime(now)}")
+        }
+        return SyncResult.Success(
+            if (applied) "Restored account settings from cloud." else "Local settings are already up to date.",
+            now
+        )
+    }
+
+    internal fun applyCloudSnapshot(
+        profile: Map<String, Any>?,
+        preferences: Map<String, Any>?,
+        automation: Map<String, Any>?,
+        localLastUpdatedMs: Long
+    ): Boolean {
+        var appliedAny = false
+        profile?.let { map ->
+            val remoteTs = extractTimestampMillis(map["updatedAt"])
+            val shouldApply = remoteTs > localLastUpdatedMs || NexaPrefs.firstName.isBlank()
+            if (shouldApply) {
+                (map["firstName"] as? String)?.takeIf { it.isNotBlank() }?.let { NexaPrefs.firstName = it }
+                (map["lastName"] as? String)?.let { NexaPrefs.lastName = it }
+                (map["voiceGender"] as? String)?.let { NexaPrefs.voiceGender = if (it == "male") "male" else "female" }
+                (map["voicePreset"] as? String)?.takeIf { it.isNotBlank() }?.let { NexaPrefs.voicePreset = it }
+                appliedAny = true
+            }
+        }
+        preferences?.let { map ->
+            val remoteTs = extractTimestampMillis(map["updatedAt"])
+            if (remoteTs > localLastUpdatedMs || localLastUpdatedMs == 0L) {
+                (map["themeId"] as? String)?.takeIf { it.isNotBlank() }?.let { NexaPrefs.themeId = it }
+                (map["autoCycle"] as? Boolean)?.let { NexaPrefs.themeAutoCycle = it }
+                @Suppress("UNCHECKED_CAST")
+                (map["enabledLanguages"] as? List<*>)?.mapNotNull { it as? String }
+                    ?.filter { it in NexaPrefs.SUPPORTED_LANGUAGES }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { NexaPrefs.enabledVoiceLanguages = it }
+                (map["silenceTimeoutMs"] as? Number)?.toLong()?.let {
+                    NexaPrefs.silenceTimeoutMs = it.coerceIn(1500L, 15000L)
+                }
+                (map["headsetAutoRoute"] as? Boolean)?.let { NexaPrefs.headsetAutoRoute = it }
+                (map["offlineSpeechOnly"] as? Boolean)?.let { NexaPrefs.offlineSpeechOnly = it }
+                appliedAny = true
+            }
+        }
+        automation?.let { map ->
+            val remoteTs = extractTimestampMillis(map["updatedAt"])
+            if (remoteTs > localLastUpdatedMs || localLastUpdatedMs == 0L) {
+                (map["wakeSensitivity"] as? String)?.let {
+                    NexaPrefs.wakeSensitivity = if (it == "high") "high" else "normal"
+                }
+                (map["showHeard"] as? Boolean)?.let { NexaPrefs.showHeard = it }
+                (map["notificationReading"] as? Boolean)?.let { NexaPrefs.notificationReading = it }
+                appliedAny = true
+            }
+        }
+        return appliedAny
+    }
+
+    /**
+     * Copies a user-selected profile photo into app-private storage, verifies the file
+     * is non-empty, updates NexaPrefs.profilePhotoPath, and deletes previous avatar files.
+     */
+    fun saveAndReplaceProfilePhoto(context: Context, sourceUri: android.net.Uri): Result<String> = runCatching {
+        val dir = java.io.File(context.filesDir, "profile").apply { mkdirs() }
+        val target = java.io.File(dir, "avatar_${System.currentTimeMillis()}.jpg")
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Unable to read selected image.")
+        check(target.exists() && target.length() > 0L) { "Profile photo file verification failed." }
+        val oldPath = NexaPrefs.profilePhotoPath
+        NexaPrefs.profilePhotoPath = target.absolutePath
+        if (oldPath.isNotBlank() && oldPath != target.absolutePath) {
+            runCatching { java.io.File(oldPath).delete() }
+        }
+        target.absolutePath
+    }
+
+    private suspend fun fetchDoc(ref: com.google.firebase.firestore.DocumentReference): Map<String, Any>? =
+        suspendCancellableCoroutine { cont ->
+            ref.get()
+                .addOnSuccessListener { snap ->
+                    if (cont.isActive) cont.resume(if (snap.exists()) snap.data else null)
+                }
+                .addOnFailureListener {
+                    if (cont.isActive) cont.resume(null)
+                }
+        }
+
+    private fun extractTimestampMillis(raw: Any?): Long = when (raw) {
+        is com.google.firebase.Timestamp -> raw.toDate().time
+        is Number -> raw.toLong()
+        else -> 0L
+    }
 }

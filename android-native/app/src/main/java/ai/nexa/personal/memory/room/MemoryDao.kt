@@ -232,4 +232,25 @@ interface MemoryDao {
 
     @Query("SELECT COUNT(*) FROM memory_documents")
     suspend fun documentCount(): Int
+
+    @Upsert
+    suspend fun upsertAlarmRecord(record: AlarmRecordEntity)
+
+    @Query("SELECT * FROM alarm_records WHERE deleted = 0 ORDER BY triggerAtMillis ASC")
+    suspend fun listActiveAlarmRecords(): List<AlarmRecordEntity>
+
+    @Query("UPDATE alarm_records SET deleted = 1, enabled = 0, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun softDeleteAlarmRecord(id: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Upsert
+    suspend fun upsertNotificationHistory(entry: NotificationHistoryEntity)
+
+    @Query("SELECT * FROM notification_history ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun listNotificationHistory(limit: Int = 50): List<NotificationHistoryEntity>
+
+    @Query("UPDATE notification_history SET isRead = 1 WHERE id = :id")
+    suspend fun markNotificationRead(id: String)
+
+    @Query("DELETE FROM notification_history")
+    suspend fun clearNotificationHistory()
 }

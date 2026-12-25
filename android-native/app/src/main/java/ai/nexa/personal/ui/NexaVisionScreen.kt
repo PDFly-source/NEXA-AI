@@ -389,7 +389,12 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                             return@setAnalyzer
                         }
                         val now = System.currentTimeMillis()
-                        if (now - lastAnalyzedAt.get() < 260L) {
+                        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                        val isPowerSave = pm?.isPowerSaveMode == true
+                        val isThermalThrottled = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+                            (pm?.currentThermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+                        val minIntervalMs = if (isPowerSave || isThermalThrottled) 850L else 260L
+                        if (now - lastAnalyzedAt.get() < minIntervalMs) {
                             imageProxy.close()
                             return@setAnalyzer
                         }

@@ -14,9 +14,11 @@ import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
         MemoryAliasEntity::class,
         MemoryPreferenceEntity::class,
         MemoryDocumentEntity::class,
-        MemoryDocumentFtsEntity::class
+        MemoryDocumentFtsEntity::class,
+        AlarmRecordEntity::class,
+        NotificationHistoryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class MemoryRoomDatabase : RoomDatabase() {
@@ -27,6 +29,48 @@ abstract class MemoryRoomDatabase : RoomDatabase() {
 
         @Volatile private var instance: MemoryRoomDatabase? = null
         @Volatile private var encryptionVerified = false
+
+        val MIGRATION_1_2 = object : androidx.room3.migration.Migration(1, 2) {
+            override fun migrate(connection: androidx.sqlite.SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS alarm_records (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        uid TEXT NOT NULL DEFAULT '',
+                        kind TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        hour INTEGER NOT NULL,
+                        minute INTEGER NOT NULL,
+                        triggerAtMillis INTEGER NOT NULL,
+                        recurrence TEXT NOT NULL DEFAULT 'NONE',
+                        enabled INTEGER NOT NULL DEFAULT 1,
+                        speakAloud INTEGER NOT NULL DEFAULT 1,
+                        completed INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        schemaVersion INTEGER NOT NULL DEFAULT 2,
+                        syncStatus TEXT NOT NULL DEFAULT 'local',
+                        deleted INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS notification_history (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        uid TEXT NOT NULL DEFAULT '',
+                        title TEXT NOT NULL,
+                        message TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        deliveryStatus TEXT NOT NULL DEFAULT 'delivered',
+                        relatedScheduleId TEXT,
+                        isRead INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         /**
          * Builds Room exclusively on SQLCipher. A pre-existing DB without its wrapped
@@ -45,6 +89,7 @@ abstract class MemoryRoomDatabase : RoomDatabase() {
                     name = file.absolutePath
                 )
                     .setDriver(SQLCipherDriver(passphrase, null, null))
+                    .addMigrations(MIGRATION_1_2)
                     .setQueryCoroutineContext(Dispatchers.IO)
                     .build()
                     .also { instance = it }

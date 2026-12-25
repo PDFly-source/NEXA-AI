@@ -31,8 +31,13 @@ object NexaRemoteConfig {
             val request = Request.Builder().url(clean).get().build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return "Remote config: HTTP ${response.code}"
-                val json = JSONObject(response.body?.string().orEmpty())
-                val prompt = json.optString("systemPrompt", "")
+                val raw = response.body?.string().orEmpty()
+                val json = JSONObject(raw)
+                val prompt = if (json.has("promptVersion") && json.has("integrityHash")) {
+                    NexaPromptManager.parseAndValidate(raw, 10104, response.header("ETag").orEmpty()).systemPrompt
+                } else {
+                    json.optString("systemPrompt", "")
+                }
                 NexaPrefs.remotePrompt = prompt
                 val model = json.optString("liveModel", "")
                 if (model.isNotBlank()) NexaPrefs.remoteLiveModel = model

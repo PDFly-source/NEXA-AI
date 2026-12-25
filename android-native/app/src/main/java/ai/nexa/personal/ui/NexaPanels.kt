@@ -2604,7 +2604,8 @@ internal fun PermissionsScreen(onBack: () -> Unit, onClose: () -> Unit, tick: In
         val profilePermissionIds = setOf("overlay", "mic", "notifications", "battery", "accessibility", "notif_access", "phone", "contacts", "exact")
         val items = NexaPerms.items().filter { it.id in profilePermissionIds }
         val allowed = items.count { NexaPerms.allowed(context, it.id) }
-        Text("Permission checkup · $allowed/${items.size} allowed", color = NexaMuted, fontSize = 12.sp)
+        val capSummary = remember(tick) { ai.nexa.personal.core.NexaCapabilityRegistry.summaryText(context) }
+        Text("Permission checkup · $allowed/${items.size} allowed ($capSummary)", color = NexaMuted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         items.forEach { item ->
             val granted = NexaPerms.allowed(context, item.id)
@@ -2922,6 +2923,23 @@ internal fun ProfileSettingsScreen(
                     ) { Text("Cancel") }
                 }
             )
+        }
+        val promptDiag = remember { ai.nexa.personal.ai.NexaPromptManager.diagnostics() }
+        val routerDiag = remember { ai.nexa.personal.ai.NexaProviderRouter.inspect(context) }
+        SettingsInfoCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsStatusIcon("⚡")
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Local Brain & Prompt Engine", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Prompt v${promptDiag.activeVersion} (${promptDiag.source}) · Active tier: ${routerDiag.activeTier.name}",
+                        color = NexaMuted,
+                        fontSize = 11.sp
+                    )
+                    Text(routerDiag.summary, color = NexaGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
         }
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("✓"); Spacer(Modifier.width(12.dp)); Column { Text("API Key", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(if (apiKeySaved) "API key saved" else "No API key saved", color = NexaMuted, fontSize = 13.sp) } } }
         SettingsInfoCard {
@@ -3253,24 +3271,51 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
         Text("Scheduled local reminders · NEXA will notify you at the selected time.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
         var speakAloud by remember { mutableStateOf(NexaPrefs.speakRemindersAloud) }
         var alarmItems by remember { mutableStateOf(ai.nexa.personal.service.NexaAlarmStore.listAll()) }
+        var searchQuery by remember { mutableStateOf("") }
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Speak reminders & alarms aloud", color = NexaText, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Switch(checked = speakAloud, onCheckedChange = { speakAloud = it; NexaPrefs.speakRemindersAloud = it })
         }
-        alarmItems.forEach { item ->
+        NexaField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = "Search alarms or reminders…",
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+        )
+        val filteredAlarms = alarmItems.filter {
+            searchQuery.isBlank() || it.title.contains(searchQuery, ignoreCase = true) ||
+                it.kind.name.contains(searchQuery, ignoreCase = true)
+        }
+        filteredAlarms.forEach { item ->
             val timeStr = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(item.triggerAtMillis))
+            val stateLabel = if (item.enabled) "Active" else "Paused"
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
                 .background(Color.White.copy(alpha = .055f)).border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(16.dp)).padding(13.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${item.kind.name} · $timeStr", color = LocalNexaAccent.current, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${item.kind.name} · $timeStr · $stateLabel", color = LocalNexaAccent.current, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text(item.title, color = NexaText, fontSize = 13.sp)
                 }
+                Text(if (item.enabled) "Pause" else "Resume", color = LocalNexaAccent.current, fontSize = 11.sp, modifier = Modifier.clickable {
+                    if (item.enabled) {
+                        ai.nexa.personal.service.NexaAlarmEngine.pause(context, item.id)
+                        status = "Paused ${item.title}."
+                    } else {
+                        ai.nexa.personal.service.NexaAlarmEngine.resume(context, item.id)
+                        status = "Resumed ${item.title}."
+                    }
+                    alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
+                }.padding(6.dp))
+                Text("+10m", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.clickable {
+                    ai.nexa.personal.service.NexaAlarmEngine.snooze(context, item.id, 10)
+                    alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
+                    status = "Snoozed ${item.title} by 10 minutes."
+                }.padding(6.dp))
                 Text("Cancel", color = NexaRed, fontSize = 11.sp, modifier = Modifier.clickable {
                     ai.nexa.personal.service.NexaAlarmEngine.cancel(context, item.id)
                     alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
                     status = "Cancelled ${item.title}."
-                }.padding(8.dp))
+                }.padding(6.dp))
             }
         }
         if(reminders.isEmpty() && alarmItems.isEmpty()) SettingsInfoCard { Text("No reminders or alarms yet.",color=NexaMuted,fontSize=13.sp) }

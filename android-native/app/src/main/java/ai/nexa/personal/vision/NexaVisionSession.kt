@@ -148,10 +148,13 @@ object NexaVisionSession {
         val snap = _snapshot.value
         val q = question.orEmpty().lowercase()
         val ageMs = System.currentTimeMillis() - snap.updatedAt
-        val hasFreshData = snap.updatedAt > 0L && (snap.cameraOpen || ageMs < 60_000L)
+        val isFresh = snap.updatedAt > 0L && (snap.frozen || ageMs <= 15_000L)
 
-        if (!hasFreshData) {
+        if (snap.updatedAt == 0L || (!snap.cameraOpen && !isFresh)) {
             return "Opening NEXA Live Camera Vision. Point your camera at the scene, object, receipt, or QR code and I will analyze it."
+        }
+        if (!isFresh) {
+            return "Camera frame is stale (${ageMs / 1000}s old). Point the camera steadily at the subject to refresh offline detection."
         }
 
         if (q.contains("text") || q.contains("read") || q.contains("receipt") || q.contains("written") || q.contains("ocr")) {

@@ -24,6 +24,7 @@ object NexaRouter {
 
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
+        if (NexaPromptManager.isCreatorQuestion(text)) return NexaPromptManager.CREATOR_REPLY_EN
         cameraVisionRoute(text)?.let { return it }
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
         reminder(ctx, text)?.let { return it }
@@ -55,18 +56,23 @@ object NexaRouter {
     private fun cameraVisionRoute(text: String): String? {
         val wantsVision = text == "open camera" ||
             text == "camera on" ||
+            text.endsWith("camera on") ||
             text == "open vision" ||
             text.contains("what can you see") ||
             text.contains("what do you see") ||
+            text.contains("what is in front of me") ||
             text.contains("what is this object") ||
+            text.contains("what colour is this") ||
+            text.contains("what color is this") ||
             text.contains("read this text") ||
+            text.contains("read this document") ||
             text.contains("written on this receipt") ||
             text.contains("scan qr") ||
             text.contains("scan barcode") ||
             text.contains("count objects")
         if (!wantsVision) return null
         val mode = when {
-            text.contains("receipt") || text.contains("text") || text.contains("read") -> "ocr"
+            text.contains("receipt") || text.contains("document") || text.contains("text") || text.contains("read") -> "ocr"
             text.contains("qr") || text.contains("barcode") || text.contains("scan") -> "qr"
             text.contains("object") || text.contains("count") -> "yolo"
             else -> "auto"
