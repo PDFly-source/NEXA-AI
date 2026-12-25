@@ -75,6 +75,8 @@ sealed class AuthResult {
 object NexaAuthManager {
 
     private val listenerRegistered = AtomicBoolean(false)
+    @Volatile
+    private var testAuthStateOverride = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _authState = MutableStateFlow(NexaAuthState())
     val authState: StateFlow<NexaAuthState> = _authState.asStateFlow()
@@ -82,16 +84,22 @@ object NexaAuthManager {
     fun ensureInitialized(context: Context): Boolean {
         val configured = isFirebaseConfigured(context)
         if (!configured) {
-            _authState.value = NexaAuthState()
+            if (!testAuthStateOverride) {
+                _authState.value = NexaAuthState()
+            }
             return false
         }
         val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull() ?: return false
         if (listenerRegistered.compareAndSet(false, true)) {
             auth.addAuthStateListener { firebaseAuth ->
-                refreshAuthState(firebaseAuth.currentUser)
+                if (!testAuthStateOverride) {
+                    refreshAuthState(firebaseAuth.currentUser)
+                }
             }
         }
-        refreshAuthState(auth.currentUser)
+        if (!testAuthStateOverride) {
+            refreshAuthState(auth.currentUser)
+        }
         return true
     }
 
@@ -152,6 +160,7 @@ object NexaAuthManager {
 
     @androidx.annotation.VisibleForTesting
     internal fun setTestAuthState(state: NexaAuthState) {
+        testAuthStateOverride = state.isSignedIn
         _authState.value = state
     }
 
@@ -413,6 +422,7 @@ object NexaAuthManager {
         if (credErr != null && credErr !is androidx.credentials.exceptions.ClearCredentialUnsupportedException) {
             return AuthResult.Error("Failed to clear Google credential session: ${credErr.localizedMessage ?: "unknown error"}")
         }
+        testAuthStateOverride = false
         NexaPrefs.authEmail = ""
         NexaPrefs.lastCloudSyncAt = 0L
         refreshAuthState(null)
