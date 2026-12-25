@@ -11,11 +11,14 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import ai.nexa.personal.R
+import ai.nexa.personal.core.NexaCloudClient
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.ui.MainActivity
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,12 +35,21 @@ enum class NexaNotificationCategory(val channelId: String, val displayName: Stri
     SYSTEM_NOTIFICATIONS("nexa_system_notifications", "System Notifications");
 
     companion object {
-        fun parse(raw: String?): NexaNotificationCategory =
-            entries.firstOrNull {
-                it.name.equals(raw, ignoreCase = true) ||
-                    it.channelId.equals(raw, ignoreCase = true) ||
-                    it.displayName.equals(raw, ignoreCase = true)
-            } ?: SYSTEM_NOTIFICATIONS
+        fun parse(raw: String?): NexaNotificationCategory {
+            val normalized = raw?.trim()?.uppercase().orEmpty()
+            return when (normalized) {
+                "AUTOMATION", "TASK_COMPLETION", "TASK_FAILURE", "AI_RESPONSE", "SCHEDULED_SUMMARY" -> AUTOMATION_ALERTS
+                "REMINDERS", "ALARMS" -> REMINDERS
+                "ACCOUNT_SECURITY" -> SECURITY_ALERTS
+                "APP_UPDATES" -> NEXA_UPDATES
+                "MEMORY_SYNC", "BACKUP_COMPLETION", "DEVICE_SYNC", "SYSTEM_STATUS", "WAKE_SERVICE" -> SYSTEM_NOTIFICATIONS
+                else -> entries.firstOrNull {
+                    it.name.equals(raw, ignoreCase = true) ||
+                        it.channelId.equals(raw, ignoreCase = true) ||
+                        it.displayName.equals(raw, ignoreCase = true)
+                } ?: SYSTEM_NOTIFICATIONS
+            }
+        }
     }
 }
 
@@ -290,6 +302,9 @@ class NexaMessagingService : FirebaseMessagingService() {
         NexaPrefs.init(applicationContext)
         NexaNotificationCenter.onTokenRefreshed(token)
         runCatching { FirebaseMessaging.getInstance().subscribeToTopic("nexa_all") }
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { NexaCloudClient.registerCurrentDevice(applicationContext, token) }
+        }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

@@ -266,6 +266,7 @@ object NexaFirestoreSync {
         NexaAlarmStore.listAll().forEach { item ->
             runCatching { NexaAlarmEngine.cancel(context, item.id) }
         }
+        runCatching { ai.nexa.personal.core.NexaCloudClient.clearOfflineQueue(context) }
         runCatching { RoomBackedNexaMemory(context).clearAll() }
     }
 

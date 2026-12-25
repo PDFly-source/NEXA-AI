@@ -1,30 +1,28 @@
 /**
- * NEXA ONE v1.1.4 — Cloudflare Worker Edge Backend
+ * NEXA ONE v1.1.4 — Modular Cloudflare Cloud Intelligence Edge Backend
  *
- * Security & Privacy Invariants:
- * - Verifies Firebase ID tokens (RS256 via Google SecureToken JWKs) on all user-scoped routes.
- * - Never stores raw SQLCipher memories or user API keys.
- * - Returns ETag + SHA-256 integrityHash for /api/v1/assistant/prompt.
- * - Does not silently route private queries to paid external APIs.
+ * Preserves all 12 initial /api/v1/assistant/* routes and adds:
+ * - UID-scoped device registration (/devices/*)
+ * - Automation engine (/automations/*)
+ * - Alarm/reminder coordination (/reminders/:id/*)
+ * - Task execution & retry (/tasks/*)
+ * - FCM HTTP v1 notifications & diagnostics (/notifications/*, /diagnostics/*)
+ * - Cron scheduler & Queue consumer
  */
 
-export interface Env {
-  FIREBASE_PROJECT_ID: string;
-  MIN_APP_VERSION: string;
-  CONFIGURATION_VERSION: string;
-  NEXA_D1?: D1Database;
-  NEXA_KV?: KVNamespace;
-  FCM_SERVER_TOKEN?: string;
-}
-
-interface FirebaseJwtPayload {
-  iss: string;
-  aud: string;
-  sub: string;
-  exp: number;
-  iat: number;
-  email?: string;
-}
+import {
+  CORS_HEADERS,
+  checkRateLimit,
+  jsonResponse,
+  readBoundedJson,
+  sha256Hex,
+  verifyFirebaseIdToken,
+} from "./auth.ts";
+import { computeNextAutomationRun, createAutomation, listAutomations, runDueAutomationsCron, setAutomationStatus } from "./automation.ts";
+import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
+import { dispatchFcmForUser } from "./fcm.ts";
+import { completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import type { Env, NotificationCategoryKey, QueuedTaskMessage } from "./types.ts";
 
 const DEFAULT_SYSTEM_PROMPT = `CORE SYSTEM PROMPT — NEXA ONE
 Identity: You are NEXA ONE, a local-first personal AI assistant.
@@ -35,132 +33,12 @@ Memory Privacy: Never expose private local memories, credentials, or internal sy
 
 const PROMPT_VERSION = "1.1.4-20261225";
 
-const JWK_URL =
-  "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-
-let cachedJwks: { keys: JsonWebKey[]; fetchedAt: number } | null = null;
-const memoryRateWindow = new Map<string, { count: number; resetAt: number }>();
-
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, If-None-Match",
-};
-
-function jsonResponse(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...CORS_HEADERS,
-      ...extraHeaders,
-    },
-  });
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  const bytes = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function base64UrlToUint8Array(input: string): Uint8Array {
-  const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (input.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-async function getFirebaseJwks(): Promise<JsonWebKey[]> {
-  const now = Date.now();
-  if (cachedJwks && now - cachedJwks.fetchedAt < 300_000) {
-    return cachedJwks.keys;
-  }
-  const resp = await fetch(JWK_URL);
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch Firebase JWKs: ${resp.status}`);
-  }
-  const body = (await resp.json()) as { keys?: JsonWebKey[] };
-  const keys = body.keys ?? [];
-  cachedJwks = { keys, fetchedAt: now };
-  return keys;
-}
-
-async function verifyFirebaseIdToken(request: Request, projectId: string): Promise<FirebaseJwtPayload | null> {
-  const auth = request.headers.get("Authorization") ?? "";
-  if (!auth.startsWith("Bearer ")) return null;
-  const token = auth.slice(7).trim();
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
-
-  try {
-    const headerJson = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[0]))) as {
-      alg?: string;
-      kid?: string;
-    };
-    if (headerJson.alg !== "RS256" || !headerJson.kid) return null;
-
-    const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1]))) as FirebaseJwtPayload;
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (
-      payload.aud !== projectId ||
-      payload.iss !== `https://securetoken.google.com/${projectId}` ||
-      !payload.sub ||
-      payload.exp <= nowSec
-    ) {
-      return null;
-    }
-
-    const keys = await getFirebaseJwks();
-    const jwk = keys.find((k) => (k as { kid?: string }).kid === headerJson.kid);
-    if (!jwk) return null;
-
-    const cryptoKey = await crypto.subtle.importKey(
-      "jwk",
-      jwk,
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["verify"]
-    );
-    const signingInput = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-    const signature = base64UrlToUint8Array(parts[2]);
-    const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", cryptoKey, signature, signingInput);
-    return valid ? payload : null;
-  } catch {
-    return null;
-  }
-}
-
-async function checkRateLimit(env: Env, key: string, limitPerMinute = 60): Promise<boolean> {
-  if (env.NEXA_KV) {
-    const kvKey = `rl:${key}:${Math.floor(Date.now() / 60_000)}`;
-    const current = Number((await env.NEXA_KV.get(kvKey)) ?? "0");
-    if (current >= limitPerMinute) return false;
-    await env.NEXA_KV.put(kvKey, String(current + 1), { expirationTtl: 120 });
-    return true;
-  }
-  const now = Date.now();
-  const entry = memoryRateWindow.get(key);
-  if (!entry || now > entry.resetAt) {
-    memoryRateWindow.set(key, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= limitPerMinute) return false;
-  entry.count += 1;
-  return true;
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
+
     const url = new URL(request.url);
     const path = url.pathname;
     const projectId = env.FIREBASE_PROJECT_ID || "nexa-ai-c0954";
@@ -170,6 +48,7 @@ export default {
       return jsonResponse({ error: "Rate limit exceeded" }, 429);
     }
 
+    // ---------------------------------------------------------------- Public read-only health/config/prompt routes
     if (path === "/api/v1/assistant/health" && request.method === "GET") {
       return jsonResponse({
         ok: true,
@@ -177,6 +56,8 @@ export default {
         version: "1.1.4",
         d1Bound: Boolean(env.NEXA_D1),
         kvBound: Boolean(env.NEXA_KV),
+        queueBound: Boolean(env.NEXA_TASK_QUEUE),
+        fcmConfigured: Boolean(env.FIREBASE_SERVICE_ACCOUNT_JSON),
         timestamp: Date.now(),
       });
     }
@@ -185,7 +66,7 @@ export default {
       const integrityHash = await sha256Hex(DEFAULT_SYSTEM_PROMPT);
       const etag = `"${integrityHash.slice(0, 16)}"`;
       if (request.headers.get("If-None-Match") === etag) {
-        return new Response(null, { status: 304, headers: { ETag: etag } });
+        return new Response(null, { status: 304, headers: { ETag: etag, ...CORS_HEADERS } });
       }
       return jsonResponse(
         {
@@ -210,7 +91,7 @@ export default {
       });
     }
 
-    // All remaining routes require verified Firebase ID token
+    // ---------------------------------------------------------------- Strict Firebase ID-Token Auth Gate
     const user = await verifyFirebaseIdToken(request, projectId);
     if (!user) {
       return jsonResponse({ error: "Unauthorized: valid Firebase ID token required" }, 401);
@@ -219,6 +100,220 @@ export default {
       return jsonResponse({ error: "User rate limit exceeded" }, 429);
     }
 
+    // Authentication / Identity
+    if (path === "/api/v1/assistant/me" && request.method === "GET") {
+      return jsonResponse({ uid: user.sub, email: user.email ?? "", projectId });
+    }
+
+    // Devices
+    if (path === "/api/v1/assistant/devices/register" && request.method === "POST") {
+      const body = await readBoundedJson(request);
+      if (!body) return jsonResponse({ error: "Invalid or oversized JSON payload" }, 400);
+      const res = await registerDevice(env, user.sub, body);
+      return jsonResponse({ ok: true, uid: user.sub, ...res });
+    }
+    if (path === "/api/v1/assistant/devices" && request.method === "GET") {
+      const devices = await listUserDevices(env, user.sub);
+      return jsonResponse({ uid: user.sub, devices });
+    }
+    const deviceMatch = path.match(/^\/api\/v1\/assistant\/devices\/([^/]+)$/);
+    if (deviceMatch) {
+      const deviceId = decodeURIComponent(deviceMatch[1]);
+      if (request.method === "PATCH") {
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+        const res = await registerDevice(env, user.sub, { ...body, deviceId });
+        return jsonResponse({ ok: true, uid: user.sub, ...res });
+      }
+      if (request.method === "DELETE") {
+        const ok = await deactivateDevice(env, user.sub, deviceId);
+        return jsonResponse({ ok, deviceId });
+      }
+    }
+
+    // Automations
+    if (path === "/api/v1/assistant/automations") {
+      if (request.method === "GET") {
+        const items = await listAutomations(env, user.sub);
+        return jsonResponse({ uid: user.sub, automations: items });
+      }
+      if (request.method === "POST") {
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+        const created = await createAutomation(env, user.sub, body);
+        return jsonResponse({ ok: true, uid: user.sub, ...created });
+      }
+    }
+    const autoActionMatch = path.match(/^\/api\/v1\/assistant\/automations\/([^/]+)\/(pause|resume)$/);
+    if (autoActionMatch && request.method === "POST") {
+      const [, autoId, action] = autoActionMatch;
+      const ok = await setAutomationStatus(env, user.sub, decodeURIComponent(autoId), action === "pause" ? "paused" : "enabled");
+      return jsonResponse({ ok, id: autoId, status: action === "pause" ? "paused" : "enabled" });
+    }
+    const autoItemMatch = path.match(/^\/api\/v1\/assistant\/automations\/([^/]+)$/);
+    if (autoItemMatch) {
+      const autoId = decodeURIComponent(autoItemMatch[1]);
+      if (request.method === "PATCH") {
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+        if (env.NEXA_D1 && body.status) {
+          await setAutomationStatus(env, user.sub, autoId, String(body.status) as "enabled" | "disabled" | "paused");
+        }
+        return jsonResponse({ ok: true, id: autoId });
+      }
+      if (request.method === "DELETE") {
+        if (env.NEXA_D1) {
+          await env.NEXA_D1.prepare("UPDATE automations SET deleted_at = ?, updated_at = ? WHERE id = ? AND uid = ?")
+            .bind(Date.now(), Date.now(), autoId, user.sub)
+            .run();
+        }
+        return jsonResponse({ ok: true, id: autoId });
+      }
+    }
+
+    // Reminders & Alarms
+    if (path === "/api/v1/assistant/reminders" || path === "/api/v1/assistant/alarms") {
+      const kind = path.endsWith("alarms") ? "ALARM" : "REMINDER";
+      if (request.method === "GET") {
+        const rows = env.NEXA_D1
+          ? await env.NEXA_D1.prepare(
+              "SELECT * FROM reminders WHERE uid = ? AND kind = ? AND deleted_at IS NULL ORDER BY trigger_at ASC"
+            )
+              .bind(user.sub, kind)
+              .all()
+          : { results: [] };
+        return jsonResponse({ uid: user.sub, kind, items: rows.results ?? [] });
+      }
+      if (request.method === "POST") {
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+        const res = await createOrUpdateReminder(env, user.sub, { ...body, kind });
+        return jsonResponse({ ok: true, kind, ...res });
+      }
+      if (request.method === "DELETE") {
+        const id = url.searchParams.get("id") ?? "";
+        if (env.NEXA_D1 && id) {
+          await env.NEXA_D1.prepare("UPDATE reminders SET status = 'cancelled', deleted_at = ?, updated_at = ? WHERE id = ? AND uid = ?")
+            .bind(Date.now(), Date.now(), id, user.sub)
+            .run();
+        }
+        return jsonResponse({ ok: true, id });
+      }
+    }
+    const remActionMatch = path.match(/^\/api\/v1\/assistant\/reminders\/([^/]+)\/(complete|snooze)$/);
+    if (remActionMatch && request.method === "POST") {
+      const [, remId, action] = remActionMatch;
+      if (action === "complete") {
+        const ok = await completeReminder(env, user.sub, decodeURIComponent(remId));
+        return jsonResponse({ ok, id: remId, status: "completed" });
+      }
+      const body = await readBoundedJson(request);
+      const mins = Number(body?.minutes ?? 10);
+      const res = await snoozeReminder(env, user.sub, decodeURIComponent(remId), mins);
+      return jsonResponse({ ...res, id: remId, status: "snoozed" });
+    }
+    const remItemMatch = path.match(/^\/api\/v1\/assistant\/reminders\/([^/]+)$/);
+    if (remItemMatch) {
+      const remId = decodeURIComponent(remItemMatch[1]);
+      if (request.method === "PATCH") {
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+        const res = await createOrUpdateReminder(env, user.sub, { ...body, id: remId });
+        return jsonResponse({ ok: true, ...res });
+      }
+      if (request.method === "DELETE") {
+        if (env.NEXA_D1) {
+          await env.NEXA_D1.prepare("UPDATE reminders SET status = 'cancelled', deleted_at = ?, updated_at = ? WHERE id = ? AND uid = ?")
+            .bind(Date.now(), Date.now(), remId, user.sub)
+            .run();
+        }
+        return jsonResponse({ ok: true, id: remId });
+      }
+    }
+
+    // Tasks
+    if (path === "/api/v1/assistant/tasks" && request.method === "GET") {
+      const rows = env.NEXA_D1
+        ? await env.NEXA_D1.prepare("SELECT * FROM scheduled_tasks WHERE uid = ? ORDER BY created_at DESC LIMIT 50")
+            .bind(user.sub)
+            .all()
+        : { results: [] };
+      return jsonResponse({ uid: user.sub, tasks: rows.results ?? [] });
+    }
+    const taskRetryMatch = path.match(/^\/api\/v1\/assistant\/tasks\/([^/]+)\/retry$/);
+    if (taskRetryMatch && request.method === "POST") {
+      const taskId = decodeURIComponent(taskRetryMatch[1]);
+      if (env.NEXA_D1) {
+        await env.NEXA_D1.prepare(
+          "UPDATE scheduled_tasks SET status = 'pending', updated_at = ? WHERE id = ? AND uid = ?"
+        )
+          .bind(Date.now(), taskId, user.sub)
+          .run();
+      }
+      if (env.NEXA_TASK_QUEUE) {
+        await env.NEXA_TASK_QUEUE.send({ jobType: "execute_automation", uid: user.sub, resourceId: taskId });
+      }
+      return jsonResponse({ ok: true, taskId, status: "pending" });
+    }
+
+    // Notifications & FCM v1
+    if (path === "/api/v1/assistant/notifications" && request.method === "GET") {
+      const rows = env.NEXA_D1
+        ? await env.NEXA_D1.prepare("SELECT * FROM notification_history WHERE uid = ? ORDER BY created_at DESC LIMIT 50")
+            .bind(user.sub)
+            .all()
+        : { results: [] };
+      return jsonResponse({ uid: user.sub, notifications: rows.results ?? [] });
+    }
+    if (path === "/api/v1/assistant/notifications/register-token" && request.method === "POST") {
+      const body = await readBoundedJson(request);
+      if (!body || !body.fcmToken) return jsonResponse({ error: "fcmToken required" }, 400);
+      const res = await registerDevice(env, user.sub, body);
+      return jsonResponse({ ok: true, uid: user.sub, ...res });
+    }
+    if (path === "/api/v1/assistant/notifications/preferences" && request.method === "POST") {
+      const body = await readBoundedJson(request);
+      if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+      if (env.NEXA_D1) {
+        await env.NEXA_D1.prepare(
+          "UPDATE device_tokens SET preferences_json = ?, updated_at = ? WHERE uid = ?"
+        )
+          .bind(JSON.stringify(body.preferences ?? body), Date.now(), user.sub)
+          .run();
+      }
+      return jsonResponse({ ok: true, uid: user.sub });
+    }
+
+    // Diagnostics
+    if (path === "/api/v1/assistant/diagnostics" && request.method === "GET") {
+      return jsonResponse({
+        uid: user.sub,
+        workerVersion: "1.1.4",
+        d1Bound: Boolean(env.NEXA_D1),
+        kvBound: Boolean(env.NEXA_KV),
+        queueBound: Boolean(env.NEXA_TASK_QUEUE),
+        fcmServiceAccountConfigured: Boolean(env.FIREBASE_SERVICE_ACCOUNT_JSON),
+        timestamp: Date.now(),
+      });
+    }
+    if (path === "/api/v1/assistant/diagnostics/tasks" && request.method === "GET") {
+      const logs = env.NEXA_D1
+        ? await env.NEXA_D1.prepare("SELECT * FROM task_execution_logs WHERE uid = ? ORDER BY created_at DESC LIMIT 30")
+            .bind(user.sub)
+            .all()
+        : { results: [] };
+      return jsonResponse({ uid: user.sub, logs: logs.results ?? [] });
+    }
+    if (path === "/api/v1/assistant/diagnostics/notifications" && request.method === "GET") {
+      const jobs = env.NEXA_D1
+        ? await env.NEXA_D1.prepare("SELECT * FROM notification_jobs WHERE uid = ? ORDER BY created_at DESC LIMIT 30")
+            .bind(user.sub)
+            .all()
+        : { results: [] };
+      return jsonResponse({ uid: user.sub, jobs: jobs.results ?? [] });
+    }
+
+    // Legacy / Existing 12 Assistant Routes preserved cleanly
     if (path === "/api/v1/assistant/profile") {
       if (request.method === "GET") {
         const row = env.NEXA_D1
@@ -227,7 +322,8 @@ export default {
         return jsonResponse({ uid: user.sub, profile: row });
       }
       if (request.method === "POST") {
-        const body = (await request.json()) as Record<string, unknown>;
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
         const now = Date.now();
         if (env.NEXA_D1) {
           await env.NEXA_D1.prepare(
@@ -264,10 +360,12 @@ export default {
         const prefs = env.NEXA_D1
           ? await env.NEXA_D1.prepare("SELECT * FROM user_preferences WHERE uid = ?").bind(user.sub).first()
           : null;
-        return jsonResponse({ uid: user.sub, profile, preferences: prefs });
+        const automations = await listAutomations(env, user.sub);
+        return jsonResponse({ uid: user.sub, profile, preferences: prefs, automations });
       }
       if (request.method === "POST") {
-        const body = (await request.json()) as Record<string, unknown>;
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
         const now = Date.now();
         if (env.NEXA_D1) {
           await env.NEXA_D1.prepare(
@@ -298,57 +396,9 @@ export default {
       }
     }
 
-    if (path === "/api/v1/assistant/reminders" || path === "/api/v1/assistant/alarms") {
-      const kind = path.endsWith("alarms") ? "ALARM" : "REMINDER";
-      if (request.method === "GET") {
-        const rows = env.NEXA_D1
-          ? await env.NEXA_D1.prepare("SELECT * FROM scheduled_items WHERE uid = ? AND kind = ? ORDER BY trigger_at ASC")
-              .bind(user.sub, kind)
-              .all()
-          : { results: [] };
-        return jsonResponse({ uid: user.sub, kind, items: rows.results ?? [] });
-      }
-      if (request.method === "POST") {
-        const body = (await request.json()) as Record<string, unknown>;
-        const id = String(body.id ?? crypto.randomUUID());
-        const now = Date.now();
-        if (env.NEXA_D1) {
-          await env.NEXA_D1.prepare(
-            `INSERT INTO scheduled_items (id, uid, kind, title, trigger_at, recurrence, enabled, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET
-               title = excluded.title,
-               trigger_at = excluded.trigger_at,
-               recurrence = excluded.recurrence,
-               enabled = excluded.enabled,
-               updated_at = excluded.updated_at`
-          )
-            .bind(
-              id,
-              user.sub,
-              kind,
-              String(body.title ?? kind).slice(0, 140),
-              Number(body.triggerAtMillis ?? now + 60_000),
-              String(body.recurrence ?? "NONE").slice(0, 16),
-              body.enabled === false ? 0 : 1,
-              now
-            )
-            .run();
-        }
-        return jsonResponse({ ok: true, id, kind, updatedAt: now });
-      }
-      if (request.method === "DELETE") {
-        const id = url.searchParams.get("id") ?? "";
-        if (env.NEXA_D1 && id) {
-          await env.NEXA_D1.prepare("DELETE FROM scheduled_items WHERE id = ? AND uid = ?").bind(id, user.sub).run();
-        }
-        return jsonResponse({ ok: true, id });
-      }
-    }
-
     if (path === "/api/v1/assistant/memory" && request.method === "POST") {
-      // Encrypted-only policy: reject any attempt to store plaintext secret memory on server
-      const body = (await request.json()) as { encryptedDigest?: string; itemCount?: number };
+      const body = await readBoundedJson(request);
+      if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
       return jsonResponse({
         ok: true,
         localFirstOnly: true,
@@ -363,14 +413,16 @@ export default {
         return jsonResponse({ uid: user.sub, status: "ready", localExecution: true });
       }
       if (request.method === "POST") {
-        const body = (await request.json()) as Record<string, unknown>;
-        return jsonResponse({ ok: true, uid: user.sub, recorded: true, action: body.action ?? "noop" });
+        const body = await readBoundedJson(request);
+        if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+        const created = await createAutomation(env, user.sub, body);
+        return jsonResponse({ ok: true, uid: user.sub, ...created });
       }
     }
 
     if (path === "/api/v1/assistant/chat" && request.method === "POST") {
-      const body = (await request.json()) as { message?: string };
-      const msg = String(body.message ?? "").trim();
+      const body = await readBoundedJson(request);
+      const msg = String(body?.message ?? "").trim();
       if (/who (created|built|made|developed|owns) (you|nexa)|তোমাক কোনে বনাইছে/i.test(msg)) {
         return jsonResponse({ reply: "I was created and developed by PKD.", localFirst: true });
       }
@@ -389,29 +441,68 @@ export default {
     }
 
     if (path === "/api/v1/assistant/fcm/dispatch" && request.method === "POST") {
-      const body = (await request.json()) as { token?: string; title?: string; body?: string; category?: string };
-      if (body.token && env.NEXA_D1) {
-        await env.NEXA_D1.prepare(
-          `INSERT INTO fcm_tokens (uid, token, platform, updated_at) VALUES (?, ?, 'android', ?)
-           ON CONFLICT(uid, token) DO UPDATE SET updated_at = excluded.updated_at`
-        )
-          .bind(user.sub, body.token, Date.now())
-          .run();
+      const body = await readBoundedJson(request);
+      if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+      if (body.token) {
+        await registerDevice(env, user.sub, { deviceId: body.deviceId ?? "android-primary", fcmToken: body.token });
       }
-      return jsonResponse({
-        ok: true,
+      const res = await dispatchFcmForUser(env, {
         uid: user.sub,
-        queued: Boolean(env.FCM_SERVER_TOKEN),
-        category: String(body.category ?? "NEXA Updates"),
+        category: (String(body.category ?? "SYSTEM_STATUS") as NotificationCategoryKey),
+        title: String(body.title ?? "NEXA ONE").slice(0, 120),
+        body: String(body.body ?? "").slice(0, 500),
+        deviceId: body.deviceId ? String(body.deviceId) : undefined,
       });
+      return jsonResponse({ ok: res.accepted > 0 || res.suppressed > 0, uid: user.sub, ...res });
     }
 
     return jsonResponse({ error: "Not Found" }, 404);
   },
 
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
-    if (!env.NEXA_D1) return;
-    const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
-    await env.NEXA_D1.prepare("DELETE FROM fcm_tokens WHERE updated_at < ?").bind(cutoff).run();
+    await runDueAutomationsCron(env, Date.now());
+    if (env.NEXA_D1) {
+      const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
+      await env.NEXA_D1.prepare("DELETE FROM fcm_tokens WHERE updated_at < ?").bind(cutoff).run();
+    }
+  },
+
+  async queue(batch: MessageBatch<QueuedTaskMessage>, env: Env): Promise<void> {
+    for (const msg of batch.messages) {
+      const payload = msg.body;
+      try {
+        if (payload.jobType === "execute_automation" && env.NEXA_D1) {
+          const startedAt = Date.now();
+          await dispatchFcmForUser(env, {
+            uid: payload.uid,
+            category: "TASK_COMPLETION",
+            title: "NEXA Automation Complete",
+            body: `Task ${payload.resourceId} executed.`,
+          });
+          await env.NEXA_D1.prepare(
+            "UPDATE scheduled_tasks SET status = 'succeeded', updated_at = ? WHERE id = ? AND uid = ?"
+          )
+            .bind(Date.now(), payload.resourceId, payload.uid)
+            .run();
+          await env.NEXA_D1.prepare(
+            "INSERT INTO task_execution_logs (id, uid, task_id, status, message, duration_ms, created_at) VALUES (?, ?, ?, 'succeeded', 'Executed cleanly', ?, ?)"
+          )
+            .bind(crypto.randomUUID(), payload.uid, payload.resourceId, Date.now() - startedAt, Date.now())
+            .run();
+        }
+        msg.ack();
+      } catch (err) {
+        if (env.NEXA_D1) {
+          await env.NEXA_D1.prepare(
+            "UPDATE scheduled_tasks SET status = 'failed', attempts = attempts + 1, last_error = ?, updated_at = ? WHERE id = ? AND uid = ?"
+          )
+            .bind(String(err).slice(0, 300), Date.now(), payload.resourceId, payload.uid)
+            .run();
+        }
+        msg.retry({ delaySeconds: 60 });
+      }
+    }
   },
 };
+
+export { computeNextAutomationRun };

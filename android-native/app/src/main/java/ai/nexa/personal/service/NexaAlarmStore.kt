@@ -18,8 +18,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import ai.nexa.personal.R
+import ai.nexa.personal.core.NexaCloudClient
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.ui.NexaAlarmActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -232,6 +235,18 @@ object NexaAlarmEngine {
             }
             NexaAlarmStore.upsert(deduplicated)
             mirrorAlarmToRoom(context, deduplicated, deleted = false)
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    NexaCloudClient.syncReminderToCloud(
+                        context = context,
+                        id = deduplicated.id,
+                        title = deduplicated.title,
+                        kind = deduplicated.kind.name.lowercase(),
+                        triggerAtMillis = deduplicated.triggerAtMillis,
+                        recurrence = deduplicated.recurrence.name.lowercase()
+                    )
+                }
+            }
             val timeStr = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(deduplicated.triggerAtMillis))
             val recLabel = if (deduplicated.recurrence != NexaRecurrence.NONE) " (${deduplicated.recurrence.name.lowercase()})" else ""
             val kindLabel = if (deduplicated.kind == NexaScheduleKind.ALARM) "Alarm" else "Reminder"

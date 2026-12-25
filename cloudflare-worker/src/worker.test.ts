@@ -1,0 +1,216 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyFirebaseIdTokenWithKeys } from "./auth.ts";
+import { computeNextAutomationRun, createAutomation, runDueAutomationsCron, setAutomationStatus } from "./automation.ts";
+import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
+import { buildFcmV1Payload, dispatchFcmForUser, isCategoryAllowedByPrefs } from "./fcm.ts";
+import { completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import type { Env } from "./types.ts";
+
+// Lightweight in-memory D1 mock to verify UID scoping, idempotency, retries & invalid token cleanup
+function createMockD1(): D1Database {
+  const tables: Record<string, Record<string, unknown>[]> = {
+    devices: [],
+    device_tokens: [],
+    automations: [],
+    scheduled_tasks: [],
+    reminders: [],
+    notification_jobs: [],
+    notification_history: [],
+    task_execution_logs: [],
+  };
+  const prepare = (sql: string) => {
+    let args: unknown[] = [];
+    const stmt = {
+      bind: (...params: unknown[]) => {
+        args = params;
+        return stmt;
+      },
+      first: async <T = unknown>(): Promise<T | null> => {
+        const res = await stmt.all<T>();
+        return res.results?.[0] ?? null;
+      },
+      all: async <T = unknown>() => {
+        if (sql.includes("FROM device_tokens WHERE uid = ? AND is_valid = 1")) {
+          return { results: tables.device_tokens.filter((r) => r.uid === args[0] && r.is_valid === 1) as T[] };
+        }
+        if (sql.includes("FROM devices WHERE uid = ?")) {
+          return { results: tables.devices.filter((r) => r.uid === args[0] && r.deleted_at == null) as T[] };
+        }
+        if (sql.includes("FROM automations WHERE uid = ? AND idempotency_key = ?")) {
+          return { results: tables.automations.filter((r) => r.uid === args[0] && r.idempotency_key === args[1]) as T[] };
+        }
+        if (sql.includes("FROM automations WHERE status = 'enabled'")) {
+          return { results: tables.automations.filter((r) => r.status === "enabled" && Number(r.next_run_at) <= Number(args[0])) as T[] };
+        }
+        if (sql.includes("FROM reminders WHERE uid = ? AND idempotency_key = ?")) {
+          return { results: tables.reminders.filter((r) => r.uid === args[0] && r.idempotency_key === args[1]) as T[] };
+        }
+        return { results: [] as T[] };
+      },
+      run: async () => {
+        if (sql.startsWith("INSERT INTO devices")) {
+          const [id, uid, model, androidVer, appVer, tz, lastActive, created, updated] = args;
+          const idx = tables.devices.findIndex((d) => d.id === id);
+          const row = { id, uid, device_model: model, android_version: androidVer, app_version: appVer, timezone: tz, status: "active", last_active_at: lastActive, created_at: created, updated_at: updated, deleted_at: null };
+          if (idx >= 0) tables.devices[idx] = row; else tables.devices.push(row);
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("INSERT INTO device_tokens")) {
+          const [id, uid, device_id, fcm_token, token_updated_at, created_at, updated_at] = args;
+          tables.device_tokens.push({ id, uid, device_id, fcm_token, preferences_json: "{}", is_valid: 1, token_updated_at, created_at, updated_at });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("UPDATE devices SET status = 'logged_out'")) {
+          const [updated, id, uid] = args;
+          let changes = 0;
+          tables.devices.forEach((d) => { if (d.id === id && d.uid === uid) { d.status = "logged_out"; d.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
+        if (sql.startsWith("UPDATE device_tokens SET is_valid = 0 WHERE id = ? AND uid = ?")) {
+          const [updated, id, uid] = args;
+          let changes = 0;
+          tables.device_tokens.forEach((t) => { if (t.id === id && t.uid === uid) { t.is_valid = 0; t.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
+        if (sql.startsWith("INSERT INTO automations")) {
+          const [id, uid, title, prompt_or_action, schedule_type, cron_or_time, timezone, condition_json, next_run_at, idempotency_key, created_at, updated_at] = args;
+          tables.automations.push({ id, uid, title, prompt_or_action, schedule_type, cron_or_time, timezone, condition_json, status: "enabled", next_run_at, last_run_at: 0, retry_count: 0, idempotency_key, created_at, updated_at, deleted_at: null });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("UPDATE automations SET status = ?")) {
+          const [status, updated, id, uid] = args;
+          let changes = 0;
+          tables.automations.forEach((a) => { if (a.id === id && a.uid === uid) { a.status = status; a.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
+        if (sql.startsWith("INSERT INTO scheduled_tasks")) {
+          tables.scheduled_tasks.push({ id: args[0], uid: args[1], automation_id: args[2], status: "pending" });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("INSERT INTO reminders")) {
+          const [id, uid, title, kind, trigger_at, recurrence, timezone, idempotency_key, created_at, updated_at] = args;
+          tables.reminders.push({ id, uid, title, kind, trigger_at, recurrence, timezone, status: "active", snooze_until: 0, idempotency_key, created_at, updated_at, deleted_at: null });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("UPDATE reminders SET status = 'snoozed'")) {
+          const [snoozeUntil, triggerAt, updated, id, uid] = args;
+          let changes = 0;
+          tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid) { r.status = "snoozed"; r.snooze_until = snoozeUntil; r.trigger_at = triggerAt; r.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
+        if (sql.startsWith("UPDATE reminders SET status = 'completed'")) {
+          const [updated, id, uid] = args;
+          let changes = 0;
+          tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid) { r.status = "completed"; r.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
+        if (sql.startsWith("INSERT INTO notification_jobs")) {
+          tables.notification_jobs.push({ id: args[0], uid: args[1], status: "failed" });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("INSERT INTO notification_history")) {
+          tables.notification_history.push({ id: args[0], uid: args[1], delivery_state: sql.includes("'accepted'") ? "accepted" : "failed" });
+          return { meta: { changes: 1 } };
+        }
+        return { meta: { changes: 0 } };
+      },
+    };
+    return stmt;
+  };
+  return { prepare } as unknown as D1Database;
+}
+
+test("verifyFirebaseIdTokenWithKeys rejects malformed, expired, and cross-project tokens", async () => {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pubJwk = (await crypto.subtle.exportKey("jwk", kp.publicKey)) as JsonWebKey & { kid?: string };
+  pubJwk.kid = "test-kid-1";
+  const b64u = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const signJwt = async (payload: Record<string, unknown>) => {
+    const input = `${b64u({ alg: "RS256", kid: "test-kid-1" })}.${b64u(payload)}`;
+    const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, new TextEncoder().encode(input));
+    return `${input}.${Buffer.from(sig).toString("base64url")}`;
+  };
+  const nowSec = 2_000_000_000;
+  const validJwt = await signJwt({ iss: "https://securetoken.google.com/nexa-ai-c0954", aud: "nexa-ai-c0954", sub: "uid_user_A", iat: nowSec - 10, exp: nowSec + 3600 });
+
+  assert.equal((await verifyFirebaseIdTokenWithKeys(validJwt, "nexa-ai-c0954", async () => [pubJwk], nowSec))?.sub, "uid_user_A");
+  assert.equal(await verifyFirebaseIdTokenWithKeys(validJwt, "nexa-ai-c0954", async () => [pubJwk], nowSec + 5000), null);
+  assert.equal(await verifyFirebaseIdTokenWithKeys(validJwt, "other-project", async () => [pubJwk], nowSec), null);
+});
+
+test("device registration, cross-UID isolation, and logout deactivation work cleanly", async () => {
+  const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: createMockD1() };
+  await registerDevice(env, "uidA", { deviceId: "dev1", fcmToken: "tokA1", deviceModel: "Infinix X6857B" });
+  assert.equal((await listUserDevices(env, "uidA")).length, 1);
+  assert.equal((await listUserDevices(env, "uidB")).length, 0);
+  // Cross-account UID B cannot deactivate UID A's device
+  assert.equal(await deactivateDevice(env, "uidB", "dev1"), false);
+  assert.equal(await deactivateDevice(env, "uidA", "dev1"), true);
+});
+
+test("automation CRUD, idempotency, pause/resume, and cron dispatch enforce UID isolation", async () => {
+  const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: createMockD1() };
+  const now = Date.now();
+  const a1 = await createAutomation(env, "uidA", { title: "Daily Summary", scheduleType: "daily", idempotencyKey: "k1", nextRunAt: now + 5_000 });
+  const a1Dup = await createAutomation(env, "uidA", { title: "Daily Summary", scheduleType: "daily", idempotencyKey: "k1", nextRunAt: now + 5_000 });
+  assert.equal(a1Dup.deduplicated, true);
+  assert.equal(a1Dup.id, a1.id);
+
+  assert.equal(await setAutomationStatus(env, "uidB", a1.id, "paused"), false);
+  assert.equal(await setAutomationStatus(env, "uidA", a1.id, "paused"), true);
+  assert.equal(await setAutomationStatus(env, "uidA", a1.id, "enabled"), true);
+
+  const count = await runDueAutomationsCron(env, now + 10_000);
+  assert.equal(count, 1);
+  assert.equal(computeNextAutomationRun("weekly", 1_000_000), 1_000_000 + 7 * 24 * 3_600_000);
+});
+
+test("reminders support duplicate prevention, snooze, completion, and cross-UID isolation", async () => {
+  const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: createMockD1() };
+  const r1 = await createOrUpdateReminder(env, "uidA", { title: "Standup", idempotencyKey: "rem-1" });
+  const r1Dup = await createOrUpdateReminder(env, "uidA", { title: "Standup", idempotencyKey: "rem-1" });
+  assert.equal(r1Dup.deduplicated, true);
+
+  assert.equal((await snoozeReminder(env, "uidB", r1.id, 10)).ok, false);
+  assert.equal((await snoozeReminder(env, "uidA", r1.id, 10)).ok, true);
+  assert.equal(await completeReminder(env, "uidA", r1.id), true);
+});
+
+test("FCM HTTP v1 payload, preference filtering, and invalid token cleanup behave accurately", async () => {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", kp.privateKey)).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----`;
+  const env: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+    MIN_APP_VERSION: "1.1.0",
+    CONFIGURATION_VERSION: "1",
+    NEXA_D1: createMockD1(),
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa.iam.gserviceaccount.com", private_key: pem }),
+  };
+
+  await registerDevice(env, "uidA", { deviceId: "d1", fcmToken: "stale-token" });
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("oauth2.googleapis.com/token")) {
+      return new Response(JSON.stringify({ access_token: "oauth-tok" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ error: { status: "NOT_FOUND", message: "UNREGISTERED" } }), { status: 404 });
+  };
+  const res = await dispatchFcmForUser(env, { uid: "uidA", category: "REMINDERS", title: "Test", body: "Body", fetchFn: mockFetch });
+  assert.equal(res.failed, 1);
+
+  const payload = buildFcmV1Payload({ token: "t1", title: "Alert", body: "Hello", category: "ACCOUNT_SECURITY" }) as {
+    message: { android: { notification: { channel_id: string } } };
+  };
+  assert.equal(payload.message.android.notification.channel_id, "nexa_security_alerts");
+  assert.equal(isCategoryAllowedByPrefs(JSON.stringify({ REMINDERS: false }), "REMINDERS"), false);
+});

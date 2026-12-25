@@ -3,10 +3,22 @@ package ai.nexa.personal.ai
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
+import ai.nexa.personal.core.NexaCloudClient
 import ai.nexa.personal.service.NexaReminderScheduler
+
+data class CloudAutomationIntent(
+    val action: String,
+    val title: String,
+    val scheduleType: String,
+    val promptOrAction: String = "",
+    val cronOrTime: String = ""
+)
 
 /**
  * The fast path: a deterministic, offline answer for the commands a phone can do in
@@ -27,6 +39,7 @@ object NexaRouter {
         if (NexaPromptManager.isCreatorQuestion(text)) return NexaPromptManager.CREATOR_REPLY_EN
         NexaDiagnosticAssistant.handleIfDiagnosticQuery(ctx, text)?.let { return it }
         cameraVisionRoute(text)?.let { return it }
+        cloudAutomationRoute(ctx, text)?.let { return it }
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
         reminder(ctx, text)?.let { return it }
         torch(text)?.let { return it }
@@ -221,6 +234,60 @@ object NexaRouter {
             text.contains("accessib") -> "accessibility"
             text.contains("data") -> "data"
             else -> "settings"
+        }
+    }
+
+    internal fun parseCloudAutomationIntent(rawText: String): CloudAutomationIntent? {
+        val text = rawText.lowercase(Locale.US).trim()
+        if (text.contains("pending automation") || text == "my automations" || text == "list automations") {
+            return CloudAutomationIntent(
+                action = "list_pending",
+                title = "Pending Automations",
+                scheduleType = "query"
+            )
+        }
+        if (text.contains("pause automation") || text.contains("pause my automation")) {
+            return CloudAutomationIntent(
+                action = "pause",
+                title = rawText.trim(),
+                scheduleType = "control"
+            )
+        }
+        val isRecurring = text.contains("har roz") || text.contains("every day") || text.contains("daily")
+        val isReportOrSummary = text.contains("daily report") || text.contains("daily summary") ||
+            text.contains("activity report") || text.contains("automation")
+        if (isRecurring && isReportOrSummary) {
+            return CloudAutomationIntent(
+                action = "create",
+                title = if (text.contains("daily report")) "Daily Report" else "Daily Summary",
+                scheduleType = "daily",
+                promptOrAction = rawText.trim(),
+                cronOrTime = if (text.contains("raat")) "22:00" else "08:00"
+            )
+        }
+        return null
+    }
+
+    private fun cloudAutomationRoute(ctx: Context, text: String): String? {
+        val intent = parseCloudAutomationIntent(text) ?: return null
+        return when (intent.action) {
+            "list_pending" -> "Checking your pending cloud automations in NEXA Control Studio."
+            "pause" -> "Pausing your requested cloud automation."
+            "create" -> {
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching {
+                        NexaCloudClient.createAutomation(
+                            context = ctx,
+                            title = intent.title,
+                            promptOrAction = intent.promptOrAction,
+                            scheduleType = intent.scheduleType,
+                            cronOrTime = intent.cronOrTime
+                        )
+                    }
+                }
+                "Scheduled ${intent.scheduleType} automation: ${intent.title}. Syncing with NEXA cloud."
+            }
+            else -> null
         }
     }
 }

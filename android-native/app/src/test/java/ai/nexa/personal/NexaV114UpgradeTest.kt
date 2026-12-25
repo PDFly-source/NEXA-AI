@@ -2,12 +2,16 @@ package ai.nexa.personal
 
 import ai.nexa.personal.ai.NexaPromptManager
 import ai.nexa.personal.ai.NexaProviderRouter
+import ai.nexa.personal.ai.NexaRouter
 import ai.nexa.personal.ai.ProviderPriorityTier
 import ai.nexa.personal.auth.NexaFirestoreSync
+import ai.nexa.personal.core.NexaCloudClient
+import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaQaReportStore
 import ai.nexa.personal.service.BubblePauseState
 import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmVoiceParser
+import ai.nexa.personal.service.NexaNotificationCategory
 import ai.nexa.personal.service.NexaRecurrence
 import ai.nexa.personal.service.NexaScheduleKind
 import ai.nexa.personal.service.NexaScheduledItem
@@ -146,5 +150,49 @@ class NexaV114UpgradeTest {
         assertTrue(BubblePauseState.next(false))
         assertFalse(BubblePauseState.next(true))
         assertEquals(20, NexaQaReportStore.DEFAULT_SECTIONS.size)
+    }
+
+    @Test
+    fun cloudClient_normalizesHttpsUrlsAndRejectsHttp() {
+        assertEquals(
+            "https://nexa.example.workers.dev",
+            NexaCloudClient.normalizeBaseUrl("https://nexa.example.workers.dev/api/v1/prompt/")
+        )
+        assertEquals("", NexaCloudClient.normalizeBaseUrl("http://insecure.example.com"))
+        assertEquals("", NexaCloudClient.normalizeBaseUrl("   "))
+    }
+
+    @Test
+    fun fcmCategories_mapAll14BackendKeysToValidChannels() {
+        val backendCategories = listOf(
+            "AUTOMATION", "TASK_COMPLETION", "TASK_FAILURE", "AI_RESPONSE",
+            "MEMORY_SYNC", "BACKUP_COMPLETION", "ACCOUNT_SECURITY", "DEVICE_SYNC",
+            "SCHEDULED_SUMMARY", "SYSTEM_STATUS", "WAKE_SERVICE", "APP_UPDATES",
+            "ALARMS", "REMINDERS"
+        )
+        backendCategories.forEach { key ->
+            val mapped = NexaNotificationCategory.parse(key)
+            assertTrue(mapped.channelId.isNotBlank())
+        }
+        assertEquals(NexaNotificationCategory.SECURITY_ALERTS, NexaNotificationCategory.parse("ACCOUNT_SECURITY"))
+        assertEquals(NexaNotificationCategory.REMINDERS, NexaNotificationCategory.parse("ALARMS"))
+        assertEquals(NexaNotificationCategory.NEXA_UPDATES, NexaNotificationCategory.parse("APP_UPDATES"))
+        assertEquals(NexaNotificationCategory.AUTOMATION_ALERTS, NexaNotificationCategory.parse("TASK_FAILURE"))
+    }
+
+    @Test
+    fun router_parsesCloudAutomationVoiceIntents() {
+        val listIntent = NexaRouter.parseCloudAutomationIntent("show pending automations")
+        assertNotNull(listIntent)
+        assertEquals("list_pending", listIntent!!.action)
+
+        val pauseIntent = NexaRouter.parseCloudAutomationIntent("pause automation daily summary")
+        assertNotNull(pauseIntent)
+        assertEquals("pause", pauseIntent!!.action)
+
+        val createIntent = NexaRouter.parseCloudAutomationIntent("har roz raat 10 baje daily report banana")
+        assertNotNull(createIntent)
+        assertEquals("create", createIntent!!.action)
+        assertEquals("daily", createIntent.scheduleType)
     }
 }

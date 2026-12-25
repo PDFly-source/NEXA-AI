@@ -16,6 +16,19 @@ CONFIGURATION_VERSION = "2026.12.25-v1.1.4"
 # [[kv_namespaces]]
 # binding = "NEXA_KV"
 # id = "<KV_NAMESPACE_ID>"
+#
+# [[queues.producers]]
+# binding = "NEXA_TASK_QUEUE"
+# queue = "nexa-tasks-queue"
+#
+# [[queues.consumers]]
+# queue = "nexa-tasks-queue"
+# max_batch_size = 10
+# max_retries = 3
+# dead_letter_queue = "nexa-tasks-dlq"
+
+# Required Cloudflare Worker Secrets (set via `wrangler secret put` on deploy, NEVER commit values):
+# - FIREBASE_SERVICE_ACCOUNT_JSON (Firebase Admin Service Account JSON for FCM HTTP v1 OAuth2)
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/5 * * * *"]

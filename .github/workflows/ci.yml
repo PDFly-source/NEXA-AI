@@ -402,8 +402,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install Worker devDependencies & run tsc --noEmit
+      - name: Install Worker devDependencies & run tsc --noEmit + tests
         working-directory: cloudflare-worker
         run: |
           npm install --no-audit --no-fund
           npm run typecheck
+          npm run test
