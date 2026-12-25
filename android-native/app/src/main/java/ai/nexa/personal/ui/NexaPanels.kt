@@ -2985,7 +2985,13 @@ internal fun ProfileSettingsScreen(
                 Choice("Refresh Token", false) {
                     ai.nexa.personal.service.NexaNotificationCenter.refreshFcmToken()
                 }
-                Choice("Test Notification", false) {
+                if (fcmDiag.tokenRegistered) {
+                    Choice("Copy Token", false) {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("FCM Token", NexaPrefs.fcmToken))
+                    }
+                }
+                Choice("Test Local", false) {
                     ai.nexa.personal.service.NexaNotificationCenter.recordAndDisplay(
                         context = context,
                         title = "NEXA Push Diagnostic",

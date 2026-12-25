@@ -117,6 +117,13 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.Nexa" />
 
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="nexa_updates" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@mipmap/ic_launcher" />
+
         <service
             android:name=".service.NexaMessagingService"
             android:exported="false">

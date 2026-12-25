@@ -103,13 +103,16 @@ object NexaNotificationCenter {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         NexaNotificationCategory.entries.forEach { cat ->
-            val importance = if (cat == NexaNotificationCategory.SECURITY_ALERTS) {
-                NotificationManager.IMPORTANCE_HIGH
-            } else {
+            val importance = if (cat == NexaNotificationCategory.SYSTEM_NOTIFICATIONS) {
                 NotificationManager.IMPORTANCE_DEFAULT
+            } else {
+                NotificationManager.IMPORTANCE_HIGH
             }
             nm.createNotificationChannel(NotificationChannel(cat.channelId, cat.displayName, importance))
         }
+        nm.createNotificationChannel(
+            NotificationChannel("fcm_fallback_notification_channel", "NEXA Push", NotificationManager.IMPORTANCE_HIGH)
+        )
     }
 
     fun hasPostNotificationPermission(context: Context): Boolean {
@@ -202,6 +205,7 @@ object NexaNotificationCenter {
             .setContentTitle(record.title)
             .setContentText(record.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(record.body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
@@ -233,7 +237,9 @@ object NexaNotificationCenter {
     fun refreshFcmToken(onResult: (Result<String>) -> Unit = {}) {
         syncDiagnosticsFromPrefs()
         runCatching {
-            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+            val messaging = FirebaseMessaging.getInstance()
+            messaging.subscribeToTopic("nexa_all")
+            messaging.token.addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val token = task.result.orEmpty()
                     if (token.isNotBlank()) {
@@ -261,12 +267,14 @@ class NexaMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         NexaPrefs.init(applicationContext)
         NexaNotificationCenter.onTokenRefreshed(token)
+        runCatching { FirebaseMessaging.getInstance().subscribeToTopic("nexa_all") }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         NexaPrefs.init(applicationContext)
         val title = message.notification?.title ?: message.data["title"] ?: "NEXA ONE"
-        val body = message.notification?.body ?: message.data["body"] ?: return
+        val body = message.notification?.body ?: message.data["body"] ?: ""
+        if (title.isBlank() && body.isBlank()) return
         val category = NexaNotificationCategory.parse(message.data["category"])
         val deepLink = message.data["deep_link"]
         NexaNotificationCenter.recordAndDisplay(applicationContext, title, body, category, deepLink)
