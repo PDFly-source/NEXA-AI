@@ -196,8 +196,8 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/nexa-signing.txt
           SHA1=$(awk '/SHA-1 digest:/ {print $NF; exit}' /tmp/nexa-signing.txt)
           SHA256=$(awk '/SHA-256 digest:/ {print $NF; exit}' /tmp/nexa-signing.txt)
-          test "$SHA1" = "651f35afce684af36a25ed024fe9a13da0a6faac"
-          test "$SHA256" = "c20f0a0d7d59b0e15cfe8175f8a9158b19397c7ccbc9220cf2ae5d3749edff35"
+          test "$SHA1" = "134b80b17fda8a0abf6037ed2560adc96272fc74"
+          test "$SHA256" = "ea75b7e464b72b2675c342f7381dc9562a900a371e1e139eb95001c9275b2f36"
           python3 -c "import json; d=json.load(open('android-native/app/google-services.json')); assert d['project_info']['project_id']=='nexa-ai-c0954'; c=d['client'][0]; assert c['client_info']['android_client_info']['package_name']=='ai.nexa.personal'; assert len(c.get('oauth_client', [])) >= 1"
           echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
