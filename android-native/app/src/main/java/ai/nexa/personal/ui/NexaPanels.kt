@@ -1254,9 +1254,9 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             Label("Account & Authentication")
             run {
                 val authAccent = LocalNexaAccent.current
-                val fbReady = remember(context) { ai.nexa.personal.auth.NexaAuthManager.isFirebaseConfigured(context) }
-                val fbUser = remember(context, fbReady) { ai.nexa.personal.auth.NexaAuthManager.currentUser(context) }
-                val signedIn = fbUser != null && !fbUser.isAnonymous
+                val fbReady = remember(context) { ai.nexa.personal.auth.NexaAuthManager.ensureInitialized(context) }
+                val authState by ai.nexa.personal.auth.NexaAuthManager.authState.collectAsState()
+                val signedIn = authState.isSignedIn
                 var authCardStatus by remember { mutableStateOf("") }
                 Column(
                     Modifier
@@ -1265,28 +1265,42 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val providerLabel = when (authState.provider) {
+                        ai.nexa.personal.auth.AuthProviderKind.GOOGLE -> "Account (Google)"
+                        ai.nexa.personal.auth.AuthProviderKind.EMAIL -> "Account (Email)"
+                        ai.nexa.personal.auth.AuthProviderKind.LOCAL -> "Local account"
+                    }
                     Text(
                         when {
-                            !fbReady -> "Firebase not configured (missing google-services.json) • Local-first mode"
-                            signedIn -> "Signed in: ${fbUser?.email ?: NexaPrefs.authEmail.ifBlank { "Account" }}"
-                            else -> "Not signed in"
+                            !fbReady -> "Firebase not configured • Local account"
+                            signedIn -> "$providerLabel: ${authState.email.ifBlank { authState.displayName.ifBlank { "Account" } }}"
+                            else -> "Local account (Not signed in)"
                         },
                         color = NexaText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    if (signedIn && fbUser != null) {
+                    if (signedIn) {
+                        Text(
+                            if (authState.lastSyncedAtMs > 0L) {
+                                "Backup: Synced at ${ai.nexa.personal.auth.NexaAuthManager.formatSyncTime(authState.lastSyncedAtMs)}"
+                            } else {
+                                "Backup: Not synced yet"
+                            },
+                            color = NexaMuted,
+                            fontSize = 11.sp
+                        )
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                if (fbUser.isEmailVerified) "Email verified" else "Email not verified",
-                                color = if (fbUser.isEmailVerified) Color(0xFF4ADE80) else Color(0xFFFBBF24),
+                                if (authState.emailVerified) "Email verified" else "Email not verified",
+                                color = if (authState.emailVerified) Color(0xFF4ADE80) else Color(0xFFFBBF24),
                                 fontSize = 11.sp
                             )
-                            if (!fbUser.isEmailVerified) {
+                            if (!authState.emailVerified) {
                                 Text(
                                     "Resend verification",
                                     color = authAccent,
@@ -1306,7 +1320,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                             }
                         }
                     }
-                    if (signedIn && fbUser != null) {
+                    if (signedIn) {
                         var syncEnabled by remember { mutableStateOf(NexaPrefs.cloudSyncEnabled) }
                         var syncBusy by remember { mutableStateOf(false) }
                         Row(
@@ -3071,12 +3085,32 @@ private fun ProfileSubHeader(title: String, onBack: () -> Unit, onClose: () -> U
 }
 
 @Composable
-internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRunAgain: () -> Unit, onFeedback: () -> Unit, onSavedMemory: () -> Unit, onReminders: () -> Unit) {
+internal fun ProfileSettingsScreen(
+    onBack: () -> Unit,
+    onClose: () -> Unit,
+    onRunAgain: () -> Unit,
+    onFeedback: () -> Unit,
+    onSavedMemory: () -> Unit,
+    onReminders: () -> Unit,
+    onSignIn: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {}
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val roomMemory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
+    val authState by ai.nexa.personal.auth.NexaAuthManager.authState.collectAsState()
     var savedCount by remember { mutableStateOf(0) }
     var memoryStatus by remember { mutableStateOf("") }
-    LaunchedEffect(roomMemory) {
+    var accountStatus by remember { mutableStateOf("") }
+    var accountBusy by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var deleteLocalToo by remember { mutableStateOf(false) }
+    var deleteReauthPassword by remember { mutableStateOf("") }
+    var needsPasswordReauth by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        ai.nexa.personal.auth.NexaAuthManager.ensureInitialized(context)
+    }
+    LaunchedEffect(roomMemory, authState.uid) {
         try {
             savedCount = withContext(Dispatchers.IO) {
                 roomMemory.factsList().size + roomMemory.learnedPreferences().size
@@ -3096,7 +3130,181 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
         ProfileSubHeader("Settings", onBack, onClose)
         Text("Account, keys, memory and permissions", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
-        SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("◉"); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text("Local account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(NexaPrefs.userName.ifBlank { "Profile stored on this device" }, color = NexaMuted, fontSize = 12.sp); Text("No cloud account connection is configured.", color = NexaMuted, fontSize = 10.sp) } } }
+        SettingsInfoCard {
+            if (authState.isSignedIn) {
+                val providerLabel = if (authState.provider == ai.nexa.personal.auth.AuthProviderKind.GOOGLE) "Google" else "Email"
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(providerLabel, color = NexaMuted, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    authState.email.ifBlank { authState.displayName.ifBlank { "Signed-in user" } },
+                    color = NexaText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        if (authState.lastSyncedAtMs > 0L) {
+                            "Backup: Synced at ${ai.nexa.personal.auth.NexaAuthManager.formatSyncTime(authState.lastSyncedAtMs)}"
+                        } else {
+                            "Backup: Not synced yet"
+                        },
+                        color = NexaMuted,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        if (accountBusy) "Syncing…" else "Sync now",
+                        color = LocalNexaAccent.current,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(enabled = !accountBusy) {
+                            accountBusy = true
+                            accountStatus = ""
+                            NexaPrefs.cloudSyncEnabled = true
+                            scope.launch {
+                                val res = ai.nexa.personal.auth.NexaFirestoreSync.syncNow(context)
+                                accountStatus = when (res) {
+                                    is ai.nexa.personal.auth.SyncResult.Success -> ""
+                                    is ai.nexa.personal.auth.SyncResult.OfflineOrDisabled -> res.message
+                                    is ai.nexa.personal.auth.SyncResult.Error -> res.message
+                                }
+                                accountBusy = false
+                            }
+                        }
+                    )
+                }
+                if (accountStatus.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(accountStatus, color = NexaMuted, fontSize = 11.sp)
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                            .clickable(enabled = !accountBusy) {
+                                ai.nexa.personal.auth.NexaAuthManager.signOut(context)
+                                accountStatus = "Signed out. Local encrypted memory preserved."
+                            }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("↪ Sign out", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Text(
+                        "Delete account",
+                        color = NexaRed,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clickable(enabled = !accountBusy) {
+                                deleteLocalToo = false
+                                deleteReauthPassword = ""
+                                needsPasswordReauth = false
+                                showDeleteDialog = true
+                            }
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                    )
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsStatusIcon("◉")
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Local account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(NexaPrefs.userName.ifBlank { "Profile stored on this device" }, color = NexaMuted, fontSize = 12.sp)
+                        Text("Not signed in to a cloud account.", color = NexaMuted, fontSize = 10.sp)
+                    }
+                    Text(
+                        "Sign in",
+                        color = LocalNexaAccent.current,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(LocalNexaAccent.current.copy(alpha = 0.16f))
+                            .clickable { onSignIn() }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+        if (showDeleteDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { if (!accountBusy) showDeleteDialog = false },
+                title = { Text("Delete cloud account?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "This permanently deletes your Firebase account (${authState.email}) and cloud backup metadata.",
+                            fontSize = 13.sp
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().clickable { deleteLocalToo = !deleteLocalToo },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Checkbox(checked = deleteLocalToo, onCheckedChange = { deleteLocalToo = it })
+                            Spacer(Modifier.width(6.dp))
+                            Text("Also delete local encrypted memory & profile", fontSize = 12.sp)
+                        }
+                        if (needsPasswordReauth && authState.provider == ai.nexa.personal.auth.AuthProviderKind.EMAIL) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = deleteReauthPassword,
+                                onValueChange = { deleteReauthPassword = it },
+                                label = { Text("Confirm password") },
+                                singleLine = true,
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (accountStatus.isNotBlank()) {
+                            Text(accountStatus, color = NexaRed, fontSize = 12.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        enabled = !accountBusy,
+                        onClick = {
+                            accountBusy = true
+                            accountStatus = ""
+                            scope.launch {
+                                when (val res = ai.nexa.personal.auth.NexaAuthManager.deleteAccount(
+                                    activityContext = context,
+                                    reauthPassword = deleteReauthPassword.takeIf { it.isNotBlank() },
+                                    deleteLocalMemory = deleteLocalToo
+                                )) {
+                                    is ai.nexa.personal.auth.AuthResult.Notice -> {
+                                        showDeleteDialog = false
+                                        accountStatus = res.message
+                                    }
+                                    is ai.nexa.personal.auth.AuthResult.Success -> {
+                                        showDeleteDialog = false
+                                        accountStatus = "Account deleted."
+                                    }
+                                    is ai.nexa.personal.auth.AuthResult.Error -> {
+                                        if (res.requiresRecentLogin) needsPasswordReauth = true
+                                        accountStatus = res.message
+                                    }
+                                }
+                                accountBusy = false
+                            }
+                        }
+                    ) { Text(if (accountBusy) "Deleting…" else "Delete", color = NexaRed) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        enabled = !accountBusy,
+                        onClick = { showDeleteDialog = false }
+                    ) { Text("Cancel") }
+                }
+            )
+        }
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("✓"); Spacer(Modifier.width(12.dp)); Column { Text("API Key", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(if (apiKeySaved) "API key saved" else "No API key saved", color = NexaMuted, fontSize = 13.sp) } } }
         SettingsInfoCard {
             Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("✓"); Spacer(Modifier.width(12.dp)); Text("Memory & Profile", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("Saved in storage", color = NexaMuted, fontSize = 11.sp) }
@@ -3124,7 +3332,7 @@ internal fun ProfileSettingsScreen(onBack: () -> Unit, onClose: () -> Unit, onRu
             Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.07f)).clickable { onClose() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Text("Back to Home", color = NexaText, fontSize = 13.sp) }
             Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(LocalNexaAccent.current).clickable { onRunAgain() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Text("↻ Run again", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) { Text("Replay welcome", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { NexaBus.setStatus("Welcome replay is not available yet.") }); Text("Send feedback", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { onFeedback() }) }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) { Text("Replay welcome", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { onReplayOnboarding() }); Text("Send feedback", color = NexaMuted, fontSize = 12.sp, modifier = Modifier.clickable { onFeedback() }) }
         }
     }
 }

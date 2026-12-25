@@ -88,7 +88,7 @@ object NexaFirestoreSync {
             batch.set(userDoc.collection("backup_metadata").document("main"), backupMeta, SetOptions.merge())
             batch.commit()
                 .addOnSuccessListener {
-                    NexaPrefs.lastCloudSyncAt = now
+                    NexaAuthManager.notifySyncSuccess(now, "Synced")
                     if (cont.isActive) {
                         cont.resume(SyncResult.Success("Synced profile, preferences, and automation metadata.", now))
                     }
@@ -98,6 +98,30 @@ object NexaFirestoreSync {
                     if (cont.isActive) {
                         cont.resume(SyncResult.Error(msg))
                     }
+                }
+        }
+    }
+
+    suspend fun deleteUserCloudData(context: Context, uid: String): Result<Unit> {
+        if (!NexaAuthManager.isFirebaseConfigured(context) || uid.isBlank()) {
+            return Result.success(Unit)
+        }
+        val db = runCatching { FirebaseFirestore.getInstance() }.getOrElse {
+            return Result.failure(it)
+        }
+        return suspendCancellableCoroutine { cont ->
+            val userDoc = db.collection("users").document(uid)
+            val batch = db.batch()
+            batch.delete(userDoc.collection("profile").document("main"))
+            batch.delete(userDoc.collection("preferences").document("main"))
+            batch.delete(userDoc.collection("automation").document("main"))
+            batch.delete(userDoc.collection("backup_metadata").document("main"))
+            batch.commit()
+                .addOnSuccessListener {
+                    if (cont.isActive) cont.resume(Result.success(Unit))
+                }
+                .addOnFailureListener { err ->
+                    if (cont.isActive) cont.resume(Result.failure(err))
                 }
         }
     }

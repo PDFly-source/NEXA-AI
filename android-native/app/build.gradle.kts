@@ -83,6 +83,9 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     // Instrumentation runs in a separate APK with its own runtime classpath.
     androidTestImplementation("androidx.work:work-testing:2.12.0")
     implementation("androidx.room3:room3-runtime:3.0.3")

@@ -1,5 +1,13 @@
 package ai.nexa.personal.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,18 +56,38 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import ai.nexa.personal.auth.AuthResult
 import ai.nexa.personal.auth.NexaAuthManager
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaState
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Native Jetpack Compose implementation of nexa-onboarding-new-theme.html.
+ * Pure-Kotlin navigation helpers for the 3-screen onboarding flow + Auth gate.
+ * Screens:
+ *  0 -> Welcome (NEXA ONE introduction & core capabilities)
+ *  1 -> Features (AI Assistant, Local Brain, Voice/Hey NEXA, Camera Vision/OCR, Control Studio)
+ *  2 -> Permissions & Setup (Microphone, Camera, optional Notifications & Accessibility)
+ *  3 -> Authentication (Google Sign-In / Email & Password)
+ */
+internal object OnboardingFlowLogic {
+    const val STEP_WELCOME = 0
+    const val STEP_FEATURES = 1
+    const val STEP_PERMISSIONS = 2
+    const val STEP_AUTH = 3
+
+    fun nextStep(current: Int): Int = (current + 1).coerceAtMost(STEP_AUTH)
+
+    fun previousStep(current: Int): Int = (current - 1).coerceAtLeast(STEP_WELCOME)
+
+    fun resolveAfterPermissions(firebaseReady: Boolean, isSignedIn: Boolean): Int? =
+        if (firebaseReady && !isSignedIn) STEP_AUTH else null
+}
+
+/**
+ * Native Jetpack Compose 3-screen onboarding + Firebase Auth flow.
  * Zero WebView, zero HTML/JS bridge; inherits the active 23-theme glassmorphism system.
- *
- * Steps: 0 Splash -> 1 Intro -> 2 Features -> 3 Privacy & Safety -> 4 Welcome & Auth.
  */
 @Composable
 fun OnboardingScreen(
@@ -70,19 +99,66 @@ fun OnboardingScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lowEnd = remember(context) { isLowEndBlurDevice(context) }
-    var step by remember(initialStep) { mutableIntStateOf(initialStep.coerceIn(0, 4)) }
-    var showEmailForm by remember { mutableStateOf(false) }
-    var isRegisterMode by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var step by rememberSaveable(initialStep) { mutableIntStateOf(initialStep.coerceIn(0, 3)) }
+    var showEmailForm by rememberSaveable { mutableStateOf(false) }
+    var isRegisterMode by rememberSaveable { mutableStateOf(false) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
     var authBusy by remember { mutableStateOf(false) }
     var authFeedback by remember { mutableStateOf("") }
-    val firebaseReady = remember(context) { NexaAuthManager.isFirebaseConfigured(context) }
+    val firebaseReady = remember(context) { NexaAuthManager.ensureInitialized(context) }
+
+    var micGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var camGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var notifGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        micGranted = it
+    }
+    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        camGranted = it
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notifGranted = it
+    }
 
     LaunchedEffect(step) {
-        if (step == 0) {
-            delay(1_100L)
-            if (step == 0) step = 1
+        if (step in 0..2) {
+            NexaPrefs.onboardingStep = step
+        }
+    }
+
+    BackHandler(enabled = step > 0) {
+        if (step == OnboardingFlowLogic.STEP_AUTH && showEmailForm) {
+            showEmailForm = false
+        } else {
+            step = OnboardingFlowLogic.previousStep(step)
+        }
+    }
+
+    fun completeOnboardingOrRouteToAuth() {
+        NexaPrefs.markOnboardingCompleted()
+        val next = OnboardingFlowLogic.resolveAfterPermissions(
+            firebaseReady = firebaseReady,
+            isSignedIn = NexaAuthManager.isSignedIn(context)
+        )
+        if (next != null) {
+            step = next
+        } else {
+            onFinished()
         }
     }
 
@@ -97,95 +173,148 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 20.dp),
+                .padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Top bar: Back + Skip on onboarding screens 1-3
+            if (step < 3) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (step > 0) {
+                        Text(
+                            "‹ Back",
+                            color = NexaMuted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clickable { step = OnboardingFlowLogic.previousStep(step) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
+                        )
+                    } else {
+                        Spacer(Modifier.width(48.dp))
+                    }
+                    Text(
+                        "Skip",
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { completeOnboardingOrRouteToAuth() }
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                    )
+                }
+            }
+
             AnimatedContent(
                 targetState = step,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    (slideInHorizontally(tween(320)) { it / 4 } + fadeIn(tween(320)))
-                        .togetherWith(slideOutHorizontally(tween(260)) { -it / 4 } + fadeOut(tween(260)))
+                    (slideInHorizontally(tween(280)) { it / 4 } + fadeIn(tween(280)))
+                        .togetherWith(slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(220)))
                 },
                 label = "onboardingStep"
             ) { current ->
                 when (current) {
+                    // Screen 1 — Welcome
                     0 -> Column(
-                        Modifier.fillMaxSize(),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         NexaOrb(
                             state = NexaState.PASSIVE_WAKE,
-                            amplitude = 0.1f,
+                            amplitude = 0.14f,
                             accent = accent,
                             secondaryAccent = secondaryAccent,
                             muted = false,
-                            modifier = Modifier.size(190.dp),
+                            modifier = Modifier.size(168.dp),
                             onTap = { step = 1 }
                         )
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(20.dp))
                         Text(
-                            "N E X A",
-                            color = NexaMuted,
-                            fontSize = 13.sp,
-                            letterSpacing = 5.sp,
+                            "N E X A   O N E",
+                            color = accent,
+                            fontSize = 12.sp,
+                            letterSpacing = 4.sp,
                             modifier = Modifier
                                 .nexaGlassRow(accent, radius = 99.dp)
-                                .padding(horizontal = 22.dp, vertical = 8.dp)
+                                .padding(horizontal = 18.dp, vertical = 6.dp)
                         )
-                    }
-
-                    1 -> Column(
-                        Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        NexaOrb(
-                            state = NexaState.ACTIVE_LISTENING,
-                            amplitude = 0.25f,
-                            accent = accent,
-                            secondaryAccent = secondaryAccent,
-                            muted = false,
-                            modifier = Modifier.size(210.dp)
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "Your private AI assistant",
+                            color = NexaText,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(34.dp))
-                        Text("Meet NEXA", color = NexaText, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.height(10.dp))
-                        Text("Your voice AI assistant", color = NexaMuted, fontSize = 16.sp)
+                        Text(
+                            "Voice-first intelligence with encrypted local memory, offline vision, and hands-free device control.",
+                            color = NexaMuted,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .nexaGlassPanel(accent, secondaryAccent, radius = 22.dp)
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            listOf(
+                                "Local-first encrypted brain with Room + SQLCipher",
+                                "English, Hindi, and Assamese voice interaction",
+                                "Optional Google / Email cloud preferences backup"
+                            ).forEach { line ->
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Text("✦", color = accent, fontSize = 13.sp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(line, color = NexaText, fontSize = 13.sp, lineHeight = 18.sp)
+                                }
+                            }
+                        }
                     }
 
-                    2 -> Column(
+                    // Screen 2 — Features
+                    1 -> Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.Start
                     ) {
-                        Text("What NEXA can do", color = NexaText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(8.dp))
+                        Text("What NEXA ONE can do", color = NexaText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Built natively for speed, privacy, and offline reliability.", color = NexaMuted, fontSize = 12.sp)
                         Spacer(Modifier.height(14.dp))
                         val features = listOf(
-                            "Talk your way" to "English, Hindi or Assamese. Just speak, NEXA answers by voice.",
-                            "Show NEXA anything" to "Use EfficientDet-Lite0 MediaPipe vision or PaddleOCR receipts and ask what it sees.",
-                            "Hands-free phone control" to "Open apps, call, torch, brightness and volume by voice.",
-                            "Search, maps and music" to "Find things, weather, news, directions and play songs.",
-                            "Remembers you" to "Encrypted local SQLCipher memory for your name, notes and reminders.",
-                            "Make it yours" to "Pick from 7 voice presets and 23 glassmorphism themes."
+                            "AI Assistant" to "Natural conversation, search, summaries, and context-aware replies.",
+                            "Local Brain & Encrypted Memory" to "SQLCipher + Android Keystore AES-256-GCM keeps your memories on-device.",
+                            "Voice & Hey NEXA" to "Offline Sherpa-ONNX wake word, 7 voice styles, and noise-gated speech.",
+                            "Camera Vision & PaddleOCR" to "EfficientDet-Lite0 INT8 MediaPipe object detection and offline receipt OCR.",
+                            "Automation & Control Studio" to "Floating Bubble, device controls, routines, and 23 dynamic glass themes."
                         )
                         features.forEach { (title, body) ->
                             Row(
                                 Modifier.fillMaxWidth()
                                     .padding(bottom = 10.dp)
-                                    .nexaGlassRow(accent, radius = 20.dp)
-                                    .padding(14.dp),
+                                    .nexaGlassRow(accent, radius = 18.dp)
+                                    .padding(13.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
                                 Box(
-                                    Modifier.size(34.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)),
+                                    Modifier.size(32.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("✦", color = accent, fontSize = 14.sp)
+                                    Text("✦", color = accent, fontSize = 13.sp)
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column {
-                                    Text(title, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(title, color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.height(2.dp))
                                     Text(body, color = NexaMuted, fontSize = 12.sp, lineHeight = 17.sp)
                                 }
@@ -193,71 +322,100 @@ fun OnboardingScreen(
                         }
                     }
 
-                    3 -> Column(
-                        Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    // Screen 3 — Permissions & Setup
+                    2 -> Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.Start
                     ) {
-                        Box(
-                            Modifier.size(64.dp).nexaGlassRow(accent, selected = true, radius = 20.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("🛡", fontSize = 26.sp)
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Text("Privacy & Safety", color = NexaText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                        Spacer(Modifier.height(18.dp))
-                        val points = listOf(
-                            "Local-first encrypted Room + SQLCipher memory with Android Keystore AES-256-GCM.",
-                            "Microphone and camera activate only with your permission and intent.",
-                            "Offline voice, wake-word, EfficientDet-Lite0 MediaPipe vision, and PaddleOCR run on-device.",
-                            "No ads. We never sell your personal data."
+                        Spacer(Modifier.height(8.dp))
+                        Text("Permissions & Setup", color = NexaText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "You control every permission. NEXA never activates microphone or camera without your intent.",
+                            color = NexaMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
                         )
-                        Column(
-                            Modifier.fillMaxWidth().nexaGlassPanel(accent, secondaryAccent, radius = 24.dp).padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            points.forEach { p ->
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Text("✓", color = accent, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(p, color = NexaText, fontSize = 13.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.height(14.dp))
+
+                        OnboardingPermissionCard(
+                            title = "Microphone (Required for Voice)",
+                            subtitle = "Used for voice commands, calls, and Hey NEXA wake-word listening.",
+                            granted = micGranted,
+                            actionLabel = if (micGranted) "Granted ✓" else "Allow Mic",
+                            accent = accent,
+                            onAction = { if (!micGranted) micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OnboardingPermissionCard(
+                            title = "Camera (Required for Vision & OCR)",
+                            subtitle = "Used for on-device EfficientDet-Lite0 object detection and PaddleOCR.",
+                            granted = camGranted,
+                            actionLabel = if (camGranted) "Granted ✓" else "Allow Camera",
+                            accent = accent,
+                            onAction = { if (!camGranted) camLauncher.launch(Manifest.permission.CAMERA) }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OnboardingPermissionCard(
+                            title = "Notifications (Optional)",
+                            subtitle = "Shows foreground listening status and reminders.",
+                            granted = notifGranted,
+                            actionLabel = if (notifGranted) "Enabled ✓" else "Allow",
+                            accent = accent,
+                            onAction = {
+                                if (!notifGranted && Build.VERSION.SDK_INT >= 33) {
+                                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             }
-                        }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OnboardingPermissionCard(
+                            title = "Accessibility Service (Optional)",
+                            subtitle = "Enables hands-free screen reading and UI control when you turn it on.",
+                            granted = false,
+                            actionLabel = "Open Settings",
+                            accent = accent,
+                            onAction = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        )
                     }
 
+                    // Step 3 — Firebase Authentication
                     else -> Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Row(
-                            Modifier.nexaGlassRow(accent, selected = true, radius = 99.dp)
-                                .padding(horizontal = 16.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("✓  You're all set", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Spacer(Modifier.height(18.dp))
                         NexaOrb(
-                            state = NexaState.SPEAKING_WITH_BARGE_IN,
-                            amplitude = 0.35f,
+                            state = NexaState.PASSIVE_WAKE,
+                            amplitude = 0.08f,
                             accent = accent,
                             secondaryAccent = secondaryAccent,
                             muted = false,
-                            modifier = Modifier.size(150.dp)
+                            modifier = Modifier.size(120.dp),
+                            onTap = {}
                         )
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(16.dp))
                         Text(
-                            "Welcome to NEXA AI Assistant",
+                            "Sign in to NEXA ONE",
                             color = NexaText,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("Sign in to sync your account or continue locally", color = NexaMuted, fontSize = 13.sp)
+                        Text(
+                            "Connect Google or Email for cloud preferences backup; local encrypted memory stays on-device.",
+                            color = NexaMuted,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
                         Spacer(Modifier.height(22.dp))
 
                         if (!showEmailForm) {
@@ -271,7 +429,10 @@ fun OnboardingScreen(
                                         authFeedback = ""
                                         scope.launch {
                                             when (val res = NexaAuthManager.signInWithGoogle(context)) {
-                                                is AuthResult.Success -> onFinished()
+                                                is AuthResult.Success -> {
+                                                    NexaPrefs.markOnboardingCompleted()
+                                                    onFinished()
+                                                }
                                                 is AuthResult.Notice -> authFeedback = res.message
                                                 is AuthResult.Error -> authFeedback = res.message
                                             }
@@ -295,6 +456,13 @@ fun OnboardingScreen(
                             ) {
                                 Text("Continue with Email", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                "‹ Back to setup",
+                                color = NexaMuted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.clickable { step = OnboardingFlowLogic.STEP_PERMISSIONS }
+                            )
                         } else {
                             Column(
                                 Modifier.fillMaxWidth().nexaGlassPanel(accent, secondaryAccent, radius = 22.dp).padding(16.dp)
@@ -339,7 +507,10 @@ fun OnboardingScreen(
                                                     NexaAuthManager.signInWithEmail(context, email, password)
                                                 }
                                                 when (res) {
-                                                    is AuthResult.Success -> onFinished()
+                                                    is AuthResult.Success -> {
+                                                        NexaPrefs.markOnboardingCompleted()
+                                                        onFinished()
+                                                    }
                                                     is AuthResult.Notice -> authFeedback = res.message
                                                     is AuthResult.Error -> authFeedback = res.message
                                                 }
@@ -424,7 +595,7 @@ fun OnboardingScreen(
                                 modifier = Modifier
                                     .nexaGlassRow(accent, radius = 14.dp)
                                     .clickable {
-                                        NexaPrefs.onboardingCompleted = true
+                                        NexaPrefs.markOnboardingCompleted()
                                         onFinished()
                                     }
                                     .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -434,10 +605,10 @@ fun OnboardingScreen(
                 }
             }
 
-            if (step < 4) {
-                Spacer(Modifier.height(16.dp))
+            if (step < 3) {
+                Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (i in 0..4) {
+                    for (i in 0..2) {
                         Box(
                             Modifier
                                 .height(8.dp)
@@ -450,18 +621,24 @@ fun OnboardingScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Brush.linearGradient(listOf(accent, secondaryAccent)))
-                        .clickable { step = (step + 1).coerceAtMost(4) },
+                        .clickable {
+                            if (step < OnboardingFlowLogic.STEP_PERMISSIONS) {
+                                step = OnboardingFlowLogic.nextStep(step)
+                            } else {
+                                completeOnboardingOrRouteToAuth()
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        if (step == 0) "Get Started" else "Continue",
+                        if (step == OnboardingFlowLogic.STEP_PERMISSIONS) "Get Started" else "Next",
                         color = nexaOnAccentColor(accent),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
@@ -469,5 +646,49 @@ fun OnboardingScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OnboardingPermissionCard(
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    actionLabel: String,
+    accent: Color,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nexaGlassPanel(accent, radius = 18.dp)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = NexaMuted, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            actionLabel,
+            color = if (granted) Color(0xFF4ADE80) else accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (granted) Color(0xFF4ADE80).copy(alpha = 0.14f)
+                    else accent.copy(alpha = 0.16f)
+                )
+                .border(
+                    1.dp,
+                    if (granted) Color(0xFF4ADE80).copy(alpha = 0.35f) else accent.copy(alpha = 0.35f),
+                    RoundedCornerShape(12.dp)
+                )
+                .clickable(enabled = !granted) { onAction() }
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        )
     }
 }

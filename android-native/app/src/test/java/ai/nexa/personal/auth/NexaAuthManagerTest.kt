@@ -1,6 +1,9 @@
 package ai.nexa.personal.auth
 
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.GoogleAuthProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,6 +25,51 @@ class NexaAuthManagerTest {
         assertNotNull(NexaAuthManager.validatePassword("onlyletters"))
         assertNotNull(NexaAuthManager.validatePassword("12345678"))
         assertNull(NexaAuthManager.validatePassword("NexaPass2026"))
+    }
+
+    @Test
+    fun stateFromDetailsMapsGoogleEmailAndLocalCorrectly() {
+        val googleState = NexaAuthManager.stateFromDetails(
+            uid = "uid-google-1",
+            email = "owner@gmail.com",
+            displayName = "Owner",
+            emailVerified = true,
+            providerIds = listOf("firebase", GoogleAuthProvider.PROVIDER_ID),
+            lastSyncedAtMs = 1_700_000_000_000L
+        )
+        assertTrue(googleState.isSignedIn)
+        assertEquals(AuthProviderKind.GOOGLE, googleState.provider)
+        assertEquals("owner@gmail.com", googleState.email)
+        assertEquals(1_700_000_000_000L, googleState.lastSyncedAtMs)
+
+        val emailState = NexaAuthManager.stateFromDetails(
+            uid = "uid-email-1",
+            email = "user@nexa.ai",
+            displayName = "",
+            emailVerified = false,
+            providerIds = listOf("firebase", EmailAuthProvider.PROVIDER_ID),
+            lastSyncedAtMs = 0L
+        )
+        assertTrue(emailState.isSignedIn)
+        assertEquals(AuthProviderKind.EMAIL, emailState.provider)
+        assertEquals(0L, emailState.lastSyncedAtMs)
+
+        val localState = NexaAuthManager.stateFromDetails(
+            uid = "",
+            email = "",
+            displayName = "",
+            emailVerified = false,
+            providerIds = emptyList(),
+            lastSyncedAtMs = 0L
+        )
+        assertFalse(localState.isSignedIn)
+        assertEquals(AuthProviderKind.LOCAL, localState.provider)
+    }
+
+    @Test
+    fun formatSyncTimeReturnsEmptyWhenNeverSyncedAndFormatsWhenSynced() {
+        assertEquals("", NexaAuthManager.formatSyncTime(0L))
+        assertTrue(NexaAuthManager.formatSyncTime(1_700_000_000_000L).isNotBlank())
     }
 
     @Test

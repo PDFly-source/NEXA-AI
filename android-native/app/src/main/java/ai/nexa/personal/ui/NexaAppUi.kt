@@ -102,13 +102,19 @@ fun NexaApp() {
     )
     val lowEndDevice = remember(context) { isLowEndBlurDevice(context) }
 
-    var onboardingInitialStep by remember { mutableIntStateOf(if (NexaPrefs.onboardingCompleted) 4 else 0) }
-    var showOnboarding by remember { mutableStateOf(ai.nexa.personal.auth.NexaAuthManager.shouldShowAuthGate(context)) }
+    var onboardingInitialStep by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(
+            if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 3
+        )
+    }
+    var showOnboarding by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(ai.nexa.personal.auth.NexaAuthManager.shouldShowAuthGate(context))
+    }
     LaunchedEffect(Unit) {
-        if (ai.nexa.personal.auth.NexaAuthManager.isFirebaseConfigured(context) &&
+        if (ai.nexa.personal.auth.NexaAuthManager.ensureInitialized(context) &&
             !ai.nexa.personal.auth.NexaAuthManager.validateSession(context)
         ) {
-            onboardingInitialStep = 4
+            onboardingInitialStep = if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 3
             showOnboarding = true
         }
     }
@@ -228,7 +234,7 @@ fun NexaApp() {
             secondaryAccent = secondaryAccent,
             initialStep = onboardingInitialStep,
             onFinished = {
-                NexaPrefs.onboardingCompleted = true
+                NexaPrefs.markOnboardingCompleted()
                 showOnboarding = false
             }
         )
@@ -449,7 +455,7 @@ fun NexaApp() {
                 onSettings = { showProfile = false; showProfileSettings = true },
                 onSignOut = {
                     ai.nexa.personal.auth.NexaAuthManager.signOut(context)
-                    onboardingInitialStep = 4
+                    onboardingInitialStep = 3
                     showProfile = false
                     showOnboarding = true
                 }
@@ -484,7 +490,18 @@ fun NexaApp() {
                 onRunAgain = { showProfileSettings = false; showSelfTest = true; tick++ },
                 onFeedback = { showProfileSettings = false; showReport = true },
                 onSavedMemory = { showProfileSettings = false; showSavedMemoryDetail = true },
-                onReminders = { showProfileSettings = false; showReminderDetail = true }
+                onReminders = { showProfileSettings = false; showReminderDetail = true },
+                onSignIn = {
+                    showProfileSettings = false
+                    onboardingInitialStep = 3
+                    showOnboarding = true
+                },
+                onReplayOnboarding = {
+                    showProfileSettings = false
+                    onboardingInitialStep = 0
+                    NexaPrefs.onboardingStep = 0
+                    showOnboarding = true
+                }
             )
         }
         if (showSavedMemoryDetail) {

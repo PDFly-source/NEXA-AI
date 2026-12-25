@@ -1,36 +1,93 @@
 package ai.nexa.personal.auth
 
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
+
+enum class AuthProviderKind {
+    LOCAL,
+    GOOGLE,
+    EMAIL
+}
+
+data class NexaAuthState(
+    val isSignedIn: Boolean = false,
+    val provider: AuthProviderKind = AuthProviderKind.LOCAL,
+    val uid: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val emailVerified: Boolean = false,
+    val lastSyncedAtMs: Long = 0L,
+    val syncStatus: String = ""
+)
 
 sealed class AuthResult {
     data class Success(val email: String, val emailVerified: Boolean) : AuthResult()
     data class Notice(val message: String) : AuthResult()
-    data class Error(val message: String) : AuthResult()
+    data class Error(val message: String, val requiresRecentLogin: Boolean = false) : AuthResult()
 }
 
 /**
- * Firebase Authentication + Android Credential Manager integration.
- * Fails closed with explicit owner setup instructions if google-services.json
- * is not configured; never invents credentials or substitutes another provider.
+ * Single reactive source of truth for Firebase Authentication + Android Credential Manager.
+ *
+ * - FirebaseAuth.currentUser is authoritative for authenticated identity (Google vs Email vs Local).
+ * - AuthStateListener keeps Settings, Profile, and Home synchronized across sign-in, sign-out,
+ *   token revocation, account deletion, and process restoration.
+ * - Local encrypted Room/SQLCipher memory remains independent of cloud authentication.
  */
 object NexaAuthManager {
+
+    private val listenerRegistered = AtomicBoolean(false)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _authState = MutableStateFlow(NexaAuthState())
+    val authState: StateFlow<NexaAuthState> = _authState.asStateFlow()
+
+    fun ensureInitialized(context: Context): Boolean {
+        val configured = isFirebaseConfigured(context)
+        if (!configured) {
+            _authState.value = NexaAuthState()
+            return false
+        }
+        val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull() ?: return false
+        if (listenerRegistered.compareAndSet(false, true)) {
+            auth.addAuthStateListener { firebaseAuth ->
+                refreshAuthState(firebaseAuth.currentUser)
+            }
+        }
+        refreshAuthState(auth.currentUser)
+        return true
+    }
 
     fun isFirebaseConfigured(context: Context): Boolean {
         val app = context.applicationContext
@@ -51,7 +108,7 @@ object NexaAuthManager {
     }
 
     fun currentUser(context: Context): FirebaseUser? {
-        if (!isFirebaseConfigured(context)) return null
+        if (!ensureInitialized(context)) return null
         return runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
     }
 
@@ -60,23 +117,98 @@ object NexaAuthManager {
         return !user.isAnonymous
     }
 
+    fun refreshAuthState(user: FirebaseUser? = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()) {
+        if (user == null || user.isAnonymous) {
+            NexaPrefs.authEmail = ""
+            _authState.value = NexaAuthState(
+                isSignedIn = false,
+                provider = AuthProviderKind.LOCAL
+            )
+            return
+        }
+        val providerIds = user.providerData.map { it.providerId }
+        val resolvedEmail = user.email
+            ?: user.providerData.firstOrNull { !it.email.isNullOrBlank() }?.email
+            ?: ""
+        if (resolvedEmail.isNotBlank()) {
+            NexaPrefs.authEmail = resolvedEmail
+        }
+        _authState.value = stateFromDetails(
+            uid = user.uid,
+            email = resolvedEmail,
+            displayName = user.displayName.orEmpty(),
+            emailVerified = user.isEmailVerified,
+            providerIds = providerIds,
+            lastSyncedAtMs = NexaPrefs.lastCloudSyncAt,
+            syncStatus = _authState.value.syncStatus
+        )
+    }
+
+    internal fun stateFromDetails(
+        uid: String,
+        email: String,
+        displayName: String,
+        emailVerified: Boolean,
+        providerIds: List<String>,
+        lastSyncedAtMs: Long,
+        syncStatus: String = ""
+    ): NexaAuthState {
+        if (uid.isBlank()) {
+            return NexaAuthState(isSignedIn = false, provider = AuthProviderKind.LOCAL)
+        }
+        val provider = when {
+            GoogleAuthProvider.PROVIDER_ID in providerIds -> AuthProviderKind.GOOGLE
+            EmailAuthProvider.PROVIDER_ID in providerIds -> AuthProviderKind.EMAIL
+            else -> AuthProviderKind.EMAIL
+        }
+        return NexaAuthState(
+            isSignedIn = true,
+            provider = provider,
+            uid = uid,
+            email = email,
+            displayName = displayName,
+            emailVerified = emailVerified,
+            lastSyncedAtMs = lastSyncedAtMs,
+            syncStatus = syncStatus
+        )
+    }
+
+    fun notifySyncSuccess(syncedAtMs: Long, statusMessage: String = "Synced") {
+        NexaPrefs.lastCloudSyncAt = syncedAtMs
+        val current = _authState.value
+        if (current.isSignedIn) {
+            _authState.value = current.copy(
+                lastSyncedAtMs = syncedAtMs,
+                syncStatus = statusMessage
+            )
+        }
+    }
+
+    fun formatSyncTime(timestampMs: Long): String {
+        if (timestampMs <= 0L) return ""
+        return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(timestampMs))
+    }
+
     /**
-     * When Firebase is configured, a signed-out user must authenticate before entering Home.
-     * When Firebase is not configured (missing google-services.json), onboardingCompleted
-     * still gates first-install so local-first features remain accessible without faking auth.
+     * Routes startup through:
+     * 1) 3-screen onboarding if never completed (or upgraded from v1.1.3 before version 2).
+     * 2) Auth step if Firebase is configured and no authenticated user is signed in.
      */
     fun shouldShowAuthGate(context: Context): Boolean {
-        if (!NexaPrefs.onboardingCompleted) return true
-        return isFirebaseConfigured(context) && !isSignedIn(context)
+        if (NexaPrefs.shouldShowOnboarding()) return true
+        return ensureInitialized(context) && !isSignedIn(context)
     }
 
     /** Validates the persisted Firebase session and refreshes the ID token if needed. */
     suspend fun validateSession(context: Context): Boolean {
-        val user = currentUser(context) ?: return false
+        val user = currentUser(context) ?: run {
+            refreshAuthState(null)
+            return false
+        }
         return suspendCancellableCoroutine { cont ->
             user.getIdToken(false)
                 .addOnSuccessListener {
-                    NexaPrefs.authEmail = user.email.orEmpty()
+                    refreshAuthState(user)
                     if (cont.isActive) cont.resume(true)
                 }
                 .addOnFailureListener {
@@ -104,7 +236,7 @@ object NexaAuthManager {
     }
 
     suspend fun signInWithGoogle(activityContext: Context): AuthResult {
-        if (!isFirebaseConfigured(activityContext)) {
+        if (!ensureInitialized(activityContext)) {
             return AuthResult.Error(MISSING_FIREBASE_MSG)
         }
         val serverClientId = webClientId(activityContext)
@@ -140,10 +272,10 @@ object NexaAuthManager {
         suspendCancellableCoroutine { cont ->
             FirebaseAuth.getInstance().signInWithCredential(credential)
                 .addOnSuccessListener { res ->
-                    val email = res.user?.email.orEmpty()
-                    NexaPrefs.authEmail = email
-                    NexaPrefs.onboardingCompleted = true
-                    if (cont.isActive) cont.resume(AuthResult.Success(email, res.user?.isEmailVerified == true))
+                    val user = res.user
+                    refreshAuthState(user)
+                    val email = user?.email.orEmpty()
+                    if (cont.isActive) cont.resume(AuthResult.Success(email, user?.isEmailVerified == true))
                 }
                 .addOnFailureListener { err ->
                     if (cont.isActive) cont.resume(AuthResult.Error(mapFirebaseError(err, "Firebase Google auth failed.")))
@@ -153,15 +285,14 @@ object NexaAuthManager {
     suspend fun signInWithEmail(context: Context, email: String, password: String): AuthResult {
         validateEmail(email)?.let { return AuthResult.Error(it) }
         if (password.isBlank()) return AuthResult.Error("Enter your password.")
-        if (!isFirebaseConfigured(context)) return AuthResult.Error(MISSING_FIREBASE_MSG)
+        if (!ensureInitialized(context)) return AuthResult.Error(MISSING_FIREBASE_MSG)
 
         return suspendCancellableCoroutine { cont ->
             FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password)
                 .addOnSuccessListener { res ->
                     val user = res.user
+                    refreshAuthState(user)
                     val resolvedEmail = user?.email ?: email.trim()
-                    NexaPrefs.authEmail = resolvedEmail
-                    NexaPrefs.onboardingCompleted = true
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }
                 .addOnFailureListener { err ->
@@ -173,16 +304,15 @@ object NexaAuthManager {
     suspend fun registerWithEmail(context: Context, email: String, password: String): AuthResult {
         validateEmail(email)?.let { return AuthResult.Error(it) }
         validatePassword(password)?.let { return AuthResult.Error(it) }
-        if (!isFirebaseConfigured(context)) return AuthResult.Error(MISSING_FIREBASE_MSG)
+        if (!ensureInitialized(context)) return AuthResult.Error(MISSING_FIREBASE_MSG)
 
         return suspendCancellableCoroutine { cont ->
             FirebaseAuth.getInstance().createUserWithEmailAndPassword(email.trim(), password)
                 .addOnSuccessListener { res ->
                     val user = res.user
                     user?.sendEmailVerification()
+                    refreshAuthState(user)
                     val resolvedEmail = user?.email ?: email.trim()
-                    NexaPrefs.authEmail = resolvedEmail
-                    NexaPrefs.onboardingCompleted = true
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }
                 .addOnFailureListener { err ->
@@ -206,7 +336,7 @@ object NexaAuthManager {
 
     suspend fun sendPasswordReset(context: Context, email: String): AuthResult {
         validateEmail(email)?.let { return AuthResult.Error(it) }
-        if (!isFirebaseConfigured(context)) return AuthResult.Error(MISSING_FIREBASE_MSG)
+        if (!ensureInitialized(context)) return AuthResult.Error(MISSING_FIREBASE_MSG)
 
         return suspendCancellableCoroutine { cont ->
             FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim())
@@ -219,18 +349,136 @@ object NexaAuthManager {
         }
     }
 
+    /**
+     * Signs out from Firebase Auth and clears Credential Manager state while preserving
+     * local encrypted Room memory and onboarding completion state.
+     */
     fun signOut(context: Context) {
         if (isFirebaseConfigured(context)) {
             runCatching { FirebaseAuth.getInstance().signOut() }
         }
+        scope.launch {
+            runCatching {
+                CredentialManager.create(context.applicationContext)
+                    .clearCredentialState(ClearCredentialStateRequest())
+            }
+        }
         NexaPrefs.authEmail = ""
+        NexaPrefs.lastCloudSyncAt = 0L
+        refreshAuthState(null)
     }
+
+    /**
+     * Deletes the authenticated user's cloud Firestore documents and Firebase Auth account.
+     * Prompts for reauthentication if Firebase requires a recent login, and never reports
+     * success if deletion fails. Local encrypted memory is only cleared when deleteLocalMemory=true.
+     */
+    suspend fun deleteAccount(
+        activityContext: Context,
+        reauthPassword: String? = null,
+        deleteLocalMemory: Boolean = false
+    ): AuthResult {
+        val user = currentUser(activityContext)
+            ?: return AuthResult.Error("No signed-in cloud account to delete.")
+
+        // Reauthenticate first if credentials were provided.
+        val isGoogle = user.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+        if (!reauthPassword.isNullOrBlank() && !isGoogle && !user.email.isNullOrBlank()) {
+            val reauthErr = reauthenticateWithCredential(user, EmailAuthProvider.getCredential(user.email!!, reauthPassword))
+            if (reauthErr != null) return reauthErr
+        }
+
+        // Delete cloud Firestore documents first while still authenticated.
+        val cloudDelete = NexaFirestoreSync.deleteUserCloudData(activityContext, user.uid)
+        if (cloudDelete.isFailure) {
+            return AuthResult.Error("Could not delete cloud data: ${cloudDelete.exceptionOrNull()?.localizedMessage ?: "unknown error"}")
+        }
+
+        val deleteResult = deleteFirebaseUser(user)
+        if (deleteResult is AuthResult.Error && deleteResult.requiresRecentLogin && isGoogle) {
+            // Attempt interactive Google reauthentication via Credential Manager.
+            val serverClientId = webClientId(activityContext)
+                ?: return AuthResult.Error("Google reauthentication requires default_web_client_id.", requiresRecentLogin = true)
+            val reauth = try {
+                val option = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(true)
+                    .setServerClientId(serverClientId)
+                    .build()
+                val req = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                val res = CredentialManager.create(activityContext).getCredential(activityContext, req)
+                val cred = res.credential
+                if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val googleCred = GoogleAuthProvider.getCredential(GoogleIdTokenCredential.createFrom(cred.data).idToken, null)
+                    reauthenticateWithCredential(user, googleCred)
+                } else {
+                    AuthResult.Error("Google reauthentication returned an unsupported credential.", requiresRecentLogin = true)
+                }
+            } catch (_: GetCredentialCancellationException) {
+                AuthResult.Error("Account deletion cancelled.", requiresRecentLogin = true)
+            } catch (e: Exception) {
+                AuthResult.Error(mapFirebaseError(e, "Google reauthentication failed."), requiresRecentLogin = true)
+            }
+            if (reauth != null) return reauth
+            val retryResult = deleteFirebaseUser(user)
+            if (retryResult !is AuthResult.Success) return retryResult
+        } else if (deleteResult !is AuthResult.Success) {
+            return deleteResult
+        }
+
+        if (deleteLocalMemory) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    RoomBackedNexaMemory(activityContext.applicationContext).clearAll()
+                }
+                NexaPrefs.memoryText = ""
+                NexaPrefs.firstName = ""
+                NexaPrefs.lastName = ""
+                NexaPrefs.userName = ""
+            }
+        }
+        NexaPrefs.cloudSyncEnabled = false
+        NexaPrefs.lastCloudSyncAt = 0L
+        NexaPrefs.authEmail = ""
+        refreshAuthState(null)
+        return AuthResult.Notice("Account deleted.")
+    }
+
+    private suspend fun reauthenticateWithCredential(
+        user: FirebaseUser,
+        credential: com.google.firebase.auth.AuthCredential
+    ): AuthResult? = suspendCancellableCoroutine { cont ->
+        user.reauthenticate(credential)
+            .addOnSuccessListener {
+                if (cont.isActive) cont.resume(null)
+            }
+            .addOnFailureListener { err ->
+                if (cont.isActive) cont.resume(AuthResult.Error(mapFirebaseError(err, "Reauthentication failed."), requiresRecentLogin = true))
+            }
+    }
+
+    private suspend fun deleteFirebaseUser(user: FirebaseUser): AuthResult =
+        suspendCancellableCoroutine { cont ->
+            user.delete()
+                .addOnSuccessListener {
+                    if (cont.isActive) cont.resume(AuthResult.Success(user.email.orEmpty(), user.isEmailVerified))
+                }
+                .addOnFailureListener { err ->
+                    val needsRecent = err is FirebaseAuthRecentLoginRequiredException
+                    val msg = if (needsRecent) {
+                        "For security, confirm your password or Google sign-in before deleting your account."
+                    } else {
+                        mapFirebaseError(err, "Account deletion failed.")
+                    }
+                    if (cont.isActive) cont.resume(AuthResult.Error(msg, requiresRecentLogin = needsRecent))
+                }
+        }
 
     internal fun mapFirebaseError(error: Throwable, fallback: String): String = when (error) {
         is FirebaseAuthUserCollisionException -> "An account with this email already exists. Try signing in instead."
         is FirebaseAuthWeakPasswordException -> "Password is too weak. Use at least 8 characters with letters and numbers."
         is FirebaseAuthInvalidCredentialsException -> "Invalid email or password. Please check your credentials."
         is FirebaseAuthInvalidUserException -> "No account found for this email, or the account is disabled."
+        is FirebaseAuthRecentLoginRequiredException -> "Please sign in again before performing this sensitive action."
         else -> error.localizedMessage ?: fallback
     }
 
