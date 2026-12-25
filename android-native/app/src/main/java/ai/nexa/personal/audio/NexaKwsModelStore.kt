@@ -270,10 +270,16 @@ class NexaKwsModelStore(
         const val KEYWORDS_FILE = "keywords.txt"
 
         fun buildKeywordsContent(): String = listOf(
-            "h ey n eh k s ah @hey_nexa",
-            "h ey n eh k s aa @hey_nexa",
-            "n eh k s ah @hey_nexa"
+            "▁HE Y ▁NE X A @HEY_NEXA",
+            "▁HE Y ▁N EX A @HEY_NEXA",
+            "▁HEY ▁NE X A @HEY_NEXA"
         ).joinToString("\n") + "\n"
+
+        fun isSafeRelativeName(name: String): Boolean {
+            if (name.isBlank() || name.startsWith("/") || name.startsWith("\\")) return false
+            val parts = name.replace('\\', '/').split('/')
+            return parts.none { it == ".." || it.contains('\u0000') }
+        }
 
         fun sha256(file: File): String {
             val md = MessageDigest.getInstance("SHA-256")
