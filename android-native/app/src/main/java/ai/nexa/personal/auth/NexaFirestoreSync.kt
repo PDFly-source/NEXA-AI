@@ -232,12 +232,13 @@ object NexaFirestoreSync {
         profile: Map<String, Any>?,
         preferences: Map<String, Any>?,
         automation: Map<String, Any>?,
-        localLastUpdatedMs: Long
+        localLastUpdatedMs: Long,
+        localFirstNameBlank: Boolean = NexaPrefs.firstName.isBlank()
     ): Boolean {
         var appliedAny = false
         profile?.let { map ->
             val remoteTs = extractTimestampMillis(map["updatedAt"])
-            val shouldApply = remoteTs > localLastUpdatedMs || NexaPrefs.firstName.isBlank()
+            val shouldApply = remoteTs > localLastUpdatedMs || localFirstNameBlank
             if (shouldApply) {
                 (map["firstName"] as? String)?.takeIf { it.isNotBlank() }?.let { NexaPrefs.firstName = it }
                 (map["lastName"] as? String)?.let { NexaPrefs.lastName = it }
