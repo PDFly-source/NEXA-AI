@@ -1766,7 +1766,7 @@ private fun Label(text: String) {
 }
 
 @Composable
-private fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))

@@ -56,7 +56,7 @@ class NexaAlarmActivity : ComponentActivity() {
         val title = item?.title ?: "NEXA Alarm"
 
         setContent {
-            val theme = NexaThemeCatalog.byName(NexaPrefs.themeName)
+            val theme = NexaColorThemes.all.firstOrNull { it.id == NexaPrefs.orbTheme } ?: NexaColorThemes.all.first()
             Box(
                 Modifier
                     .fillMaxSize()

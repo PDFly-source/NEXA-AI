@@ -371,7 +371,11 @@ object NexaAlarmEngine {
         }
         if (item.speakAloud && NexaPrefs.speakRemindersAloud) {
             runCatching {
-                NexaWakeService.speak(context, "${title}: ${item.title}")
+                ai.nexa.personal.audio.NexaTts(context.applicationContext).speak(
+                    "${title}: ${item.title}",
+                    NexaPrefs.voiceLanguage,
+                    NexaPrefs.voiceGender
+                )
             }
         }
     }

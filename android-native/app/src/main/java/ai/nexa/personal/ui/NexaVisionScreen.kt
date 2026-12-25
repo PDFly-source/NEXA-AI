@@ -816,15 +816,22 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                         photoScope.launch {
                             photoAnswer = withContext(Dispatchers.IO) {
                                 val q = photoQuestion.ifBlank { "Describe this photo clearly and concisely." }
+                                val ratio = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+                                val scaled = if (ratio < 1f) Bitmap.createScaledBitmap(
+                                    bitmap,
+                                    (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                                    (bitmap.height * ratio).toInt().coerceAtLeast(1),
+                                    true
+                                ) else bitmap
                                 val stream = ByteArrayOutputStream()
-                                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, stream)
-                                val localVision = NexaLocalModelRuntimeManager.describeImage(stream.toByteArray(), q)
-                                if (!localVision.isNullOrBlank()) {
-                                    localVision
-                                } else {
-                                    val prompt = NexaRemoteConfig.ask(context, "$q\nOn-device vision context: ${NexaVisionSession.describeCurrentScene(q)}")
-                                    prompt ?: "No vision model returned a response."
-                                }
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 82, stream)
+                                if (scaled !== bitmap) scaled.recycle()
+                                ai.nexa.personal.ai.NexaAiClient.askWithImage(
+                                    context,
+                                    "$q\nOn-device vision context: ${NexaVisionSession.describeCurrentScene(q)}",
+                                    stream.toByteArray(),
+                                    "en"
+                                ) ?: ai.nexa.personal.ai.NexaAiClient.lastError ?: "Photo analysis failed. Please try again."
                             }
                             photoBusy = false
                         }
