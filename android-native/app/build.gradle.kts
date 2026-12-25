@@ -54,6 +54,23 @@ android {
                 enableV3Signing = true
             }
         }
+        val debugStorePath = System.getenv("NEXA_DEBUG_KEYSTORE_PATH")
+        val debugStorePass = System.getenv("NEXA_DEBUG_STORE_PASSWORD")
+        val debugKeyAlias = System.getenv("NEXA_DEBUG_KEY_ALIAS")
+        val debugKeyPass = System.getenv("NEXA_DEBUG_KEY_PASSWORD")
+        if (!debugStorePath.isNullOrBlank() && file(debugStorePath).exists() &&
+            !debugStorePass.isNullOrBlank() && !debugKeyAlias.isNullOrBlank() && !debugKeyPass.isNullOrBlank()
+        ) {
+            create("nexaDebug") {
+                storeFile = file(debugStorePath)
+                storePassword = debugStorePass
+                keyAlias = debugKeyAlias
+                keyPassword = debugKeyPass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
@@ -63,7 +80,21 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("nexaRelease")
         }
-        debug { applicationIdSuffix = "" }
+        debug {
+            applicationIdSuffix = ""
+            val isCi = System.getenv("CI") == "true" || System.getenv("GITHUB_ACTIONS") == "true"
+            val stableDebug = signingConfigs.findByName("nexaDebug")
+            if (isCi && stableDebug == null) {
+                throw GradleException(
+                    "CI debug build blocked: NEXA_DEBUG_KEYSTORE_PATH, NEXA_DEBUG_STORE_PASSWORD, " +
+                        "NEXA_DEBUG_KEY_ALIAS, and NEXA_DEBUG_KEY_PASSWORD must be configured. " +
+                        "Refusing to fall back to an ephemeral debug.keystore."
+                )
+            }
+            if (stableDebug != null) {
+                signingConfig = stableDebug
+            }
+        }
     }
 
     compileOptions {

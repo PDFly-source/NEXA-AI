@@ -85,6 +85,30 @@ class NexaAuthManagerTest {
     }
 
     @Test
+    fun credentialErrorMappingHandlesNoCredentialCancelProviderAndNetwork() {
+        assertTrue(
+            NexaAuthManager.mapCredentialError("NO_CREDENTIAL", null)
+                .contains("no google account", ignoreCase = true)
+        )
+        assertTrue(
+            NexaAuthManager.mapCredentialError("CANCELLED", null)
+                .contains("cancelled", ignoreCase = true)
+        )
+        assertTrue(
+            NexaAuthManager.mapCredentialError("PROVIDER_CONFIG", null)
+                .contains("unavailable", ignoreCase = true)
+        )
+        assertTrue(
+            NexaAuthManager.mapCredentialError("INTERRUPTED", null)
+                .contains("interrupted", ignoreCase = true)
+        )
+        assertTrue(
+            NexaAuthManager.mapCredentialError("NETWORK", null)
+                .contains("network", ignoreCase = true)
+        )
+    }
+
+    @Test
     fun missingFirebaseMessageMentionsGoogleServicesJson() {
         assertTrue(NexaAuthManager.MISSING_FIREBASE_MSG.contains("google-services.json"))
     }

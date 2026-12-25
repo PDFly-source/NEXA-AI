@@ -6,11 +6,17 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.memory.room.RoomBackedNexaMemory
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -241,16 +247,28 @@ object NexaAuthManager {
         }
         val serverClientId = webClientId(activityContext)
             ?: return AuthResult.Error("Google Sign-In requires default_web_client_id from google-services.json (enable Google provider in Firebase Console).")
+
+        val credentialManager = CredentialManager.create(activityContext)
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .setServerClientId(serverClientId)
+            .build()
+        val primaryRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+
         return try {
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setServerClientId(serverClientId)
-                .build()
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
-                .build()
-            val credentialManager = CredentialManager.create(activityContext)
-            val result = credentialManager.getCredential(activityContext, request)
+            val result = try {
+                credentialManager.getCredential(activityContext, primaryRequest)
+            } catch (_: NoCredentialException) {
+                // Explicit Sign-In with Google button flow fallback when One Tap / saved ID list is empty.
+                val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(signInWithGoogleOption)
+                    .build()
+                credentialManager.getCredential(activityContext, fallbackRequest)
+            }
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -262,10 +280,29 @@ object NexaAuthManager {
                 AuthResult.Error("Unsupported credential type returned by Google.")
             }
         } catch (_: GetCredentialCancellationException) {
-            AuthResult.Error("Google sign-in cancelled.")
+            AuthResult.Error(mapCredentialError("CANCELLED", null))
+        } catch (e: NoCredentialException) {
+            AuthResult.Error(mapCredentialError("NO_CREDENTIAL", e.errorMessage?.toString()))
+        } catch (e: GetCredentialProviderConfigurationException) {
+            AuthResult.Error(mapCredentialError("PROVIDER_CONFIG", e.errorMessage?.toString()))
+        } catch (e: GetCredentialInterruptedException) {
+            AuthResult.Error(mapCredentialError("INTERRUPTED", e.errorMessage?.toString()))
+        } catch (e: FirebaseNetworkException) {
+            AuthResult.Error(mapCredentialError("NETWORK", e.localizedMessage))
+        } catch (e: GetCredentialException) {
+            AuthResult.Error(e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: "Google sign-in failed.")
         } catch (e: Exception) {
             AuthResult.Error(mapFirebaseError(e, "Google sign-in failed."))
         }
+    }
+
+    internal fun mapCredentialError(kind: String, detail: String?): String = when (kind) {
+        "CANCELLED" -> "Google sign-in cancelled."
+        "NO_CREDENTIAL" -> "No Google account available on this device, or this APK's signing fingerprint is not authorized in Firebase."
+        "PROVIDER_CONFIG" -> "Google Sign-In is unavailable on this device (Google Play Services / Credential Manager not configured)."
+        "INTERRUPTED" -> "Google sign-in was interrupted. Please try again."
+        "NETWORK" -> "Network error while signing in. Check your internet connection and try again."
+        else -> detail?.takeIf { it.isNotBlank() } ?: "Google sign-in failed."
     }
 
     private suspend fun signInFirebaseCredential(credential: com.google.firebase.auth.AuthCredential): AuthResult =
