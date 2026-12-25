@@ -195,4 +195,58 @@ class NexaV114UpgradeTest {
         assertEquals("create", createIntent!!.action)
         assertEquals("daily", createIntent.scheduleType)
     }
+
+    @Test
+    fun alarmParser_handlesRomanizedAssameseMorningAndNightCommands() {
+        assertEquals(Pair(6, 0), NexaAlarmVoiceParser.parseClockTime("Hey NEXA, kal puwa 6 baje alarm lagai diya"))
+        assertEquals(Pair(21, 0), NexaAlarmVoiceParser.parseClockTime("NEXA, aji rat 9 baje medicine reminder diya"))
+        assertEquals(Pair(8, 0), NexaAlarmVoiceParser.parseClockTime("Every Monday at 8 AM remind me"))
+    }
+
+    @Test
+    fun visionSession_supportsSpatialFollowUpAndClearsContext() {
+        NexaVisionSession.clearSession()
+        NexaVisionSession.updateState { it.copy(cameraOpen = true) }
+        NexaVisionSession.updateDetections(
+            listOf(DetectedObjectBox("cup", 0.92f, 0.05f, 0.35f, 0.25f, 0.75f)),
+            "EfficientDet-Lite0"
+        )
+        val spatial = NexaVisionSession.describeCurrentScene("sonsor fale ki ase?")
+        assertTrue(spatial.contains("cup", ignoreCase = true))
+        assertTrue(spatial.contains("left", ignoreCase = true))
+
+        val purpose = NexaVisionSession.describeCurrentScene("ei bostuto ki kaam hoi?")
+        assertTrue(purpose.contains("cup", ignoreCase = true))
+        assertTrue(purpose.contains("drinking", ignoreCase = true))
+
+        NexaVisionSession.clearSession()
+        assertTrue(NexaVisionSession.snapshot.value.objects.isEmpty())
+    }
+
+    @Test
+    fun qaReportStore_redactsSecretsAndComparesRuns() {
+        val redacted = NexaQaReportStore.redactSecrets("key=AIzaSyDummyKey12345678901234567 Bearer abc.def")
+        assertFalse(redacted.contains("AIzaSyDummyKey"))
+        assertTrue(redacted.contains("[REDACTED_KEY]"))
+        assertTrue(redacted.contains("[REDACTED_TOKEN]"))
+
+        val older = QaRunReport(
+            qaRunId = "run-1",
+            tests = listOf(
+                QaTestCaseResult("t1", "Test 1", "Vision", QaResultState.FAIL, "ok", "err"),
+                QaTestCaseResult("t2", "Test 2", "Alarm", QaResultState.PASS, "ok", "ok")
+            )
+        )
+        val newer = QaRunReport(
+            qaRunId = "run-2",
+            tests = listOf(
+                QaTestCaseResult("t1", "Test 1", "Vision", QaResultState.PASS, "ok", "ok"),
+                QaTestCaseResult("t2", "Test 2", "Alarm", QaResultState.FAIL, "ok", "err")
+            )
+        )
+        val diff = NexaQaReportStore.compareRuns(newer, older)
+        assertEquals(listOf("Test 2"), diff.newlyFailed)
+        assertEquals(listOf("Test 1"), diff.newlyFixed)
+        assertEquals("Total: 2 · PASS: 1 · FAIL: 1 · BLOCKED: 0 · PENDING: 0 · NOT TESTED: 0", newer.summaryLine())
+    }
 }

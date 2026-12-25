@@ -129,6 +129,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+    var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
 
     var yoloReady by remember { mutableStateOf(visionStore.isObjectDetectorReady()) }
     var ocrReady by remember { mutableStateOf(visionStore.isOcrReady()) }
@@ -194,7 +195,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            NexaVisionSession.updateState { it.copy(cameraOpen = false, torchEnabled = false) }
+            NexaVisionSession.clearSession()
             runCatching { tts.stop(); tts.shutdown() }
         }
     }
@@ -213,7 +214,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         }
         Spacer(Modifier.height(6.dp))
 
-        // Camera Hardware Controls: ON/OFF, Front/Rear, Flash, Freeze Frame
+        // Camera Hardware Controls: ON/OFF, Front/Rear, Flash, Capture, Clear Session
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -237,16 +238,68 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                 }
             }
             if (cameraEnabled && granted) {
-                Choice("Freeze Frame", capturedPhoto != null) {
-                    val bmp = previewViewRef?.bitmap
-                    if (bmp != null) {
-                        capturedPhoto = bmp
-                        photoBoxes = liveBoxes
-                        visionStatus = "Frame captured from live preview."
+                Choice("Capture Frame", capturedPhoto != null) {
+                    val ic = imageCaptureRef
+                    if (ic != null) {
+                        ic.takePicture(
+                            ContextCompat.getMainExecutor(context),
+                            object : ImageCapture.OnImageCapturedCallback() {
+                                override fun onCaptureSuccess(image: ImageProxy) {
+                                    runCatching {
+                                        val raw = image.toBitmap()
+                                        val rot = image.imageInfo.rotationDegrees
+                                        val rotated = if (rot != 0) {
+                                            val m = Matrix().apply { postRotate(rot.toFloat()) }
+                                            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also {
+                                                if (it !== raw && !raw.isRecycled) raw.recycle()
+                                            }
+                                        } else raw
+                                        capturedPhoto = rotated
+                                        photoBoxes = liveBoxes
+                                        NexaVisionSession.updateState { it.copy(frozen = true) }
+                                        visionStatus = "Captured frame via CameraX ImageCapture."
+                                    }.onFailure {
+                                        capturedPhoto = previewViewRef?.bitmap
+                                    }
+                                    image.close()
+                                }
+
+                                override fun onError(exception: ImageCaptureException) {
+                                    val fallback = previewViewRef?.bitmap
+                                    if (fallback != null) {
+                                        capturedPhoto = fallback
+                                        photoBoxes = liveBoxes
+                                        visionStatus = "Frame captured from preview."
+                                    } else {
+                                        visionStatus = "Capture failed: ${exception.localizedMessage}"
+                                    }
+                                }
+                            }
+                        )
                     } else {
-                        visionStatus = "Preview frame not ready yet."
+                        val bmp = previewViewRef?.bitmap
+                        if (bmp != null) {
+                            capturedPhoto = bmp
+                            photoBoxes = liveBoxes
+                            visionStatus = "Frame captured from live preview."
+                        } else {
+                            visionStatus = "Preview frame not ready yet."
+                        }
                     }
                 }
+            }
+            Choice("Clear Session", false) {
+                capturedPhoto = null
+                photoBoxes = emptyList()
+                ocrResult = null
+                photoAnswer = ""
+                photoQuestion = ""
+                liveBoxes = emptyList()
+                liveOcrText = ""
+                liveBarcodes = emptyList()
+                NexaVisionSession.clearSession()
+                NexaVisionSession.updateState { it.copy(cameraOpen = true, cameraEnabled = cameraEnabled, mode = visionMode) }
+                visionStatus = "Visual context cleared."
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -531,8 +584,12 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                         }
                     }
                     val selector = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    val imageCapture = ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .build()
+                    imageCaptureRef = imageCapture
                     provider.unbindAll()
-                    val cam = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                    val cam = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, imageCapture)
                     boundCamera = cam
                     hasFlash = cam.cameraInfo.hasFlashUnit()
                     if (torchEnabled && hasFlash && !useFrontCamera) {

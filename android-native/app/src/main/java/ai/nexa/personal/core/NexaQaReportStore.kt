@@ -6,12 +6,17 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.os.Build
 import androidx.core.content.FileProvider
+import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
-enum class QaResultState { PASS, FAIL, BLOCKED, NOT_TESTED }
+enum class QaResultState { PASS, FAIL, BLOCKED, PENDING, NOT_TESTED }
 
 data class QaSectionEntry(
     val id: String,
@@ -42,11 +47,149 @@ data class QaSectionEntry(
     }
 }
 
+data class QaTestCaseResult(
+    val id: String,
+    val name: String,
+    val category: String,
+    val status: QaResultState,
+    val expected: String,
+    val actual: String,
+    val reason: String = "",
+    val rootCause: String = "",
+    val recommendedFix: String = "",
+    val evidence: String = "",
+    val manualActionRequired: String = "",
+    val reproducible: Boolean = true,
+    val timestamp: Long = System.currentTimeMillis()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("category", category)
+        put("status", status.name)
+        put("expected", expected)
+        put("actual", actual)
+        put("reason", NexaQaReportStore.redactSecrets(reason))
+        put("rootCause", NexaQaReportStore.redactSecrets(rootCause))
+        put("recommendedFix", recommendedFix)
+        put("evidence", NexaQaReportStore.redactSecrets(evidence))
+        put("manualActionRequired", manualActionRequired)
+        put("reproducible", reproducible)
+        put("timestamp", timestamp)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): QaTestCaseResult = QaTestCaseResult(
+            id = o.optString("id"),
+            name = o.optString("name"),
+            category = o.optString("category"),
+            status = runCatching { QaResultState.valueOf(o.optString("status")) }.getOrDefault(QaResultState.NOT_TESTED),
+            expected = o.optString("expected"),
+            actual = o.optString("actual"),
+            reason = o.optString("reason"),
+            rootCause = o.optString("rootCause"),
+            recommendedFix = o.optString("recommendedFix"),
+            evidence = o.optString("evidence"),
+            manualActionRequired = o.optString("manualActionRequired"),
+            reproducible = o.optBoolean("reproducible", true),
+            timestamp = o.optLong("timestamp", 0L)
+        )
+    }
+}
+
+data class QaRunReport(
+    val schemaVersion: String = "1.1.4-qa-1",
+    val qaRunId: String = UUID.randomUUID().toString(),
+    val appVersion: String = "1.1.4",
+    val buildNumber: Int = 10104,
+    val commitSha: String = "unknown",
+    val device: String = "${Build.MANUFACTURER} ${Build.MODEL}",
+    val androidVersion: String = "Android ${Build.VERSION.RELEASE ?: Build.SDK_INT} (API ${Build.VERSION.SDK_INT})",
+    val startedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long = System.currentTimeMillis(),
+    val tests: List<QaTestCaseResult> = emptyList()
+) {
+    val durationMs: Long get() = (completedAt - startedAt).coerceAtLeast(0L)
+    val passCount: Int get() = tests.count { it.status == QaResultState.PASS }
+    val failCount: Int get() = tests.count { it.status == QaResultState.FAIL }
+    val blockedCount: Int get() = tests.count { it.status == QaResultState.BLOCKED }
+    val pendingCount: Int get() = tests.count { it.status == QaResultState.PENDING }
+    val notTestedCount: Int get() = tests.count { it.status == QaResultState.NOT_TESTED }
+
+    fun summaryLine(): String =
+        "Total: ${tests.size} · PASS: $passCount · FAIL: $failCount · BLOCKED: $blockedCount · PENDING: $pendingCount · NOT TESTED: $notTestedCount"
+
+    fun categoryCounts(): Map<String, Map<QaResultState, Int>> =
+        tests.groupBy { it.category }.mapValues { (_, list) ->
+            QaResultState.entries.associateWith { st -> list.count { it.status == st } }
+        }
+
+    fun toJson(): JSONObject {
+        val summaryObj = JSONObject().apply {
+            put("total", tests.size)
+            put("pass", passCount)
+            put("fail", failCount)
+            put("blocked", blockedCount)
+            put("pending", pendingCount)
+            put("notTested", notTestedCount)
+            put("acceptanceAssessment", if (failCount == 0 && blockedCount == 0 && pendingCount == 0 && notTestedCount == 0) "ALL_AUTOMATED_AND_MANUAL_VERIFIED" else "PARTIAL_OR_PENDING_MANUAL_VERIFICATION")
+        }
+        val categoriesObj = JSONObject()
+        categoryCounts().forEach { (cat, counts) ->
+            categoriesObj.put(cat, JSONObject().apply {
+                counts.forEach { (st, c) -> put(st.name, c) }
+            })
+        }
+        return JSONObject().apply {
+            put("schemaVersion", schemaVersion)
+            put("qaRunId", qaRunId)
+            put("appVersion", appVersion)
+            put("buildNumber", buildNumber)
+            put("commitSha", commitSha)
+            put("device", device)
+            put("androidVersion", androidVersion)
+            put("startedAt", startedAt)
+            put("completedAt", completedAt)
+            put("durationMs", durationMs)
+            put("summary", summaryObj)
+            put("categories", categoriesObj)
+            put("tests", JSONArray().apply { tests.forEach { put(it.toJson()) } })
+        }
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): QaRunReport {
+            val arr = o.optJSONArray("tests") ?: JSONArray()
+            val tests = (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let { QaTestCaseResult.fromJson(it) }
+            }
+            return QaRunReport(
+                schemaVersion = o.optString("schemaVersion", "1.1.4-qa-1"),
+                qaRunId = o.optString("qaRunId", UUID.randomUUID().toString()),
+                appVersion = o.optString("appVersion", "1.1.4"),
+                buildNumber = o.optInt("buildNumber", 10104),
+                commitSha = o.optString("commitSha", "unknown"),
+                device = o.optString("device", "Android"),
+                androidVersion = o.optString("androidVersion", "API ${Build.VERSION.SDK_INT}"),
+                startedAt = o.optLong("startedAt", 0L),
+                completedAt = o.optLong("completedAt", 0L),
+                tests = tests
+            )
+        }
+    }
+}
+
+data class QaRunDiff(
+    val newlyFailed: List<String>,
+    val newlyFixed: List<String>
+)
+
 /**
- * Persistent QA Report System (Priority 11):
- * Covers all 20 required NEXA ONE physical-device test sections with PASS/FAIL/BLOCKED/NOT_TESTED,
- * device metadata, error logs, JSON & Android PdfDocument PDF export, and share sheet.
- * Never automatically marks untested features as PASS.
+ * Persistent QA Report System:
+ * - Supports both the 20 manual physical-device sections and full automated Self QA runs.
+ * - Stores run history scoped by active Firebase UID (no cross-account leakage).
+ * - Redacts secrets/tokens before persisting or exporting.
+ * - Exports multi-page PDF (Android PdfDocument) and versioned UTF-8 JSON.
  */
 object NexaQaReportStore {
 
@@ -73,6 +216,53 @@ object NexaQaReportStore {
         "self_test" to "20. Self Test"
     )
 
+    internal fun redactSecrets(input: String): String {
+        if (input.isBlank()) return input
+        return input
+            .replace(Regex("AIza[0-9A-Za-z\\-_]{20,}"), "[REDACTED_KEY]")
+            .replace(Regex("Bearer\\s+[A-Za-z0-9\\-._~+/]+=*"), "Bearer [REDACTED_TOKEN]")
+            .replace(Regex("eyJ[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+"), "[REDACTED_JWT]")
+    }
+
+    private fun accountScopeId(): String {
+        val uid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+        return if (uid.isNullOrBlank()) "local" else uid.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+    }
+
+    private fun historyFile(context: Context): File {
+        val dir = File(context.filesDir, "qa_history").apply { mkdirs() }
+        return File(dir, "qa_runs_${accountScopeId()}.json")
+    }
+
+    fun loadRunHistory(context: Context): List<QaRunReport> {
+        val file = historyFile(context)
+        if (!file.isFile) return emptyList()
+        return runCatching {
+            val arr = JSONArray(file.readText(Charsets.UTF_8))
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let { QaRunReport.fromJson(it) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveRun(context: Context, run: QaRunReport) {
+        val updated = (listOf(run) + loadRunHistory(context)).take(10)
+        val arr = JSONArray().apply { updated.forEach { put(it.toJson()) } }
+        historyFile(context).writeText(arr.toString(2), Charsets.UTF_8)
+    }
+
+    fun clearHistory(context: Context) {
+        runCatching { historyFile(context).delete() }
+        NexaPrefs.qaReportsJson = ""
+    }
+
+    fun compareRuns(newer: QaRunReport, older: QaRunReport): QaRunDiff {
+        val oldMap = older.tests.associateBy { it.id }
+        val newFail = newer.tests.filter { it.status == QaResultState.FAIL && oldMap[it.id]?.status != QaResultState.FAIL }.map { it.name }
+        val fixed = newer.tests.filter { it.status == QaResultState.PASS && oldMap[it.id]?.status == QaResultState.FAIL }.map { it.name }
+        return QaRunDiff(newlyFailed = newFail, newlyFixed = fixed)
+    }
+
     fun loadEntries(): List<QaSectionEntry> {
         val raw = NexaPrefs.qaReportsJson
         val saved = if (raw.isNotBlank()) {
@@ -95,8 +285,8 @@ object NexaQaReportStore {
                 entry.copy(
                     state = state,
                     timestamp = System.currentTimeMillis(),
-                    errorDetails = errorDetails.take(500),
-                    logs = logs.take(1000)
+                    errorDetails = redactSecrets(errorDetails).take(500),
+                    logs = redactSecrets(logs).take(1000)
                 )
             } else entry
         }
@@ -109,52 +299,130 @@ object NexaQaReportStore {
         val p = entries.count { it.state == QaResultState.PASS }
         val f = entries.count { it.state == QaResultState.FAIL }
         val b = entries.count { it.state == QaResultState.BLOCKED }
+        val pending = entries.count { it.state == QaResultState.PENDING }
         val n = entries.count { it.state == QaResultState.NOT_TESTED }
-        return "PASS: $p · FAIL: $f · BLOCKED: $b · NOT TESTED: $n"
+        return "PASS: $p · FAIL: $f · BLOCKED: $b · PENDING: $pending · NOT TESTED: $n"
     }
 
     fun exportJsonFile(context: Context): File {
+        val latest = loadRunHistory(context).firstOrNull()
+        if (latest != null) return exportRunJsonFile(context, latest)
         val entries = loadEntries()
         val root = JSONObject().apply {
-            put("app", "NEXA ONE v1.1.4")
+            put("schemaVersion", "1.1.4-qa-1")
+            put("qaRunId", UUID.randomUUID().toString())
+            put("appVersion", "1.1.4")
+            put("buildNumber", 10104)
             put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
-            put("androidSdk", Build.VERSION.SDK_INT)
+            put("androidVersion", "API ${Build.VERSION.SDK_INT}")
             put("generatedAt", System.currentTimeMillis())
             put("summary", countsSummary(entries))
             put("sections", JSONArray().apply { entries.forEach { put(it.toJson()) } })
         }
         val dir = File(context.cacheDir, "qa_reports").apply { mkdirs() }
         val file = File(dir, "nexa-qa-report-${System.currentTimeMillis()}.json")
-        file.writeText(root.toString(2))
+        file.writeText(root.toString(2), Charsets.UTF_8)
+        return file
+    }
+
+    fun exportRunJsonFile(context: Context, run: QaRunReport): File {
+        val dir = File(context.cacheDir, "qa_reports").apply { mkdirs() }
+        val file = File(dir, "nexa-qa-report-${run.qaRunId.take(8)}.json")
+        file.writeText(run.toJson().toString(2), Charsets.UTF_8)
         return file
     }
 
     fun exportPdfFile(context: Context): File {
+        val latest = loadRunHistory(context).firstOrNull()
+        if (latest != null) return exportRunPdfFile(context, latest)
         val entries = loadEntries()
+        val syntheticRun = QaRunReport(
+            tests = entries.map {
+                QaTestCaseResult(
+                    id = it.id,
+                    name = it.name,
+                    category = "Manual Checklist",
+                    status = it.state,
+                    expected = "Physical QA verification",
+                    actual = it.errorDetails.ifBlank { it.state.name },
+                    reason = it.errorDetails,
+                    evidence = it.logs,
+                    timestamp = it.timestamp
+                )
+            }
+        )
+        return exportRunPdfFile(context, syntheticRun)
+    }
+
+    fun exportRunPdfFile(context: Context, run: QaRunReport): File {
         val doc = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-        val page = doc.startPage(pageInfo)
-        val paint = Paint().apply { textSize = 11f; isAntiAlias = true }
         val titlePaint = Paint().apply { textSize = 15f; isFakeBoldText = true; isAntiAlias = true }
+        val headingPaint = Paint().apply { textSize = 12f; isFakeBoldText = true; isAntiAlias = true }
+        val bodyPaint = Paint().apply { textSize = 10f; isAntiAlias = true }
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
 
-        var y = 44f
-        page.canvas.drawText("NEXA ONE v1.1.4 — Physical QA Report", 36f, y, titlePaint)
-        y += 20f
-        page.canvas.drawText("Device: ${Build.MANUFACTURER} ${Build.MODEL} · API ${Build.VERSION.SDK_INT}", 36f, y, paint)
-        y += 16f
-        page.canvas.drawText(countsSummary(entries), 36f, y, paint)
-        y += 22f
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNum).create())
+        var y = 42f
 
-        entries.forEach { e ->
-            if (y > 800f) return@forEach
-            val line = "${e.name}: [${e.state.name}]" + if (e.errorDetails.isNotBlank()) " — ${e.errorDetails.take(65)}" else ""
-            page.canvas.drawText(line, 36f, y, paint)
-            y += 16f
+        fun ensureSpace(needed: Float) {
+            if (y + needed > 804f) {
+                doc.finishPage(page)
+                pageNum++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNum).create())
+                y = 42f
+                page.canvas.drawText("NEXA ONE Self QA Report (Page $pageNum) · Run ${run.qaRunId.take(8)}", 36f, y, bodyPaint)
+                y += 20f
+            }
         }
-        doc.finishPage(page)
 
+        fun drawWrapped(text: String, paint: Paint, x: Float = 36f, maxChars: Int = 88, lineHeight: Float = 13f) {
+            val clean = redactSecrets(text).replace('\n', ' ')
+            var idx = 0
+            while (idx < clean.length) {
+                val end = (idx + maxChars).coerceAtMost(clean.length)
+                ensureSpace(lineHeight)
+                page.canvas.drawText(clean.substring(idx, end), x, y, paint)
+                y += lineHeight
+                idx = end
+            }
+            if (clean.isEmpty()) {
+                ensureSpace(lineHeight)
+                y += lineHeight
+            }
+        }
+
+        drawWrapped("NEXA ONE — Self QA Report", titlePaint, lineHeight = 18f)
+        drawWrapped("Run ID: ${run.qaRunId}", bodyPaint)
+        drawWrapped("App: NEXA ONE v${run.appVersion} (Build ${run.buildNumber}) · Commit: ${run.commitSha}", bodyPaint)
+        drawWrapped("Device: ${run.device} · ${run.androidVersion}", bodyPaint)
+        drawWrapped("Started: ${fmt.format(Date(run.startedAt))} · Duration: ${run.durationMs} ms", bodyPaint)
+        y += 6f
+        drawWrapped("Summary: ${run.summaryLine()}", headingPaint, lineHeight = 16f)
+        y += 6f
+
+        drawWrapped("Category Breakdown:", headingPaint, lineHeight = 16f)
+        run.categoryCounts().forEach { (cat, counts) ->
+            val line = "$cat -> P:${counts[QaResultState.PASS] ?: 0} F:${counts[QaResultState.FAIL] ?: 0} B:${counts[QaResultState.BLOCKED] ?: 0} PEND:${counts[QaResultState.PENDING] ?: 0}"
+            drawWrapped(line, bodyPaint, x = 44f)
+        }
+        y += 8f
+
+        drawWrapped("Detailed Test Results:", headingPaint, lineHeight = 16f)
+        run.tests.forEach { t ->
+            ensureSpace(44f)
+            drawWrapped("[${t.status.name}] ${t.category} — ${t.name}", headingPaint, lineHeight = 14f)
+            drawWrapped("Expected: ${t.expected}", bodyPaint, x = 44f)
+            drawWrapped("Actual: ${t.actual}", bodyPaint, x = 44f)
+            if (t.reason.isNotBlank()) drawWrapped("Reason: ${t.reason}", bodyPaint, x = 44f)
+            if (t.recommendedFix.isNotBlank()) drawWrapped("Fix: ${t.recommendedFix}", bodyPaint, x = 44f)
+            if (t.manualActionRequired.isNotBlank()) drawWrapped("Manual Action: ${t.manualActionRequired}", bodyPaint, x = 44f)
+            y += 4f
+        }
+
+        doc.finishPage(page)
         val dir = File(context.cacheDir, "qa_reports").apply { mkdirs() }
-        val file = File(dir, "nexa-qa-report-${System.currentTimeMillis()}.pdf")
+        val file = File(dir, "nexa-qa-report-${run.qaRunId.take(8)}.pdf")
         FileOutputStream(file).use { out -> doc.writeTo(out) }
         doc.close()
         return file

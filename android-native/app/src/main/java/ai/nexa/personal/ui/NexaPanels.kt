@@ -3017,26 +3017,149 @@ internal fun ProfileSettingsScreen(
                 }
             }
         }
-        var qaSummary by remember { mutableStateOf(ai.nexa.personal.core.NexaQaReportStore.countsSummary()) }
+        val qaState by ai.nexa.personal.core.NexaSelfQaEngine.state.collectAsState()
+        val qaScope = rememberCoroutineScope()
+        var qaHistory by remember { mutableStateOf(ai.nexa.personal.core.NexaQaReportStore.loadRunHistory(context)) }
+        var qaFilter by remember { mutableStateOf<ai.nexa.personal.core.QaResultState?>(null) }
+        var selectedTestId by remember { mutableStateOf<String?>(null) }
+        var confirmClearQa by remember { mutableStateOf(false) }
         var qaStatus by remember { mutableStateOf("") }
+        val activeRun = qaState.lastRun ?: qaHistory.firstOrNull()
+        val displayedTests = if (qaState.running || qaState.results.isNotEmpty()) qaState.results else activeRun?.tests.orEmpty()
+        val filteredTests = if (qaFilter == null) displayedTests else displayedTests.filter { it.status == qaFilter }
+
         SettingsInfoCard {
+            val accent = LocalNexaAccent.current
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QA Report System (20 Sections)", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(qaSummary, color = NexaMuted, fontSize = 11.sp)
+                Text("NEXA Self QA Test", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    activeRun?.summaryLine() ?: ai.nexa.personal.core.NexaQaReportStore.countsSummary(),
+                    color = NexaMuted,
+                    fontSize = 11.sp
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice("Export PDF", false) {
+                    Choice(if (qaState.running) "Running QA…" else "RUN FULL QA TEST", qaState.running) {
+                        if (!qaState.running) {
+                            qaStatus = ""
+                            qaScope.launch {
+                                val res = ai.nexa.personal.core.NexaSelfQaEngine.runQa(context, ai.nexa.personal.core.QaCategoryFilter.ALL)
+                                qaHistory = ai.nexa.personal.core.NexaQaReportStore.loadRunHistory(context)
+                                if (res != null) qaStatus = "Completed: ${res.summaryLine()}"
+                            }
+                        }
+                    }
+                    if (qaState.running) {
+                        Choice("Cancel", false) { ai.nexa.personal.core.NexaSelfQaEngine.cancel() }
+                    }
+                }
+                if (qaState.running && qaState.totalCount > 0) {
+                    LinearProgressIndicator(
+                        progress = { qaState.completedCount.toFloat() / qaState.totalCount.toFloat() },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent
+                    )
+                    Text(
+                        "${qaState.completedCount}/${qaState.totalCount} · ${qaState.currentTestName} (${qaState.elapsedMs / 1000}s)",
+                        color = accent,
+                        fontSize = 11.sp
+                    )
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        ai.nexa.personal.core.QaCategoryFilter.VISION,
+                        ai.nexa.personal.core.QaCategoryFilter.ALARM,
+                        ai.nexa.personal.core.QaCategoryFilter.VOICE,
+                        ai.nexa.personal.core.QaCategoryFilter.PERMISSIONS,
+                        ai.nexa.personal.core.QaCategoryFilter.STORAGE_DB,
+                        ai.nexa.personal.core.QaCategoryFilter.NOTIFICATIONS_FCM,
+                        ai.nexa.personal.core.QaCategoryFilter.BACKGROUND,
+                        ai.nexa.personal.core.QaCategoryFilter.CLOUD_NETWORK
+                    ).forEach { cat ->
+                        Choice(cat.label, false) {
+                            if (!qaState.running) {
+                                qaScope.launch {
+                                    ai.nexa.personal.core.NexaSelfQaEngine.runQa(context, cat)
+                                    qaHistory = ai.nexa.personal.core.NexaQaReportStore.loadRunHistory(context)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (displayedTests.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Choice("All (${displayedTests.size})", qaFilter == null) { qaFilter = null }
+                        ai.nexa.personal.core.QaResultState.entries.forEach { st ->
+                            val c = displayedTests.count { it.status == st }
+                            Choice("${st.name} ($c)", qaFilter == st) { qaFilter = st }
+                        }
+                    }
+                    filteredTests.forEach { t ->
+                        val stColor = when (t.status) {
+                            ai.nexa.personal.core.QaResultState.PASS -> NexaGreen
+                            ai.nexa.personal.core.QaResultState.FAIL -> NexaRed
+                            ai.nexa.personal.core.QaResultState.BLOCKED, ai.nexa.personal.core.QaResultState.PENDING -> accent
+                            ai.nexa.personal.core.QaResultState.NOT_TESTED -> NexaMuted
+                        }
+                        val expanded = selectedTestId == t.id
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.04f))
+                                .clickable { selectedTestId = if (expanded) null else t.id }
+                                .padding(8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("[${t.status.name}]", color = stColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(6.dp))
+                                Text(t.name, color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            }
+                            if (expanded) {
+                                Text("Category: ${t.category}", color = NexaMuted, fontSize = 10.sp)
+                                Text("Expected: ${t.expected}", color = NexaMuted, fontSize = 10.sp)
+                                Text("Actual: ${t.actual}", color = NexaText, fontSize = 10.sp)
+                                if (t.reason.isNotBlank()) Text("Reason: ${t.reason}", color = stColor, fontSize = 10.sp)
+                                if (t.recommendedFix.isNotBlank()) Text("Fix: ${t.recommendedFix}", color = accent, fontSize = 10.sp)
+                                if (t.manualActionRequired.isNotBlank()) Text("Manual Action: ${t.manualActionRequired}", color = accent, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+                if (qaHistory.size >= 2) {
+                    val diff = ai.nexa.personal.core.NexaQaReportStore.compareRuns(qaHistory[0], qaHistory[1])
+                    Text(
+                        "History: ${qaHistory.size} saved runs · Newly failed: ${diff.newlyFailed.size} · Fixed: ${diff.newlyFixed.size}",
+                        color = NexaMuted,
+                        fontSize = 10.sp
+                    )
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Choice("EXPORT QA REPORT (PDF)", false) {
                         runCatching {
                             val pdf = ai.nexa.personal.core.NexaQaReportStore.exportPdfFile(context)
                             ai.nexa.personal.core.NexaQaReportStore.shareFile(context, pdf, "application/pdf")
                             qaStatus = "PDF exported: ${pdf.name}"
                         }.onFailure { qaStatus = "PDF export failed: ${it.localizedMessage}" }
                     }
-                    Choice("Export JSON", false) {
+                    Choice("EXPORT QA REPORT (JSON)", false) {
                         runCatching {
                             val json = ai.nexa.personal.core.NexaQaReportStore.exportJsonFile(context)
                             ai.nexa.personal.core.NexaQaReportStore.shareFile(context, json, "application/json")
                             qaStatus = "JSON exported: ${json.name}"
                         }.onFailure { qaStatus = "JSON export failed: ${it.localizedMessage}" }
+                    }
+                    Choice("Clear QA History", false) { confirmClearQa = true }
+                }
+                if (confirmClearQa) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Confirm clear history?", color = NexaRed, fontSize = 11.sp)
+                        Choice("Yes, Clear", false) {
+                            ai.nexa.personal.core.NexaQaReportStore.clearHistory(context)
+                            qaHistory = emptyList()
+                            confirmClearQa = false
+                            qaStatus = "QA history cleared."
+                        }
+                        Choice("Cancel", false) { confirmClearQa = false }
                     }
                 }
                 if (qaStatus.isNotBlank()) Text(qaStatus, color = NexaGreen, fontSize = 11.sp)

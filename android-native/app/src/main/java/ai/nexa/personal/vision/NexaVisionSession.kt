@@ -140,9 +140,45 @@ object NexaVisionSession {
         NexaPrefs.visionHistoryJson = arr.toString()
     }
 
+    fun clearSession() {
+        _snapshot.value = VisionLiveSnapshot()
+    }
+
+    private fun describeRegion(box: DetectedObjectBox): String {
+        val cx = (box.left + box.right) / 2f
+        val cy = (box.top + box.bottom) / 2f
+        val horiz = when {
+            cx < 0.35f -> "on the left"
+            cx > 0.65f -> "on the right"
+            else -> "in the center"
+        }
+        val vert = when {
+            cy < 0.33f -> "upper"
+            cy > 0.67f -> "lower"
+            else -> "middle"
+        }
+        return "$vert $horiz"
+    }
+
+    private fun explainObjectPurpose(label: String): String {
+        return when (label.lowercase()) {
+            "person" -> "A person is visible in the frame."
+            "laptop", "computer", "keyboard", "mouse" -> "Used for computing, typing, or productivity tasks."
+            "cell phone", "mobile phone", "phone" -> "Used for communication, apps, and mobile tasks."
+            "cup", "mug", "bottle", "glass" -> "A container typically used for drinking water or beverages."
+            "book", "notebook" -> "Used for reading, writing, or studying."
+            "chair", "couch", "sofa", "bed", "dining table", "table", "desk" -> "Furniture for seating, resting, or placing items."
+            "tv", "monitor" -> "A display screen for viewing media or computer output."
+            "clock", "watch" -> "Used to tell time."
+            "car", "motorcycle", "bicycle", "bus", "truck" -> "A vehicle used for transportation."
+            else -> "Detected as '$label'; exact function depends on the specific item in front of the camera."
+        }
+    }
+
     /**
-     * Answers voice questions like "What can you see?", "Read this text", "Count objects"
-     * strictly from real frame inference results.
+     * Answers voice questions like "What can you see?", "Hey NEXA, moi ki dekhi asu?",
+     * "Table uporot ki ase?", "Ei bostuto ki kaam hoi?", "Read this text", "Count objects"
+     * strictly from real frame inference results and short-lived session context.
      */
     fun describeCurrentScene(question: String? = null): String {
         val snap = _snapshot.value
@@ -157,7 +193,9 @@ object NexaVisionSession {
             return "Camera frame is stale (${ageMs / 1000}s old). Point the camera steadily at the subject to refresh offline detection."
         }
 
-        if (q.contains("text") || q.contains("read") || q.contains("receipt") || q.contains("written") || q.contains("ocr")) {
+        if (q.contains("text") || q.contains("read") || q.contains("receipt") || q.contains("written") ||
+            q.contains("ocr") || q.contains("porho") || q.contains("padho") || q.contains("likha") || q.contains("kagoj")
+        ) {
             return if (snap.ocrText.isNotBlank()) {
                 "Visible text: ${snap.ocrText.take(600)}"
             } else {
@@ -165,7 +203,7 @@ object NexaVisionSession {
             }
         }
 
-        if (q.contains("qr") || q.contains("barcode") || q.contains("scan")) {
+        if (q.contains("qr") || q.contains("barcode") || q.contains("scan") || q.contains("স্কেন") || q.contains("स्कैन")) {
             return if (snap.barcodes.isNotEmpty()) {
                 "Detected QR/barcode: ${snap.barcodes.joinToString(", ")}"
             } else {
@@ -173,7 +211,7 @@ object NexaVisionSession {
             }
         }
 
-        if (q.contains("count") || q.contains("how many")) {
+        if (q.contains("count") || q.contains("how many") || q.contains("kitne") || q.contains("kiman")) {
             return if (snap.objectCounts.isNotEmpty()) {
                 val countsStr = snap.objectCounts.entries.joinToString(", ") { "${it.value} ${it.key}" }
                 "Object count in current frame: $countsStr."
@@ -182,13 +220,31 @@ object NexaVisionSession {
             }
         }
 
+        if (q.contains("kaam") || q.contains("purpose") || q.contains("used for") || q.contains("what does")) {
+            val top = snap.objects.maxByOrNull { it.confidence }
+            return if (top != null) {
+                "${top.label} (${(top.confidence * 100).toInt()}% confidence): ${explainObjectPurpose(top.label)}"
+            } else {
+                "I haven't identified a clear object yet to explain its purpose. Point the camera closer to the item."
+            }
+        }
+
+        if (q.contains("left") || q.contains("right") || q.contains("center") || q.contains("side") || q.contains("fale") || q.contains("sonsor")) {
+            if (snap.objects.isEmpty()) {
+                return "No objects are currently detected in any region of the live frame."
+            }
+            val spatial = snap.objects.take(5).joinToString("; ") {
+                "${it.label} (${(it.confidence * 100).toInt()}%) ${describeRegion(it)}"
+            }
+            return "In the analyzed frame: $spatial."
+        }
+
         val parts = mutableListOf<String>()
         if (snap.objects.isNotEmpty()) {
-            val summary = snap.objectCounts.entries.joinToString(", ") { (label, count) ->
-                val topConf = snap.objects.filter { it.label == label }.maxOfOrNull { (it.confidence * 100).toInt() } ?: 0
-                if (count > 1) "$count $label ($topConf%)" else "$label ($topConf%)"
+            val summary = snap.objects.take(5).joinToString(", ") { box ->
+                "${box.label} (${(box.confidence * 100).toInt()}%, ${describeRegion(box)})"
             }
-            parts += "Objects detected: $summary"
+            parts += "Visible scene (${snap.backend}): $summary"
         }
         if (snap.ocrText.isNotBlank()) {
             parts += "Text visible: \"${snap.ocrText.take(240)}\""

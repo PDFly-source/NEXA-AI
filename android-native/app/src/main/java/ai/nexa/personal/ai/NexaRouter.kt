@@ -38,7 +38,7 @@ object NexaRouter {
 
         if (NexaPromptManager.isCreatorQuestion(text)) return NexaPromptManager.CREATOR_REPLY_EN
         NexaDiagnosticAssistant.handleIfDiagnosticQuery(ctx, text)?.let { return it }
-        cameraVisionRoute(text)?.let { return it }
+        cameraVisionRoute(ctx, text)?.let { return it }
         cloudAutomationRoute(ctx, text)?.let { return it }
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
         reminder(ctx, text)?.let { return it }
@@ -67,7 +67,9 @@ object NexaRouter {
         return null
     }
 
-    private fun cameraVisionRoute(text: String): String? {
+    private fun cameraVisionRoute(ctx: Context, text: String): String? {
+        val snap = ai.nexa.personal.vision.NexaVisionSession.snapshot.value
+        val hasActiveVisionSession = snap.cameraOpen && snap.updatedAt > 0L
         val wantsVision = text == "open camera" ||
             text == "camera on" ||
             text.endsWith("camera on") ||
@@ -85,17 +87,40 @@ object NexaRouter {
             text.contains("स्कैन") ||
             text.contains("what can you see") ||
             text.contains("what do you see") ||
+            text.contains("what am i looking at") ||
             text.contains("what is in front of me") ||
             text.contains("what is this object") ||
-            text.contains("what colour is this") ||
-            text.contains("what color is this") ||
+            text.contains("what is on the") ||
+            text.contains("describe the scene") ||
+            text.contains("what does this do") ||
+            text.contains("moi ki dekhi asu") ||
+            text.contains("ki dekhi asu") ||
+            text.contains("uporot ki ase") ||
+            text.contains("bostuto ki") ||
+            text.contains("ki kaam hoi") ||
+            text.contains("sonsor fale") ||
+            text.contains("kya dikh raha") ||
+            text.contains("kya hai ye") ||
+            text.contains("samne kya") ||
+            text.contains("table par kya") ||
             text.contains("read this text") ||
             text.contains("read this document") ||
             text.contains("written on this receipt") ||
             text.contains("scan qr") ||
             text.contains("scan barcode") ||
-            text.contains("count objects")
+            text.contains("count objects") ||
+            (hasActiveVisionSession && (text.contains("ki ase") || text.contains("left") || text.contains("right") || text.contains("center")))
         if (!wantsVision) return null
+
+        val cap = ai.nexa.personal.core.NexaCapabilityRegistry.checkCameraVision(ctx)
+        if (!cap.permissionGranted) {
+            ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+            return cap.repairInstruction
+        }
+        if (!cap.serviceInitialized) {
+            return cap.repairInstruction
+        }
+
         val mode = when {
             text.contains("receipt") || text.contains("document") || text.contains("text") || text.contains("read") ||
                 text.contains("কাগজ") || text.contains("পড়ো") || text.contains("পঢ়া") || text.contains("पढ़ो") || text.contains("লিখা") -> "ocr"

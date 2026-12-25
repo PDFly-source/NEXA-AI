@@ -185,4 +185,78 @@ object NexaCapabilityRegistry {
             .flattenToString()
         return enabled.split(':').any { it.equals(expected, ignoreCase = true) || it.contains(context.packageName) }
     }
+
+    data class CapabilityDiagnostics(
+        val id: String,
+        val implemented: Boolean,
+        val permissionGranted: Boolean,
+        val modelInstalled: Boolean,
+        val serviceInitialized: Boolean,
+        val runtimeHealthy: Boolean,
+        val repairInstruction: String
+    ) {
+        val ready: Boolean get() = implemented && permissionGranted && runtimeHealthy
+    }
+
+    fun checkCameraVision(context: Context): CapabilityDiagnostics {
+        val perm = isGranted(context, NexaCapabilityId.CAMERA)
+        val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        val modelReady = runCatching {
+            ai.nexa.personal.vision.NexaVisionModelStore(context).isObjectDetectorReady()
+        }.getOrDefault(false)
+        val repair = when {
+            !hasCamera -> "This device does not report a supported camera hardware feature."
+            !perm -> "Grant Camera permission in Android Settings -> Apps -> NEXA -> Permissions."
+            !modelReady -> "EfficientDet-Lite0 INT8 is not downloaded yet; ML Kit fallback is active or download EfficientDet-Lite0 in NEXA Vision."
+            else -> "CameraX live preview, object detection, and OCR are ready."
+        }
+        return CapabilityDiagnostics(
+            id = "camera_vision",
+            implemented = true,
+            permissionGranted = perm,
+            modelInstalled = modelReady,
+            serviceInitialized = hasCamera,
+            runtimeHealthy = hasCamera && perm,
+            repairInstruction = repair
+        )
+    }
+
+    fun checkAlarmEngine(context: Context): CapabilityDiagnostics {
+        val exact = isGranted(context, NexaCapabilityId.EXACT_ALARM)
+        val notif = isGranted(context, NexaCapabilityId.NOTIFICATIONS)
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val repair = when {
+            am == null -> "Android AlarmManager service is unavailable on this device."
+            !exact -> "Grant Alarms & reminders permission in Settings -> Apps -> NEXA -> Alarms & reminders."
+            !notif -> "Grant Notifications permission so alarm & reminder alerts are visible."
+            else -> "AlarmManager, Room persistence, and BootReceiver are ready."
+        }
+        return CapabilityDiagnostics(
+            id = "alarm_engine",
+            implemented = true,
+            permissionGranted = exact,
+            modelInstalled = true,
+            serviceInitialized = am != null,
+            runtimeHealthy = am != null && exact,
+            repairInstruction = repair
+        )
+    }
+
+    fun checkVoiceEngine(context: Context): CapabilityDiagnostics {
+        val mic = isGranted(context, NexaCapabilityId.MICROPHONE)
+        val repair = if (!mic) {
+            "Grant Microphone permission in Settings -> Apps -> NEXA -> Permissions."
+        } else {
+            "Voice capture, multilingual router, and TTS are ready."
+        }
+        return CapabilityDiagnostics(
+            id = "voice_engine",
+            implemented = true,
+            permissionGranted = mic,
+            modelInstalled = true,
+            serviceInitialized = true,
+            runtimeHealthy = mic,
+            repairInstruction = repair
+        )
+    }
 }

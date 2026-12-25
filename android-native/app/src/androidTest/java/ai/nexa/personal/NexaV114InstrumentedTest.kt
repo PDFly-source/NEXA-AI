@@ -162,4 +162,20 @@ class NexaV114InstrumentedTest {
         assertTrue(dao.listNotificationHistory(10).any { it.id == "test_mig_notif_1" })
         assertEquals(0, dao.listActiveAlarmRecords().count { it.id == "test_mig_alarm_1" })
     }
+
+    @Test
+    fun selfQaEngine_runsAndExportsValidPdfAndJson() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        NexaPrefs.init(context)
+        val report = ai.nexa.personal.core.NexaSelfQaEngine.runQa(
+            context,
+            ai.nexa.personal.core.QaCategoryFilter.APP_HEALTH
+        )
+        assertNotNull(report)
+        assertTrue(report!!.tests.isNotEmpty())
+        val pdf = NexaQaReportStore.exportRunPdfFile(context, report)
+        val json = NexaQaReportStore.exportRunJsonFile(context, report)
+        assertTrue(pdf.exists() && pdf.readBytes().take(4).toByteArray().decodeToString() == "%PDF")
+        assertTrue(json.exists() && json.readText().contains("\"schemaVersion\""))
+    }
 }
