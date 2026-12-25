@@ -270,6 +270,7 @@ object NexaAlarmEngine {
     }
 
     fun cancel(context: Context, id: String): Boolean {
+        stopAlarmRing()
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return false
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         val pi = buildPendingIntent(context, existing.id, ACTION_FIRE, PendingIntent.FLAG_NO_CREATE)
@@ -346,6 +347,7 @@ object NexaAlarmEngine {
     }
 
     fun snooze(context: Context, id: String, minutes: Int = 10): ScheduleResult {
+        stopAlarmRing()
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id }
             ?: return ScheduleResult.Failed("Alarm not found.")
         val nextMillis = System.currentTimeMillis() + minutes * 60_000L
@@ -361,6 +363,7 @@ object NexaAlarmEngine {
     }
 
     fun dismiss(context: Context, id: String) {
+        stopAlarmRing()
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         nm?.cancel(id.hashCode())
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return
@@ -454,6 +457,7 @@ object NexaAlarmEngine {
         nm.notify(item.id.hashCode(), builder.build())
 
         if (item.kind == NexaScheduleKind.ALARM) {
+            startAlarmRing(context)
             runCatching { context.startActivity(fullScreenIntent) }
         }
         if (item.speakAloud && NexaPrefs.speakRemindersAloud) {
@@ -465,6 +469,51 @@ object NexaAlarmEngine {
                 )
             }
         }
+    }
+
+    @Volatile
+    private var activeRingtone: android.media.Ringtone? = null
+
+    fun startAlarmRing(context: Context) {
+        stopAlarmRing()
+        runCatching {
+            val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                ?: return
+            val ringtone = android.media.RingtoneManager.getRingtone(context.applicationContext, uri) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                ringtone.audioAttributes = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ringtone.isLooping = true
+            }
+            ringtone.play()
+            activeRingtone = ringtone
+        }
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            }
+            if (vibrator?.hasVibrator() == true) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(800L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(800L)
+                }
+            }
+        }
+    }
+
+    fun stopAlarmRing() {
+        runCatching { activeRingtone?.stop() }
+        activeRingtone = null
     }
 }
 

@@ -292,34 +292,44 @@ object NexaSelfQaEngine {
                 reason = if (ok) "" else "Camera hardware or CameraX provider unavailable."
             )
         },
-        QaSpec("vis_obj_model", "EfficientDet-Lite0 Model & Normalization", "NEXA Vision", QaCategoryFilter.VISION) {
+        QaSpec("vis_obj_model", "EfficientDet-Lite0 Model & Inference", "NEXA Vision", QaCategoryFilter.VISION) {
             val store = NexaVisionModelStore(ctx)
-            val modelReady = store.isObjectDetectorReady()
+            val modelFile = store.verifiedFile(NexaVisionModelStore.EFFICIENTDET_LITE0_INT8)
             val norm = EfficientDetMediaPipeDetector.normalizeDetection(
                 label = "cup", confidence = 0.88f, leftPx = 20f, topPx = 40f,
                 rightPx = 120f, bottomPx = 140f, imageWidth = 200f, imageHeight = 200f
             )
             if (norm == null) {
                 QaTestCaseResult(
-                    id = "vis_obj_model", name = "EfficientDet-Lite0 Model & Normalization", category = "NEXA Vision",
+                    id = "vis_obj_model", name = "EfficientDet-Lite0 Model & Inference", category = "NEXA Vision",
                     status = QaResultState.FAIL, expected = "Normalized box", actual = "null",
                     reason = "Bounding box normalization failed."
                 )
-            } else if (!modelReady) {
+            } else if (modelFile == null) {
                 QaTestCaseResult(
-                    id = "vis_obj_model", name = "EfficientDet-Lite0 Model & Normalization", category = "NEXA Vision",
+                    id = "vis_obj_model", name = "EfficientDet-Lite0 Model & Inference", category = "NEXA Vision",
                     status = QaResultState.BLOCKED,
-                    expected = "EfficientDet-Lite0 INT8 .tflite installed and verified",
+                    expected = "EfficientDet-Lite0 INT8 .tflite installed and inference verified",
                     actual = "Model not downloaded yet (normalization helper OK)",
                     reason = "EfficientDet-Lite0 INT8 model file is not present in offline cache.",
                     recommendedFix = "Open NEXA Vision and tap 'Get EfficientDet-Lite0 (4.4MB)'."
                 )
             } else {
+                val infRes = runCatching {
+                    val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+                    EfficientDetMediaPipeDetector(modelFile, ctx).use { det ->
+                        val boxes = det.detect(bmp)
+                        bmp.recycle()
+                        "${det.backendName}: ${boxes.size} detections"
+                    }
+                }
+                val ok = infRes.isSuccess
                 QaTestCaseResult(
-                    id = "vis_obj_model", name = "EfficientDet-Lite0 Model & Normalization", category = "NEXA Vision",
-                    status = QaResultState.PASS,
-                    expected = "EfficientDet-Lite0 verified on disk & bbox normalization valid",
-                    actual = "Model verified + bbox ${norm.label} (${norm.confidence})"
+                    id = "vis_obj_model", name = "EfficientDet-Lite0 Model & Inference", category = "NEXA Vision",
+                    status = if (ok) QaResultState.PASS else QaResultState.FAIL,
+                    expected = "EfficientDet-Lite0 instantiates and processes 256x256 ARGB_8888 bitmap",
+                    actual = infRes.getOrElse { "Error: ${it.localizedMessage}" },
+                    reason = if (ok) "" else "MediaPipe EfficientDet-Lite0 runtime inference failed."
                 )
             }
         },
@@ -358,17 +368,24 @@ object NexaSelfQaEngine {
                 recommendedFix = "Install and validate a compatible Assamese-script OCR model before enabling Assamese OCR."
             )
         },
-        QaSpec("vis_qr_init", "QR & Barcode Scanner Availability", "NEXA Vision", QaCategoryFilter.VISION) {
-            val ok = runCatching {
+        QaSpec("vis_qr_init", "QR & Barcode Scanner Runtime Execution", "NEXA Vision", QaCategoryFilter.VISION) {
+            val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
+            val res = runCatching {
                 val scanner = BarcodeScanning.getClient()
+                val task = scanner.process(InputImage.fromBitmap(bmp, 0))
+                while (!task.isComplete) { Thread.sleep(20) }
+                val count = task.result?.size ?: 0
                 scanner.close()
-                true
-            }.getOrDefault(false)
+                count
+            }
+            bmp.recycle()
+            val ok = res.isSuccess
             QaTestCaseResult(
-                id = "vis_qr_init", name = "QR & Barcode Scanner Availability", category = "NEXA Vision",
+                id = "vis_qr_init", name = "QR & Barcode Scanner Runtime Execution", category = "NEXA Vision",
                 status = if (ok) QaResultState.PASS else QaResultState.FAIL,
-                expected = "ML Kit BarcodeScanning client initializes cleanly",
-                actual = if (ok) "Initialized & closed cleanly" else "Initialization failed"
+                expected = "ML Kit BarcodeScanning processes bitmap frame cleanly",
+                actual = if (ok) "Processed 160x160 frame cleanly (${res.getOrNull()} codes)" else "Error: ${res.exceptionOrNull()?.localizedMessage}",
+                reason = if (ok) "" else "ML Kit BarcodeScanning runtime execution failed."
             )
         },
         QaSpec("vis_context", "Visual Session Context & Clear Isolation", "NEXA Vision", QaCategoryFilter.VISION) {
@@ -442,6 +459,43 @@ object NexaSelfQaEngine {
                 recommendedFix = if (status == QaResultState.BLOCKED) "Allow Alarms & reminders in Android App Settings." else ""
             )
         },
+        QaSpec("alm_sched_roundtrip", "Isolated AlarmManager Schedule -> Snooze -> Pause -> Cancel", "Alarm & Reminder", QaCategoryFilter.ALARM) {
+            if (!NexaAlarmEngine.canScheduleExact(ctx)) {
+                QaTestCaseResult(
+                    id = "alm_sched_roundtrip", name = "Isolated AlarmManager Schedule -> Snooze -> Pause -> Cancel", category = "Alarm & Reminder",
+                    status = QaResultState.BLOCKED,
+                    expected = "Schedule, snooze, pause, and cancel temporary isolated test alarm",
+                    actual = "Blocked (exact alarm permission denied)",
+                    reason = "SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM is not granted.",
+                    recommendedFix = "Grant Alarms & reminders permission in Android App Settings."
+                )
+            } else {
+                val tempId = "qa_temp_alarm_${UUID.randomUUID()}"
+                val futureMs = System.currentTimeMillis() + 172_800_000L // +48h, never rings during QA
+                val item = ai.nexa.personal.service.NexaScheduledItem(
+                    id = tempId,
+                    kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
+                    title = "QA Isolated Probe",
+                    hour = 12,
+                    minute = 0,
+                    triggerAtMillis = futureMs
+                )
+                val sched = NexaAlarmEngine.schedule(ctx, item)
+                val listed = ai.nexa.personal.service.NexaAlarmStore.listAll().any { it.id == tempId }
+                val snoozed = NexaAlarmEngine.snooze(ctx, tempId, 15) is ai.nexa.personal.service.ScheduleResult.Scheduled
+                val paused = NexaAlarmEngine.pause(ctx, tempId)
+                val cancelled = NexaAlarmEngine.cancel(ctx, tempId)
+                val removed = ai.nexa.personal.service.NexaAlarmStore.listAll().none { it.id == tempId }
+                val ok = sched is ai.nexa.personal.service.ScheduleResult.Scheduled && listed && snoozed && paused && cancelled && removed
+                QaTestCaseResult(
+                    id = "alm_sched_roundtrip", name = "Isolated AlarmManager Schedule -> Snooze -> Pause -> Cancel", category = "Alarm & Reminder",
+                    status = if (ok) QaResultState.PASS else QaResultState.FAIL,
+                    expected = "Schedule, list, snooze, pause, and cancel isolated +48h item cleanly",
+                    actual = "sched=${sched is ai.nexa.personal.service.ScheduleResult.Scheduled}, listed=$listed, snoozed=$snoozed, paused=$paused, cancelled=$cancelled, removed=$removed",
+                    reason = if (ok) "" else "One or more AlarmEngine lifecycle steps failed."
+                )
+            }
+        },
         QaSpec("alm_phys_ring", "Physical Alarm Ring, Lock-Screen & Snooze Test", "Alarm & Reminder", QaCategoryFilter.ALARM) {
             QaTestCaseResult(
                 id = "alm_phys_ring", name = "Physical Alarm Ring, Lock-Screen & Snooze Test", category = "Alarm & Reminder",
@@ -464,15 +518,28 @@ object NexaSelfQaEngine {
         },
 
         // E. Voice Engine
-        QaSpec("voi_rec_avail", "SpeechRecognizer & TTS Engine Availability", "Voice Engine", QaCategoryFilter.VOICE) {
+        QaSpec("voi_rec_avail", "SpeechRecognizer & TTS Engine Initialization", "Voice Engine", QaCategoryFilter.VOICE) {
             val srAvail = SpeechRecognizer.isRecognitionAvailable(ctx)
-            val status = if (srAvail) QaResultState.PASS else QaResultState.BLOCKED
+            val latch = java.util.concurrent.CountDownLatch(1)
+            var ttsOk = false
+            var ttsRef: TextToSpeech? = null
+            runCatching {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    ttsRef = TextToSpeech(ctx) { status ->
+                        ttsOk = status == TextToSpeech.SUCCESS
+                        latch.countDown()
+                    }
+                }
+                latch.await(2500L, TimeUnit.MILLISECONDS)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { ttsRef?.shutdown() } }
+            }
+            val status = if (srAvail && ttsOk) QaResultState.PASS else QaResultState.BLOCKED
             QaTestCaseResult(
-                id = "voi_rec_avail", name = "SpeechRecognizer & TTS Engine Availability", category = "Voice Engine",
+                id = "voi_rec_avail", name = "SpeechRecognizer & TTS Engine Initialization", category = "Voice Engine",
                 status = status,
-                expected = "Android SpeechRecognizer service available",
-                actual = "SpeechRecognizer.isRecognitionAvailable=$srAvail",
-                reason = if (srAvail) "" else "No speech recognition service available on device."
+                expected = "SpeechRecognizer available and TextToSpeech initializes with SUCCESS",
+                actual = "SpeechRecognizer=$srAvail, TTS=$ttsOk",
+                reason = if (status == QaResultState.PASS) "" else "SpeechRecognizer or TextToSpeech service unavailable."
             )
         },
         QaSpec("voi_router", "Voice Router Intent Resolution (Cloud & Vision)", "Voice Engine", QaCategoryFilter.VOICE) {
@@ -571,17 +638,24 @@ object NexaSelfQaEngine {
         },
 
         // H. Background & Recovery
-        QaSpec("bg_workmgr", "WorkManager Initialization & Offline Queue Roundtrip", "Background & Recovery", QaCategoryFilter.BACKGROUND) {
-            val wmOk = runCatching { WorkManager.getInstance(ctx); true }.getOrDefault(false)
+        QaSpec("bg_workmgr", "WorkManager Query & Offline Queue Normalizer", "Background & Recovery", QaCategoryFilter.BACKGROUND) {
+            val wmRes = runCatching {
+                val wm = WorkManager.getInstance(ctx)
+                val infos = wm.getWorkInfosByTag("nexa_qa_probe").get(3, TimeUnit.SECONDS)
+                infos.size
+            }
+            val urlOk = NexaCloudClient.normalizeBaseUrl("https://nexa.example.workers.dev/api/v1/prompt") == "https://nexa.example.workers.dev" &&
+                NexaCloudClient.normalizeBaseUrl("http://insecure.example.com") == ""
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val ignoringBatteryOpt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 pm?.isIgnoringBatteryOptimizations(ctx.packageName) ?: false
             } else true
+            val ok = wmRes.isSuccess && urlOk
             QaTestCaseResult(
-                id = "bg_workmgr", name = "WorkManager Initialization & Offline Queue Roundtrip", category = "Background & Recovery",
-                status = if (wmOk) QaResultState.PASS else QaResultState.FAIL,
-                expected = "WorkManager initializes cleanly",
-                actual = "WorkManager=$wmOk, ignoringBatteryOptimizations=$ignoringBatteryOpt"
+                id = "bg_workmgr", name = "WorkManager Query & Offline Queue Normalizer", category = "Background & Recovery",
+                status = if (ok) QaResultState.PASS else QaResultState.FAIL,
+                expected = "WorkManager SQLite query completes and HTTPS URL normalizer rejects HTTP",
+                actual = "WorkManagerQuery=${wmRes.isSuccess}, urlNormalizer=$urlOk, ignoringBatteryOptimizations=$ignoringBatteryOpt"
             )
         },
 

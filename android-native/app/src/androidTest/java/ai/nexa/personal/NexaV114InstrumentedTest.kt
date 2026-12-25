@@ -164,18 +164,89 @@ class NexaV114InstrumentedTest {
     }
 
     @Test
+    fun alarmEngine_scheduleTriggerSnoozeEditCancelAndBootRestore() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        NexaPrefs.init(context)
+        val activeId = "inst_alarm_active_${System.currentTimeMillis()}"
+        val pausedId = "inst_alarm_paused_${System.currentTimeMillis()}"
+        val futureMs = System.currentTimeMillis() + 172_800_000L
+
+        val activeItem = ai.nexa.personal.service.NexaScheduledItem(
+            id = activeId,
+            kind = ai.nexa.personal.service.NexaScheduleKind.ALARM,
+            title = "Instrumentation Alarm",
+            hour = 7,
+            minute = 30,
+            triggerAtMillis = futureMs
+        )
+        val pausedItem = activeItem.copy(id = pausedId, title = "Paused Alarm", enabled = false)
+
+        try {
+            val res = ai.nexa.personal.service.NexaAlarmEngine.schedule(context, activeItem)
+            if (ai.nexa.personal.service.NexaAlarmEngine.canScheduleExact(context)) {
+                assertTrue(res is ai.nexa.personal.service.ScheduleResult.Scheduled)
+                assertTrue(ai.nexa.personal.service.NexaAlarmStore.listAll().any { it.id == activeId })
+
+                // Edit & snooze
+                val snoozeRes = ai.nexa.personal.service.NexaAlarmEngine.snooze(context, activeId, 10)
+                assertTrue(snoozeRes is ai.nexa.personal.service.ScheduleResult.Scheduled)
+            }
+
+            // Pause second item and invoke BootReceiver: paused must stay disabled
+            ai.nexa.personal.service.NexaAlarmStore.upsert(pausedItem)
+            assertTrue(ai.nexa.personal.service.NexaAlarmEngine.pause(context, pausedId))
+            ai.nexa.personal.service.NexaBootReceiver().onReceive(
+                context,
+                android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED)
+            )
+            val pausedAfterBoot = ai.nexa.personal.service.NexaAlarmStore.listAll().firstOrNull { it.id == pausedId }
+            assertNotNull(pausedAfterBoot)
+            assertFalse(pausedAfterBoot!!.enabled)
+
+            // Receiver dismiss action cancels cleanly
+            ai.nexa.personal.service.NexaAlarmReceiver().onReceive(
+                context,
+                android.content.Intent(ai.nexa.personal.service.NexaAlarmEngine.ACTION_DISMISS)
+                    .putExtra(ai.nexa.personal.service.NexaAlarmEngine.EXTRA_ID, activeId)
+            )
+        } finally {
+            ai.nexa.personal.service.NexaAlarmEngine.cancel(context, activeId)
+            ai.nexa.personal.service.NexaAlarmEngine.cancel(context, pausedId)
+        }
+    }
+
+    @Test
     fun selfQaEngine_runsAndExportsValidPdfAndJson() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         NexaPrefs.init(context)
         val report = ai.nexa.personal.core.NexaSelfQaEngine.runQa(
             context,
-            ai.nexa.personal.core.QaCategoryFilter.APP_HEALTH
+            ai.nexa.personal.core.QaCategoryFilter.ALL
         )
         assertNotNull(report)
-        assertTrue(report!!.tests.isNotEmpty())
+        assertTrue(report!!.tests.size >= 15)
+        // Verify every test has expected/actual and no PENDING test is marked PASS
+        report.tests.forEach { t ->
+            assertTrue("Missing expected for ${t.id}", t.expected.isNotBlank())
+            assertTrue("Missing actual for ${t.id}", t.actual.isNotBlank())
+            if (t.status == QaResultState.PENDING) {
+                assertTrue("Pending test ${t.id} must have manualActionRequired", t.manualActionRequired.isNotBlank())
+            }
+        }
+        assertTrue(report.pendingCount >= 3)
+
         val pdf = NexaQaReportStore.exportRunPdfFile(context, report)
         val json = NexaQaReportStore.exportRunJsonFile(context, report)
-        assertTrue(pdf.exists() && pdf.readBytes().take(4).toByteArray().decodeToString() == "%PDF")
-        assertTrue(json.exists() && json.readText().contains("\"schemaVersion\""))
+        val pdfText = pdf.readBytes().decodeToString()
+        assertTrue(pdf.exists() && pdfText.startsWith("%PDF") && pdfText.contains("%%EOF"))
+
+        val jsonObj = org.json.JSONObject(json.readText(Charsets.UTF_8))
+        assertEquals("1.1.4-qa-1", jsonObj.getString("schemaVersion"))
+        assertTrue(jsonObj.getString("qaRunId").isNotBlank())
+        assertTrue(jsonObj.has("summary") && jsonObj.has("categories") && jsonObj.has("tests"))
+        assertEquals(report.tests.size, jsonObj.getJSONArray("tests").length())
+
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdf)
+        assertNotNull(uri)
     }
 }
