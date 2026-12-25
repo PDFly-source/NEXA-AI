@@ -250,12 +250,12 @@ object NexaFirestoreSync {
             val remoteTs = extractTimestampMillis(map["updatedAt"])
             if (remoteTs > localLastUpdatedMs || localLastUpdatedMs == 0L) {
                 (map["themeId"] as? String)?.takeIf { it.isNotBlank() }?.let { NexaPrefs.themeId = it }
-                (map["autoCycle"] as? Boolean)?.let { NexaPrefs.themeAutoCycle = it }
+                (map["autoCycle"] as? Boolean)?.let { NexaPrefs.orbAutoCycle = it }
                 @Suppress("UNCHECKED_CAST")
                 (map["enabledLanguages"] as? List<*>)?.mapNotNull { it as? String }
                     ?.filter { it in NexaPrefs.SUPPORTED_LANGUAGES }
                     ?.takeIf { it.isNotEmpty() }
-                    ?.let { NexaPrefs.enabledVoiceLanguages = it }
+                    ?.let { NexaPrefs.enabledLanguages = it.toSet() }
                 (map["silenceTimeoutMs"] as? Number)?.toLong()?.let {
                     NexaPrefs.silenceTimeoutMs = it.coerceIn(1500L, 15000L)
                 }
@@ -270,7 +270,7 @@ object NexaFirestoreSync {
                 (map["wakeSensitivity"] as? String)?.let {
                     NexaPrefs.wakeSensitivity = if (it == "high") "high" else "normal"
                 }
-                (map["showHeard"] as? Boolean)?.let { NexaPrefs.showHeard = it }
+                (map["showHeard"] as? Boolean)?.let { NexaPrefs.showWhatNexaHeard = it }
                 (map["notificationReading"] as? Boolean)?.let { NexaPrefs.notificationReading = it }
                 appliedAny = true
             }

@@ -29,7 +29,7 @@ object NexaProviderRouter {
         localModelInstalled: Boolean,
         localModelEnabled: Boolean = NexaPrefs.localModelEnabled,
         ollamaEnabled: Boolean = NexaPrefs.ollamaEnabled,
-        ollamaUrl: String = NexaPrefs.ollamaUrl,
+        ollamaUrl: String = NexaPrefs.ollamaBaseUrl,
         geminiKey: String = NexaPrefs.geminiKey
     ): ProviderStatusSnapshot {
         if (localModelEnabled && localModelInstalled) {
