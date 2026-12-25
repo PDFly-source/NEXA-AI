@@ -79,7 +79,7 @@ class NexaPhase6InstrumentedTest {
     fun signOutClearsSessionAndPreservesLocalEncryptedMemory() = kotlinx.coroutines.runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         NexaPrefs.init(context)
-        NexaPrefs.markOnboardingCompleted(NexaPrefs.CURRENT_ONBOARDING_VERSION)
+        NexaPrefs.markOnboardingCompleted()
         val memory = ai.nexa.personal.memory.room.RoomBackedNexaMemory(context)
         memory.rememberFact("signout_preserve_key", "preserve_local_memory_value")
 
