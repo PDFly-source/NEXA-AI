@@ -81,9 +81,11 @@ object NexaOtaUpdater {
             return List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
         }
         val sha = o.getString("apkSha256").trim().lowercase()
-        require(sha.length == 64 && sha.all { it in '0'..'9' || it in 'a'..'f' }) {
-            "Invalid apkSha256 in OTA manifest"
+        require(sha.length == 64 && sha.all { it in '0'..'9' || it in 'a'..'f' } && sha.any { it != '0' }) {
+            "Invalid or placeholder apkSha256 in OTA manifest"
         }
+        val sizeBytes = o.optLong("apkSizeBytes", 0L)
+        require(sizeBytes > 0L) { "OTA manifest apkSizeBytes must be > 0" }
         val url = o.getString("apkUrl").trim()
         require(url.startsWith("https://")) { "OTA apkUrl must use HTTPS" }
         return NexaOtaManifest(
@@ -94,7 +96,7 @@ object NexaOtaUpdater {
             releaseDate = o.optString("releaseDate", ""),
             apkUrl = url,
             apkSha256 = sha,
-            apkSizeBytes = o.optLong("apkSizeBytes", 0L),
+            apkSizeBytes = sizeBytes,
             changelog = o.optString("changelog", ""),
             newFeatures = strList("newFeatures"),
             bugFixes = strList("bugFixes"),

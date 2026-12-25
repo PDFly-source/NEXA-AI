@@ -117,5 +117,15 @@ class NexaPhase6InstrumentedTest {
         val actualHash = NexaOtaUpdater.sha256(bogusApk)
         assertFalse(actualHash == "0000000000000000000000000000000000000000000000000000000000000000")
         bogusApk.delete()
+
+        val zeroHashManifest = """
+            {"latestVersionName":"1.1.3","versionCode":10103,"apkUrl":"https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.3/nexa-one-v1.1.3.apk","apkSha256":"0000000000000000000000000000000000000000000000000000000000000000","apkSizeBytes":235959716}
+        """.trimIndent()
+        assertTrue(runCatching { NexaOtaUpdater.parseManifest(zeroHashManifest) }.isFailure)
+
+        val zeroSizeManifest = """
+            {"latestVersionName":"1.1.3","versionCode":10103,"apkUrl":"https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.3/nexa-one-v1.1.3.apk","apkSha256":"5bbccaacb815e5ba4897d1b9256f185b7d5d3e1de8c8a9965d29bc223435568f","apkSizeBytes":0}
+        """.trimIndent()
+        assertTrue(runCatching { NexaOtaUpdater.parseManifest(zeroSizeManifest) }.isFailure)
     }
 }
