@@ -1612,7 +1612,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     memorySaveBanner = ""
                     scope.launch {
                         val existing = withContext(Dispatchers.IO) {
-                            roomMemory.listFacts().getOrDefault(emptyList()).any { it.second.equals(clean, ignoreCase = true) }
+                            runCatching { roomMemory.factsList().any { it.second.equals(clean, ignoreCase = true) } }.getOrDefault(false)
                         }
                         if (existing && NexaPrefs.memoryText == clean) {
                             savingMemory = false
@@ -1623,7 +1623,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         val res: Result<List<Pair<String, String>>> = withContext(Dispatchers.IO) {
                             runCatching {
                                 roomMemory.rememberFact("personal_memory", clean)
-                                val facts = roomMemory.listFacts().getOrThrow()
+                                val facts = roomMemory.factsList()
                                 if (NexaPrefs.cloudSyncEnabled) {
                                     ai.nexa.personal.auth.NexaFirestoreSync.syncNow(context)
                                 }

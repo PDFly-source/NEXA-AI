@@ -36,7 +36,7 @@ object NexaOllamaClient {
     fun isReachable(): Boolean {
         val base = endpoint() ?: return false
         return try {
-            val probeClient = http.newBuilder()
+            val probeClient = client.newBuilder()
                 .connectTimeout(1500, TimeUnit.MILLISECONDS)
                 .readTimeout(1500, TimeUnit.MILLISECONDS)
                 .callTimeout(2000, TimeUnit.MILLISECONDS)
