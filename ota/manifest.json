@@ -1,0 +1,26 @@
+{
+  "latestVersionName": "1.1.3",
+  "versionCode": 10103,
+  "minAndroidSdk": 24,
+  "targetSdk": 36,
+  "releaseDate": "2026-12-25",
+  "apkUrl": "https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.3/nexa-one-v1.1.3.apk",
+  "apkSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "apkSizeBytes": 199468372,
+  "changelog": "Live CameraX Vision, Voice Alarms & Reminders, Hey NEXA ANR Fix, FCM Notifications, Automation Workflows, and Self-Hosted OTA Updater.",
+  "newFeatures": [
+    "Live CameraX preview with EfficientDet-Lite0, ML Kit OCR, PaddleOCRv4, and QR/barcode scanning",
+    "Voice-controlled AlarmManager and WorkManager alarms and reminders with Snooze/Dismiss",
+    "Firebase Cloud Messaging push notification channels and history",
+    "Expanded native Automation workflows and device controls",
+    "Self-hosted OTA update verification and installer handoff"
+  ],
+  "bugFixes": [
+    "Fixed Hey NEXA wake-word pack download ANR and added Pause/Resume/Retry states",
+    "Fixed in-app Camera live feed visibility and front/rear/flash controls"
+  ],
+  "securityFixes": [
+    "Enforced OTA APK SHA-256 and signing certificate continuity verification"
+  ],
+  "mandatory": false
+}

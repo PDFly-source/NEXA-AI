@@ -24,6 +24,8 @@ object NexaRouter {
 
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
+        cameraVisionRoute(text)?.let { return it }
+        ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
         reminder(ctx, text)?.let { return it }
         torch(text)?.let { return it }
         alarm(text)?.let { return run(ctx, NexaTools.SET_ALARM, it) }
@@ -48,6 +50,29 @@ object NexaRouter {
             }
         }
         return null
+    }
+
+    private fun cameraVisionRoute(text: String): String? {
+        val wantsVision = text == "open camera" ||
+            text == "camera on" ||
+            text == "open vision" ||
+            text.contains("what can you see") ||
+            text.contains("what do you see") ||
+            text.contains("what is this object") ||
+            text.contains("read this text") ||
+            text.contains("written on this receipt") ||
+            text.contains("scan qr") ||
+            text.contains("scan barcode") ||
+            text.contains("count objects")
+        if (!wantsVision) return null
+        val mode = when {
+            text.contains("receipt") || text.contains("text") || text.contains("read") -> "ocr"
+            text.contains("qr") || text.contains("barcode") || text.contains("scan") -> "qr"
+            text.contains("object") || text.contains("count") -> "yolo"
+            else -> "auto"
+        }
+        ai.nexa.personal.core.NexaBus.requestOpenCamera(mode)
+        return ai.nexa.personal.vision.NexaVisionSession.describeCurrentScene(text)
     }
 
 

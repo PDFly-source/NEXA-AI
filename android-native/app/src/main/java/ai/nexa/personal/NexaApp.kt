@@ -14,6 +14,8 @@ class NexaApp : Application() {
         NexaPrefs.init(this)
         installCrashGuard()
         createChannels()
+        ai.nexa.personal.service.NexaNotificationCenter.ensureChannels(this)
+        ai.nexa.personal.service.NexaAlarmEngine.ensureChannels(this)
         // Only the primary app process owns WorkManager scheduling. Debug instrumentation
         // starts an isolated SQLCipher helper process; initializing WorkManager there would
         // crash the helper before it can bind.

@@ -130,17 +130,30 @@ fun NexaApp() {
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var showCallModal by remember { mutableStateOf(false) }
+    var showVisionModal by remember { mutableStateOf(false) }
+    var visionInitialMode by remember { mutableStateOf("auto") }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
     var reactionNote by remember { mutableStateOf("") }
 
+    val cameraOpenRequest by NexaBus.cameraOpenRequest.collectAsState()
+    LaunchedEffect(cameraOpenRequest) {
+        val mode = cameraOpenRequest
+        if (mode != null) {
+            visionInitialMode = mode
+            showVisionModal = true
+            NexaBus.consumeCameraOpenRequest()
+        }
+    }
+
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showAutomations || showHeyModal || showCallModal || showReactionTray
+        showReminderDetail || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray
     BackHandler(enabled = hasOverlay) {
         when {
+            showVisionModal -> showVisionModal = false
             showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
             showReminderDetail -> { showReminderDetail = false; showProfileSettings = true }
             showProfileSettings -> { showProfileSettings = false; showProfile = true }
@@ -359,7 +372,10 @@ fun NexaApp() {
                 },
                 onMute = { NexaWakeService.toggleMute(context) },
                 onHangUp = { NexaWakeService.hangUp(context) },
-                onCamera = { NexaWakeService.sendText(context, "open camera") }
+                onCamera = {
+                    visionInitialMode = "auto"
+                    showVisionModal = true
+                }
             )
 
             Spacer(Modifier.height(14.dp))
@@ -515,6 +531,19 @@ fun NexaApp() {
                 onBack = { showReminderDetail = false; showProfileSettings = true },
                 onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
             )
+        }
+        if (showVisionModal) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(onClick = { showVisionModal = false }),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.clickable(enabled = false, onClick = {})) {
+                    NexaVisionModal(initialMode = visionInitialMode, onClose = { showVisionModal = false })
+                }
+            }
         }
     }
     }

@@ -287,11 +287,61 @@ object NexaPrefs {
         get() = p().getLong("last_cloud_sync_at", 0L)
         set(value) = p().edit().putLong("last_cloud_sync_at", value).apply()
 
+    // Camera Vision
+    var visionHistoryConsent: Boolean
+        get() = p().getBoolean("vision_history_consent", false)
+        set(value) = p().edit().putBoolean("vision_history_consent", value).apply()
+
+    var visionHistoryJson: String
+        get() = p().getString("vision_history_json", "") ?: ""
+        set(value) = p().edit().putString("vision_history_json", value).apply()
+
+    // Alarms & Reminders
+    var alarmRecordsJson: String
+        get() = p().getString("alarm_records_json", "") ?: ""
+        set(value) = p().edit().putString("alarm_records_json", value).apply()
+
+    var speakRemindersAloud: Boolean
+        get() = p().getBoolean("speak_reminders_aloud", true)
+        set(value) = p().edit().putBoolean("speak_reminders_aloud", value).apply()
+
+    // Firebase Cloud Messaging
+    var fcmToken: String
+        get() = p().getString("fcm_token", "") ?: ""
+        set(value) = p().edit().putString("fcm_token", value).apply()
+
+    var notificationHistoryJson: String
+        get() = p().getString("notification_history_json", "") ?: ""
+        set(value) = p().edit().putString("notification_history_json", value).apply()
+
+    var notificationCategoryPrefsJson: String
+        get() = p().getString("notification_category_prefs_json", "") ?: ""
+        set(value) = p().edit().putString("notification_category_prefs_json", value).apply()
+
+    // Automation Engine
+    var automationWorkflowsJson: String
+        get() = p().getString("automation_workflows_json", "") ?: ""
+        set(value) = p().edit().putString("automation_workflows_json", value).apply()
+
+    var automationHistoryJson: String
+        get() = p().getString("automation_history_json", "") ?: ""
+        set(value) = p().edit().putString("automation_history_json", value).apply()
+
+    // Self-hosted OTA Update
+    var otaManifestUrl: String
+        get() = p().getString("ota_manifest_url", DEFAULT_OTA_MANIFEST_URL) ?: DEFAULT_OTA_MANIFEST_URL
+        set(value) = p().edit().putString("ota_manifest_url", value.trim()).apply()
+
+    var otaSkippedVersionCode: Int
+        get() = p().getInt("ota_skipped_version_code", 0)
+        set(value) = p().edit().putInt("ota_skipped_version_code", value).apply()
+
     fun clearKey() {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()
     }
 
+    const val DEFAULT_OTA_MANIFEST_URL = "https://raw.githubusercontent.com/PDFly-source/NEXA-AI/main/ota/manifest.json"
     const val CURRENT_ONBOARDING_VERSION = 3
     val SUPPORTED_LANGUAGES = setOf("en-IN", "hi-IN", "as-IN")
 }

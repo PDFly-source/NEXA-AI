@@ -507,13 +507,11 @@ internal fun SettingsPopover(
 internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     val context = LocalContext.current
     val accent = LocalNexaAccent.current
-    val scope = rememberCoroutineScope()
     val kwsStore = remember(context) { ai.nexa.personal.audio.NexaKwsModelStore(context) }
-    var kwsStatus by remember(tick) { mutableStateOf(kwsStore.status()) }
+    val dlState by ai.nexa.personal.audio.NexaKwsDownloadManager.state.collectAsState()
+    var kwsStatus by remember(tick, dlState.uiState) { mutableStateOf(kwsStore.status()) }
     var heyEnabled by remember(tick) { mutableStateOf(NexaPrefs.heyNexa) }
     var sensitivity by remember { mutableStateOf(NexaPrefs.wakeSensitivity) }
-    var downloading by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableStateOf(0) }
     var wakeActionFeedback by remember { mutableStateOf("") }
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
     val modelReady = kwsStatus.installed
@@ -522,12 +520,31 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
     val overlay = NexaPerms.overlay(context)
     val battery = NexaPerms.batteryExempt(context)
 
+    LaunchedEffect(tick, wakeRunning) {
+        ai.nexa.personal.audio.NexaKwsDownloadManager.syncStatus(context)
+    }
+
+    val downloading = dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.DOWNLOADING ||
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.VERIFYING ||
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.INSTALLING
+    val stateLabel = when {
+        wakeRunning && modelReady -> "Active"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.DOWNLOADING -> "Downloading (${dlState.progress}%)"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.VERIFYING -> "Verifying SHA-256…"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.INSTALLING -> "Installing…"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.PAUSED -> "Paused"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.FAILED -> "Failed"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.RETRY -> "Retry"
+        modelReady -> "Ready"
+        else -> "Not Downloaded"
+    }
+
     GlassCard(modifier = Modifier.fillMaxWidth(.96f)) {
         Column(Modifier.fillMaxWidth().heightIn(max = 760.dp).verticalScroll(rememberScrollState()).padding(2.dp)) {
             SheetHeader("Turn on Hey NEXA", accent, onClose)
             Text(
                 if (heyEnabled && wakeRunning) "● Running: Hey NEXA is active offline"
-                else "● Stopped: Hey NEXA switch is off or service is not running",
+                else "● $stateLabel: ${dlState.message}",
                 color = if (heyEnabled && wakeRunning) NexaGreen else Color(0xFFF28B9A),
                 fontSize = 12.sp
             )
@@ -612,40 +629,35 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             WakeSetupRow(
                 "↓",
                 "Wake-word pack download",
-                "${kwsStatus.modelId} · SHA-256 ${kwsStatus.sha256Prefix}…",
+                "${kwsStatus.modelId} · $stateLabel · SHA-256 ${kwsStatus.sha256Prefix}…",
                 modelReady,
                 forceAction = true,
-                actionLabel = when {
-                    downloading -> "${downloadProgress}%"
-                    modelReady -> "Re-verify"
-                    else -> "Download"
+                actionLabel = when (dlState.uiState) {
+                    ai.nexa.personal.audio.NexaKwsUiState.DOWNLOADING -> "Pause (${dlState.progress}%)"
+                    ai.nexa.personal.audio.NexaKwsUiState.VERIFYING -> "Verifying"
+                    ai.nexa.personal.audio.NexaKwsUiState.INSTALLING -> "Installing"
+                    ai.nexa.personal.audio.NexaKwsUiState.PAUSED -> "Resume"
+                    ai.nexa.personal.audio.NexaKwsUiState.FAILED,
+                    ai.nexa.personal.audio.NexaKwsUiState.RETRY -> "Retry"
+                    ai.nexa.personal.audio.NexaKwsUiState.READY,
+                    ai.nexa.personal.audio.NexaKwsUiState.ACTIVE -> "Re-verify"
+                    ai.nexa.personal.audio.NexaKwsUiState.NOT_DOWNLOADED -> "Download"
                 }
             ) {
-                if (!downloading) {
-                    downloading = true
-                    downloadProgress = 5
-                    wakeActionFeedback = "Downloading verified wake-word model…"
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) {
-                            kwsStore.downloadAndInstall { pct, msg ->
-                                scope.launch(Dispatchers.Main) {
-                                    downloadProgress = pct
-                                    wakeActionFeedback = msg
-                                }
-                            }
-                        }
-                        downloading = false
-                        kwsStatus = kwsStore.status()
-                        wakeActionFeedback = res.fold(
-                            onSuccess = { "Verified wake model installed (v${kwsStatus.version})." },
-                            onFailure = { "Download failed: ${it.message ?: "network/checksum error"}. Tap Download to retry." }
-                        )
+                when (dlState.uiState) {
+                    ai.nexa.personal.audio.NexaKwsUiState.DOWNLOADING -> {
+                        ai.nexa.personal.audio.NexaKwsDownloadManager.pause()
+                    }
+                    ai.nexa.personal.audio.NexaKwsUiState.VERIFYING,
+                    ai.nexa.personal.audio.NexaKwsUiState.INSTALLING -> Unit
+                    else -> {
+                        ai.nexa.personal.audio.NexaKwsDownloadManager.startOrResume(context)
                     }
                 }
             }
             if (downloading) {
                 LinearProgressIndicator(
-                    progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                    progress = { (dlState.progress / 100f).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     color = accent
                 )
@@ -653,7 +665,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             WakeSetupRow(
                 "⇩",
                 "Wake model status",
-                if (modelReady) "Installed & SHA-256 verified (v${kwsStatus.version}, ${kwsStatus.license})" else "Not installed yet",
+                if (modelReady) "Installed & SHA-256 verified (v${kwsStatus.version}, ${kwsStatus.license})" else "Status: $stateLabel",
                 modelReady,
                 forceAction = modelReady,
                 actionLabel = if (modelReady) "Remove" else "Missing"
@@ -661,9 +673,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 if (modelReady) {
                     heyEnabled = false
                     NexaPrefs.heyNexa = false
-                    NexaWakeService.stop(context)
-                    kwsStore.uninstall()
-                    kwsStatus = kwsStore.status()
+                    ai.nexa.personal.audio.NexaKwsDownloadManager.remove(context)
                     wakeActionFeedback = "Wake model removed."
                 }
             }
@@ -2023,449 +2033,7 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalGetImage::class)
-@Composable
-private fun NexaNativeCamera(onClose: () -> Unit) {
-    val context = LocalContext.current
-    val accent = LocalNexaAccent.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
-    val visionStore = remember(context) { ai.nexa.personal.vision.NexaVisionModelStore(context) }
-    var visionMode by remember { mutableStateOf("yolo") } // "yolo" | "ocr" | "auto"
-    var yoloReady by remember { mutableStateOf(visionStore.isObjectDetectorReady()) }
-    var ocrReady by remember { mutableStateOf(visionStore.isOcrReady()) }
-    var downloadProgress by remember { mutableStateOf(0) }
-    var liveBoxes by remember { mutableStateOf<List<ai.nexa.personal.vision.DetectedObjectBox>>(emptyList()) }
-    var visionStatus by remember { mutableStateOf("Preparing on-device EfficientDet-Lite0 MediaPipe vision…") }
-    var capturedPhoto by remember { mutableStateOf<Bitmap?>(null) }
-    var photoBoxes by remember { mutableStateOf<List<ai.nexa.personal.vision.DetectedObjectBox>>(emptyList()) }
-    var ocrResult by remember { mutableStateOf<ai.nexa.personal.vision.OcrResult?>(null) }
-    var photoQuestion by remember { mutableStateOf("") }
-    var photoAnswer by remember { mutableStateOf("") }
-    var photoBusy by remember { mutableStateOf(false) }
-    val photoScope = rememberCoroutineScope()
-    val photoCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        capturedPhoto = bitmap
-        photoAnswer = ""
-        photoBoxes = emptyList()
-        ocrResult = null
-        visionStatus = if (bitmap == null) "No photo captured." else "Photo ready for EfficientDet-Lite0 / PaddleOCR or NEXA Q&A."
-    }
-    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            }.getOrNull()?.let { bmp ->
-                capturedPhoto = bmp
-                photoAnswer = ""
-                photoBoxes = emptyList()
-                ocrResult = null
-                visionStatus = "Image loaded from gallery."
-            }
-        }
-    }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(Unit) { if (!granted) permission.launch(android.Manifest.permission.CAMERA) }
-    Column(
-        Modifier.fillMaxWidth()
-            .nexaGlassPanel(accent = accent, secondary = LocalNexaTheme.current.secondaryColor, radius = 22.dp)
-            .padding(12.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("NEXA VISION & OCR", color = accent, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Text("✕", color = NexaText, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Choice("Objects (EfficientDet)", visionMode == "yolo") { visionMode = "yolo" }
-            Choice("Receipt / OCR", visionMode == "ocr") { visionMode = "ocr" }
-            Choice("Auto", visionMode == "auto") { visionMode = "auto" }
-        }
-        Spacer(Modifier.height(8.dp))
-        if (!yoloReady || !ocrReady) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!yoloReady) {
-                    Text(
-                        "Get EfficientDet-Lite0 (4.4MB)",
-                        color = accent, fontSize = 11.sp,
-                        modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
-                            .clickable(enabled = !photoBusy) {
-                                photoBusy = true
-                                downloadProgress = 5
-                                photoScope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        visionStore.ensureObjectDetector { pct, msg ->
-                                            photoScope.launch(Dispatchers.Main) {
-                                                downloadProgress = pct
-                                                visionStatus = msg
-                                            }
-                                        }
-                                    }
-                                    yoloReady = visionStore.isObjectDetectorReady()
-                                    visionStatus = res.fold(
-                                        { "EfficientDet-Lite0 INT8 verified (Apache-2.0)." },
-                                        { "EfficientDet-Lite0 download failed: ${it.message}" }
-                                    )
-                                    photoBusy = false
-                                }
-                            }.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-                if (!ocrReady) {
-                    Text(
-                        "Get PaddleOCRv4 (15MB)",
-                        color = accent, fontSize = 11.sp,
-                        modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
-                            .clickable(enabled = !photoBusy) {
-                                photoBusy = true
-                                downloadProgress = 5
-                                photoScope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        visionStore.ensureOcr { pct, msg ->
-                                            photoScope.launch(Dispatchers.Main) {
-                                                downloadProgress = pct
-                                                visionStatus = msg
-                                            }
-                                        }
-                                    }
-                                    ocrReady = visionStore.isOcrReady()
-                                    visionStatus = res.fold(
-                                        { "PaddleOCRv4 verified (Apache-2.0)." },
-                                        { "PaddleOCR download failed: ${it.message}" }
-                                    )
-                                    photoBusy = false
-                                }
-                            }.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-            if (photoBusy && downloadProgress in 1..99) {
-                LinearProgressIndicator(
-                    progress = { downloadProgress / 100f },
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    color = accent
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-        if (granted) {
-            val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-            var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
-            val cameraDisposed = remember { AtomicBoolean(false) }
-            val mlkitDetector = remember {
-                ObjectDetection.getClient(
-                    ObjectDetectorOptions.Builder()
-                        .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
-                        .enableMultipleObjects()
-                        .enableClassification()
-                        .build()
-                )
-            }
-            val yoloDetector = remember(yoloReady) {
-                if (yoloReady) {
-                    visionStore.verifiedFile(ai.nexa.personal.vision.NexaVisionModelStore.EFFICIENTDET_LITE0_INT8)
-                        ?.let { runCatching { ai.nexa.personal.vision.EfficientDetMediaPipeDetector(it, context) }.getOrNull() }
-                } else null
-            }
-            DisposableEffect(yoloDetector) {
-                onDispose { yoloDetector?.close() }
-            }
-            DisposableEffect(Unit) {
-                cameraDisposed.set(false)
-                onDispose {
-                    cameraDisposed.set(true)
-                    cameraProvider?.unbindAll()
-                    mlkitDetector.close()
-                    analysisExecutor.shutdown()
-                }
-            }
-            Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(14.dp))) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        val previewView = PreviewView(ctx).apply {
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                        }
-                        val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                        providerFuture.addListener({
-                            runCatching {
-                                val provider = providerFuture.get()
-                                if (cameraDisposed.get()) {
-                                    provider.unbindAll()
-                                    return@runCatching
-                                }
-                                cameraProvider = provider
-                                val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                                val analysis = ImageAnalysis.Builder()
-                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                    .build()
-                                analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                                    if (cameraDisposed.get()) {
-                                        imageProxy.close()
-                                        return@setAnalyzer
-                                    }
-                                    val activeDetector = yoloDetector
-                                    if (activeDetector != null && (visionMode == "yolo" || visionMode == "auto")) {
-                                        try {
-                                            val rawBmp = imageProxy.toBitmap()
-                                            val rot = imageProxy.imageInfo.rotationDegrees
-                                            val bmp = if (rot != 0) {
-                                                val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }
-                                                Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true).also {
-                                                    if (it !== rawBmp && !rawBmp.isRecycled) rawBmp.recycle()
-                                                }
-                                            } else rawBmp
-                                            val boxes = activeDetector.detect(bmp)
-                                            if (!bmp.isRecycled) bmp.recycle()
-                                            if (!cameraDisposed.get()) {
-                                                liveBoxes = boxes
-                                                visionStatus = if (boxes.isEmpty()) "EfficientDet-Lite0 (${activeDetector.backendName}): scanning…" else boxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }.take(110)
-                                            }
-                                        } catch (e: Exception) {
-                                            if (!cameraDisposed.get()) visionStatus = "EfficientDet error: ${e.localizedMessage}"
-                                        } finally {
-                                            imageProxy.close()
-                                        }
-                                    } else {
-                                        val mediaImage = imageProxy.image
-                                        if (mediaImage == null) {
-                                            imageProxy.close()
-                                        } else {
-                                            try {
-                                                val w = imageProxy.width.toFloat().coerceAtLeast(1f)
-                                                val h = imageProxy.height.toFloat().coerceAtLeast(1f)
-                                                val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                                                mlkitDetector.process(input)
-                                                    .addOnSuccessListener { detected ->
-                                                        if (!cameraDisposed.get()) {
-                                                            liveBoxes = detected.map { obj ->
-                                                                val lbl = obj.labels.firstOrNull()?.text ?: "Object"
-                                                                val conf = obj.labels.firstOrNull()?.confidence ?: 0.5f
-                                                                val b = obj.boundingBox
-                                                                ai.nexa.personal.vision.DetectedObjectBox(
-                                                                    lbl, conf,
-                                                                    (b.left / w).coerceIn(0f, 1f),
-                                                                    (b.top / h).coerceIn(0f, 1f),
-                                                                    (b.right / w).coerceIn(0f, 1f),
-                                                                    (b.bottom / h).coerceIn(0f, 1f)
-                                                                )
-                                                            }
-                                                            visionStatus = if (detected.isEmpty()) "No object detected" else liveBoxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }.take(110)
-                                                        }
-                                                    }
-                                                    .addOnFailureListener { error ->
-                                                        if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
-                                                    }
-                                                    .addOnCompleteListener { imageProxy.close() }
-                                            } catch (error: Exception) {
-                                                imageProxy.close()
-                                                if (!cameraDisposed.get()) visionStatus = "Vision analysis unavailable: ${error.localizedMessage ?: "unknown error"}"
-                                            }
-                                        }
-                                    }
-                                }
-                                provider.unbindAll()
-                                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-                            }.onFailure { error -> visionStatus = "Camera could not start: ${error.localizedMessage ?: "unknown error"}" }
-                        }, ContextCompat.getMainExecutor(ctx))
-                        previewView
-                    }
-                )
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    liveBoxes.forEach { box ->
-                        val l = box.left * size.width
-                        val t = box.top * size.height
-                        val r = box.right * size.width
-                        val b = box.bottom * size.height
-                        drawRect(
-                            color = accent,
-                            topLeft = androidx.compose.ui.geometry.Offset(l, t),
-                            size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(2f), (b - t).coerceAtLeast(2f)),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
-                        )
-                    }
-                }
-            }
-            Text(visionStatus, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-            if (liveBoxes.isNotEmpty()) {
-                Text(
-                    "Explain detected objects with NEXA",
-                    color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable {
-                        val summary = liveBoxes.joinToString(", ") { "${it.label} (${(it.confidence * 100).toInt()}%)" }
-                        NexaWakeService.sendText(context, "I am pointing my camera at: $summary. Briefly explain what these are.")
-                    }.padding(vertical = 4.dp)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Capture photo",
-                    color = accent,
-                    modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
-                        .clickable(enabled = !photoBusy) { photoCapture.launch(null) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-                Text(
-                    "Pick from gallery",
-                    color = NexaText,
-                    modifier = Modifier.nexaGlassRow(accent, radius = 12.dp)
-                        .clickable(enabled = !photoBusy) { galleryPicker.launch("image/*") }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-            capturedPhoto?.let { bitmap ->
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp))) {
-                    Image(bitmap.asImageBitmap(), contentDescription = "Captured photo preview", modifier = Modifier.fillMaxSize())
-                    if (photoBoxes.isNotEmpty()) {
-                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                            photoBoxes.forEach { box ->
-                                drawRect(
-                                    color = accent,
-                                    topLeft = androidx.compose.ui.geometry.Offset(box.left * size.width, box.top * size.height),
-                                    size = androidx.compose.ui.geometry.Size(((box.right - box.left) * size.width).coerceAtLeast(2f), ((box.bottom - box.top) * size.height).coerceAtLeast(2f)),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx())
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Detect Objects",
-                        color = accent, fontSize = 11.sp,
-                        modifier = Modifier.nexaGlassRow(accent, radius = 10.dp)
-                            .clickable(enabled = !photoBusy) {
-                                photoBusy = true
-                                photoScope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val model = visionStore.ensureObjectDetector { _, msg -> visionStatus = msg }.getOrThrow()
-                                            ai.nexa.personal.vision.EfficientDetMediaPipeDetector(model, context).use { it.detect(bitmap) }
-                                        }
-                                    }
-                                    yoloReady = visionStore.isObjectDetectorReady()
-                                    res.fold(
-                                        onSuccess = { boxes ->
-                                            photoBoxes = boxes
-                                            visionStatus = if (boxes.isEmpty()) "No objects detected in photo." else boxes.joinToString(" · ") { "${it.label} ${(it.confidence * 100).toInt()}%" }
-                                        },
-                                        onFailure = { err ->
-                                            visionStatus = "Object detection failed: ${err.message ?: "unknown error"}"
-                                        }
-                                    )
-                                    photoBusy = false
-                                }
-                            }.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                    Text(
-                        "Read Text (PaddleOCR)",
-                        color = accent, fontSize = 11.sp,
-                        modifier = Modifier.nexaGlassRow(accent, radius = 10.dp)
-                            .clickable(enabled = !photoBusy) {
-                                photoBusy = true
-                                photoScope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val (det, rec, keys) = visionStore.ensureOcr { _, msg -> visionStatus = msg }.getOrThrow()
-                                            ai.nexa.personal.vision.PaddleOcrEngine(det, rec, keys).use { it.recognize(bitmap) }
-                                        }
-                                    }
-                                    ocrReady = visionStore.isOcrReady()
-                                    res.fold(
-                                        onSuccess = { ocr ->
-                                            ocrResult = ocr
-                                            visionStatus = if (ocr.fullText.isBlank()) "No readable text found." else "OCR extracted ${ocr.blocks.size} line(s) (${(ocr.averageConfidence * 100).toInt()}% conf)."
-                                        },
-                                        onFailure = { err ->
-                                            visionStatus = "OCR failed: ${err.message ?: "unknown error"}"
-                                        }
-                                    )
-                                    photoBusy = false
-                                }
-                            }.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-                ocrResult?.takeIf { it.fullText.isNotBlank() }?.let { ocr ->
-                    Spacer(Modifier.height(6.dp))
-                    Column(Modifier.fillMaxWidth().nexaGlassRow(accent, selected = true, radius = 12.dp).padding(10.dp)) {
-                        Text("Extracted Text (${(ocr.averageConfidence * 100).toInt()}% confidence)", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text(ocr.fullText, color = NexaText, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Copy", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
-                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(ocr.fullText))
-                                visionStatus = "Copied extracted text."
-                            }.padding(4.dp))
-                            Text("Share", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, ocr.fullText)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(Intent.createChooser(share, "Share extracted text"))
-                            }.padding(4.dp))
-                            Text("Ask NEXA about text", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
-                                val q = photoQuestion.ifBlank { "Summarize this receipt or document and highlight key details:" }
-                                NexaWakeService.sendText(context, "$q\n\n${ocr.fullText}")
-                            }.padding(4.dp))
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = photoQuestion,
-                    onValueChange = { photoQuestion = it.take(1200) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("What would you like to know?") },
-                    placeholder = { Text("Describe this photo or ask about the receipt…") },
-                    minLines = 2
-                )
-                Text(if (photoBusy) "Analysing photo…" else "Ask NEXA", color = if (photoBusy) NexaMuted else accent,
-                    modifier = Modifier.clickable(enabled = !photoBusy) {
-                        photoBusy = true
-                        photoAnswer = ""
-                        photoScope.launch {
-                            val answer = withContext(Dispatchers.IO) {
-                                val ratio = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
-                                val scaled = if (ratio < 1f) Bitmap.createScaledBitmap(
-                                    bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1),
-                                    (bitmap.height * ratio).toInt().coerceAtLeast(1), true
-                                ) else bitmap
-                                val stream = ByteArrayOutputStream()
-                                scaled.compress(Bitmap.CompressFormat.JPEG, 82, stream)
-                                if (scaled !== bitmap) scaled.recycle()
-                                ai.nexa.personal.ai.NexaAiClient.askWithImage(
-                                    context, photoQuestion, stream.toByteArray(), "en"
-                                )
-                            }
-                            photoAnswer = answer ?: ai.nexa.personal.ai.NexaAiClient.lastError
-                                ?: "Photo analysis failed. Please try again."
-                            photoBusy = false
-                        }
-                    }.padding(12.dp))
-                if (photoAnswer.isNotBlank()) {
-                    Text(photoAnswer, color = NexaText, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
-                }
-            }
-        } else {
-            Text("Camera permission is required for live vision.", color = NexaMuted, fontSize = 12.sp)
-            Text("Grant camera permission", color = accent, modifier = Modifier.clickable { permission.launch(android.Manifest.permission.CAMERA) }.padding(8.dp))
-        }
-    }
-}
+// NexaNativeCamera is now defined as internal fun in NexaVisionScreen.kt
 
 /** NEXA automations: native offline controls plus explicitly-confirmed external actions. */
 @Composable
@@ -2745,6 +2313,39 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 }
                 if (selectedTab == "Routines") {
                 Text("AUTOMATIONS", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                var workflows by remember { mutableStateOf(ai.nexa.personal.ai.NexaAutomationEngine.listWorkflows()) }
+                val wfHistory = remember(workflows, status) { ai.nexa.personal.ai.NexaAutomationEngine.listHistory() }
+                workflows.forEach { wf ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .nexaGlassRow(LocalNexaAccent.current, selected = wf.enabled, radius = 14.dp)
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(wf.name, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Trigger: ${wf.trigger.label}${wf.requiredPermission?.let { " · Needs $it" } ?: ""}",
+                                color = NexaMuted, fontSize = 10.sp
+                            )
+                            Text(wf.steps.joinToString(" → "), color = LocalNexaAccent.current, fontSize = 10.sp)
+                        }
+                        Text("Run", color = LocalNexaAccent.current, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable {
+                                val out = ai.nexa.personal.ai.NexaAutomationEngine.executeWorkflow(context, wf)
+                                status = out.joinToString(" · ")
+                            }.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                        Switch(checked = wf.enabled, onCheckedChange = {
+                            ai.nexa.personal.ai.NexaAutomationEngine.setWorkflowEnabled(wf.id, it)
+                            workflows = ai.nexa.personal.ai.NexaAutomationEngine.listWorkflows()
+                        })
+                    }
+                }
+                if (wfHistory.isNotEmpty()) {
+                    Text("Recent runs: ${wfHistory.first().workflowName} (${wfHistory.first().status})", color = NexaMuted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 4.dp))
+                }
+                Spacer(Modifier.height(6.dp))
                 Text("Smart routine templates", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("Add a ready-made routine, then review its steps before running. Actions stay on-device and unsupported steps are reported.", color = NexaMuted, fontSize = 11.sp)
                 val smartTemplates = listOf(
@@ -3327,6 +2928,82 @@ internal fun ProfileSettingsScreen(
                 }
             }
         }
+        SettingsInfoCard {
+            val accent = LocalNexaAccent.current
+            val notifHistory by ai.nexa.personal.service.NexaNotificationCenter.history.collectAsState()
+            var catRefresh by remember { mutableStateOf(0) }
+            LaunchedEffect(Unit) { ai.nexa.personal.service.NexaNotificationCenter.loadHistory() }
+            Text("🔔 Push Notifications & Categories", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (NexaPerms.notifications(context)) "Notifications enabled · ${notifHistory.size} saved in history"
+                else "POST_NOTIFICATIONS permission needed for Android 13+",
+                color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+            )
+            ai.nexa.personal.service.NexaNotificationCategory.entries.forEach { cat ->
+                val enabled = remember(catRefresh) { ai.nexa.personal.service.NexaNotificationCenter.isCategoryEnabled(cat) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(cat.displayName, color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = {
+                        ai.nexa.personal.service.NexaNotificationCenter.setCategoryEnabled(cat, it)
+                        catRefresh++
+                    })
+                }
+            }
+            if (notifHistory.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                notifHistory.take(3).forEach { n ->
+                    Text("• [${n.category.displayName}] ${n.title}: ${n.body.take(60)}", color = NexaMuted, fontSize = 10.sp)
+                }
+                Text("Clear notification history", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
+                    ai.nexa.personal.service.NexaNotificationCenter.clearHistory()
+                }.padding(top = 4.dp))
+            }
+        }
+        SettingsInfoCard {
+            val accent = LocalNexaAccent.current
+            val otaState by ai.nexa.personal.core.NexaOtaUpdater.state.collectAsState()
+            val pkgInfo = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() }
+            val currentName = pkgInfo?.versionName ?: "1.1.3"
+            val currentCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                (pkgInfo?.longVersionCode ?: 10103L).toInt()
+            } else {
+                @Suppress("DEPRECATION") (pkgInfo?.versionCode ?: 10103)
+            }
+            Text("⬆ NEXA ONE Software Update", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Current: v$currentName ($currentCode)", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+            if (otaState.message.isNotBlank()) {
+                Text(otaState.message, color = accent, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+            otaState.manifest?.let { m ->
+                Text("Available: v${m.latestVersionName} (${m.apkSizeBytes / (1024 * 1024)} MB · ${m.releaseDate})", color = NexaText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                if (m.changelog.isNotBlank()) Text(m.changelog, color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (otaState.stage == ai.nexa.personal.core.OtaStage.DOWNLOADING || otaState.stage == ai.nexa.personal.core.OtaStage.VERIFYING) {
+                LinearProgressIndicator(
+                    progress = { (otaState.progress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    color = accent
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Check Updates", otaState.stage == ai.nexa.personal.core.OtaStage.CHECKING) {
+                    ai.nexa.personal.core.NexaOtaUpdater.checkForUpdate(context, currentCode)
+                }
+                val manifest = otaState.manifest
+                if (otaState.stage == ai.nexa.personal.core.OtaStage.AVAILABLE && manifest != null) {
+                    Choice("Download & Verify", false) {
+                        ai.nexa.personal.core.NexaOtaUpdater.downloadAndVerifyUpdate(context, manifest, currentCode)
+                    }
+                }
+                val apk = otaState.verifiedApk
+                if (otaState.stage == ai.nexa.personal.core.OtaStage.READY_TO_INSTALL && apk != null) {
+                    Choice("Install Update", true) {
+                        ai.nexa.personal.core.NexaOtaUpdater.launchInstaller(context, apk)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.07f)).clickable { onClose() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Text("Back to Home", color = NexaText, fontSize = 13.sp) }
@@ -3506,7 +3183,29 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Spacer(Modifier.weight(1f)); Choice("×",false,onClose)
         }
         Text("Scheduled local reminders · NEXA will notify you at the selected time.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
-        if(reminders.isEmpty()) SettingsInfoCard { Text("No reminders yet.",color=NexaMuted,fontSize=13.sp) }
+        var speakAloud by remember { mutableStateOf(NexaPrefs.speakRemindersAloud) }
+        var alarmItems by remember { mutableStateOf(ai.nexa.personal.service.NexaAlarmStore.listAll()) }
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Speak reminders & alarms aloud", color = NexaText, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Switch(checked = speakAloud, onCheckedChange = { speakAloud = it; NexaPrefs.speakRemindersAloud = it })
+        }
+        alarmItems.forEach { item ->
+            val timeStr = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(item.triggerAtMillis))
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = .055f)).border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(16.dp)).padding(13.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${item.kind.name} · $timeStr", color = LocalNexaAccent.current, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(item.title, color = NexaText, fontSize = 13.sp)
+                }
+                Text("Cancel", color = NexaRed, fontSize = 11.sp, modifier = Modifier.clickable {
+                    ai.nexa.personal.service.NexaAlarmEngine.cancel(context, item.id)
+                    alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
+                    status = "Cancelled ${item.title}."
+                }.padding(8.dp))
+            }
+        }
+        if(reminders.isEmpty() && alarmItems.isEmpty()) SettingsInfoCard { Text("No reminders or alarms yet.",color=NexaMuted,fontSize=13.sp) }
         reminders.forEachIndexed { index, reminder ->
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(16.dp))
                 .background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(16.dp)).padding(13.dp),

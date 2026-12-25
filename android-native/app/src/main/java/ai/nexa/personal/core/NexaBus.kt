@@ -73,6 +73,10 @@ object NexaBus {
     private val _orbReaction = MutableStateFlow("")
     val orbReaction: StateFlow<String> = _orbReaction.asStateFlow()
 
+    // In-app live CameraX vision open trigger ("yolo" | "ocr" | "qr" | "auto").
+    private val _cameraOpenRequest = MutableStateFlow<String?>(null)
+    val cameraOpenRequest: StateFlow<String?> = _cameraOpenRequest.asStateFlow()
+
     val sessionActive: Boolean
         get() = _state.value != NexaState.PASSIVE_WAKE
 
@@ -115,6 +119,14 @@ object NexaBus {
 
     fun clearOrbReaction() {
         _orbReaction.value = ""
+    }
+
+    fun requestOpenCamera(mode: String = "auto") {
+        _cameraOpenRequest.value = mode
+    }
+
+    fun consumeCameraOpenRequest() {
+        _cameraOpenRequest.value = null
     }
 
     fun add(message: NexaMessage) {
