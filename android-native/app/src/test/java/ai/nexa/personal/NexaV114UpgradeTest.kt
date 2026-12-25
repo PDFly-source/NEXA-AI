@@ -4,6 +4,8 @@ import ai.nexa.personal.ai.NexaPromptManager
 import ai.nexa.personal.ai.NexaProviderRouter
 import ai.nexa.personal.ai.ProviderPriorityTier
 import ai.nexa.personal.auth.NexaFirestoreSync
+import ai.nexa.personal.core.NexaQaReportStore
+import ai.nexa.personal.service.BubblePauseState
 import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmVoiceParser
 import ai.nexa.personal.service.NexaRecurrence
@@ -40,41 +42,54 @@ class NexaV114UpgradeTest {
     }
 
     @Test
-    fun providerRouter_enforcesZeroCostLocalFirstOrder() {
+    fun providerRouter_enforcesZeroCostLocalFirstAndUnreachableOllamaFallback() {
         val gguf = NexaProviderRouter.resolveActiveProvider(
             localModelInstalled = true,
             localModelEnabled = true,
             ollamaEnabled = true,
             ollamaUrl = "http://localhost:11434",
-            geminiKey = "test-key"
+            geminiKey = "test-key",
+            ollamaReachable = true
         )
         assertEquals(ProviderPriorityTier.LOCAL_GGUF, gguf.activeTier)
 
-        val ollama = NexaProviderRouter.resolveActiveProvider(
+        val ollamaReachable = NexaProviderRouter.resolveActiveProvider(
             localModelInstalled = false,
             localModelEnabled = false,
             ollamaEnabled = true,
             ollamaUrl = "http://localhost:11434",
-            geminiKey = "test-key"
+            geminiKey = "test-key",
+            ollamaReachable = true
         )
-        assertEquals(ProviderPriorityTier.LOCAL_OLLAMA, ollama.activeTier)
+        assertEquals(ProviderPriorityTier.LOCAL_OLLAMA, ollamaReachable.activeTier)
 
-        val offline = NexaProviderRouter.resolveActiveProvider(
+        // When Ollama is unreachable and no GGUF is loaded, must NOT report Ollama active
+        val ollamaUnreachable = NexaProviderRouter.resolveActiveProvider(
             localModelInstalled = false,
             localModelEnabled = false,
-            ollamaEnabled = false,
-            ollamaUrl = "",
-            geminiKey = ""
+            ollamaEnabled = true,
+            ollamaUrl = "http://127.0.0.1:11434",
+            geminiKey = "",
+            ollamaReachable = false
         )
-        assertEquals(ProviderPriorityTier.OFFLINE_FALLBACK, offline.activeTier)
+        assertEquals(ProviderPriorityTier.OFFLINE_FALLBACK, ollamaUnreachable.activeTier)
     }
 
     @Test
-    fun voiceAlarmParser_handlesMultilingualClockDisambiguation() {
+    fun voiceAlarmParser_handlesMultilingualScriptsAndNumbers() {
         assertEquals(Pair(6, 0), NexaAlarmVoiceParser.parseClockTime("wake me up at 6 in the morning"))
         assertEquals(Pair(19, 0), NexaAlarmVoiceParser.parseClockTime("set alarm 7 baje evening"))
         assertEquals(Pair(5, 30), NexaAlarmVoiceParser.parseClockTime("subah 5:30 baje utha dena"))
         assertEquals(Pair(20, 15), NexaAlarmVoiceParser.parseClockTime("8:15 tat godhuli"))
+
+        val relNormalized = NexaAlarmVoiceParser.normalizeMultilingual("দো মিনিট বাদ এক এলার্ম লগাও")
+        assertTrue(relNormalized.contains("2 minute after") && relNormalized.contains("alarm"))
+
+        val remNormalized = NexaAlarmVoiceParser.normalizeMultilingual("কাল সুবহ সাত বজে মুঝে উঠনে কি ইয়াদ দিলানা")
+        assertTrue(remNormalized.contains("tomorrow") && remNormalized.contains("morning") && remNormalized.contains("7 baje"))
+
+        val snoozeNormalized = NexaAlarmVoiceParser.normalizeMultilingual("এলার্ম কো দছ মিনিট কে লিয়ে স্নুজ করো")
+        assertTrue(snoozeNormalized.contains("alarm") && snoozeNormalized.contains("10 minute") && snoozeNormalized.contains("snooze"))
     }
 
     @Test
@@ -124,5 +139,12 @@ class NexaV114UpgradeTest {
         val recNext = NexaAlarmEngine.nextRecurrenceMillis(item, nowMillis = now)
         assertNotNull(recNext)
         assertTrue(recNext!! > now)
+    }
+
+    @Test
+    fun bubbleStateAndQaSections_enforceCompleteContracts() {
+        assertTrue(BubblePauseState.next(false))
+        assertFalse(BubblePauseState.next(true))
+        assertEquals(20, NexaQaReportStore.DEFAULT_SECTIONS.size)
     }
 }

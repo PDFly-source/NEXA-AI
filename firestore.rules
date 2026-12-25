@@ -208,6 +208,17 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    match /users/{uid}/memories/main {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && uidUnchanged()
+        && request.resource.data.keys().hasOnly(['uid', 'memoryText', 'facts', 'avatarBase64', 'alarms', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if isOwner(uid) && uidNotModified()
+        && request.resource.data.keys().hasOnly(['uid', 'memoryText', 'facts', 'avatarBase64', 'alarms', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isOwner(uid);
+    }
+
     // Default deny all other paths and operations
     match /{document=**} {
       allow read, write: if false;

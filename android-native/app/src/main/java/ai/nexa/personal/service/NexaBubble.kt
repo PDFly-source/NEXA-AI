@@ -268,7 +268,8 @@ class NexaBubble private constructor(
             val width = dp(WINDOW_WIDTH - 12f).toFloat()
             val left = cx - width / 2f
             var y = top + gap
-            val labels = listOf("Pause / Resume", if (muted) "Unmute" else "Mute", "Stop", "Open NEXA")
+            val pauseLabel = if (NexaPrefs.bubblePaused) "Resume" else "Pause"
+            val labels = listOf(pauseLabel, if (muted) "Unmute" else "Mute", "Stop", "Open NEXA")
             val colors = listOf(
                 accent(),
                 if (muted) 0xFFF59E0B.toInt() else 0xFF1F2937.toInt(),

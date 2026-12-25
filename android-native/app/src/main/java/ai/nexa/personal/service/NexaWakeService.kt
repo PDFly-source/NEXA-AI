@@ -216,49 +216,76 @@ class NexaWakeService : Service(), NexaBubble.Host {
             refreshNotification()
             return
         }
-        val engine = ai.nexa.personal.audio.NexaSherpaKwsEngine(
-            modelDir = modelDir,
-            sensitivity = NexaPrefs.wakeSensitivity
-        )
-        val controller = NexaKwsController(
-            factory = NexaKwsEngineFactory { engine },
-            onWake = { main.post { onWakeDetected() } },
-            onFailure = { err ->
+        if (passiveRunning || kwsController?.isActive() == true) return
+        NexaBus.setStatus("Starting Hey NEXA offline wake…")
+        refreshNotification()
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+            try {
+                val engine = ai.nexa.personal.audio.NexaSherpaKwsEngine(
+                    modelDir = modelDir,
+                    sensitivity = NexaPrefs.wakeSensitivity
+                )
+                val controller = NexaKwsController(
+                    factory = NexaKwsEngineFactory { engine },
+                    onWake = { main.post { onWakeDetected() } },
+                    onFailure = { err ->
+                        main.post {
+                            stopPassive()
+                            NexaBus.setStatus("Hey NEXA paused: ${err.message ?: "KWS error"}")
+                            refreshNotification()
+                        }
+                    }
+                )
+                if (!controller.start()) {
+                    controller.close()
+                    main.post {
+                        passiveRunning = false
+                        NexaBus.setWakeRunning(false)
+                        NexaBus.setStatus("Hey NEXA could not initialize wake model")
+                        refreshNotification()
+                    }
+                    return@execute
+                }
+                val audio = NexaAudio(
+                    onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level) },
+                    onPcm = { frame, read -> engine.acceptPcmFrame(frame, read) },
+                    source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    frameSamples = 1600
+                )
+                if (!audio.start()) {
+                    controller.close()
+                    main.post {
+                        passiveRunning = false
+                        NexaBus.setWakeRunning(false)
+                        NexaBus.setStatus("Microphone unavailable for Hey NEXA")
+                        refreshNotification()
+                    }
+                    return@execute
+                }
                 main.post {
-                    stopPassive()
-                    NexaBus.setStatus("Hey NEXA paused: ${err.message ?: "KWS error"}")
+                    if (!NexaPrefs.heyNexa || paused) {
+                        audio.stop()
+                        controller.close()
+                        return@post
+                    }
+                    kwsEngine = engine
+                    kwsController = controller
+                    wakeAudio = audio
+                    passiveRunning = true
+                    NexaBus.setWakeRunning(true)
+                    NexaBus.setStatus("Hey NEXA is listening offline")
+                    refreshNotification()
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Hey NEXA startup failure", t)
+                main.post {
+                    passiveRunning = false
+                    NexaBus.setWakeRunning(false)
+                    NexaBus.setStatus("Hey NEXA unavailable: ${t.localizedMessage ?: t.javaClass.simpleName}")
                     refreshNotification()
                 }
             }
-        )
-        if (!controller.start()) {
-            controller.close()
-            passiveRunning = false
-            NexaBus.setWakeRunning(false)
-            refreshNotification()
-            return
         }
-        val audio = NexaAudio(
-            onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level) },
-            onPcm = { frame, read -> engine.acceptPcmFrame(frame, read) },
-            source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            frameSamples = 1600
-        )
-        if (!audio.start()) {
-            controller.close()
-            passiveRunning = false
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Microphone unavailable for Hey NEXA")
-            refreshNotification()
-            return
-        }
-        kwsEngine = engine
-        kwsController = controller
-        wakeAudio = audio
-        passiveRunning = true
-        NexaBus.setWakeRunning(true)
-        NexaBus.setStatus("Hey NEXA is listening offline")
-        refreshNotification()
     }
 
     private fun stopPassive() {
@@ -911,12 +938,14 @@ class NexaWakeService : Service(), NexaBubble.Host {
         } else {
             paused = BubblePauseState.next(paused)
             NexaPrefs.bubblePaused = paused
-            setState(NexaState.PASSIVE_WAKE)
             if (NexaPrefs.heyNexa) {
+                setState(NexaState.PASSIVE_WAKE)
                 startPassive()
             } else {
-                NexaBus.setStatus("Ready — tap the mic to start")
+                setState(NexaState.ACTIVE_LISTENING)
+                NexaBus.setStatus("Resumed — listening")
                 refreshNotification()
+                beginSession(fromWake = false)
             }
         }
     }

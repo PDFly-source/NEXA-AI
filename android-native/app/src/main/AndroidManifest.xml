@@ -109,6 +109,15 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".service.NexaCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".ui.NexaAlarmActivity"
             android:exported="false"

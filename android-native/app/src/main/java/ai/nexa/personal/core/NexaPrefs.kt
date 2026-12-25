@@ -336,6 +336,15 @@ object NexaPrefs {
         get() = p().getInt("ota_skipped_version_code", 0)
         set(value) = p().edit().putInt("ota_skipped_version_code", value).apply()
 
+    // Account isolation owner key & QA report persistence
+    var lastAuthenticatedUid: String
+        get() = p().getString("last_authenticated_uid", "") ?: ""
+        set(value) = p().edit().putString("last_authenticated_uid", value.trim()).apply()
+
+    var qaReportsJson: String
+        get() = p().getString("qa_reports_json", "") ?: ""
+        set(value) = p().edit().putString("qa_reports_json", value).apply()
+
     fun clearKey() {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()

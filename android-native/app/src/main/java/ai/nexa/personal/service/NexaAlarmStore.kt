@@ -505,14 +505,64 @@ class NexaReminderBackupWorker(
  * - "change my reminder to 9 PM"
  */
 object NexaAlarmVoiceParser {
+    internal fun normalizeMultilingual(raw: String): String {
+        var s = raw.lowercase(Locale.US).trim()
+        val bnDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+        val devDigits = charArrayOf('०', '१', '२', '३', '४', '५', '६', '७', '८', '९')
+        for (i in 0..9) {
+            s = s.replace(bnDigits[i], ('0' + i))
+            s = s.replace(devDigits[i], ('0' + i))
+        }
+        val replacements = listOf(
+            "দো" to "2", "দুই" to "2", "दो" to "2",
+            "দছ" to "10", "দশ" to "10", "दस" to "10",
+            "সাত" to "7", "सात" to "7",
+            "পাঁচ" to "5", "পাঁচ" to "5", "पांच" to "5", "पाँच" to "5",
+            "তিন" to "3", "तीन" to "3",
+            "চাৰি" to "4", "চার" to "4", "चार" to "4",
+            "ছয়" to "6", "ছয়" to "6", "छह" to "6",
+            "আঠ" to "8", "আট" to "8", "आठ" to "8",
+            "নয়" to "9", "নয়" to "9", "नौ" to "9",
+            "এক" to "1", "एक" to "1",
+            "মিনিট" to "minute", "मिनट" to "minute",
+            "ঘণ্টা" to "hour", "ঘন্টা" to "hour", "घंटा" to "hour",
+            "সুবহ" to "morning", "সুবেহ" to "morning", "সকাল" to "morning", "ৰাতিপুৱা" to "morning", "सुबह" to "morning",
+            "বজে" to "baje", "বাজি" to "baje", "बजे" to "baje",
+            "বাদ" to "after", "পিছত" to "after", "बाद" to "after",
+            "কাল" to "tomorrow", "কাইলৈ" to "tomorrow", "कल" to "tomorrow",
+            "এলার্ম" to "alarm", "এলাৰ্ম" to "alarm", "अलार्म" to "alarm",
+            "ইয়াদ" to "remind", "ইয়াদ" to "remind", "মনত" to "remind", "याद" to "remind",
+            "বন্ধ কৰো" to "cancel", "বন্ধ করো" to "cancel", "বंद करो" to "cancel", "बंद करो" to "cancel", "বন্ধ" to "cancel", "बंद" to "cancel",
+            "স্নুজ" to "snooze", "स्नूज़" to "snooze"
+        )
+        for ((from, to) in replacements) {
+            s = s.replace(from, to)
+        }
+        return s.replace(Regex("\\s+"), " ").trim()
+    }
+
     fun handle(context: Context, raw: String): String? {
-        val text = raw.lowercase(Locale.US).trim()
+        val text = normalizeMultilingual(raw)
         val hasAlarmWord = text.contains("alarm") || text.contains("wake me up") ||
             text.contains("baje") || text.contains("utha") || text.contains("jaga")
         val hasReminderWord = text.contains("remind") || text.contains("yaad") ||
             text.contains("monot") || text.contains("monot rakhiba")
 
         if (!hasAlarmWord && !hasReminderWord) return null
+
+        // Snooze active alarm/reminder (e.g. "snooze alarm for 10 minutes")
+        if (text.contains("snooze")) {
+            val mins = Regex("(\\d{1,2})\\s*(minute|minutes|min|mins)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 10
+            val all = NexaAlarmStore.listAll()
+            val target = all.firstOrNull { (hasAlarmWord && it.kind == NexaScheduleKind.ALARM) || (hasReminderWord && it.kind == NexaScheduleKind.REMINDER) }
+                ?: all.firstOrNull()
+                ?: return "No alarm found to snooze."
+            return when (val res = NexaAlarmEngine.snooze(context, target.id, mins)) {
+                is ScheduleResult.Scheduled -> "Snoozed for $mins minutes: ${res.message}"
+                is ScheduleResult.PermissionRequired -> res.message
+                is ScheduleResult.Failed -> res.message
+            }
+        }
 
         // List alarms/reminders
         if ((text.contains("show") || text.contains("list") || text.contains("what are") ||
@@ -556,7 +606,8 @@ object NexaAlarmVoiceParser {
 
         // Cancel alarm/reminder
         if (text.startsWith("cancel") || text.startsWith("delete") || text.startsWith("remove") ||
-            text.startsWith("turn off") || text.contains("band kar") || text.contains("bondho kor")
+            text.startsWith("turn off") || text.contains("band kar") || text.contains("bondho kor") ||
+            text.contains("cancel")
         ) {
             val all = NexaAlarmStore.listAll()
             if (all.isEmpty()) return "There are no scheduled alarms or reminders to cancel."
@@ -581,6 +632,35 @@ object NexaAlarmVoiceParser {
                 "Cancelled ${target.kind.name.lowercase()}: ${target.title}."
             } else {
                 "Could not find a matching alarm or reminder to cancel."
+            }
+        }
+
+        // Relative alarm: e.g. "2 minute after 1 alarm ..."
+        val relAlarm = Regex("(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?)\\s*(?:after|in|later)\\b").find(text)
+        if (hasAlarmWord && relAlarm != null) {
+            val amount = relAlarm.groupValues[1].toLongOrNull() ?: 0L
+            val unit = relAlarm.groupValues[2]
+            if (amount > 0L) {
+                val mult = when {
+                    unit.startsWith("sec") -> 1_000L
+                    unit.startsWith("min") -> 60_000L
+                    else -> 3_600_000L
+                }
+                val triggerAt = System.currentTimeMillis() + amount * mult
+                val cal = Calendar.getInstance().apply { timeInMillis = triggerAt }
+                val item = NexaScheduledItem(
+                    id = UUID.randomUUID().toString(),
+                    kind = NexaScheduleKind.ALARM,
+                    title = "Alarm",
+                    hour = cal.get(Calendar.HOUR_OF_DAY),
+                    minute = cal.get(Calendar.MINUTE),
+                    triggerAtMillis = triggerAt
+                )
+                return when (val res = NexaAlarmEngine.schedule(context, item)) {
+                    is ScheduleResult.Scheduled -> res.message
+                    is ScheduleResult.PermissionRequired -> res.message
+                    is ScheduleResult.Failed -> res.message
+                }
             }
         }
 

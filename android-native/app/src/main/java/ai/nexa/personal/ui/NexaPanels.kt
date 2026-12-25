@@ -773,15 +773,37 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
                 CallPermissionLine("Call logs (recent caller context)",callLogs,"Optional recent caller history"){launcher.launch(arrayOf(android.Manifest.permission.READ_CALL_LOG))}
                 CallPermissionLine("Answer / reject calls",answerCalls,"Uses Android Telecom only when the OS permits; no default Phone app role requested"){launcher.launch(arrayOf(android.Manifest.permission.ANSWER_PHONE_CALLS))}
                 CallPermissionLine("Notifications permission",postNotifications,"Allows NEXA to show caller action alerts"){launcher.launch(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS))}
-                CallPermissionLine("Notification access (caller announcement)",notifications,"Reads caller details from Android call notifications only"){NexaPerms.openNotificationAccess(context)}
+                CallPermissionLine("Notification access (caller announcement)",notifications,"Reads caller details from Android call notifications only"){
+                    val opened = runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }.isSuccess
+                    if (!opened) {
+                        NexaPerms.openAppInfo(context)
+                    }
+                }
                 Text("Allow call permissions",color=NexaText,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent).clickable{launcher.launch(arrayOf(android.Manifest.permission.CALL_PHONE,android.Manifest.permission.READ_CONTACTS,android.Manifest.permission.ANSWER_PHONE_CALLS,android.Manifest.permission.POST_NOTIFICATIONS))}.padding(13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
             CallPermissionLine("Display over other apps",overlay){NexaPerms.openOverlay(context)}
             CallPermissionLine("Call screening (Caller ID)",callRole,"Set NEXA as your default Caller ID & spam app. Incoming number is provided by Android; no call-log access is used."){ 
-                if(android.os.Build.VERSION.SDK_INT>=29) {
-                    val rm=context.getSystemService(android.content.Context.ROLE_SERVICE) as? android.app.role.RoleManager
-                    if(rm!=null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING))
-                        roleLauncher.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
+                var launched = false
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val rm = context.getSystemService(android.content.Context.ROLE_SERVICE) as? android.app.role.RoleManager
+                    if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING)) {
+                        launched = runCatching {
+                            roleLauncher.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
+                        }.isSuccess
+                    }
+                }
+                if (!launched) {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }.onFailure { NexaPerms.openAppInfo(context) }
                 }
             }
             CallPermissionLine("Full-screen call alerts",fullScreen,"Android 14+: allow NEXA to show incoming caller alerts over the lock screen. Android may still apply full-screen intent policy."){ 
@@ -1575,6 +1597,56 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                 singleLine = false,
                 minHeight = 90
             )
+            Spacer(Modifier.height(6.dp))
+            var savingMemory by remember { mutableStateOf(false) }
+            var memorySaveBanner by remember { mutableStateOf("") }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Choice(if (savingMemory) "Saving…" else "Save Memory", savingMemory) {
+                    if (savingMemory) return@Choice
+                    val clean = memory.trim().take(2000)
+                    if (clean.isBlank()) {
+                        memorySaveBanner = "Write something to save first."
+                        return@Choice
+                    }
+                    savingMemory = true
+                    memorySaveBanner = ""
+                    scope.launch {
+                        val existing = withContext(Dispatchers.IO) {
+                            runCatching { roomMemory.listFacts().any { it.second.equals(clean, ignoreCase = true) } }.getOrDefault(false)
+                        }
+                        if (existing && NexaPrefs.memoryText == clean) {
+                            savingMemory = false
+                            memorySaveBanner = "Memory already saved."
+                            return@launch
+                        }
+                        NexaPrefs.memoryText = clean
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                roomMemory.rememberFact("personal_memory", clean)
+                                val facts = roomMemory.listFacts()
+                                if (NexaPrefs.cloudSyncEnabled) {
+                                    ai.nexa.personal.auth.NexaFirestoreSync.syncNow(context)
+                                }
+                                facts
+                            }
+                        }
+                        savingMemory = false
+                        res.onSuccess { facts ->
+                            savedFacts = facts.joinToString("\n") { (key, value) -> "$key: $value" }
+                            memorySaveBanner = "✓ Memory saved (${facts.size} items)"
+                        }.onFailure { err ->
+                            memorySaveBanner = "Memory save failed: ${err.localizedMessage ?: "error"}"
+                        }
+                    }
+                }
+                if (memorySaveBanner.isNotBlank()) {
+                    Text(
+                        memorySaveBanner,
+                        color = if (memorySaveBanner.contains("failed", true)) NexaRed else NexaGreen,
+                        fontSize = 11.sp
+                    )
+                }
+            }
 
             Spacer(Modifier.height(14.dp))
             Label("Remote config (optional)")
@@ -2943,6 +3015,31 @@ internal fun ProfileSettingsScreen(
                     )
                     Text(routerDiag.statusDetail, color = NexaGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                 }
+            }
+        }
+        var qaSummary by remember { mutableStateOf(ai.nexa.personal.core.NexaQaReportStore.countsSummary()) }
+        var qaStatus by remember { mutableStateOf("") }
+        SettingsInfoCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("QA Report System (20 Sections)", color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(qaSummary, color = NexaMuted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Choice("Export PDF", false) {
+                        runCatching {
+                            val pdf = ai.nexa.personal.core.NexaQaReportStore.exportPdfFile(context)
+                            ai.nexa.personal.core.NexaQaReportStore.shareFile(context, pdf, "application/pdf")
+                            qaStatus = "PDF exported: ${pdf.name}"
+                        }.onFailure { qaStatus = "PDF export failed: ${it.localizedMessage}" }
+                    }
+                    Choice("Export JSON", false) {
+                        runCatching {
+                            val json = ai.nexa.personal.core.NexaQaReportStore.exportJsonFile(context)
+                            ai.nexa.personal.core.NexaQaReportStore.shareFile(context, json, "application/json")
+                            qaStatus = "JSON exported: ${json.name}"
+                        }.onFailure { qaStatus = "JSON export failed: ${it.localizedMessage}" }
+                    }
+                }
+                if (qaStatus.isNotBlank()) Text(qaStatus, color = NexaGreen, fontSize = 11.sp)
             }
         }
         SettingsInfoCard { Row(verticalAlignment = Alignment.CenterVertically) { SettingsStatusIcon("✓"); Spacer(Modifier.width(12.dp)); Column { Text("API Key", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(if (apiKeySaved) "API key saved" else "No API key saved", color = NexaMuted, fontSize = 13.sp) } } }

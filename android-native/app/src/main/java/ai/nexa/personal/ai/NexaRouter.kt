@@ -25,6 +25,7 @@ object NexaRouter {
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
         if (NexaPromptManager.isCreatorQuestion(text)) return NexaPromptManager.CREATOR_REPLY_EN
+        NexaDiagnosticAssistant.handleIfDiagnosticQuery(ctx, text)?.let { return it }
         cameraVisionRoute(text)?.let { return it }
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
         reminder(ctx, text)?.let { return it }
@@ -58,6 +59,17 @@ object NexaRouter {
             text == "camera on" ||
             text.endsWith("camera on") ||
             text == "open vision" ||
+            text.contains("ক্যামেরা") ||
+            text.contains("कैमरा") ||
+            text.contains("পহচান") ||
+            text.contains("पहचान") ||
+            text.contains("গিনো") ||
+            text.contains("गिनो") ||
+            text.contains("পড়ো") ||
+            text.contains("পঢ়া") ||
+            text.contains("पढ़ो") ||
+            text.contains("স্কেন") ||
+            text.contains("स्कैन") ||
             text.contains("what can you see") ||
             text.contains("what do you see") ||
             text.contains("what is in front of me") ||
@@ -72,9 +84,10 @@ object NexaRouter {
             text.contains("count objects")
         if (!wantsVision) return null
         val mode = when {
-            text.contains("receipt") || text.contains("document") || text.contains("text") || text.contains("read") -> "ocr"
-            text.contains("qr") || text.contains("barcode") || text.contains("scan") -> "qr"
-            text.contains("object") || text.contains("count") -> "yolo"
+            text.contains("receipt") || text.contains("document") || text.contains("text") || text.contains("read") ||
+                text.contains("কাগজ") || text.contains("পড়ো") || text.contains("পঢ়া") || text.contains("पढ़ो") || text.contains("লিখা") -> "ocr"
+            text.contains("qr") || text.contains("barcode") || text.contains("scan") || text.contains("স্কেন") || text.contains("स्कैन") -> "qr"
+            text.contains("object") || text.contains("count") || text.contains("বস্তু") || text.contains("গিনো") || text.contains("गिनो") || text.contains("পহচান") -> "yolo"
             else -> "auto"
         }
         ai.nexa.personal.core.NexaBus.requestOpenCamera(mode)

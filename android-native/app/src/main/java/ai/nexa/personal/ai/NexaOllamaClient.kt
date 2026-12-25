@@ -33,6 +33,21 @@ object NexaOllamaClient {
 
     fun configured(): Boolean = NexaPrefs.ollamaEnabled
 
+    fun isReachable(): Boolean {
+        val base = endpoint() ?: return false
+        return try {
+            val probeClient = http.newBuilder()
+                .connectTimeout(1500, TimeUnit.MILLISECONDS)
+                .readTimeout(1500, TimeUnit.MILLISECONDS)
+                .callTimeout(2000, TimeUnit.MILLISECONDS)
+                .build()
+            val req = Request.Builder().url("$base/api/tags").get().build()
+            probeClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun endpoint(): String? {
         val raw = NexaPrefs.ollamaBaseUrl.trim().trimEnd('/')
         return try {

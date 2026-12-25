@@ -130,13 +130,17 @@ object NexaAiClient {
         // Ollama mode is a separate explicit local-server choice. Never silently send its prompt to
         // Gemini if the owner-managed Ollama server is unavailable.
         if (NexaPrefs.ollamaEnabled) {
+            if (!NexaOllamaClient.isReachable()) {
+                lastError = "Ollama server at ${NexaPrefs.ollamaBaseUrl} is unreachable. Start Ollama, disable Ollama in Settings, or import a GGUF model for offline AI."
+                return null
+            }
             val memory = try { runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() } } catch (_: Exception) { "" }
             val answer = NexaOllamaClient.chat(systemPrompt(lang, memory), text) { token -> onLocalToken(token) }
             if (!answer.isNullOrBlank()) {
                 remember(ctx, text, answer)
                 return answer.trim()
             }
-            lastError = "Ollama is enabled but unavailable. Check the Ollama host, network, and selected model."
+            lastError = "Ollama did not return a response for model ${NexaPrefs.ollamaModel}."
             return null
         }
 

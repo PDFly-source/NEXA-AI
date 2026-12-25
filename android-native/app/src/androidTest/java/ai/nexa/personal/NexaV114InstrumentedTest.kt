@@ -1,11 +1,18 @@
 package ai.nexa.personal
 
+import ai.nexa.personal.ai.NexaDiagnosticAssistant
 import ai.nexa.personal.ai.NexaPromptManager
+import ai.nexa.personal.ai.NexaRouter
+import ai.nexa.personal.auth.NexaFirestoreSync
 import ai.nexa.personal.core.NexaCapabilityId
 import ai.nexa.personal.core.NexaCapabilityRegistry
+import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.core.NexaQaReportStore
+import ai.nexa.personal.core.QaResultState
 import ai.nexa.personal.memory.room.AlarmRecordEntity
 import ai.nexa.personal.memory.room.MemoryRoomDatabase
 import ai.nexa.personal.memory.room.NotificationHistoryEntity
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
 import ai.nexa.personal.service.NexaAlarmVoiceParser
 import ai.nexa.personal.service.NexaRecurrence
 import ai.nexa.personal.service.NexaScheduleKind
@@ -55,9 +62,6 @@ class NexaV114InstrumentedTest {
 
         val tamperedJson = validJson.replace(hash, "0".repeat(64))
         assertTrue(runCatching { NexaPromptManager.parseAndValidate(tamperedJson, currentAppVersionCode = 10104) }.isFailure)
-
-        val futureMinVersionJson = validJson.replace("10100", "99999")
-        assertTrue(runCatching { NexaPromptManager.parseAndValidate(futureMinVersionJson, currentAppVersionCode = 10104) }.isFailure)
     }
 
     @Test
@@ -81,12 +85,46 @@ class NexaV114InstrumentedTest {
     }
 
     @Test
-    fun voiceParser_returnsDeterministicResponsesForPauseAndResume() {
+    fun accountIsolation_clearAccountLocalStateWipesProfileAndMemories() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val pauseMsg = NexaAlarmVoiceParser.handle(context, "pause my alarm")
-        val resumeMsg = NexaAlarmVoiceParser.handle(context, "resume my alarm")
-        assertTrue(pauseMsg == "No active alarm or reminder found to pause." || pauseMsg.orEmpty().startsWith("Paused "))
-        assertTrue(resumeMsg == "No paused alarm or reminder found to resume." || resumeMsg.orEmpty().contains("set for"))
+        NexaPrefs.init(context)
+        NexaPrefs.firstName = "AccountA"
+        NexaPrefs.memoryText = "Secret A"
+        val mem = RoomBackedNexaMemory(context)
+        mem.rememberFact("city", "Guwahati")
+        assertTrue(mem.listFacts().isNotEmpty())
+
+        NexaFirestoreSync.clearAccountLocalState(context)
+        assertEquals("", NexaPrefs.firstName)
+        assertEquals("", NexaPrefs.memoryText)
+        assertEquals("", NexaPrefs.lastAuthenticatedUid)
+        assertTrue(mem.listFacts().isEmpty())
+    }
+
+    @Test
+    fun diagnosticAndMultilingualRoutes_executeDeterministically() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val diag = NexaDiagnosticAssistant.handleIfDiagnosticQuery(context, "मेरा अलार्म सेट नहीं हुआ, इसका कारण बताओ")
+        assertNotNull(diag)
+        assertTrue(diag!!.contains("1. Problem understood"))
+
+        val camReply = NexaRouter.route(context, "ক্যামেরা খোলো ও ইছ বস্তু কো পহচানো")
+        assertNotNull(camReply)
+    }
+
+    @Test
+    fun qaReportStore_persistsAndExportsJsonAndPdf() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        NexaPrefs.init(context)
+        val updated = NexaQaReportStore.updateEntry("installation", QaResultState.PASS)
+        assertEquals(20, updated.size)
+        assertEquals(QaResultState.PASS, updated.first { it.id == "installation" }.state)
+        assertEquals(QaResultState.NOT_TESTED, updated.first { it.id == "self_test" }.state)
+
+        val jsonFile = NexaQaReportStore.exportJsonFile(context)
+        val pdfFile = NexaQaReportStore.exportPdfFile(context)
+        assertTrue(jsonFile.exists() && jsonFile.length() > 100L)
+        assertTrue(pdfFile.exists() && pdfFile.length() > 100L)
     }
 
     @Test

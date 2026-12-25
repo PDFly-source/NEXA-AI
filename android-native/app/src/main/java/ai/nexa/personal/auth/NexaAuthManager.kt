@@ -328,7 +328,7 @@ object NexaAuthManager {
                 .addOnSuccessListener { res ->
                     val user = res.user
                     refreshAuthState(user)
-                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext) }
+                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext, forceOnSignIn = true) }
                     val email = user?.email.orEmpty()
                     if (cont.isActive) cont.resume(AuthResult.Success(email, user?.isEmailVerified == true))
                 }
@@ -347,7 +347,7 @@ object NexaAuthManager {
                 .addOnSuccessListener { res ->
                     val user = res.user
                     refreshAuthState(user)
-                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext) }
+                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext, forceOnSignIn = true) }
                     val resolvedEmail = user?.email ?: email.trim()
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }
@@ -427,23 +427,26 @@ object NexaAuthManager {
         if (credErr != null && credErr !is androidx.credentials.exceptions.ClearCredentialUnsupportedException) {
             return AuthResult.Error("Failed to clear Google credential session: ${credErr.localizedMessage ?: "unknown error"}")
         }
+        withContext(Dispatchers.IO) {
+            NexaFirestoreSync.clearAccountLocalState(appCtx)
+        }
         testAuthStateOverride = false
-        NexaPrefs.authEmail = ""
-        NexaPrefs.lastCloudSyncAt = 0L
         refreshAuthState(null)
         return AuthResult.Success(email = "", emailVerified = false)
     }
 
     /** Synchronous wrapper for non-UI session invalidation paths. */
     fun signOut(context: Context) {
-        if (isFirebaseConfigured(context)) {
+        val appCtx = context.applicationContext
+        if (isFirebaseConfigured(appCtx)) {
             runCatching { FirebaseAuth.getInstance().signOut() }
         }
         scope.launch {
             runCatching {
-                CredentialManager.create(context.applicationContext)
+                CredentialManager.create(appCtx)
                     .clearCredentialState(ClearCredentialStateRequest())
             }
+            NexaFirestoreSync.clearAccountLocalState(appCtx)
         }
         NexaPrefs.authEmail = ""
         NexaPrefs.lastCloudSyncAt = 0L

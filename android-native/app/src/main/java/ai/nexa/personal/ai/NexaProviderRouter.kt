@@ -30,7 +30,8 @@ object NexaProviderRouter {
         localModelEnabled: Boolean = NexaPrefs.localModelEnabled,
         ollamaEnabled: Boolean = NexaPrefs.ollamaEnabled,
         ollamaUrl: String = NexaPrefs.ollamaBaseUrl,
-        geminiKey: String = NexaPrefs.geminiKey
+        geminiKey: String = NexaPrefs.geminiKey,
+        ollamaReachable: Boolean = true
     ): ProviderStatusSnapshot {
         if (localModelEnabled && localModelInstalled) {
             return ProviderStatusSnapshot(
@@ -41,7 +42,7 @@ object NexaProviderRouter {
                 statusDetail = "Active offline on-device GGUF brain."
             )
         }
-        if (ollamaEnabled && ollamaUrl.isNotBlank()) {
+        if (ollamaEnabled && ollamaUrl.isNotBlank() && ollamaReachable) {
             return ProviderStatusSnapshot(
                 activeTier = ProviderPriorityTier.LOCAL_OLLAMA,
                 providerName = "Local Ollama",
