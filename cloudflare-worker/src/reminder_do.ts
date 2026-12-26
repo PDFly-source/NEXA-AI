@@ -1,4 +1,5 @@
 import { dispatchFcmForUser } from "./fcm.ts";
+import { runDueAutomationsCron } from "./automation.ts";
 import { computeNextTriggerAt, normalizeRecurrence, normalizeReminderKind } from "./reminders.ts";
 import type { Env, ReminderRecord } from "./types.ts";
 
@@ -17,6 +18,7 @@ export interface DoReminderEntry {
 }
 
 const DO_KV_KEY = "nexa_do_reminders_v1";
+const AUTOMATION_MODE_KEY = "nexa_global_automation_scheduler_v1";
 
 /**
  * Canonical Cloudflare Durable Object (`REMINDER_DO`) for NEXA ONE reminders & alarms.
@@ -232,6 +234,17 @@ export class ReminderScheduler {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if (path === "/automation/reschedule" && request.method === "POST") {
+      await this.ctx.storage.put(AUTOMATION_MODE_KEY, true);
+      const next = await this.nextAutomationRunAt();
+      if (next === null) await this.ctx.storage.deleteAlarm();
+      else await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, next));
+      return new Response(JSON.stringify({ ok: true, nextAlarmAt: next }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
+
     if (path === "/state" && request.method === "GET") {
       const items = await this.loadAll();
       const currentAlarm = await this.ctx.storage.getAlarm();
@@ -294,7 +307,22 @@ export class ReminderScheduler {
     });
   }
 
+  private async nextAutomationRunAt(): Promise<number | null> {
+    if (!this.env.NEXA_D1) return null;
+    const row = await this.env.NEXA_D1.prepare(
+      "SELECT MIN(next_run_at) AS next_run_at FROM automations WHERE status = 'enabled' AND deleted_at IS NULL AND next_run_at > 0"
+    ).first<{ next_run_at: number | null }>();
+    return row?.next_run_at && Number.isFinite(Number(row.next_run_at)) ? Number(row.next_run_at) : null;
+  }
+
   async alarm(nowMs = Date.now(), fetchFn?: typeof fetch): Promise<{ fired: number; rescheduled: number }> {
+    if (await this.ctx.storage.get<boolean>(AUTOMATION_MODE_KEY)) {
+      await runDueAutomationsCron(this.env, nowMs);
+      const next = await this.nextAutomationRunAt();
+      if (next === null) await this.ctx.storage.deleteAlarm();
+      else await this.ctx.storage.setAlarm(Math.max(nowMs + 1000, next));
+      return { fired: 0, rescheduled: next === null ? 0 : 1 };
+    }
     const entries = await this.loadAll();
     const due = entries.filter(
       (e) => (e.status === "active" || e.status === "snoozed") && e.triggerAt <= nowMs
