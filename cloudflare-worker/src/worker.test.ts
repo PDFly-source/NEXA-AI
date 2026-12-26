@@ -94,6 +94,13 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
         if (normSql.includes("SELECT attempts, max_attempts FROM scheduled_tasks WHERE id = ? AND uid = ?")) {
           return { results: tables.scheduled_tasks.filter((r) => r.id === args[0] && r.uid === args[1]) as T[] };
         }
+        if (normSql.includes("FROM notification_jobs WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'accepted'")) {
+          return {
+            results: tables.notification_jobs.filter(
+              (r) => r.uid === args[0] && r.device_id === args[1] && r.idempotency_key === args[2] && r.status === "accepted"
+            ) as T[],
+          };
+        }
         if (normSql.includes("FROM reminders WHERE uid = ? AND idempotency_key = ?")) {
           return { results: tables.reminders.filter((r) => r.uid === args[0] && r.idempotency_key === args[1]) as T[] };
         }
@@ -315,7 +322,15 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           return { meta: { changes } };
         }
         if (normSql.startsWith("INSERT INTO notification_jobs")) {
-          tables.notification_jobs.push({ id: args[0], uid: args[1], status: "failed" });
+          const accepted = normSql.includes("'accepted'");
+          const idempotency_key = accepted ? args[7] : args[8];
+          tables.notification_jobs.push({
+            id: args[0],
+            uid: args[1],
+            device_id: args[2],
+            status: accepted ? "accepted" : "failed",
+            idempotency_key,
+          });
           return { meta: { changes: 1 } };
         }
         if (normSql.startsWith("INSERT INTO notification_history")) {
@@ -1368,4 +1383,87 @@ test("global automation DO alarm reschedules cleanly after transient D1/Queue fa
   assert.equal(res.fired, 1);
   assert.equal(res.rescheduled, 1);
   assert.ok((doMock.getAlarmAt("nexa-global-automation-scheduler") ?? 0) > tFail + 60_000);
+});
+
+test("FCM idempotencyKey prevents duplicate external FCM notifications on post-send failure and retry", async () => {
+  const saKp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", saKp.privateKey)).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----`;
+
+  const now = Date.now();
+  const baseD1 = createMockD1({
+    device_tokens: [
+      { id: "dt-idem", uid: "uidFcmIdem", device_id: "dev-1", fcm_token: "tok-idem-1", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now },
+    ],
+    scheduled_tasks: [
+      { id: "task-post-fail", uid: "uidFcmIdem", automation_id: "a1", task_type: "execute_automation", payload_json: '{"title":"Idempotent Alert"}', status: "pending", scheduled_for: now, attempts: 0, max_attempts: 3, last_error: "", idempotency_key: "k-post-fail", created_at: now, updated_at: now },
+    ],
+  });
+
+  // Simulate D1 failing on UPDATE scheduled_tasks SET status = 'succeeded' during attempt 1
+  // AFTER dispatchFcmForUser already sent the external FCM request.
+  let failSucceededUpdate = true;
+  const wrappedD1 = {
+    prepare: (sql: string) => {
+      if (failSucceededUpdate && sql.includes("UPDATE scheduled_tasks SET status = 'succeeded'")) {
+        return {
+          bind: () => ({
+            run: async () => { throw new Error("Post-FCM D1 write timeout"); },
+          }),
+        };
+      }
+      return baseD1.prepare(sql);
+    },
+  } as unknown as D1Database;
+
+  const env: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+    MIN_APP_VERSION: "1.1.0",
+    CONFIGURATION_VERSION: "1",
+    NEXA_D1: wrappedD1,
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+  };
+
+  let externalFcmCalls = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const u = typeof input === "string" ? input : input.toString();
+    if (u.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "tok" }), { status: 200 });
+    if (u.includes("fcm.googleapis.com")) {
+      externalFcmCalls++;
+      return new Response(JSON.stringify({ name: "msg-idem-1" }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    let retried = 0;
+    let acked = 0;
+    const msg = {
+      body: { jobType: "execute_automation", uid: "uidFcmIdem", resourceId: "task-post-fail" },
+      ack: () => { acked++; },
+      retry: () => { retried++; },
+    };
+
+    // Attempt 1: FCM succeeds, then D1 status='succeeded' update fails -> task marked failed & retried
+    await worker.queue({ messages: [msg] } as unknown as MessageBatch<never>, env);
+    assert.equal(externalFcmCalls, 1);
+    assert.equal(retried, 1);
+    assert.equal(acked, 0);
+    assert.equal(baseD1._tables.scheduled_tasks[0].status, "failed");
+
+    // Attempt 2: D1 recovers -> queue retries, FCM idempotencyKey suppresses duplicate external send!
+    failSucceededUpdate = false;
+    await worker.queue({ messages: [msg] } as unknown as MessageBatch<never>, env);
+    assert.equal(externalFcmCalls, 1); // Still 1: zero duplicate FCM notifications!
+    assert.equal(acked, 1);
+    assert.equal(baseD1._tables.scheduled_tasks[0].status, "succeeded");
+    assert.equal(baseD1._tables.task_execution_logs.length, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
