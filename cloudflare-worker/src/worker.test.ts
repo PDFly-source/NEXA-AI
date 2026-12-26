@@ -1513,13 +1513,13 @@ test("FCM idempotencyKey prevents duplicate external FCM notifications on post-s
   }
 });
 
-test("FCM durable claim suppresses concurrent duplicate sends and preserves accepted state after secondary D1 failure", async () => {
+test("FCM durable claim suppresses concurrent duplicate sends", async () => {
   const saKp = await crypto.subtle.generateKey(
     { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
     true, ["sign", "verify"]
   );
   const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", saKp.privateKey)).toString("base64");
-  const pem = `-----BEGIN PRIVATE KEY-----\\n${pkcs8}\\n-----END PRIVATE KEY-----`;
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----`;
   const now = Date.now();
   const baseD1 = createMockD1({
     device_tokens: [{ id: "dt-claim", uid: "uidClaim", device_id: "dev-claim", fcm_token: "tok-claim", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
