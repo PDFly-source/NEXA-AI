@@ -1,0 +1,71 @@
+name: NEXA Cloudflare Worker Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Type DEPLOY to deploy the canonical nexa-push-reminder Worker"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexa-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_production == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cloudflare-worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: "3cc2a37439a83174231f9d3f617db711"
+    steps:
+      - name: Checkout audited Worker source
+        uses: actions/checkout@v4
+        with:
+          ref: feat/sqlcipher-room3-keystore-20261224
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Worker dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Verify Worker source
+        run: |
+          set -euo pipefail
+          npm run typecheck
+          npm run test
+
+      - name: Require Cloudflare deploy credential
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::Missing GitHub Actions secret CLOUDFLARE_API_TOKEN. Add it in repository Settings > Secrets and variables > Actions. Never paste it into chat."
+            exit 1
+          fi
+
+      - name: Validate production bundle and configuration
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/nexa-worker-dry-run"
+
+      - name: Deploy canonical single Worker
+        run: npx wrangler deploy
+
+      - name: Verify live health and CORS preflight
+        run: |
+          set -euo pipefail
+          BASE="https://nexa-push-reminder.sbn50088.workers.dev"
+          curl --fail --silent --show-error "$BASE/health" | tee "$RUNNER_TEMP/nexa-health.json"
+          grep -q '"version":"1.1.4"' "$RUNNER_TEMP/nexa-health.json"
+          STATUS=$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS "$BASE/api/v1/assistant/reminders" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type')
+          test "$STATUS" = "204"
+          echo "Worker health and CORS preflight verified (HTTP $STATUS)"
