@@ -18,7 +18,7 @@ import {
   sha256Hex,
   verifyFirebaseIdToken,
 } from "./auth.ts";
-import { computeNextAutomationRun, createAutomation, listAutomations, runDueAutomationsCron, setAutomationStatus } from "./automation.ts";
+import { computeNextAutomationRun, createAutomation, listAutomations, setAutomationStatus } from "./automation.ts";
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { dispatchFcmForUser } from "./fcm.ts";
 import { ReminderScheduler } from "./reminder_do.ts";
@@ -51,6 +51,12 @@ async function forwardToReminderDo(
   return (await resp.json().catch(() => null)) as Record<string, unknown> | null;
 }
 
+async function rescheduleGlobalAutomation(env: Env): Promise<void> {
+  if (!env.REMINDER_DO) return;
+  const stub = env.REMINDER_DO.get(env.REMINDER_DO.idFromName("nexa-global-automation-scheduler"));
+  await stub.fetch("https://automation-do.internal/automation/reschedule", { method: "POST" });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -61,14 +67,6 @@ export default {
       return await handleRequest(request, env);
     } catch {
       return jsonResponse({ error: "Internal server error" }, 500);
-    }
-  },
-
-  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
-    await runDueAutomationsCron(env, Date.now());
-    if (env.NEXA_D1) {
-      const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
-      await env.NEXA_D1.prepare("DELETE FROM fcm_tokens WHERE updated_at < ?").bind(cutoff).run();
     }
   },
 
@@ -221,6 +219,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         const body = await readBoundedJson(request);
         if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
         const created = await createAutomation(env, user.sub, body);
+        await rescheduleGlobalAutomation(env);
         return jsonResponse({ ok: true, uid: user.sub, ...created });
       }
     }
@@ -228,6 +227,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (autoActionMatch && request.method === "POST") {
       const [, autoId, action] = autoActionMatch;
       const ok = await setAutomationStatus(env, user.sub, decodeURIComponent(autoId), action === "pause" ? "paused" : "enabled");
+      await rescheduleGlobalAutomation(env);
       return jsonResponse({ ok, id: autoId, status: action === "pause" ? "paused" : "enabled" });
     }
     const autoItemMatch = path.match(/^\/api\/v1\/assistant\/automations\/([^/]+)$/);
@@ -238,6 +238,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
         if (env.NEXA_D1 && body.status) {
           await setAutomationStatus(env, user.sub, autoId, String(body.status) as "enabled" | "disabled" | "paused");
+          await rescheduleGlobalAutomation(env);
         }
         return jsonResponse({ ok: true, id: autoId });
       }
@@ -246,6 +247,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           await env.NEXA_D1.prepare("UPDATE automations SET deleted_at = ?, updated_at = ? WHERE id = ? AND uid = ?")
             .bind(Date.now(), Date.now(), autoId, user.sub)
             .run();
+          await rescheduleGlobalAutomation(env);
         }
         return jsonResponse({ ok: true, id: autoId });
       }
@@ -547,6 +549,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         const body = await readBoundedJson(request);
         if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
         const created = await createAutomation(env, user.sub, body);
+        await rescheduleGlobalAutomation(env);
         return jsonResponse({ ok: true, uid: user.sub, ...created });
       }
     }
