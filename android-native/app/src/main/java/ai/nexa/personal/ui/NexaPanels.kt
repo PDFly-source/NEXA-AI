@@ -3164,7 +3164,7 @@ internal fun ProfileSettingsScreen(
                     onValueChange = { qaWorkerUrl = it.take(256) },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Cloudflare Worker HTTPS URL") },
-                    placeholder = { Text("https://nexa-one-worker.<subdomain>.workers.dev") },
+                    placeholder = { Text("https://nexa-push-reminder.sbn50088.workers.dev") },
                     singleLine = true
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

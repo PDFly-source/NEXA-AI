@@ -99,11 +99,15 @@ object NexaCloudClient {
         recurrence: String,
         timezone: String
     ): JSONObject = JSONObject().apply {
+        val canonicalKind = if (kind.trim().equals("ALARM", ignoreCase = true)) "ALARM" else "REMINDER"
+        val canonicalRecurrence = recurrence.trim().uppercase().let {
+            if (it in setOf("NONE", "DAILY", "WEEKDAYS", "WEEKLY", "MONTHLY")) it else "NONE"
+        }
         put("id", id)
         put("title", title.take(160))
-        put("kind", kind)
+        put("kind", canonicalKind)
         put("triggerAtMillis", triggerAtMillis)
-        put("recurrence", recurrence)
+        put("recurrence", canonicalRecurrence)
         put("timezone", timezone)
         put("idempotencyKey", "rem:$id:$triggerAtMillis")
     }
@@ -111,6 +115,23 @@ object NexaCloudClient {
     suspend fun cancelReminderInCloud(context: Context, id: String): CloudApiResult {
         val body = buildCancelReminderPayload(id)
         return postWithRetry(context, "/api/v1/assistant/reminders/$id/cancel", body, queueOnFailure = true)
+    }
+
+    suspend fun snoozeReminderInCloud(context: Context, id: String, minutes: Int = 10): CloudApiResult {
+        val body = JSONObject().apply {
+            put("id", id)
+            put("minutes", minutes.coerceIn(1, 120))
+            put("idempotencyKey", "snooze:$id:${System.currentTimeMillis() / 60_000}")
+        }
+        return postWithRetry(context, "/api/v1/assistant/reminders/$id/snooze", body, queueOnFailure = true)
+    }
+
+    suspend fun completeReminderInCloud(context: Context, id: String): CloudApiResult {
+        val body = JSONObject().apply {
+            put("id", id)
+            put("idempotencyKey", "complete:$id")
+        }
+        return postWithRetry(context, "/api/v1/assistant/reminders/$id/complete", body, queueOnFailure = true)
     }
 
     internal fun buildCancelReminderPayload(id: String): JSONObject = JSONObject().apply {
@@ -180,6 +201,17 @@ object NexaCloudClient {
     internal fun enqueueOfflineAction(context: Context, path: String, body: JSONObject) {
         val prefs = context.getSharedPreferences("nexa_cloud_sync", Context.MODE_PRIVATE)
         val arr = runCatching { JSONArray(prefs.getString(PREF_OFFLINE_QUEUE, "") ?: "[]") }.getOrDefault(JSONArray())
+        val idemKey = body.optString("idempotencyKey")
+        if (idemKey.isNotBlank()) {
+            for (i in 0 until arr.length()) {
+                val existing = arr.optJSONObject(i) ?: continue
+                if (existing.optString("path") == path &&
+                    existing.optJSONObject("body")?.optString("idempotencyKey") == idemKey
+                ) {
+                    return
+                }
+            }
+        }
         val entry = JSONObject().put("path", path).put("body", body).put("queuedAt", System.currentTimeMillis())
         arr.put(entry)
         prefs.edit().putString(PREF_OFFLINE_QUEUE, arr.toString()).apply()

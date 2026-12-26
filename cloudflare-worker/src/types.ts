@@ -2,6 +2,7 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   MIN_APP_VERSION: string;
   CONFIGURATION_VERSION: string;
+  REMINDER_DO?: DurableObjectNamespace;
   NEXA_D1?: D1Database;
   NEXA_KV?: KVNamespace;
   NEXA_TASK_QUEUE?: Queue<QueuedTaskMessage>;

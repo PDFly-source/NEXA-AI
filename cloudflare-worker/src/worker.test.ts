@@ -4,7 +4,8 @@ import { verifyFirebaseIdTokenWithKeys } from "./auth.ts";
 import { computeNextAutomationRun, createAutomation, runDueAutomationsCron, setAutomationStatus } from "./automation.ts";
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { buildFcmV1Payload, dispatchFcmForUser, isCategoryAllowedByPrefs } from "./fcm.ts";
-import { cancelReminder, completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import { cancelReminder, completeReminder, computeNextTriggerAt, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import { ReminderScheduler } from "./reminder_do.ts";
 import worker from "./index.ts";
 import type { Env } from "./types.ts";
 
@@ -334,4 +335,349 @@ test("HTTP router handles POST success, invalid payload (400), duplicate idempot
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+function createMockDurableObjectNamespace(envRef: { current: Env }): {
+  ns: DurableObjectNamespace;
+  getAlarmAt: (uid: string) => number | null;
+  getInstance: (uid: string) => ReminderScheduler;
+  restartInstance: (uid: string) => ReminderScheduler;
+} {
+  const states = new Map<string, { kv: Map<string, unknown>; alarm: number | null; instance: ReminderScheduler }>();
+
+  const makeState = (name: string) => {
+    const kv = new Map<string, unknown>();
+    let alarm: number | null = null;
+    const state = {
+      id: { toString: () => `do:${name}` },
+      storage: {
+        get: async <T>(k: string) => kv.get(k) as T | undefined,
+        put: async (k: string, v: unknown) => {
+          kv.set(k, v);
+        },
+        setAlarm: async (ts: number | Date) => {
+          alarm = typeof ts === "number" ? ts : ts.getTime();
+        },
+        getAlarm: async () => alarm,
+        deleteAlarm: async () => {
+          alarm = null;
+        },
+      },
+    } as unknown as DurableObjectState;
+    return {
+      kv,
+      get alarm() {
+        return alarm;
+      },
+      state,
+    };
+  };
+
+  const getOrCreate = (name: string) => {
+    let entry = states.get(name);
+    if (!entry) {
+      const raw = makeState(name);
+      const instance = new ReminderScheduler(raw.state, envRef.current);
+      entry = {
+        kv: raw.kv,
+        get alarm() {
+          return raw.alarm;
+        },
+        instance,
+      };
+      // Store raw.state on entry via closure
+      (entry as unknown as { rawState: DurableObjectState; rawHolder: typeof raw }).rawState = raw.state;
+      (entry as unknown as { rawHolder: typeof raw }).rawHolder = raw;
+      states.set(name, entry);
+    }
+    return entry;
+  };
+
+  const ns = {
+    idFromName: (name: string) => ({ toString: () => name } as DurableObjectId),
+    get: (id: DurableObjectId) => {
+      const entry = getOrCreate(id.toString());
+      return {
+        fetch: (reqOrUrl: Request | string, init?: RequestInit) => {
+          const req = typeof reqOrUrl === "string" ? new Request(reqOrUrl, init) : reqOrUrl;
+          return entry.instance.fetch(req);
+        },
+      } as unknown as DurableObjectStub;
+    },
+  } as unknown as DurableObjectNamespace;
+
+  return {
+    ns,
+    getAlarmAt: (uid: string) => {
+      const e = getOrCreate(uid) as unknown as { rawHolder: { alarm: number | null } };
+      return e.rawHolder.alarm;
+    },
+    getInstance: (uid: string) => getOrCreate(uid).instance,
+    restartInstance: (uid: string) => {
+      const entry = getOrCreate(uid) as unknown as { instance: ReminderScheduler; rawState: DurableObjectState };
+      entry.instance = new ReminderScheduler(entry.rawState, envRef.current);
+      return entry.instance;
+    },
+  };
+}
+
+test("canonical health, CORS preflight, and REMINDER_DO scheduling/alarm/FCM/recurrence/restart recovery", async () => {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pubJwk = (await crypto.subtle.exportKey("jwk", kp.publicKey)) as JsonWebKey & { kid?: string };
+  pubJwk.kid = "kid-do-1";
+  const nowSec = Math.floor(Date.now() / 1000);
+  const headerB64 = Buffer.from(JSON.stringify({ alg: "RS256", kid: "kid-do-1" })).toString("base64url");
+  const unsigned = `${headerB64}.${Buffer.from(
+    JSON.stringify({
+      sub: "uidDoUser",
+      aud: "nexa-ai-c0954",
+      iss: "https://securetoken.google.com/nexa-ai-c0954",
+      exp: nowSec + 3600,
+      iat: nowSec,
+    })
+  ).toString("base64url")}`;
+  const sig = Buffer.from(
+    await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, new TextEncoder().encode(unsigned))
+  ).toString("base64url");
+  const jwt = `${unsigned}.${sig}`;
+
+  // Also generate a real RSA private key for mock Service Account OAuth assertion
+  const saKp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", saKp.privateKey)).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----`;
+
+  const envRef: { current: Env } = {
+    current: {
+      FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+      MIN_APP_VERSION: "1.1.0",
+      CONFIGURATION_VERSION: "1",
+      NEXA_D1: createMockD1(),
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+        client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com",
+        private_key: pem,
+      }),
+    },
+  };
+  const doMock = createMockDurableObjectNamespace(envRef);
+  envRef.current.REMINDER_DO = doMock.ns;
+
+  let fcmSendCount = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr.includes("jwk")) {
+      return new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200 });
+    }
+    if (urlStr.includes("oauth2.googleapis.com/token")) {
+      return new Response(JSON.stringify({ access_token: "mock-fcm-oauth-token" }), { status: 200 });
+    }
+    if (urlStr.includes("fcm.googleapis.com/v1/projects/nexa-ai-c0954/messages:send")) {
+      fcmSendCount++;
+      return new Response(JSON.stringify({ name: "projects/nexa-ai-c0954/messages/m-do-1" }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    // 1. Canonical health & OPTIONS preflight
+    const optRes = await worker.fetch(new Request("https://nexa-push-reminder.sbn50088.workers.dev/health", { method: "OPTIONS" }), envRef.current);
+    assert.equal(optRes.status, 204);
+    assert.equal(optRes.headers.get("Access-Control-Allow-Origin"), "*");
+    assert.ok(optRes.headers.get("Access-Control-Allow-Methods")?.includes("POST"));
+    assert.ok(optRes.headers.get("Access-Control-Allow-Headers")?.includes("X-Idempotency-Key"));
+
+    const h1 = await worker.fetch(new Request("https://nexa-push-reminder.sbn50088.workers.dev/health"), envRef.current);
+    const h1Json = (await h1.json()) as { ok: boolean; status: string; service: string; reminderDoBound: boolean; credentialsConfigured: boolean };
+    assert.equal(h1Json.ok, true);
+    assert.equal(h1Json.status, "ok");
+    assert.equal(h1Json.service, "nexa-push-reminder");
+    assert.equal(h1Json.reminderDoBound, true);
+    assert.equal(h1Json.credentialsConfigured, true);
+
+    const h2 = await worker.fetch(new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/health"), envRef.current);
+    assert.equal(h2.status, 200);
+
+    const authHeaders = { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" };
+
+    // Register device so DO alarm can deliver FCM
+    await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/devices/register", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ deviceId: "Infinix-X6857B", fcmToken: "fcm-do-tok-1" }),
+      }),
+      envRef.current
+    );
+
+    // 2. Schedule a recurring DAILY alarm + verify REMINDER_DO alarm is set
+    const trigger1 = Date.now() + 60_000;
+    const schedRes = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/reminders", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          id: "rem-do-daily",
+          title: "Morning Alarm",
+          kind: "alarm",
+          triggerAtMillis: trigger1,
+          recurrence: "daily",
+          timezone: "Asia/Kolkata",
+          idempotencyKey: "rem:rem-do-daily:1",
+        }),
+      }),
+      envRef.current
+    );
+    assert.equal(schedRes.status, 200);
+    const schedJson = (await schedRes.json()) as { scheduledInDo: boolean; kind: string; recurrence: string; nextAlarmAt: number };
+    assert.equal(schedJson.scheduledInDo, true);
+    assert.equal(schedJson.kind, "ALARM");
+    assert.equal(schedJson.recurrence, "DAILY");
+    assert.equal(doMock.getAlarmAt("uidDoUser"), trigger1);
+
+    // 3. Simulate Worker restart before alarm fires; state & alarm must survive
+    const restartedDo = doMock.restartInstance("uidDoUser");
+    const stateResp = await restartedDo.fetch(new Request("https://reminder-do.internal/state"));
+    const stateJson = (await stateResp.json()) as { items: Array<{ id: string; status: string }> };
+    assert.equal(stateJson.items.length, 1);
+    assert.equal(stateJson.items[0].id, "rem-do-daily");
+
+    // 4. Fire DO alarm -> dispatches FCM & reschedules next daily occurrence
+    const fire1 = await restartedDo.alarm(trigger1 + 500, globalThis.fetch);
+    assert.equal(fire1.fired, 1);
+    assert.equal(fire1.rescheduled, 1);
+    assert.equal(fcmSendCount, 1);
+    const nextTrigger = doMock.getAlarmAt("uidDoUser");
+    assert.ok(nextTrigger !== null && nextTrigger > trigger1);
+
+    // 5. Duplicate alarm invocation at same timestamp does not re-fire
+    const fireDup = await restartedDo.alarm(trigger1 + 600, globalThis.fetch);
+    assert.equal(fireDup.fired, 0);
+    assert.equal(fcmSendCount, 1);
+
+    // 6. PATCH reminder update + invalid triggerAtMillis -> 400
+    const badTrigger = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/reminders", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ id: "bad", triggerAtMillis: -5 }),
+      }),
+      envRef.current
+    );
+    assert.equal(badTrigger.status, 400);
+
+    const patchRes = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/reminders/rem-do-daily", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({ title: "Updated Morning Alarm", kind: "ALARM", triggerAtMillis: trigger1 + 120_000, recurrence: "WEEKLY" }),
+      }),
+      envRef.current
+    );
+    assert.equal(patchRes.status, 200);
+    assert.equal(doMock.getAlarmAt("uidDoUser"), trigger1 + 120_000);
+
+    // 7. Cancel reminder clears DO alarm
+    const cancelRes = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/reminders/rem-do-daily/cancel", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ id: "rem-do-daily" }),
+      }),
+      envRef.current
+    );
+    assert.equal(cancelRes.status, 200);
+    assert.equal(doMock.getAlarmAt("uidDoUser"), null);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("timezone-aware recurrence handles DST transitions and WEEKDAYS/MONTHLY correctly", () => {
+  // America/New_York spring-forward: 2026-03-08 02:00 jumps to 03:00; 09:00 local must stay 09:00 local
+  const beforeDst = Date.parse("2026-03-07T14:00:00Z"); // 09:00 EST (-05:00)
+  const nextDaily = computeNextTriggerAt(beforeDst, "DAILY", "America/New_York", beforeDst);
+  assert.ok(nextDaily !== null);
+  // 2026-03-08 09:00 EDT (-04:00) = 13:00Z (23 hours later, preserving 09:00 wall clock)
+  assert.equal(nextDaily, Date.parse("2026-03-08T13:00:00Z"));
+
+  // Friday 2026-12-25 -> WEEKDAYS jumps to Monday 2026-12-28
+  const friday = Date.parse("2026-12-25T03:30:00Z"); // 09:00 IST
+  const nextWeekday = computeNextTriggerAt(friday, "WEEKDAYS", "Asia/Kolkata", friday);
+  assert.equal(nextWeekday, Date.parse("2026-12-28T03:30:00Z"));
+
+  // Jan 31 -> MONTHLY clamps to Feb 28 in 2026
+  const jan31 = Date.parse("2026-01-31T03:30:00Z");
+  const nextMonth = computeNextTriggerAt(jan31, "MONTHLY", "Asia/Kolkata", jan31);
+  assert.equal(nextMonth, Date.parse("2026-02-28T03:30:00Z"));
+});
+
+test("worker queue handler retries on failure and acks on success", async () => {
+  let acked = 0;
+  let retried = 0;
+  const envFail: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+    MIN_APP_VERSION: "1.1.0",
+    CONFIGURATION_VERSION: "1",
+    NEXA_D1: {
+      prepare: () => ({
+        bind: () => ({
+          run: async () => {
+            throw new Error("D1 transient error");
+          },
+          all: async () => ({ results: [] }),
+          first: async () => null,
+        }),
+      }),
+    } as unknown as D1Database,
+  };
+  await worker.queue(
+    {
+      messages: [
+        {
+          body: { jobType: "execute_automation", uid: "u1", resourceId: "t1" },
+          ack: () => {
+            acked++;
+          },
+          retry: () => {
+            retried++;
+          },
+        },
+      ],
+    } as unknown as MessageBatch<never>,
+    envFail
+  );
+  assert.equal(retried, 1);
+  assert.equal(acked, 0);
+
+  const envOk: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+    MIN_APP_VERSION: "1.1.0",
+    CONFIGURATION_VERSION: "1",
+    NEXA_D1: createMockD1(),
+  };
+  await worker.queue(
+    {
+      messages: [
+        {
+          body: { jobType: "execute_automation", uid: "u1", resourceId: "t1" },
+          ack: () => {
+            acked++;
+          },
+          retry: () => {
+            retried++;
+          },
+        },
+      ],
+    } as unknown as MessageBatch<never>,
+    envOk
+  );
+  assert.equal(acked, 1);
 });

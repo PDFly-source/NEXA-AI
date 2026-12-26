@@ -7,6 +7,7 @@ export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type, If-None-Match, X-Idempotency-Key",
+  "Access-Control-Max-Age": "86400",
 };
 
 let cachedJwks: { keys: JsonWebKey[]; fetchedAt: number } | null = null;
@@ -83,8 +84,13 @@ export async function verifyFirebaseIdTokenWithKeys(
       return null;
     }
 
-    const keys = await keysProvider();
-    const jwk = keys.find((k) => (k as { kid?: string }).kid === headerJson.kid);
+    let keys = await keysProvider();
+    let jwk = keys.find((k) => (k as { kid?: string }).kid === headerJson.kid);
+    if (!jwk && keysProvider === getFirebaseJwks) {
+      cachedJwks = null;
+      keys = await getFirebaseJwks();
+      jwk = keys.find((k) => (k as { kid?: string }).kid === headerJson.kid);
+    }
     if (!jwk) return null;
 
     const cryptoKey = await crypto.subtle.importKey(

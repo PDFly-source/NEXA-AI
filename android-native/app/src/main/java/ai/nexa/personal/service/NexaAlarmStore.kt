@@ -241,9 +241,9 @@ object NexaAlarmEngine {
                         context = context,
                         id = deduplicated.id,
                         title = deduplicated.title,
-                        kind = deduplicated.kind.name.lowercase(),
+                        kind = deduplicated.kind.name,
                         triggerAtMillis = deduplicated.triggerAtMillis,
-                        recurrence = deduplicated.recurrence.name.lowercase()
+                        recurrence = deduplicated.recurrence.name
                     )
                 }
             }

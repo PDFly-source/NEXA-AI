@@ -1,11 +1,19 @@
-name = "nexa-one-worker"
+name = "nexa-push-reminder"
 main = "src/index.ts"
 compatibility_date = "2026-04-01"
 
 [vars]
 FIREBASE_PROJECT_ID = "nexa-ai-c0954"
 MIN_APP_VERSION = "1.1.0"
-CONFIGURATION_VERSION = "2026.12.25-v1.1.4"
+CONFIGURATION_VERSION = "2026.12.26-v1.1.4"
+
+[[durable_objects.bindings]]
+name = "REMINDER_DO"
+class_name = "ReminderScheduler"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ReminderScheduler"]
 
 [[d1_databases]]
 binding = "NEXA_D1"

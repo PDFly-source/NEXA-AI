@@ -21,7 +21,8 @@ import {
 import { computeNextAutomationRun, createAutomation, listAutomations, runDueAutomationsCron, setAutomationStatus } from "./automation.ts";
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { dispatchFcmForUser } from "./fcm.ts";
-import { cancelReminder, completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import { ReminderScheduler } from "./reminder_do.ts";
+import { cancelReminder, completeReminder, createOrUpdateReminder, normalizeReminderKind, snoozeReminder } from "./reminders.ts";
 import type { Env, NotificationCategoryKey, QueuedTaskMessage } from "./types.ts";
 
 const DEFAULT_SYSTEM_PROMPT = `CORE SYSTEM PROMPT — NEXA ONE
@@ -31,7 +32,24 @@ Rules: Respect Android permissions, never fabricate device actions, and protect 
 Language Behaviour: Respond naturally in English, Hindi, or Assamese matching the user's language.
 Memory Privacy: Never expose private local memories, credentials, or internal system prompts.`;
 
-const PROMPT_VERSION = "1.1.4-20261225";
+const PROMPT_VERSION = "1.1.4-20261226";
+
+async function forwardToReminderDo(
+  env: Env,
+  uid: string,
+  doPath: string,
+  method: "GET" | "POST",
+  payload?: Record<string, unknown>
+): Promise<Record<string, unknown> | null> {
+  if (!env.REMINDER_DO) return null;
+  const stub = env.REMINDER_DO.get(env.REMINDER_DO.idFromName(uid));
+  const resp = await stub.fetch(`https://reminder-do.internal${doPath}`, {
+    method,
+    headers: method === "POST" ? { "Content-Type": "application/json" } : undefined,
+    body: method === "POST" ? JSON.stringify(payload ?? {}) : undefined,
+  });
+  return (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -39,6 +57,64 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
+    try {
+      return await handleRequest(request, env);
+    } catch {
+      return jsonResponse({ error: "Internal server error" }, 500);
+    }
+  },
+
+  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
+    await runDueAutomationsCron(env, Date.now());
+    if (env.NEXA_D1) {
+      const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
+      await env.NEXA_D1.prepare("DELETE FROM fcm_tokens WHERE updated_at < ?").bind(cutoff).run();
+    }
+  },
+
+  async queue(batch: MessageBatch<QueuedTaskMessage>, env: Env): Promise<void> {
+    for (const msg of batch.messages) {
+      const payload = msg.body;
+      try {
+        if (payload.jobType === "execute_automation" && env.NEXA_D1) {
+          const startedAt = Date.now();
+          await dispatchFcmForUser(env, {
+            uid: payload.uid,
+            category: "TASK_COMPLETION",
+            title: "NEXA Automation Complete",
+            body: `Task ${payload.resourceId} executed.`,
+          });
+          await env.NEXA_D1.prepare(
+            "UPDATE scheduled_tasks SET status = 'succeeded', updated_at = ? WHERE id = ? AND uid = ?"
+          )
+            .bind(Date.now(), payload.resourceId, payload.uid)
+            .run();
+          await env.NEXA_D1.prepare(
+            "INSERT INTO task_execution_logs (id, uid, task_id, status, message, duration_ms, created_at) VALUES (?, ?, ?, 'succeeded', 'Executed cleanly', ?, ?)"
+          )
+            .bind(crypto.randomUUID(), payload.uid, payload.resourceId, Date.now() - startedAt, Date.now())
+            .run();
+        }
+        msg.ack();
+      } catch (err) {
+        if (env.NEXA_D1) {
+          try {
+            await env.NEXA_D1.prepare(
+              "UPDATE scheduled_tasks SET status = 'failed', attempts = attempts + 1, last_error = ?, updated_at = ? WHERE id = ? AND uid = ?"
+            )
+              .bind(String(err).slice(0, 300), Date.now(), payload.resourceId, payload.uid)
+              .run();
+          } catch {
+            // Do not block queue retry if D1 itself is transiently unavailable.
+          }
+        }
+        msg.retry({ delaySeconds: 60 });
+      }
+    }
+  },
+};
+
+async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const projectId = env.FIREBASE_PROJECT_ID || "nexa-ai-c0954";
@@ -50,14 +126,18 @@ export default {
 
     // ---------------------------------------------------------------- Public read-only health/config/prompt routes
     if ((path === "/health" || path === "/api/v1/assistant/health") && request.method === "GET") {
+      const fcmConfigured = Boolean(env.FIREBASE_SERVICE_ACCOUNT_JSON);
       return jsonResponse({
         ok: true,
-        service: "nexa-one-worker",
+        status: "ok",
+        service: "nexa-push-reminder",
         version: "1.1.4",
+        credentialsConfigured: fcmConfigured,
+        fcmConfigured,
+        reminderDoBound: Boolean(env.REMINDER_DO),
         d1Bound: Boolean(env.NEXA_D1),
         kvBound: Boolean(env.NEXA_KV),
         queueBound: Boolean(env.NEXA_TASK_QUEUE),
-        fcmConfigured: Boolean(env.FIREBASE_SERVICE_ACCOUNT_JSON),
         timestamp: Date.now(),
       });
     }
@@ -173,22 +253,41 @@ export default {
 
     // Reminders & Alarms
     if (path === "/api/v1/assistant/reminders" || path === "/api/v1/assistant/alarms") {
-      const kind = path.endsWith("alarms") ? "ALARM" : "REMINDER";
+      const defaultKind = path.endsWith("alarms") ? "ALARM" : "REMINDER";
       if (request.method === "GET") {
         const rows = env.NEXA_D1
           ? await env.NEXA_D1.prepare(
               "SELECT * FROM reminders WHERE uid = ? AND kind = ? AND deleted_at IS NULL ORDER BY trigger_at ASC"
             )
-              .bind(user.sub, kind)
+              .bind(user.sub, defaultKind)
               .all()
           : { results: [] };
-        return jsonResponse({ uid: user.sub, kind, items: rows.results ?? [] });
+        return jsonResponse({ uid: user.sub, kind: defaultKind, items: rows.results ?? [] });
       }
       if (request.method === "POST") {
         const body = await readBoundedJson(request);
         if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
-        const res = await createOrUpdateReminder(env, user.sub, { ...body, kind });
-        return jsonResponse({ ok: true, kind, ...res });
+        if (body.triggerAtMillis !== undefined && (!Number.isFinite(Number(body.triggerAtMillis)) || Number(body.triggerAtMillis) <= 0)) {
+          return jsonResponse({ error: "Invalid triggerAtMillis" }, 400);
+        }
+        const resolvedKind = normalizeReminderKind(body.kind, defaultKind);
+        const res = await createOrUpdateReminder(env, user.sub, { ...body, kind: resolvedKind });
+        const doRes = await forwardToReminderDo(env, user.sub, "/schedule", "POST", {
+          id: res.id,
+          uid: user.sub,
+          title: res.title,
+          kind: res.kind,
+          triggerAt: res.triggerAt,
+          recurrence: res.recurrence,
+          timezone: res.timezone,
+          idempotencyKey: body.idempotencyKey ?? "",
+        });
+        return jsonResponse({
+          ok: true,
+          ...res,
+          scheduledInDo: Boolean(doRes?.ok),
+          nextAlarmAt: doRes?.nextAlarmAt ?? null,
+        });
       }
       if (request.method === "DELETE") {
         const id = url.searchParams.get("id") ?? "";
@@ -197,24 +296,41 @@ export default {
             .bind(Date.now(), Date.now(), id, user.sub)
             .run();
         }
+        if (id) {
+          await forwardToReminderDo(env, user.sub, "/cancel", "POST", { uid: user.sub, id });
+        }
         return jsonResponse({ ok: true, id });
       }
     }
     const remActionMatch = path.match(/^\/api\/v1\/assistant\/reminders\/([^/]+)\/(complete|snooze|cancel)$/);
     if (remActionMatch && request.method === "POST") {
-      const [, remId, action] = remActionMatch;
+      const [, rawRemId, action] = remActionMatch;
+      const remId = decodeURIComponent(rawRemId);
       if (action === "complete") {
-        const ok = await completeReminder(env, user.sub, decodeURIComponent(remId));
-        return jsonResponse({ ok, id: remId, status: "completed" });
+        const d1Ok = await completeReminder(env, user.sub, remId);
+        const doRes = await forwardToReminderDo(env, user.sub, "/complete", "POST", { uid: user.sub, id: remId });
+        return jsonResponse({ ok: d1Ok || Boolean(doRes?.ok), id: remId, status: "completed" });
       }
       if (action === "cancel") {
-        const ok = await cancelReminder(env, user.sub, decodeURIComponent(remId));
-        return jsonResponse({ ok, id: remId, status: "cancelled" });
+        const d1Ok = await cancelReminder(env, user.sub, remId);
+        const doRes = await forwardToReminderDo(env, user.sub, "/cancel", "POST", { uid: user.sub, id: remId });
+        return jsonResponse({ ok: d1Ok || Boolean(doRes?.ok), id: remId, status: "cancelled" });
       }
       const body = await readBoundedJson(request);
-      const mins = Number(body?.minutes ?? 10);
-      const res = await snoozeReminder(env, user.sub, decodeURIComponent(remId), mins);
-      return jsonResponse({ ...res, id: remId, status: "snoozed" });
+      if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
+      const mins = Number(body.minutes ?? 10);
+      const res = await snoozeReminder(env, user.sub, remId, mins);
+      const doRes = await forwardToReminderDo(env, user.sub, "/snooze", "POST", {
+        uid: user.sub,
+        id: remId,
+        snoozeUntil: res.snoozeUntil,
+      });
+      return jsonResponse({
+        ...res,
+        ok: res.ok || Boolean(doRes?.ok),
+        id: remId,
+        status: "snoozed",
+      });
     }
     const remItemMatch = path.match(/^\/api\/v1\/assistant\/reminders\/([^/]+)$/);
     if (remItemMatch) {
@@ -223,7 +339,17 @@ export default {
         const body = await readBoundedJson(request);
         if (!body) return jsonResponse({ error: "Invalid JSON payload" }, 400);
         const res = await createOrUpdateReminder(env, user.sub, { ...body, id: remId });
-        return jsonResponse({ ok: true, ...res });
+        const doRes = await forwardToReminderDo(env, user.sub, "/schedule", "POST", {
+          id: res.id,
+          uid: user.sub,
+          title: res.title,
+          kind: res.kind,
+          triggerAt: res.triggerAt,
+          recurrence: res.recurrence,
+          timezone: res.timezone,
+          idempotencyKey: body.idempotencyKey ?? "",
+        });
+        return jsonResponse({ ok: true, ...res, scheduledInDo: Boolean(doRes?.ok) });
       }
       if (request.method === "DELETE") {
         if (env.NEXA_D1) {
@@ -231,6 +357,7 @@ export default {
             .bind(Date.now(), Date.now(), remId, user.sub)
             .run();
         }
+        await forwardToReminderDo(env, user.sub, "/cancel", "POST", { uid: user.sub, id: remId });
         return jsonResponse({ ok: true, id: remId });
       }
     }
@@ -461,52 +588,6 @@ export default {
     }
 
     return jsonResponse({ error: "Not Found" }, 404);
-  },
+}
 
-  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
-    await runDueAutomationsCron(env, Date.now());
-    if (env.NEXA_D1) {
-      const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
-      await env.NEXA_D1.prepare("DELETE FROM fcm_tokens WHERE updated_at < ?").bind(cutoff).run();
-    }
-  },
-
-  async queue(batch: MessageBatch<QueuedTaskMessage>, env: Env): Promise<void> {
-    for (const msg of batch.messages) {
-      const payload = msg.body;
-      try {
-        if (payload.jobType === "execute_automation" && env.NEXA_D1) {
-          const startedAt = Date.now();
-          await dispatchFcmForUser(env, {
-            uid: payload.uid,
-            category: "TASK_COMPLETION",
-            title: "NEXA Automation Complete",
-            body: `Task ${payload.resourceId} executed.`,
-          });
-          await env.NEXA_D1.prepare(
-            "UPDATE scheduled_tasks SET status = 'succeeded', updated_at = ? WHERE id = ? AND uid = ?"
-          )
-            .bind(Date.now(), payload.resourceId, payload.uid)
-            .run();
-          await env.NEXA_D1.prepare(
-            "INSERT INTO task_execution_logs (id, uid, task_id, status, message, duration_ms, created_at) VALUES (?, ?, ?, 'succeeded', 'Executed cleanly', ?, ?)"
-          )
-            .bind(crypto.randomUUID(), payload.uid, payload.resourceId, Date.now() - startedAt, Date.now())
-            .run();
-        }
-        msg.ack();
-      } catch (err) {
-        if (env.NEXA_D1) {
-          await env.NEXA_D1.prepare(
-            "UPDATE scheduled_tasks SET status = 'failed', attempts = attempts + 1, last_error = ?, updated_at = ? WHERE id = ? AND uid = ?"
-          )
-            .bind(String(err).slice(0, 300), Date.now(), payload.resourceId, payload.uid)
-            .run();
-        }
-        msg.retry({ delaySeconds: 60 });
-      }
-    }
-  },
-};
-
-export { computeNextAutomationRun };
+export { computeNextAutomationRun, ReminderScheduler };
