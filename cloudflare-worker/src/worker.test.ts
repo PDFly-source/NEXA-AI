@@ -323,7 +323,7 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           return { meta: { changes } };
         }
         if (normSql.startsWith("INSERT OR IGNORE INTO fcm_delivery_claims")) {
-          const [id, uid, device_id, idempotency_key, , attempts, last_error, created_at, updated_at] = args;
+          const [id, uid, device_id, idempotency_key, created_at, updated_at] = args;
           const exists = tables.fcm_delivery_claims.some((c) => c.uid === uid && c.device_id === device_id && c.idempotency_key === idempotency_key);
           if (exists) return { meta: { changes: 0 } };
           tables.fcm_delivery_claims.push({ id, uid, device_id, idempotency_key, status: "sending", attempts: 1, last_error: "", created_at, updated_at });
@@ -353,11 +353,11 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           const literal = normSql.match(/SET status = '(accepted|failed|uncertain)'/);
           const [first, second, third, fourth, fifth, sixth] = args;
           const status = literal?.[1] ?? String(first);
-          const lastError = literal ? String(first ?? "") : String(second ?? "");
-          const updated = literal ? second : third;
-          const uid = literal ? third : fourth;
-          const deviceId = literal ? fourth : fifth;
-          const idempotencyKey = literal ? fifth : sixth;
+          const lastError = literal ? (status === "accepted" ? "" : String(first ?? "")) : String(second ?? "");
+          const updated = literal ? first : third;
+          const uid = literal ? second : fourth;
+          const deviceId = literal ? third : fifth;
+          const idempotencyKey = literal ? fourth : sixth;
           let changes = 0;
           tables.fcm_delivery_claims.forEach((c) => {
             if (c.uid === uid && c.device_id === deviceId && c.idempotency_key === idempotencyKey && c.status === "sending") {
