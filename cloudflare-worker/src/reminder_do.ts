@@ -317,11 +317,18 @@ export class ReminderScheduler {
 
   async alarm(nowMs = Date.now(), fetchFn?: typeof fetch): Promise<{ fired: number; rescheduled: number }> {
     if (await this.ctx.storage.get<boolean>(AUTOMATION_MODE_KEY)) {
-      await runDueAutomationsCron(this.env, nowMs);
+      let dispatched = 0;
+      try {
+        dispatched = await runDueAutomationsCron(this.env, nowMs);
+      } finally {
+        // Always restore the durable wake-up after transient D1/Queue failures.
+        // Due rows remain eligible and are picked up by the next alarm.
+        const next = await this.nextAutomationRunAt();
+        if (next === null) await this.ctx.storage.deleteAlarm();
+        else await this.ctx.storage.setAlarm(Math.max(nowMs + 60_000, next));
+      }
       const next = await this.nextAutomationRunAt();
-      if (next === null) await this.ctx.storage.deleteAlarm();
-      else await this.ctx.storage.setAlarm(Math.max(nowMs + 1000, next));
-      return { fired: 0, rescheduled: next === null ? 0 : 1 };
+      return { fired: dispatched, rescheduled: next === null ? 0 : 1 };
     }
     const entries = await this.loadAll();
     const due = entries.filter(
