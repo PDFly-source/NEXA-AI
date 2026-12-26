@@ -283,6 +283,9 @@ object NexaAlarmEngine {
         }
         NexaAlarmStore.remove(id)
         mirrorAlarmToRoom(context, existing, deleted = true)
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { NexaCloudClient.cancelReminderInCloud(context, id) }
+        }
         return true
     }
 

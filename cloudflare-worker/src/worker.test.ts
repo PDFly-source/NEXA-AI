@@ -4,7 +4,7 @@ import { verifyFirebaseIdTokenWithKeys } from "./auth.ts";
 import { computeNextAutomationRun, createAutomation, runDueAutomationsCron, setAutomationStatus } from "./automation.ts";
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { buildFcmV1Payload, dispatchFcmForUser, isCategoryAllowedByPrefs } from "./fcm.ts";
-import { completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import { cancelReminder, completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
 import type { Env } from "./types.ts";
 
 // Lightweight in-memory D1 mock to verify UID scoping, idempotency, retries & invalid token cleanup
@@ -105,6 +105,12 @@ function createMockD1(): D1Database {
           tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid) { r.status = "completed"; r.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
+        if (sql.startsWith("UPDATE reminders SET status = 'cancelled'")) {
+          const [deletedAt, updated, id, uid] = args;
+          let changes = 0;
+          tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid && r.deleted_at === null) { r.status = "cancelled"; r.deleted_at = deletedAt; r.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
         if (sql.startsWith("INSERT INTO notification_jobs")) {
           tables.notification_jobs.push({ id: args[0], uid: args[1], status: "failed" });
           return { meta: { changes: 1 } };
@@ -179,6 +185,10 @@ test("reminders support duplicate prevention, snooze, completion, and cross-UID 
   assert.equal((await snoozeReminder(env, "uidB", r1.id, 10)).ok, false);
   assert.equal((await snoozeReminder(env, "uidA", r1.id, 10)).ok, true);
   assert.equal(await completeReminder(env, "uidA", r1.id), true);
+
+  const r2 = await createOrUpdateReminder(env, "uidA", { title: "Evening Walk", idempotencyKey: "rem-2" });
+  assert.equal(await cancelReminder(env, "uidB", r2.id), false);
+  assert.equal(await cancelReminder(env, "uidA", r2.id), true);
 });
 
 test("FCM HTTP v1 payload, preference filtering, and invalid token cleanup behave accurately", async () => {

@@ -42,8 +42,9 @@ object NexaCloudClient {
         .build()
 
     internal const val PREF_OFFLINE_QUEUE = "nexa_cloud_offline_queue"
+    const val DEFAULT_PUSH_WORKER_URL = "https://nexa-push-reminder.sbn50088.workers.dev"
 
-    fun baseUrl(): String = normalizeBaseUrl(NexaPrefs.remoteConfigUrl)
+    fun baseUrl(): String = normalizeBaseUrl(NexaPrefs.remoteConfigUrl).ifBlank { DEFAULT_PUSH_WORKER_URL }
 
     internal fun normalizeBaseUrl(rawUrl: String): String = rawUrl
         .trim()
@@ -82,6 +83,14 @@ object NexaCloudClient {
             put("idempotencyKey", "rem:$id:$triggerAtMillis")
         }
         return postWithRetry(context, "/api/v1/assistant/reminders", body, queueOnFailure = true)
+    }
+
+    suspend fun cancelReminderInCloud(context: Context, id: String): CloudApiResult {
+        val body = JSONObject().apply {
+            put("id", id)
+            put("idempotencyKey", "cancel:$id")
+        }
+        return postWithRetry(context, "/api/v1/assistant/reminders/$id/cancel", body, queueOnFailure = true)
     }
 
     suspend fun createAutomation(

@@ -158,6 +158,7 @@ class NexaV114UpgradeTest {
 
     @Test
     fun cloudClient_normalizesHttpsUrlsAndRejectsHttp() {
+        assertEquals("https://nexa-push-reminder.sbn50088.workers.dev", NexaCloudClient.DEFAULT_PUSH_WORKER_URL)
         assertEquals(
             "https://nexa.example.workers.dev",
             NexaCloudClient.normalizeBaseUrl("https://nexa.example.workers.dev/api/v1/prompt/")

@@ -71,3 +71,14 @@ export async function completeReminder(env: Env, uid: string, id: string): Promi
     .run();
   return (r.meta?.changes ?? 0) > 0;
 }
+
+export async function cancelReminder(env: Env, uid: string, id: string): Promise<boolean> {
+  if (!env.NEXA_D1) return false;
+  const now = Date.now();
+  const r = await env.NEXA_D1.prepare(
+    "UPDATE reminders SET status = 'cancelled', deleted_at = ?, updated_at = ? WHERE id = ? AND uid = ? AND deleted_at IS NULL"
+  )
+    .bind(now, now, id, uid)
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
+}

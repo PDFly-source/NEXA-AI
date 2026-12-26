@@ -3625,24 +3625,30 @@ internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
             when {
                 cleanReminder.isBlank() -> status="Enter a reminder first."
                 match == null || hour == null || hour !in 0..23 || minute == null || minute !in 0..59 -> status="Enter a valid time, for example 09:30."
-                reminders.any { it.equals(cleanReminder, ignoreCase=true) } -> status="That reminder is already saved."
-                reminders.size >= 100 -> status="You can save up to 100 reminders. Delete one before adding another."
+                alarmItems.any { it.title.equals(cleanReminder, ignoreCase=true) && it.hour == hour && it.minute == minute } -> status="That reminder is already saved."
+                alarmItems.size >= 100 -> status="You can save up to 100 reminders. Delete one before adding another."
                 else -> {
-                    val calendar = java.util.Calendar.getInstance().apply {
-                        set(java.util.Calendar.HOUR_OF_DAY, hour!!)
-                        set(java.util.Calendar.MINUTE, minute!!)
-                        set(java.util.Calendar.SECOND, 0)
-                        set(java.util.Calendar.MILLISECOND, 0)
-                        if(timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
-                    }
-                    if(NexaReminderScheduler.schedule(context, cleanReminder, calendar.timeInMillis)) {
-                        reminders=reminders+cleanReminder
-                        NexaPrefs.reminderList=reminders
-                        newReminder=""; status="Reminder scheduled for $reminderTime."
-                    } else {
-                        status="Allow exact alarms for NEXA in Android settings, then try again."
-                        runCatching {
-                            context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    val triggerAt = ai.nexa.personal.service.NexaAlarmEngine.computeNextTriggerMillis(hour!!, minute!!)
+                    val item = ai.nexa.personal.service.NexaScheduledItem(
+                        id = java.util.UUID.randomUUID().toString(),
+                        kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
+                        title = cleanReminder,
+                        hour = hour,
+                        minute = minute,
+                        triggerAtMillis = triggerAt
+                    )
+                    when (val res = ai.nexa.personal.service.NexaAlarmEngine.schedule(context, item)) {
+                        is ai.nexa.personal.service.ScheduleResult.Scheduled -> {
+                            alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
+                            newReminder = ""
+                            status = res.message
+                        }
+                        is ai.nexa.personal.service.ScheduleResult.PermissionRequired -> {
+                            status = res.message
+                            ai.nexa.personal.service.NexaAlarmEngine.openExactAlarmSettings(context)
+                        }
+                        is ai.nexa.personal.service.ScheduleResult.Failed -> {
+                            status = res.message
                         }
                     }
                 }

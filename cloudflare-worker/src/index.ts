@@ -21,7 +21,7 @@ import {
 import { computeNextAutomationRun, createAutomation, listAutomations, runDueAutomationsCron, setAutomationStatus } from "./automation.ts";
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { dispatchFcmForUser } from "./fcm.ts";
-import { completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import { cancelReminder, completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
 import type { Env, NotificationCategoryKey, QueuedTaskMessage } from "./types.ts";
 
 const DEFAULT_SYSTEM_PROMPT = `CORE SYSTEM PROMPT — NEXA ONE
@@ -200,12 +200,16 @@ export default {
         return jsonResponse({ ok: true, id });
       }
     }
-    const remActionMatch = path.match(/^\/api\/v1\/assistant\/reminders\/([^/]+)\/(complete|snooze)$/);
+    const remActionMatch = path.match(/^\/api\/v1\/assistant\/reminders\/([^/]+)\/(complete|snooze|cancel)$/);
     if (remActionMatch && request.method === "POST") {
       const [, remId, action] = remActionMatch;
       if (action === "complete") {
         const ok = await completeReminder(env, user.sub, decodeURIComponent(remId));
         return jsonResponse({ ok, id: remId, status: "completed" });
+      }
+      if (action === "cancel") {
+        const ok = await cancelReminder(env, user.sub, decodeURIComponent(remId));
+        return jsonResponse({ ok, id: remId, status: "cancelled" });
       }
       const body = await readBoundedJson(request);
       const mins = Number(body?.minutes ?? 10);
