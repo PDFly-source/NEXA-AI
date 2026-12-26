@@ -242,4 +242,96 @@ test("HTTP router enforces auth on Android /api/v1/assistant/* routes and expose
     const res = await worker.fetch(new Request(`https://example.com${path}`, { method: "POST", body: "{}" }), env);
     assert.equal(res.status, 401);
   }
+
+  const optRes = await worker.fetch(new Request("https://example.com/health", { method: "OPTIONS" }), env);
+  assert.equal(optRes.status, 204);
+});
+
+test("HTTP router handles POST success, invalid payload (400), duplicate idempotency, and cancellation", async () => {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pubJwk = { ...(await crypto.subtle.exportKey("jwk", kp.publicKey)), kid: "contract-kid" };
+  const nowSec = Math.floor(Date.now() / 1000);
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const unsigned = `${b64({ alg: "RS256", kid: "contract-kid" })}.${b64({
+    sub: "uidContract",
+    aud: "nexa-ai-c0954",
+    iss: "https://securetoken.google.com/nexa-ai-c0954",
+    exp: nowSec + 3600,
+    iat: nowSec,
+  })}`;
+  const sig = Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, new TextEncoder().encode(unsigned))).toString("base64url");
+  const jwt = `${unsigned}.${sig}`;
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200 })) as typeof fetch;
+  try {
+    const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: createMockD1() };
+    const authHeaders = { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" };
+
+    // 1. Invalid JSON payload -> 400
+    const badRes = await worker.fetch(
+      new Request("https://example.com/api/v1/assistant/reminders", { method: "POST", headers: authHeaders, body: "{bad-json" }),
+      env
+    );
+    assert.equal(badRes.status, 400);
+
+    // 2. Device registration POST -> 200
+    const devRes = await worker.fetch(
+      new Request("https://example.com/api/v1/assistant/devices/register", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ deviceId: "Infinix-X6857B", fcmToken: "fcm-tok-1" }),
+      }),
+      env
+    );
+    assert.equal(devRes.status, 200);
+
+    // 3. Reminder create & duplicate idempotency -> 200
+    const remBody = JSON.stringify({
+      id: "rem-contract-1",
+      title: "Take Medicine",
+      kind: "reminder",
+      triggerAtMillis: Date.now() + 120_000,
+      recurrence: "none",
+      idempotencyKey: "rem:rem-contract-1:1",
+    });
+    const r1 = await worker.fetch(new Request("https://example.com/api/v1/assistant/reminders", { method: "POST", headers: authHeaders, body: remBody }), env);
+    assert.equal(r1.status, 200);
+    assert.equal((await r1.json() as { deduplicated: boolean }).deduplicated, false);
+
+    const rDup = await worker.fetch(new Request("https://example.com/api/v1/assistant/reminders", { method: "POST", headers: authHeaders, body: remBody }), env);
+    assert.equal(rDup.status, 200);
+    assert.equal((await rDup.json() as { deduplicated: boolean }).deduplicated, true);
+
+    // 4. Reminder cancellation POST -> 200
+    const cancelRes = await worker.fetch(
+      new Request("https://example.com/api/v1/assistant/reminders/rem-contract-1/cancel", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ id: "rem-contract-1", idempotencyKey: "cancel:rem-contract-1" }),
+      }),
+      env
+    );
+    assert.equal(cancelRes.status, 200);
+    const cancelJson = await cancelRes.json() as { ok: boolean; status: string };
+    assert.equal(cancelJson.ok, true);
+    assert.equal(cancelJson.status, "cancelled");
+
+    // 5. Automation create POST -> 200
+    const autoRes = await worker.fetch(
+      new Request("https://example.com/api/v1/assistant/automations", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ title: "Daily Summary", scheduleType: "daily", idempotencyKey: "auto-1" }),
+      }),
+      env
+    );
+    assert.equal(autoRes.status, 200);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
