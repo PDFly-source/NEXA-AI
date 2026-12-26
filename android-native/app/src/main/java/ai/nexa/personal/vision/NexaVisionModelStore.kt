@@ -30,12 +30,35 @@ data class VisionModelSpec(
 class NexaVisionModelStore(private val root: File) {
     constructor(context: Context) : this(File(context.applicationContext.filesDir, "models/vision"))
 
+    private val cancelRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pauseRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun cancelDownload() {
+        cancelRequested.set(true)
+    }
+
+    fun pauseDownload() {
+        pauseRequested.set(true)
+    }
+
     fun isObjectDetectorReady(): Boolean = verifiedFile(EFFICIENTDET_LITE0_INT8) != null
 
     fun isOcrReady(): Boolean =
         verifiedFile(PPOCR_DET) != null &&
             verifiedFile(PPOCR_REC) != null &&
             verifiedFile(PPOCR_KEYS) != null
+
+    /**
+     * Assamese OCR requires a dedicated Assamese/Bengali-script model (e.g. `assamese_rec.onnx` +
+     * `assamese_keys.txt` with Unicode range U+0980..U+09FF including ৰ and ৱ).
+     * Never mislabel Latin or Chinese PP-OCRv4 output as Assamese OCR.
+     */
+    fun isAssameseOcrReady(): Boolean {
+        val model = File(root, "assamese_rec.onnx")
+        val keys = File(root, "assamese_keys.txt")
+        if (!model.isFile || model.length() == 0L || !keys.isFile || keys.length() == 0L) return false
+        return runCatching { hasAssameseUnicodeSupport(keys.readText(Charsets.UTF_8)) }.getOrDefault(false)
+    }
 
     fun verifiedFile(spec: VisionModelSpec): File? {
         val f = File(root, spec.fileName)
@@ -56,57 +79,92 @@ class NexaVisionModelStore(private val root: File) {
     }
 
     private fun ensureSpec(spec: VisionModelSpec, onProgress: (Int, String) -> Unit): Result<File> = runCatching {
+        cancelRequested.set(false)
+        pauseRequested.set(false)
         root.mkdirs()
         verifiedFile(spec)?.let {
             onProgress(100, "${spec.id} verified in local cache")
             return@runCatching it
         }
         val tmp = File(root, "${spec.fileName}.part")
-        val existingBytes = if (tmp.isFile) tmp.length() else 0L
-        onProgress(5, "Downloading ${spec.id} (${spec.license})…")
-
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(3, TimeUnit.MINUTES)
             .callTimeout(5, TimeUnit.MINUTES)
             .build()
 
-        val reqBuilder = Request.Builder().url(spec.url).get()
-        if (existingBytes > 0L) {
-            reqBuilder.addHeader("Range", "bytes=$existingBytes-")
-        }
-
-        client.newCall(reqBuilder.build()).execute().use { resp ->
-            val isResume = resp.code == 206 && existingBytes > 0L
-            if (resp.code == 416 && existingBytes > 0L) {
-                // Partial file already complete or stale; verify or restart below
-            } else {
-                check(resp.isSuccessful) { "Download failed for ${spec.fileName}: HTTP ${resp.code}" }
-                val body = resp.body ?: error("Empty response for ${spec.fileName}")
-                val contentLen = body.contentLength()
-                val totalBytes = when {
-                    isResume && contentLen > 0L -> existingBytes + contentLen
-                    contentLen > 0L -> contentLen
-                    spec.expectedBytes > 0L -> spec.expectedBytes
-                    else -> 1L
-                }
-                var downloaded = if (isResume) existingBytes else 0L
-                body.byteStream().use { input ->
-                    FileOutputStream(tmp, isResume).use { output ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            downloaded += n
-                            val pct = ((downloaded * 90L) / totalBytes).toInt().coerceIn(5, 92)
-                            onProgress(pct, "Downloading ${spec.id}: ${downloaded / 1024} KB…")
+        var lastError: Throwable? = null
+        var completed = false
+        for (attempt in 1..3) {
+            if (cancelRequested.get()) {
+                tmp.delete()
+                error("Download cancelled for ${spec.fileName}")
+            }
+            if (pauseRequested.get()) {
+                error("Download paused for ${spec.fileName}")
+            }
+            val existingBytes = if (tmp.isFile) tmp.length() else 0L
+            onProgress(5, "Downloading ${spec.id} (${spec.license}, attempt $attempt/3)…")
+            val reqBuilder = Request.Builder().url(spec.url).get()
+            if (existingBytes > 0L) {
+                reqBuilder.addHeader("Range", "bytes=$existingBytes-")
+            }
+            val attemptRes = runCatching {
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    val isResume = resp.code == 206 && existingBytes > 0L
+                    if (resp.code == 416 && existingBytes > 0L) {
+                        // Partial file already complete or stale; verify below
+                    } else {
+                        check(resp.isSuccessful) { "Download failed for ${spec.fileName}: HTTP ${resp.code}" }
+                        val body = resp.body ?: error("Empty response for ${spec.fileName}")
+                        val contentLen = body.contentLength()
+                        val totalBytes = when {
+                            isResume && contentLen > 0L -> existingBytes + contentLen
+                            contentLen > 0L -> contentLen
+                            spec.expectedBytes > 0L -> spec.expectedBytes
+                            else -> 1L
                         }
-                        output.fd.sync()
+                        var downloaded = if (isResume) existingBytes else 0L
+                        body.byteStream().use { input ->
+                            FileOutputStream(tmp, isResume).use { output ->
+                                val buf = ByteArray(64 * 1024)
+                                while (true) {
+                                    if (cancelRequested.get()) {
+                                        error("Download cancelled for ${spec.fileName}")
+                                    }
+                                    if (pauseRequested.get()) {
+                                        output.flush()
+                                        output.fd.sync()
+                                        error("Download paused for ${spec.fileName}")
+                                    }
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    output.write(buf, 0, n)
+                                    downloaded += n
+                                    val pct = ((downloaded * 90L) / totalBytes).toInt().coerceIn(5, 92)
+                                    onProgress(pct, "Downloading ${spec.id}: ${downloaded / 1024} KB…")
+                                }
+                                output.fd.sync()
+                            }
+                        }
                     }
                 }
             }
+            if (attemptRes.isSuccess) {
+                completed = true
+                break
+            }
+            lastError = attemptRes.exceptionOrNull()
+            if (cancelRequested.get()) {
+                tmp.delete()
+                throw lastError ?: IllegalStateException("Download cancelled")
+            }
+            if (pauseRequested.get()) {
+                throw lastError ?: IllegalStateException("Download paused")
+            }
+            if (attempt < 3) Thread.sleep(600L * attempt)
         }
+        if (!completed) throw (lastError ?: IllegalStateException("Download failed for ${spec.fileName}"))
 
         onProgress(95, "Verifying SHA-256 for ${spec.fileName}…")
         val actual = sha256(tmp)
@@ -165,6 +223,14 @@ class NexaVisionModelStore(private val root: File) {
                 }
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        internal fun hasAssameseUnicodeSupport(text: String): Boolean {
+            if (text.isBlank()) return false
+            val hasRo = text.contains('\u09F0') // Assamese ৰ
+            val hasWa = text.contains('\u09F1') // Assamese ৱ
+            val hasCoreRange = text.any { it in '\u0985'..'\u09B9' }
+            return hasRo && hasWa && hasCoreRange
         }
     }
 }

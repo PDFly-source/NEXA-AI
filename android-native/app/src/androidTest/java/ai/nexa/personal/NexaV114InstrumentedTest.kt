@@ -249,4 +249,19 @@ class NexaV114InstrumentedTest {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdf)
         assertNotNull(uri)
     }
+
+    @Test
+    fun visionModelStore_rejectsCorruptModelFile() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val tempRoot = java.io.File(context.cacheDir, "test_vision_store_${System.currentTimeMillis()}").apply { mkdirs() }
+        try {
+            val corrupt = java.io.File(tempRoot, ai.nexa.personal.vision.NexaVisionModelStore.EFFICIENTDET_LITE0_INT8.fileName)
+            corrupt.writeText("corrupt-model-bytes")
+            val store = ai.nexa.personal.vision.NexaVisionModelStore(tempRoot)
+            assertFalse(store.isObjectDetectorReady())
+            assertFalse(store.isAssameseOcrReady())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }

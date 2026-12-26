@@ -3125,6 +3125,63 @@ internal fun ProfileSettingsScreen(
                         }
                     }
                 }
+                val qaVisionStore = remember(context) { ai.nexa.personal.vision.NexaVisionModelStore(context) }
+                var qaYoloReady by remember { mutableStateOf(qaVisionStore.isObjectDetectorReady()) }
+                var qaModelProgress by remember { mutableStateOf(0) }
+                var qaModelDownloading by remember { mutableStateOf(false) }
+                var qaWorkerUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
+
+                if (!qaYoloReady) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Choice(if (qaModelDownloading) "Downloading EfficientDet (${qaModelProgress}%)…" else "Download EfficientDet-Lite0 (4.4 MB)", qaModelDownloading) {
+                            if (!qaModelDownloading) {
+                                qaModelDownloading = true
+                                qaScope.launch {
+                                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        qaVisionStore.ensureObjectDetector { pct, msg ->
+                                            qaScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                                                qaModelProgress = pct
+                                                qaStatus = msg
+                                            }
+                                        }
+                                    }
+                                    qaYoloReady = qaVisionStore.isObjectDetectorReady()
+                                    qaModelDownloading = false
+                                    qaStatus = res.fold(
+                                        { "EfficientDet-Lite0 verified & cached offline." },
+                                        { "Download failed: ${it.localizedMessage}" }
+                                    )
+                                }
+                            }
+                        }
+                        if (qaModelDownloading) {
+                            Choice("Cancel Download", false) { qaVisionStore.cancelDownload() }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = qaWorkerUrl,
+                    onValueChange = { qaWorkerUrl = it.take(256) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Cloudflare Worker HTTPS URL") },
+                    placeholder = { Text("https://nexa-one-worker.<subdomain>.workers.dev") },
+                    singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Choice("Save & Test Worker", false) {
+                        val normalized = ai.nexa.personal.core.NexaCloudClient.normalizeBaseUrl(qaWorkerUrl)
+                        if (normalized.isBlank()) {
+                            qaStatus = "Invalid URL: must start with https://"
+                        } else {
+                            NexaPrefs.remoteConfigUrl = normalized
+                            qaWorkerUrl = normalized
+                            qaScope.launch {
+                                ai.nexa.personal.core.NexaSelfQaEngine.runQa(context, ai.nexa.personal.core.QaCategoryFilter.CLOUD_NETWORK)
+                                qaHistory = ai.nexa.personal.core.NexaQaReportStore.loadRunHistory(context)
+                            }
+                        }
+                    }
+                }
                 if (qaHistory.size >= 2) {
                     val diff = ai.nexa.personal.core.NexaQaReportStore.compareRuns(qaHistory[0], qaHistory[1])
                     Text(

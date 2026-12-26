@@ -359,13 +359,14 @@ object NexaSelfQaEngine {
             )
         },
         QaSpec("vis_ocr_assamese", "Assamese Script OCR Model Availability", "NEXA Vision", QaCategoryFilter.VISION) {
+            val ready = NexaVisionModelStore(ctx).isAssameseOcrReady()
             QaTestCaseResult(
                 id = "vis_ocr_assamese", name = "Assamese Script OCR Model Availability", category = "NEXA Vision",
-                status = QaResultState.BLOCKED,
-                expected = "Dedicated Assamese/Bengali-script OCR model installed and verified",
-                actual = "Not installed (only Latin/English + PP-OCRv4 bundled dictionary)",
-                reason = "Compatible Assamese-script OCR model is not installed or initialized.",
-                recommendedFix = "Install and validate a compatible Assamese-script OCR model before enabling Assamese OCR."
+                status = if (ready) QaResultState.PASS else QaResultState.BLOCKED,
+                expected = "Dedicated Assamese-script OCR model (U+0980..U+09FF including ৰ, ৱ) installed & verified",
+                actual = if (ready) "Assamese OCR model & keys verified" else "Not installed (Latin ML Kit / PP-OCRv4 cannot decode Assamese script)",
+                reason = if (ready) "" else "Compatible Assamese-script OCR model is not installed or initialized.",
+                recommendedFix = if (ready) "" else "Install and validate a compatible Assamese-script OCR model (do not relabel Bengali or Latin OCR)."
             )
         },
         QaSpec("vis_qr_init", "QR & Barcode Scanner Runtime Execution", "NEXA Vision", QaCategoryFilter.VISION) {

@@ -253,4 +253,16 @@ class NexaV114UpgradeTest {
         assertEquals(listOf("Test 1"), diff.newlyFixed)
         assertEquals("Total: 2 · PASS: 1 · FAIL: 1 · BLOCKED: 0 · PENDING: 0 · NOT TESTED: 0", newer.summaryLine())
     }
+
+    @Test
+    fun visionModelStore_validatesAssameseUnicodeAndRejectsLatinOnly() {
+        assertTrue(ai.nexa.personal.vision.NexaVisionModelStore.hasAssameseUnicodeSupport("অসমীয়া ৰ ৱ ক্ষ"))
+        assertFalse(ai.nexa.personal.vision.NexaVisionModelStore.hasAssameseUnicodeSupport("English ASCII 123"))
+        assertFalse(ai.nexa.personal.vision.NexaVisionModelStore.hasAssameseUnicodeSupport("বাংলা অ আ ই"))
+    }
+
+    @Test
+    fun prefs_supportsAssameseHindiEnglishLanguages() {
+        assertTrue(NexaPrefs.SUPPORTED_LANGUAGES.containsAll(listOf("as-IN", "hi-IN", "en-IN")))
+    }
 }
