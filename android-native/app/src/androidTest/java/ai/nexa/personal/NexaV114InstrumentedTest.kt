@@ -272,7 +272,7 @@ class NexaV114InstrumentedTest {
         )
         assertEquals("Infinix-X6857B", dev.getString("deviceId"))
         assertEquals("tok123", dev.getString("fcmToken"))
-        assertEquals("1.1.4", dev.getString("appVersion"))
+        assertEquals("1.1.5", dev.getString("appVersion"))
 
         val rem = ai.nexa.personal.core.NexaCloudClient.buildReminderPayload(
             "rem-uuid-1", "Medicine", "reminder", 1_766_700_000_000L, "daily", "Asia/Kolkata"
