@@ -5,6 +5,7 @@ import { computeNextAutomationRun, createAutomation, runDueAutomationsCron, setA
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { buildFcmV1Payload, dispatchFcmForUser, isCategoryAllowedByPrefs } from "./fcm.ts";
 import { cancelReminder, completeReminder, createOrUpdateReminder, snoozeReminder } from "./reminders.ts";
+import worker from "./index.ts";
 import type { Env } from "./types.ts";
 
 // Lightweight in-memory D1 mock to verify UID scoping, idempotency, retries & invalid token cleanup
@@ -223,4 +224,22 @@ test("FCM HTTP v1 payload, preference filtering, and invalid token cleanup behav
   };
   assert.equal(payload.message.android.notification.channel_id, "nexa_security_alerts");
   assert.equal(isCategoryAllowedByPrefs(JSON.stringify({ REMINDERS: false }), "REMINDERS"), false);
+});
+
+test("HTTP router enforces auth on Android /api/v1/assistant/* routes and exposes /health", async () => {
+  const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: createMockD1() };
+  const healthRes = await worker.fetch(new Request("https://example.com/health"), env);
+  assert.equal(healthRes.status, 200);
+  const healthJson = await healthRes.json() as { ok: boolean };
+  assert.equal(healthJson.ok, true);
+
+  for (const path of [
+    "/api/v1/assistant/devices/register",
+    "/api/v1/assistant/reminders",
+    "/api/v1/assistant/reminders/rem-1/cancel",
+    "/api/v1/assistant/automations",
+  ]) {
+    const res = await worker.fetch(new Request(`https://example.com${path}`, { method: "POST", body: "{}" }), env);
+    assert.equal(res.status, 401);
+  }
 });

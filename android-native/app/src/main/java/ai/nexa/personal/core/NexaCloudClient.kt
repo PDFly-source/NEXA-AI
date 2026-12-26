@@ -54,15 +54,29 @@ object NexaCloudClient {
         .orEmpty()
 
     suspend fun registerCurrentDevice(context: Context, fcmToken: String): CloudApiResult {
-        val body = JSONObject().apply {
-            put("deviceId", "${Build.MANUFACTURER}-${Build.MODEL}".replace(" ", "_").take(60))
-            put("fcmToken", fcmToken)
-            put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}")
-            put("androidVersion", Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString())
-            put("appVersion", "1.1.4")
-            put("timezone", TimeZone.getDefault().id)
-        }
+        val body = buildDeviceRegisterPayload(
+            deviceId = "${Build.MANUFACTURER}-${Build.MODEL}".replace(" ", "_").take(60),
+            fcmToken = fcmToken,
+            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
+            androidVersion = Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString(),
+            timezone = TimeZone.getDefault().id
+        )
         return postWithRetry(context, "/api/v1/assistant/devices/register", body, queueOnFailure = true)
+    }
+
+    internal fun buildDeviceRegisterPayload(
+        deviceId: String,
+        fcmToken: String,
+        deviceModel: String,
+        androidVersion: String,
+        timezone: String
+    ): JSONObject = JSONObject().apply {
+        put("deviceId", deviceId)
+        put("fcmToken", fcmToken)
+        put("deviceModel", deviceModel)
+        put("androidVersion", androidVersion)
+        put("appVersion", "1.1.4")
+        put("timezone", timezone)
     }
 
     suspend fun syncReminderToCloud(
@@ -73,24 +87,35 @@ object NexaCloudClient {
         triggerAtMillis: Long,
         recurrence: String
     ): CloudApiResult {
-        val body = JSONObject().apply {
-            put("id", id)
-            put("title", title.take(160))
-            put("kind", kind)
-            put("triggerAtMillis", triggerAtMillis)
-            put("recurrence", recurrence)
-            put("timezone", TimeZone.getDefault().id)
-            put("idempotencyKey", "rem:$id:$triggerAtMillis")
-        }
+        val body = buildReminderPayload(id, title, kind, triggerAtMillis, recurrence, TimeZone.getDefault().id)
         return postWithRetry(context, "/api/v1/assistant/reminders", body, queueOnFailure = true)
     }
 
+    internal fun buildReminderPayload(
+        id: String,
+        title: String,
+        kind: String,
+        triggerAtMillis: Long,
+        recurrence: String,
+        timezone: String
+    ): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title.take(160))
+        put("kind", kind)
+        put("triggerAtMillis", triggerAtMillis)
+        put("recurrence", recurrence)
+        put("timezone", timezone)
+        put("idempotencyKey", "rem:$id:$triggerAtMillis")
+    }
+
     suspend fun cancelReminderInCloud(context: Context, id: String): CloudApiResult {
-        val body = JSONObject().apply {
-            put("id", id)
-            put("idempotencyKey", "cancel:$id")
-        }
+        val body = buildCancelReminderPayload(id)
         return postWithRetry(context, "/api/v1/assistant/reminders/$id/cancel", body, queueOnFailure = true)
+    }
+
+    internal fun buildCancelReminderPayload(id: String): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("idempotencyKey", "cancel:$id")
     }
 
     suspend fun createAutomation(
@@ -100,16 +125,26 @@ object NexaCloudClient {
         scheduleType: String,
         cronOrTime: String = ""
     ): CloudApiResult {
+        val body = buildAutomationPayload(title, promptOrAction, scheduleType, cronOrTime, TimeZone.getDefault().id)
+        return postWithRetry(context, "/api/v1/assistant/automations", body, queueOnFailure = true)
+    }
+
+    internal fun buildAutomationPayload(
+        title: String,
+        promptOrAction: String,
+        scheduleType: String,
+        cronOrTime: String,
+        timezone: String
+    ): JSONObject {
         val idem = "auto:${UUID.nameUUIDFromBytes("$title:$scheduleType:$cronOrTime".toByteArray())}"
-        val body = JSONObject().apply {
+        return JSONObject().apply {
             put("title", title.take(140))
             put("promptOrAction", promptOrAction.take(1000))
             put("scheduleType", scheduleType)
             put("cronOrTime", cronOrTime)
-            put("timezone", TimeZone.getDefault().id)
+            put("timezone", timezone)
             put("idempotencyKey", idem)
         }
-        return postWithRetry(context, "/api/v1/assistant/automations", body, queueOnFailure = true)
     }
 
     suspend fun drainOfflineQueue(context: Context): Int {

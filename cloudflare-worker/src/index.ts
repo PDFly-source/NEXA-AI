@@ -49,7 +49,7 @@ export default {
     }
 
     // ---------------------------------------------------------------- Public read-only health/config/prompt routes
-    if (path === "/api/v1/assistant/health" && request.method === "GET") {
+    if ((path === "/health" || path === "/api/v1/assistant/health") && request.method === "GET") {
       return jsonResponse({
         ok: true,
         service: "nexa-one-worker",
