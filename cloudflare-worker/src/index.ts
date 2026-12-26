@@ -213,6 +213,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (path === "/api/v1/assistant/automations") {
       if (request.method === "GET") {
         const items = await listAutomations(env, user.sub);
+        await rescheduleGlobalAutomation(env);
         return jsonResponse({ uid: user.sub, automations: items });
       }
       if (request.method === "POST") {
@@ -543,6 +544,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     if (path === "/api/v1/assistant/automation") {
       if (request.method === "GET") {
+        await rescheduleGlobalAutomation(env);
         return jsonResponse({ uid: user.sub, status: "ready", localExecution: true });
       }
       if (request.method === "POST") {
