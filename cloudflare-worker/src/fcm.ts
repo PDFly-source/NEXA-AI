@@ -211,7 +211,18 @@ export async function dispatchFcmForUser(
       }
 
       if (!claimed) {
-        suppressed++;
+        const priorClaim = await env.NEXA_D1.prepare(
+          "SELECT status FROM fcm_delivery_claims WHERE uid = ? AND device_id = ? AND idempotency_key = ? LIMIT 1"
+        ).bind(params.uid, row.device_id, idempotencyKey).first<{ status: string }>();
+        if (priorClaim?.status === "uncertain") {
+          // Do not resend an ambiguous external delivery, but do not report the
+          // parent task as successfully notified either.
+          failed++;
+        } else {
+          // Existing sending/accepted reservation: another invocation owns or
+          // completed the delivery; suppress this duplicate invocation.
+          suppressed++;
+        }
         continue;
       }
     }
