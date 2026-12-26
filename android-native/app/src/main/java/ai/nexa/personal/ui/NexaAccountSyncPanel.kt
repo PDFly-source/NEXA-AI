@@ -143,7 +143,7 @@ internal fun NexaAccountSyncPanel() {
             SyncMetricChip("Pending", "$pendingChanges", Modifier.weight(1f))
             SyncMetricChip(
                 "Last Sync",
-                if (auth.lastSyncAt > 0L) NexaAuthManager.formatSyncTime(auth.lastSyncAt) else "Never",
+                if (auth.lastSyncedAtMs > 0L) NexaAuthManager.formatSyncTime(auth.lastSyncedAtMs) else "Never",
                 Modifier.weight(1f)
             )
         }

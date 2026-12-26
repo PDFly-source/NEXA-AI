@@ -85,54 +85,56 @@ object NexaPluginUtilities {
         if (cleaned.isBlank() || cleaned.length > 80) return null
         if (!cleaned.matches(Regex("^[0-9+\\-*/().]+$"))) return null
         return runCatching {
-            var pos = 0
-            fun peek(): Char = if (pos < cleaned.length) cleaned[pos] else '\u0000'
-            fun eat(ch: Char): Boolean {
-                if (peek() == ch) { pos++; return true }
-                return false
-            }
-            fun parseFactor(): Double {
-                if (eat('+')) return parseFactor()
-                if (eat('-')) return -parseFactor()
-                val x: Double
-                val start = pos
-                if (eat('(')) {
-                    x = parseExpr()
-                    require(eat(')')) { "Missing ')'" }
-                } else if (peek() in '0'..'9' || peek() == '.') {
-                    while (peek() in '0'..'9' || peek() == '.') pos++
-                    x = cleaned.substring(start, pos).toDouble()
-                } else {
-                    error("Unexpected char")
+            val parser = object {
+                var pos = 0
+                fun peek(): Char = if (pos < cleaned.length) cleaned[pos] else '\u0000'
+                fun eat(ch: Char): Boolean {
+                    if (peek() == ch) { pos++; return true }
+                    return false
                 }
-                return x
-            }
-            fun parseTerm(): Double {
-                var x = parseFactor()
-                while (true) {
-                    x = when {
-                        eat('*') -> x * parseFactor()
-                        eat('/') -> {
-                            val d = parseFactor()
-                            require(d != 0.0) { "Division by zero" }
-                            x / d
+                fun parseFactor(): Double {
+                    if (eat('+')) return parseFactor()
+                    if (eat('-')) return -parseFactor()
+                    val x: Double
+                    val start = pos
+                    if (eat('(')) {
+                        x = parseExpr()
+                        require(eat(')')) { "Missing ')'" }
+                    } else if (peek() in '0'..'9' || peek() == '.') {
+                        while (peek() in '0'..'9' || peek() == '.') pos++
+                        x = cleaned.substring(start, pos).toDouble()
+                    } else {
+                        error("Unexpected char")
+                    }
+                    return x
+                }
+                fun parseTerm(): Double {
+                    var x = parseFactor()
+                    while (true) {
+                        x = when {
+                            eat('*') -> x * parseFactor()
+                            eat('/') -> {
+                                val d = parseFactor()
+                                require(d != 0.0) { "Division by zero" }
+                                x / d
+                            }
+                            else -> return x
                         }
-                        else -> return x
+                    }
+                }
+                fun parseExpr(): Double {
+                    var x = parseTerm()
+                    while (true) {
+                        x = when {
+                            eat('+') -> x + parseTerm()
+                            eat('-') -> x - parseTerm()
+                            else -> return x
+                        }
                     }
                 }
             }
-            fun parseExpr(): Double {
-                var x = parseTerm()
-                while (true) {
-                    x = when {
-                        eat('+') -> x + parseTerm()
-                        eat('-') -> x - parseTerm()
-                        else -> return x
-                    }
-                }
-            }
-            val result = parseExpr()
-            require(pos == cleaned.length && result.isFinite()) { "Invalid expression" }
+            val result = parser.parseExpr()
+            require(parser.pos == cleaned.length && result.isFinite()) { "Invalid expression" }
             result
         }.getOrNull()
     }
@@ -294,7 +296,7 @@ object NexaPluginRegistry {
         NexaPluginDefinition("sms", "SMS", "Draft SMS messages and open the system send flow.", "Contact and text", "draft_sms", "No SMS permission for draft-only flow", requiresConfirmation = true, category = "Communication"),
         NexaPluginDefinition("whatsapp", "WhatsApp", "Prepare a message and open supported WhatsApp sharing flow.", "Contact and text", "draft_whatsapp", "Supported app availability", requiresConfirmation = true, category = "Communication"),
         NexaPluginDefinition("clipboard", "Clipboard", "Copy user-approved text.", "Text", "copy_text", "None; respect clipboard privacy restrictions", category = "Utility", defaultTestInput = "NEXA ONE v1.1.5"),
-        NexaPluginDefinition("qr", "QR Scanner", "Scan and decode QR codes.", "Camera image", "scan_qr", "Camera", listOf(NexaCapabilityId.CAMERA), implemented = false, category = "Utility", unavailableReason = "Barcode/QR decoder SDK is not bundled in v1.1.5.", deviceSupportCheck = ::hasCamera),
+        NexaPluginDefinition("qr", "QR Scanner", "Scan and decode QR codes.", "Camera image", "scan_qr", "Camera", listOf(NexaCapabilityId.CAMERA), implemented = false, category = "Utility", unavailableReason = "ML Kit barcode-scanning dependency is bundled, but the camera QR scanner UI is not yet wired in v1.1.5.", deviceSupportCheck = ::hasCamera),
         NexaPluginDefinition("password", "Password Maker", "Generate secure random passwords.", "Length and options", "make_password", "None", category = "Utility", defaultTestInput = "16"),
         NexaPluginDefinition("recipe", "Recipe", "Find recipes and cooking instructions.", "Food and preferences", "get_recipe", "Internet", implemented = false, category = "Online", unavailableReason = "Requires an authorized recipe provider or AI provider key."),
         NexaPluginDefinition("story", "Story", "Generate simple local stories and prompts.", "Topic and style", "tell_story", "None by default", category = "Lifestyle", defaultTestInput = "space"),
@@ -372,7 +374,8 @@ object NexaPluginRunner {
         return result
     }
 
-    private fun dispatchNative(context: Context, plugin: NexaPluginDefinition, input: String): NexaPluginResult = when (plugin.id) {
+    private fun dispatchNative(context: Context, plugin: NexaPluginDefinition, input: String): NexaPluginResult {
+        return when (plugin.id) {
         "calculator" -> {
             val expr = input.ifBlank { return NexaPluginResult(false, errorCode = "INVALID_INPUT", message = "Provide a math expression, e.g. (12 * 5) + 4.") }
             val value = NexaPluginUtilities.evaluateExpression(expr)
@@ -576,7 +579,10 @@ object NexaPluginRunner {
         }
         "app_control" -> {
             val q = input.lowercase(Locale.US)
-            if (q == "settings") return dispatchNative(context, plugin, "settings")
+            if (q == "settings") {
+                val settingsPlugin = NexaPluginRegistry.byId("settings") ?: plugin
+                return dispatchNative(context, settingsPlugin, "notifications")
+            }
             val launch = context.packageManager.getLaunchIntentForPackage(input)
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -626,5 +632,6 @@ object NexaPluginRunner {
             NexaPluginResult(true, message = "${plugin.name} is active and ready. Launch its dedicated screen/voice workflow to use it.")
         }
         else -> NexaPluginResult(false, errorCode = "NOT_IMPLEMENTED", message = "This plugin is not implemented in this version.")
+        }
     }
 }
