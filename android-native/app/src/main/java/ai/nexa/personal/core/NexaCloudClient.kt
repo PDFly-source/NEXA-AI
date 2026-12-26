@@ -91,6 +91,14 @@ object NexaCloudClient {
         return postWithRetry(context, "/api/v1/assistant/reminders", body, queueOnFailure = true)
     }
 
+    internal fun canonicalReminderKind(kind: String): String =
+        if (kind.trim().equals("ALARM", ignoreCase = true)) "ALARM" else "REMINDER"
+
+    internal fun canonicalRecurrence(recurrence: String): String =
+        recurrence.trim().uppercase().let {
+            if (it in setOf("NONE", "DAILY", "WEEKDAYS", "WEEKLY", "MONTHLY")) it else "NONE"
+        }
+
     internal fun buildReminderPayload(
         id: String,
         title: String,
@@ -99,15 +107,11 @@ object NexaCloudClient {
         recurrence: String,
         timezone: String
     ): JSONObject = JSONObject().apply {
-        val canonicalKind = if (kind.trim().equals("ALARM", ignoreCase = true)) "ALARM" else "REMINDER"
-        val canonicalRecurrence = recurrence.trim().uppercase().let {
-            if (it in setOf("NONE", "DAILY", "WEEKDAYS", "WEEKLY", "MONTHLY")) it else "NONE"
-        }
         put("id", id)
         put("title", title.take(160))
-        put("kind", canonicalKind)
+        put("kind", canonicalReminderKind(kind))
         put("triggerAtMillis", triggerAtMillis)
-        put("recurrence", canonicalRecurrence)
+        put("recurrence", canonicalRecurrence(recurrence))
         put("timezone", timezone)
         put("idempotencyKey", "rem:$id:$triggerAtMillis")
     }

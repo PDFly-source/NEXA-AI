@@ -166,17 +166,10 @@ class NexaV114UpgradeTest {
         assertEquals("", NexaCloudClient.normalizeBaseUrl("http://insecure.example.com"))
         assertEquals("", NexaCloudClient.normalizeBaseUrl("   "))
 
-        val payload = NexaCloudClient.buildReminderPayload(
-            id = "rem-1",
-            title = "Wake Up",
-            kind = "alarm",
-            triggerAtMillis = 1_766_700_000_000L,
-            recurrence = "daily",
-            timezone = "Asia/Kolkata"
-        )
-        assertEquals("ALARM", payload.getString("kind"))
-        assertEquals("DAILY", payload.getString("recurrence"))
-        assertEquals("rem:rem-1:1766700000000", payload.getString("idempotencyKey"))
+        assertEquals("ALARM", NexaCloudClient.canonicalReminderKind("alarm"))
+        assertEquals("REMINDER", NexaCloudClient.canonicalReminderKind("other"))
+        assertEquals("DAILY", NexaCloudClient.canonicalRecurrence("daily"))
+        assertEquals("NONE", NexaCloudClient.canonicalRecurrence("invalid"))
     }
 
     @Test

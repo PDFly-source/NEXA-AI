@@ -278,6 +278,8 @@ class NexaV114InstrumentedTest {
             "rem-uuid-1", "Medicine", "reminder", 1_766_700_000_000L, "daily", "Asia/Kolkata"
         )
         assertEquals("rem-uuid-1", rem.getString("id"))
+        assertEquals("REMINDER", rem.getString("kind"))
+        assertEquals("DAILY", rem.getString("recurrence"))
         assertEquals("rem:rem-uuid-1:1766700000000", rem.getString("idempotencyKey"))
         assertEquals("Asia/Kolkata", rem.getString("timezone"))
 
