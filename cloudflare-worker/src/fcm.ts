@@ -141,14 +141,14 @@ export async function dispatchFcmForUser(
     idempotencyKey?: string;
     fetchFn?: typeof fetch;
   }
-): Promise<{ accepted: number; failed: number; suppressed: number; error?: string }> {
+): Promise<{ accepted: number; failed: number; suppressed: number; uncertain?: number; error?: string }> {
   const fetchFn = params.fetchFn ?? fetch;
   const now = Date.now();
   const projectId = env.FIREBASE_PROJECT_ID || "nexa-ai-c0954";
   const channelId = NOTIFICATION_CHANNEL_MAP[params.category] ?? "nexa_system_notifications";
 
   if (!env.NEXA_D1) {
-    return { accepted: 0, failed: 0, suppressed: 0, error: "D1 database not bound" };
+    return { accepted: 0, failed: 0, suppressed: 0, uncertain: 0, error: "D1 database not bound" };
   }
 
   const query = params.deviceId
@@ -167,7 +167,7 @@ export async function dispatchFcmForUser(
   }>()).results ?? [];
 
   if (tokens.length === 0) {
-    return { accepted: 0, failed: 0, suppressed: 0, error: "No active device tokens for UID" };
+    return { accepted: 0, failed: 0, suppressed: 0, uncertain: 0, error: "No active device tokens for UID" };
   }
 
   let accessToken: string | null = null;
@@ -178,6 +178,7 @@ export async function dispatchFcmForUser(
   let accepted = 0;
   let failed = 0;
   let suppressed = 0;
+  let uncertain = 0;
 
   for (const row of tokens) {
     if (!isCategoryAllowedByPrefs(row.preferences_json, params.category)) {
@@ -217,6 +218,11 @@ export async function dispatchFcmForUser(
         if (priorClaim?.status === "uncertain") {
           // Do not resend an ambiguous external delivery, but do not report the
           // parent task as successfully notified either.
+          failed++;
+          uncertain++;
+        } else if (priorClaim?.status === "failed") {
+          // Another invocation transitioned the claim to failed between retryClaim
+          // and SELECT; surface failure rather than pretending it was suppressed.
           failed++;
         } else {
           // Existing sending/accepted reservation: another invocation owns or
@@ -269,13 +275,19 @@ export async function dispatchFcmForUser(
     } catch (error) {
       // A timeout/connection reset can happen after FCM accepted the request.
       // Keep the key blocked; replaying could produce a duplicate notification.
-      const detail = error instanceof Error ? error.message : "Unknown FCM transport error";
+      const detail = (error instanceof Error ? error.message : "Unknown FCM transport error").slice(0, 300);
       if (idempotencyKey) {
         await env.NEXA_D1.prepare(
           "UPDATE fcm_delivery_claims SET status = 'uncertain', last_error = ?, updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'sending'"
-        ).bind(detail.slice(0, 300), Date.now(), params.uid, row.device_id, idempotencyKey).run();
+        ).bind(detail, Date.now(), params.uid, row.device_id, idempotencyKey).run();
       }
+      await env.NEXA_D1.prepare(
+        `INSERT INTO notification_history (id, uid, device_id, category, channel_id, title, body, delivery_state, error_detail, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'uncertain', ?, ?)`
+      ).bind(crypto.randomUUID(), params.uid, row.device_id, params.category, channelId, params.title, params.body,
+        detail, now).run();
       failed++;
+      uncertain++;
       continue;
     }
 
@@ -301,6 +313,7 @@ export async function dispatchFcmForUser(
       failed++;
       const ambiguous = resp.status === 408 || resp.status >= 500;
       const claimStatus = ambiguous ? "uncertain" : "failed";
+      if (ambiguous) uncertain++;
       if (idempotencyKey) {
         await env.NEXA_D1.prepare(
           "UPDATE fcm_delivery_claims SET status = ?, last_error = ?, updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'sending'"
@@ -312,11 +325,11 @@ export async function dispatchFcmForUser(
       }
       await env.NEXA_D1.prepare(
         `INSERT INTO notification_history (id, uid, device_id, category, channel_id, title, body, delivery_state, error_detail, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(crypto.randomUUID(), params.uid, row.device_id, params.category, channelId, params.title, params.body,
-        responseText.slice(0, 300), now).run();
+        ambiguous ? "uncertain" : "failed", responseText.slice(0, 300), now).run();
     }
   }
 
-  return { accepted, failed, suppressed };
+  return { accepted, failed, suppressed, uncertain };
 }

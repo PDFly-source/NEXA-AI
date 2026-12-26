@@ -160,16 +160,20 @@ export default {
             throw new Error(fcmRes.error || "FCM dispatch failed");
           }
 
+          const hasPartialFailure = fcmRes.failed > 0;
+          const executionMessage = hasPartialFailure
+            ? `Partial delivery: accepted=${fcmRes.accepted}, suppressed=${fcmRes.suppressed}, failed=${fcmRes.failed}, uncertain=${fcmRes.uncertain ?? 0}`
+            : "Executed cleanly";
           const done = await env.NEXA_D1.prepare(
-            "UPDATE scheduled_tasks SET status = 'succeeded', last_error = '', updated_at = ? WHERE id = ? AND uid = ? AND status = 'running'"
+            "UPDATE scheduled_tasks SET status = 'succeeded', last_error = ?, updated_at = ? WHERE id = ? AND uid = ? AND status = 'running'"
           )
-            .bind(Date.now(), payload.resourceId, payload.uid)
+            .bind(hasPartialFailure ? executionMessage : "", Date.now(), payload.resourceId, payload.uid)
             .run();
           if ((done.meta?.changes ?? 0) > 0) {
             await env.NEXA_D1.prepare(
-              "INSERT INTO task_execution_logs (id, uid, task_id, status, message, duration_ms, created_at) VALUES (?, ?, ?, 'succeeded', 'Executed cleanly', ?, ?)"
+              "INSERT INTO task_execution_logs (id, uid, task_id, status, message, duration_ms, created_at) VALUES (?, ?, ?, 'succeeded', ?, ?, ?)"
             )
-              .bind(crypto.randomUUID(), payload.uid, payload.resourceId, Date.now() - startedAt, Date.now())
+              .bind(crypto.randomUUID(), payload.uid, payload.resourceId, executionMessage, Date.now() - startedAt, Date.now())
               .run();
           }
         }
@@ -684,12 +688,15 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (body.token) {
         await registerDevice(env, user.sub, { deviceId: body.deviceId ?? "android-primary", fcmToken: body.token });
       }
+      const rawIdemKey = body.idempotencyKey ?? request.headers.get("X-Idempotency-Key") ?? "";
+      const idempotencyKey = String(rawIdemKey).trim().slice(0, 128) || undefined;
       const res = await dispatchFcmForUser(env, {
         uid: user.sub,
         category: (String(body.category ?? "SYSTEM_STATUS") as NotificationCategoryKey),
         title: String(body.title ?? "NEXA ONE").slice(0, 120),
         body: String(body.body ?? "").slice(0, 500),
         deviceId: body.deviceId ? String(body.deviceId) : undefined,
+        idempotencyKey,
       });
       return jsonResponse({ ok: res.accepted > 0 || res.suppressed > 0, uid: user.sub, ...res });
     }

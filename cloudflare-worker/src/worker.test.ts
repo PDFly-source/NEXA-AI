@@ -131,7 +131,7 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           tables.devices.forEach((d) => { if (d.id === id && d.uid === uid) { d.status = "logged_out"; d.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
-        if (normSql.startsWith("UPDATE device_tokens SET is_valid = 0 WHERE id = ? AND uid = ?")) {
+        if (normSql.startsWith("UPDATE device_tokens SET is_valid = 0") && normSql.includes("WHERE id = ? AND uid = ?")) {
           const [updated, id, uid] = args;
           let changes = 0;
           tables.device_tokens.forEach((t) => { if (t.id === id && t.uid === uid) { t.is_valid = 0; t.updated_at = updated; changes++; } });
@@ -257,12 +257,16 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           return { meta: { changes } };
         }
         if (normSql.startsWith("UPDATE scheduled_tasks SET status = 'succeeded'")) {
-          const [now, id, uid] = args;
+          const hasErrParam = normSql.includes("last_error = ?");
+          const lastError = hasErrParam ? String(args[0] ?? "") : "";
+          const now = hasErrParam ? args[1] : args[0];
+          const id = hasErrParam ? args[2] : args[1];
+          const uid = hasErrParam ? args[3] : args[2];
           let changes = 0;
           tables.scheduled_tasks.forEach((t) => {
             if (t.id === id && t.uid === uid && t.status === "running") {
               t.status = "succeeded";
-              t.last_error = "";
+              t.last_error = lastError;
               t.updated_at = now;
               changes++;
             }
@@ -300,8 +304,14 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           return { meta: { changes } };
         }
         if (normSql.startsWith("INSERT INTO task_execution_logs")) {
-          const [id, uid, task_id, duration_ms, created_at] = args;
-          tables.task_execution_logs.push({ id, uid, task_id, status: "succeeded", message: "Executed cleanly", duration_ms, created_at });
+          const hasMsgParam = !normSql.includes("'Executed cleanly'");
+          const id = args[0];
+          const uid = args[1];
+          const task_id = args[2];
+          const message = hasMsgParam ? String(args[3] ?? "") : "Executed cleanly";
+          const duration_ms = hasMsgParam ? args[4] : args[3];
+          const created_at = hasMsgParam ? args[5] : args[4];
+          tables.task_execution_logs.push({ id, uid, task_id, status: "succeeded", message, duration_ms, created_at });
           return { meta: { changes: 1 } };
         }
         if (normSql.startsWith("INSERT INTO reminders")) {
@@ -384,7 +394,14 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           return { meta: { changes: 1 } };
         }
         if (normSql.startsWith("INSERT INTO notification_history")) {
-          tables.notification_history.push({ id: args[0], uid: args[1], delivery_state: normSql.includes("'accepted'") ? "accepted" : "failed" });
+          const delivery_state = normSql.includes("'accepted'")
+            ? "accepted"
+            : normSql.includes("'uncertain'")
+              ? "uncertain"
+              : normSql.includes("'failed'")
+                ? "failed"
+                : String(args[7]);
+          tables.notification_history.push({ id: args[0], uid: args[1], device_id: args[2], delivery_state });
           return { meta: { changes: 1 } };
         }
         return { meta: { changes: 0 } };
@@ -1561,4 +1578,312 @@ test("FCM durable claim suppresses concurrent duplicate sends", async () => {
   assert.equal(firstResult.accepted, 1);
   assert.equal(baseD1._tables.fcm_delivery_claims.length, 1);
   assert.equal(baseD1._tables.fcm_delivery_claims[0].status, "accepted");
+});
+
+async function makeTestServiceAccountPem(): Promise<string> {
+  const saKp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", saKp.privateKey)).toString("base64");
+  return `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----`;
+}
+
+test("FCM durable claim allows retry on definite 429 reject and blocks replay on uncertain transport/408/503", async () => {
+  const pem = await makeTestServiceAccountPem();
+  const now = Date.now();
+
+  // 1. Definite reject (429) -> status 'failed', retry succeeds with attempts=2
+  const d1Retry = createMockD1({
+    device_tokens: [{ id: "dt-429", uid: "uid429", device_id: "dev-1", fcm_token: "tok-429", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
+  });
+  let retryCalls = 0;
+  const fetch429 = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) {
+      retryCalls++;
+      return retryCalls === 1
+        ? new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 })
+        : new Response(JSON.stringify({ name: "msg-retry-ok" }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const envRetry: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1",
+    NEXA_D1: d1Retry,
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+  };
+  const r1 = await dispatchFcmForUser(envRetry, { uid: "uid429", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-429", fetchFn: fetch429 });
+  assert.equal(r1.failed, 1);
+  assert.equal(r1.uncertain, 0);
+  assert.equal(d1Retry._tables.fcm_delivery_claims[0].status, "failed");
+
+  const r2 = await dispatchFcmForUser(envRetry, { uid: "uid429", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-429", fetchFn: fetch429 });
+  assert.equal(r2.accepted, 1);
+  assert.equal(retryCalls, 2);
+  assert.equal(d1Retry._tables.fcm_delivery_claims[0].status, "accepted");
+  assert.equal(d1Retry._tables.fcm_delivery_claims[0].attempts, 2);
+
+  // Subsequent replay is suppressed
+  const r3 = await dispatchFcmForUser(envRetry, { uid: "uid429", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-429", fetchFn: fetch429 });
+  assert.equal(r3.suppressed, 1);
+  assert.equal(retryCalls, 2);
+
+  // 2. Ambiguous transport error -> status 'uncertain', history recorded, replay blocked
+  const d1Net = createMockD1({
+    device_tokens: [{ id: "dt-net", uid: "uidNet", device_id: "dev-1", fcm_token: "tok-net", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
+  });
+  let netCalls = 0;
+  const fetchNet = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) {
+      netCalls++;
+      throw new Error("Socket reset after write");
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const envNet: Env = { ...envRetry, NEXA_D1: d1Net };
+  const n1 = await dispatchFcmForUser(envNet, { uid: "uidNet", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-net", fetchFn: fetchNet });
+  assert.equal(n1.failed, 1);
+  assert.equal(n1.uncertain, 1);
+  assert.equal(d1Net._tables.fcm_delivery_claims[0].status, "uncertain");
+  assert.equal(d1Net._tables.notification_history[0].delivery_state, "uncertain");
+
+  const n2 = await dispatchFcmForUser(envNet, { uid: "uidNet", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-net", fetchFn: fetchNet });
+  assert.equal(n2.failed, 1);
+  assert.equal(n2.uncertain, 1);
+  assert.equal(n2.suppressed, 0);
+  assert.equal(netCalls, 1);
+
+  // 3. HTTP 408 and 503 -> status 'uncertain', replay blocked
+  for (const status of [408, 503]) {
+    const d1Ambig = createMockD1({
+      device_tokens: [{ id: `dt-${status}`, uid: `uid${status}`, device_id: "dev-1", fcm_token: `tok-${status}`, preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
+    });
+    let calls = 0;
+    const fetchAmbig = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+      if (url.includes("fcm.googleapis.com")) { calls++; return new Response("upstream timeout", { status }); }
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+    const envAmbig: Env = { ...envRetry, NEXA_D1: d1Ambig };
+    const a1 = await dispatchFcmForUser(envAmbig, { uid: `uid${status}`, category: "AUTOMATION", title: "T", body: "B", idempotencyKey: `k-${status}`, fetchFn: fetchAmbig });
+    assert.equal(a1.uncertain, 1);
+    assert.equal(d1Ambig._tables.fcm_delivery_claims[0].status, "uncertain");
+    assert.equal(d1Ambig._tables.notification_history[0].delivery_state, "uncertain");
+    const a2 = await dispatchFcmForUser(envAmbig, { uid: `uid${status}`, category: "AUTOMATION", title: "T", body: "B", idempotencyKey: `k-${status}`, fetchFn: fetchAmbig });
+    assert.equal(a2.uncertain, 1);
+    assert.equal(calls, 1);
+  }
+});
+
+test("FCM stale sending claim transitions to uncertain and is never replayed", async () => {
+  const pem = await makeTestServiceAccountPem();
+  const now = Date.now();
+  const staleAt = now - 6 * 60_000;
+  const d1 = createMockD1({
+    device_tokens: [{ id: "dt-stale", uid: "uidStale", device_id: "dev-1", fcm_token: "tok-stale", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
+    fcm_delivery_claims: [{ id: "cl-stale", uid: "uidStale", device_id: "dev-1", idempotency_key: "k-stale", status: "sending", attempts: 1, last_error: "", created_at: staleAt, updated_at: staleAt }],
+  });
+  let fcmCalls = 0;
+  const fetchFn = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) { fcmCalls++; return new Response("{}", { status: 200 }); }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const env: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1",
+    NEXA_D1: d1,
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+  };
+  const res = await dispatchFcmForUser(env, { uid: "uidStale", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-stale", fetchFn });
+  assert.equal(res.failed, 1);
+  assert.equal(res.uncertain, 1);
+  assert.equal(res.accepted, 0);
+  assert.equal(fcmCalls, 0);
+  assert.equal(d1._tables.fcm_delivery_claims[0].status, "uncertain");
+});
+
+test("FCM preserves accepted claim when secondary D1 history write fails and skips token invalidation on generic INVALID_ARGUMENT", async () => {
+  const pem = await makeTestServiceAccountPem();
+  const now = Date.now();
+
+  // 1. Secondary notification_history write fails after claim is already marked 'accepted'
+  const baseD1 = createMockD1({
+    device_tokens: [{ id: "dt-hist", uid: "uidHist", device_id: "dev-1", fcm_token: "tok-hist", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
+  });
+  let failHistory = true;
+  const wrappedD1 = {
+    prepare: (sql: string) => {
+      if (failHistory && sql.includes("INSERT INTO notification_history")) {
+        return { bind: () => ({ run: async () => { throw new Error("D1 history write error"); } }) };
+      }
+      return baseD1.prepare(sql);
+    },
+  } as unknown as D1Database;
+  let histCalls = 0;
+  const fetchOk = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) { histCalls++; return new Response(JSON.stringify({ name: "msg-ok" }), { status: 200 }); }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const envHist: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1",
+    NEXA_D1: wrappedD1,
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+  };
+  await assert.rejects(
+    () => dispatchFcmForUser(envHist, { uid: "uidHist", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-hist", fetchFn: fetchOk }),
+    /D1 history write error/
+  );
+  assert.equal(baseD1._tables.fcm_delivery_claims[0].status, "accepted");
+  failHistory = false;
+  const replay = await dispatchFcmForUser(envHist, { uid: "uidHist", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-hist", fetchFn: fetchOk });
+  assert.equal(replay.suppressed, 1);
+  assert.equal(histCalls, 1);
+
+  // 2. Generic INVALID_ARGUMENT payload error must NOT invalidate token; 404/UNREGISTERED must invalidate token
+  const d1Tok = createMockD1({
+    device_tokens: [
+      { id: "dt-ia", uid: "uidTok", device_id: "dev-ia", fcm_token: "tok-ia", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now },
+      { id: "dt-unreg", uid: "uidTok", device_id: "dev-unreg", fcm_token: "tok-unreg", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now },
+    ],
+  });
+  const fetchTok = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) {
+      const bodyStr = String(init?.body ?? "");
+      if (bodyStr.includes("tok-ia")) {
+        return new Response(JSON.stringify({ error: { status: "INVALID_ARGUMENT", message: "Invalid payload" } }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ error: { status: "NOT_FOUND", message: "UNREGISTERED" } }), { status: 404 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const envTok: Env = { ...envHist, NEXA_D1: d1Tok };
+  const tokRes = await dispatchFcmForUser(envTok, { uid: "uidTok", category: "AUTOMATION", title: "T", body: "B", idempotencyKey: "k-tok", fetchFn: fetchTok });
+  assert.equal(tokRes.failed, 2);
+  assert.equal(d1Tok._tables.device_tokens.find((t) => t.id === "dt-ia")?.is_valid, 1);
+  assert.equal(d1Tok._tables.device_tokens.find((t) => t.id === "dt-unreg")?.is_valid, 0);
+});
+
+test("FCM multi-device partial uncertainty suppresses accepted device, blocks uncertain device, and logs warning in queue consumer", async () => {
+  const pem = await makeTestServiceAccountPem();
+  const now = Date.now();
+  const d1 = createMockD1({
+    device_tokens: [
+      { id: "dt-a", uid: "uidMulti", device_id: "dev-a", fcm_token: "tok-a", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now },
+      { id: "dt-b", uid: "uidMulti", device_id: "dev-b", fcm_token: "tok-b", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now },
+    ],
+    scheduled_tasks: [
+      { id: "task-multi", uid: "uidMulti", automation_id: "a-multi", task_type: "execute_automation", payload_json: '{"title":"Multi Device"}', status: "pending", scheduled_for: now, attempts: 0, max_attempts: 3, last_error: "", idempotency_key: "k-multi", created_at: now, updated_at: now },
+    ],
+  });
+  let devACalls = 0;
+  let devBCalls = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) {
+      const bodyStr = String(init?.body ?? "");
+      if (bodyStr.includes("tok-a")) { devACalls++; return new Response(JSON.stringify({ name: "msg-a" }), { status: 200 }); }
+      devBCalls++;
+      return new Response("upstream 500", { status: 500 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const env: Env = {
+      FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1",
+      NEXA_D1: d1,
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+    };
+    let acked = 0;
+    await worker.queue({
+      messages: [{ body: { jobType: "execute_automation", uid: "uidMulti", resourceId: "task-multi" }, ack: () => { acked++; }, retry: () => {} }],
+    } as unknown as MessageBatch<never>, env);
+    assert.equal(acked, 1);
+    assert.equal(devACalls, 1);
+    assert.equal(devBCalls, 1);
+    assert.match(String(d1._tables.task_execution_logs[0].message), /Partial delivery: accepted=1, suppressed=0, failed=1, uncertain=1/);
+    assert.equal(d1._tables.fcm_delivery_claims.find((c) => c.device_id === "dev-a")?.status, "accepted");
+    assert.equal(d1._tables.fcm_delivery_claims.find((c) => c.device_id === "dev-b")?.status, "uncertain");
+
+    // Re-invoking dispatch directly with same key suppresses dev-a and blocks dev-b (zero extra sends)
+    const second = await dispatchFcmForUser(env, { uid: "uidMulti", category: "TASK_COMPLETION", title: "T", body: "B", idempotencyKey: "task_exec:task-multi" });
+    assert.equal(second.accepted, 0);
+    assert.equal(second.suppressed, 1);
+    assert.equal(second.failed, 1);
+    assert.equal(second.uncertain, 1);
+    assert.equal(devACalls, 1);
+    assert.equal(devBCalls, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("POST /api/v1/assistant/fcm/dispatch honors X-Idempotency-Key header", async () => {
+  const jwtKp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pubJwk = (await crypto.subtle.exportKey("jwk", jwtKp.publicKey)) as JsonWebKey & { kid?: string };
+  pubJwk.kid = "kid-fcm-http";
+  const b64u = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
+  const nowSec = Math.floor(Date.now() / 1000);
+  const hdr = b64u(JSON.stringify({ alg: "RS256", kid: "kid-fcm-http" }));
+  const pay = b64u(JSON.stringify({ iss: "https://securetoken.google.com/nexa-ai-c0954", aud: "nexa-ai-c0954", sub: "uidHttpFcm", iat: nowSec, exp: nowSec + 3600 }));
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", jwtKp.privateKey, new TextEncoder().encode(`${hdr}.${pay}`)));
+  const token = `${hdr}.${pay}.${b64u(sig)}`;
+
+  const pem = await makeTestServiceAccountPem();
+  const now = Date.now();
+  const d1 = createMockD1({
+    device_tokens: [{ id: "dt-http", uid: "uidHttpFcm", device_id: "dev-http", fcm_token: "tok-http", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
+  });
+  let fcmCalls = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("service_accounts/v1/jwk")) return new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200 });
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) { fcmCalls++; return new Response(JSON.stringify({ name: "msg-http-1" }), { status: 200 }); }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const env: Env = {
+      FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1",
+      NEXA_D1: d1,
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+    };
+    const makeReq = () => new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/fcm/dispatch", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-Idempotency-Key": "http-idem-1" },
+      body: JSON.stringify({ category: "SYSTEM_STATUS", title: "Ping", body: "Test" }),
+    });
+    const res1 = await worker.fetch(makeReq(), env);
+    assert.equal(res1.status, 200);
+    const j1 = (await res1.json()) as { accepted: number; suppressed: number };
+    assert.equal(j1.accepted, 1);
+
+    const res2 = await worker.fetch(makeReq(), env);
+    assert.equal(res2.status, 200);
+    const j2 = (await res2.json()) as { accepted: number; suppressed: number };
+    assert.equal(j2.accepted, 0);
+    assert.equal(j2.suppressed, 1);
+    assert.equal(fcmCalls, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
