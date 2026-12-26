@@ -20,6 +20,7 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
     scheduled_tasks: seedTables?.scheduled_tasks ? [...seedTables.scheduled_tasks] : [],
     reminders: seedTables?.reminders ? [...seedTables.reminders] : [],
     notification_jobs: seedTables?.notification_jobs ? [...seedTables.notification_jobs] : [],
+    fcm_delivery_claims: seedTables?.fcm_delivery_claims ? [...seedTables.fcm_delivery_claims] : [],
     notification_history: seedTables?.notification_history ? [...seedTables.notification_history] : [],
     task_execution_logs: seedTables?.task_execution_logs ? [...seedTables.task_execution_logs] : [],
   };
@@ -319,6 +320,43 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           const [deletedAt, updated, id, uid] = args;
           let changes = 0;
           tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid && r.deleted_at === null) { r.status = "cancelled"; r.deleted_at = deletedAt; r.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("INSERT OR IGNORE INTO fcm_delivery_claims")) {
+          const [id, uid, device_id, idempotency_key, , attempts, last_error, created_at, updated_at] = args;
+          const exists = tables.fcm_delivery_claims.some((c) => c.uid === uid && c.device_id === device_id && c.idempotency_key === idempotency_key);
+          if (exists) return { meta: { changes: 0 } };
+          tables.fcm_delivery_claims.push({ id, uid, device_id, idempotency_key, status: "sending", attempts: 1, last_error: "", created_at, updated_at });
+          return { meta: { changes: 1 } };
+        }
+        if (normSql.startsWith("UPDATE fcm_delivery_claims SET status = 'uncertain'")) {
+          const [updated, uid, device_id, idempotency_key, cutoff] = args;
+          let changes = 0;
+          tables.fcm_delivery_claims.forEach((c) => {
+            if (c.uid === uid && c.device_id === device_id && c.idempotency_key === idempotency_key && c.status === "sending" && Number(c.updated_at) <= Number(cutoff)) {
+              c.status = "uncertain"; c.last_error = "Stale sending claim; external outcome unknown"; c.updated_at = updated; changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE fcm_delivery_claims SET status = 'sending'")) {
+          const [updated, uid, device_id, idempotency_key] = args;
+          let changes = 0;
+          tables.fcm_delivery_claims.forEach((c) => {
+            if (c.uid === uid && c.device_id === device_id && c.idempotency_key === idempotency_key && c.status === "failed") {
+              c.status = "sending"; c.attempts = Number(c.attempts) + 1; c.last_error = ""; c.updated_at = updated; changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE fcm_delivery_claims SET status = ?")) {
+          const [status, last_error, updated, uid, device_id, idempotency_key] = args;
+          let changes = 0;
+          tables.fcm_delivery_claims.forEach((c) => {
+            if (c.uid === uid && c.device_id === device_id && c.idempotency_key === idempotency_key && c.status === "sending") {
+              c.status = status; c.last_error = last_error; c.updated_at = updated; changes++;
+            }
+          });
           return { meta: { changes } };
         }
         if (normSql.startsWith("INSERT INTO notification_jobs")) {
