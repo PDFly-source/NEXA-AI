@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/long-term-memory-room-objectbox-20261223, feat/sqlcipher-room3-keystore-20261224]
   push:
-    branches: [main, feat/sqlcipher-room3-keystore-20261224]
+    branches: [main, feat/sqlcipher-room3-keystore-20261224, fix/fcm-durable-idempotency-20261226]
   workflow_dispatch:
     inputs:
       build_debug_apk:
