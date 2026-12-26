@@ -354,10 +354,10 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           const [first, second, third, fourth, fifth, sixth] = args;
           const status = literal?.[1] ?? String(first);
           const lastError = literal ? (status === "accepted" ? "" : String(first ?? "")) : String(second ?? "");
-          const updated = literal ? first : third;
-          const uid = literal ? second : fourth;
-          const deviceId = literal ? third : fifth;
-          const idempotencyKey = literal ? fourth : sixth;
+          const updated = literal ? (status === "accepted" ? first : second) : third;
+          const uid = literal ? (status === "accepted" ? second : third) : fourth;
+          const deviceId = literal ? (status === "accepted" ? third : fourth) : fifth;
+          const idempotencyKey = literal ? (status === "accepted" ? fourth : fifth) : sixth;
           let changes = 0;
           tables.fcm_delivery_claims.forEach((c) => {
             if (c.uid === uid && c.device_id === deviceId && c.idempotency_key === idempotencyKey && c.status === "sending") {
@@ -1511,4 +1511,49 @@ test("FCM idempotencyKey prevents duplicate external FCM notifications on post-s
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("FCM durable claim suppresses concurrent duplicate sends and preserves accepted state after secondary D1 failure", async () => {
+  const saKp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true, ["sign", "verify"]
+  );
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", saKp.privateKey)).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\\n${pkcs8}\\n-----END PRIVATE KEY-----`;
+  const now = Date.now();
+  const baseD1 = createMockD1({
+    device_tokens: [{ id: "dt-claim", uid: "uidClaim", device_id: "dev-claim", fcm_token: "tok-claim", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now }],
+  });
+  let sends = 0;
+  let releaseSend!: () => void;
+  const sendGate = new Promise<void>((resolve) => { releaseSend = resolve; });
+  const fetchFn = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "access" }), { status: 200 });
+    if (url.includes("fcm.googleapis.com")) {
+      sends++;
+      await sendGate;
+      return new Response(JSON.stringify({ name: "accepted-claim" }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const env: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+    MIN_APP_VERSION: "1.1.0",
+    CONFIGURATION_VERSION: "1",
+    NEXA_D1: baseD1,
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+  };
+  const params = { uid: "uidClaim", category: "AUTOMATION" as const, title: "Test", body: "Test", idempotencyKey: "same-key", fetchFn };
+  const first = dispatchFcmForUser(env, params);
+  // Let first request reach FCM after its reservation, then race a second invocation.
+  while (sends === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  const second = await dispatchFcmForUser(env, params);
+  assert.equal(second.suppressed, 1);
+  assert.equal(sends, 1);
+  releaseSend();
+  const firstResult = await first;
+  assert.equal(firstResult.accepted, 1);
+  assert.equal(baseD1._tables.fcm_delivery_claims.length, 1);
+  assert.equal(baseD1._tables.fcm_delivery_claims[0].status, "accepted");
 });
