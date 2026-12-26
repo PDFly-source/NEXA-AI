@@ -1,4 +1,5 @@
 import { dispatchFcmForUser } from "./fcm.ts";
+import { reconcilePendingTasks, runDueAutomationsCron } from "./automation.ts";
 import { computeNextTriggerAt, normalizeRecurrence, normalizeReminderKind } from "./reminders.ts";
 import type { Env, ReminderRecord } from "./types.ts";
 
@@ -17,6 +18,7 @@ export interface DoReminderEntry {
 }
 
 const DO_KV_KEY = "nexa_do_reminders_v1";
+const AUTOMATION_MODE_KEY = "nexa_global_automation_scheduler_v1";
 
 /**
  * Canonical Cloudflare Durable Object (`REMINDER_DO`) for NEXA ONE reminders & alarms.
@@ -232,6 +234,47 @@ export class ReminderScheduler {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if ((path === "/automation/reschedule" || path === "/automation/bootstrap") && request.method === "POST") {
+      await this.ctx.storage.put(AUTOMATION_MODE_KEY, true);
+      const body = (await request.json().catch(() => ({}))) as { reconcileOutbox?: boolean };
+      const now = Date.now();
+      let recoveredTasks = 0;
+      if (path === "/automation/bootstrap" || body.reconcileOutbox) {
+        recoveredTasks = await reconcilePendingTasks(this.env, now);
+      }
+      const next = await this.nextAutomationRunAt();
+      const pendingOutbox = await this.hasPendingOutboxTasks();
+      const candidate =
+        next !== null
+          ? Math.max(now + 1000, next)
+          : pendingOutbox
+            ? now + 60_000
+            : null;
+      const currentAlarm = await this.ctx.storage.getAlarm();
+      let alarmUpdated = false;
+      if (candidate === null) {
+        if (currentAlarm !== null) {
+          await this.ctx.storage.deleteAlarm();
+          alarmUpdated = true;
+        }
+      } else if (currentAlarm === null || Math.abs(currentAlarm - candidate) > 1500) {
+        await this.ctx.storage.setAlarm(candidate);
+        alarmUpdated = true;
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          nextAlarmAt: candidate,
+          alarmUpdated,
+          recoveredTasks,
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        }
+      );
+    }
+
     if (path === "/state" && request.method === "GET") {
       const items = await this.loadAll();
       const currentAlarm = await this.ctx.storage.getAlarm();
@@ -294,7 +337,51 @@ export class ReminderScheduler {
     });
   }
 
+  private async nextAutomationRunAt(): Promise<number | null> {
+    if (!this.env.NEXA_D1) return null;
+    const row = await this.env.NEXA_D1.prepare(
+      "SELECT MIN(next_run_at) AS next_run_at FROM automations WHERE status = 'enabled' AND deleted_at IS NULL AND next_run_at > 0"
+    ).first<{ next_run_at: number | null }>();
+    return row?.next_run_at && Number.isFinite(Number(row.next_run_at)) ? Number(row.next_run_at) : null;
+  }
+
+  private async hasPendingOutboxTasks(): Promise<boolean> {
+    if (!this.env.NEXA_D1) return false;
+    const row = await this.env.NEXA_D1.prepare(
+      "SELECT id FROM scheduled_tasks WHERE status IN ('pending', 'failed') AND attempts < max_attempts LIMIT 1"
+    ).first<{ id: string }>();
+    return Boolean(row?.id);
+  }
+
   async alarm(nowMs = Date.now(), fetchFn?: typeof fetch): Promise<{ fired: number; rescheduled: number }> {
+    if (await this.ctx.storage.get<boolean>(AUTOMATION_MODE_KEY)) {
+      let dispatched = 0;
+      let next: number | null = null;
+      let pendingOutbox = false;
+      try {
+        dispatched = await runDueAutomationsCron(this.env, nowMs);
+        await reconcilePendingTasks(this.env, nowMs);
+      } finally {
+        // Always restore the durable wake-up after transient D1/Queue failures.
+        // If D1 itself fails during next-run lookup, schedule a bounded 60s retry
+        // so wake-up is never permanently lost and never enters a tight loop.
+        try {
+          next = await this.nextAutomationRunAt();
+          pendingOutbox = await this.hasPendingOutboxTasks();
+          const target =
+            next !== null
+              ? Math.max(nowMs + 60_000, next)
+              : pendingOutbox
+                ? nowMs + 60_000
+                : null;
+          if (target === null) await this.ctx.storage.deleteAlarm();
+          else await this.ctx.storage.setAlarm(target);
+        } catch {
+          await this.ctx.storage.setAlarm(nowMs + 60_000);
+        }
+      }
+      return { fired: dispatched, rescheduled: next !== null || pendingOutbox ? 1 : 0 };
+    }
     const entries = await this.loadAll();
     const due = entries.filter(
       (e) => (e.status === "active" || e.status === "snoozed") && e.triggerAt <= nowMs

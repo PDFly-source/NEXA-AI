@@ -185,6 +185,18 @@ export async function dispatchFcmForUser(
       continue;
     }
 
+    if (params.idempotencyKey) {
+      const prior = await env.NEXA_D1.prepare(
+        "SELECT id FROM notification_jobs WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'accepted' LIMIT 1"
+      )
+        .bind(params.uid, row.device_id, params.idempotencyKey)
+        .first<{ id: string }>();
+      if (prior) {
+        suppressed++;
+        continue;
+      }
+    }
+
     const jobId = crypto.randomUUID();
     if (!accessToken) {
       failed++;
@@ -231,6 +243,23 @@ export async function dispatchFcmForUser(
 
     if (resp.ok) {
       accepted++;
+      await env.NEXA_D1.prepare(
+        `INSERT INTO notification_jobs (id, uid, device_id, category, title, body, data_json, status, attempts, last_error, idempotency_key, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'accepted', 1, '', ?, ?, ?)`
+      )
+        .bind(
+          jobId,
+          params.uid,
+          row.device_id,
+          params.category,
+          params.title,
+          params.body,
+          JSON.stringify(params.data ?? {}),
+          params.idempotencyKey ?? "",
+          now,
+          now
+        )
+        .run();
       await env.NEXA_D1.prepare(
         `INSERT INTO notification_history (id, uid, device_id, category, channel_id, title, body, delivery_state, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'accepted', ?)`
