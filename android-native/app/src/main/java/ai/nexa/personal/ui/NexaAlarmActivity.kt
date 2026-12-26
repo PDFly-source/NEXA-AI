@@ -52,8 +52,18 @@ class NexaAlarmActivity : ComponentActivity() {
         }
 
         val id = intent?.getStringExtra(NexaAlarmEngine.EXTRA_ID).orEmpty()
-        val item = NexaAlarmStore.listAll().firstOrNull { it.id == id }
-        val title = item?.title ?: "NEXA Alarm"
+        val isTest = id == "nexa_test_alarm"
+        val item = if (isTest) null else NexaAlarmStore.listAll().firstOrNull { it.id == id }
+        val title = if (isTest) "NEXA Test Alarm" else item?.title ?: "NEXA Alarm"
+        val subtitle = when {
+            isTest -> "Immediate offline test alarm — no future reminder created."
+            item != null -> buildString {
+                append(ai.nexa.personal.service.NexaReminderTimeCalculator.formatZoneDisplay(item.timezoneId))
+                if (item.location.isNotBlank()) append(" • ${item.location}")
+                if (item.remarks.isNotBlank()) append("\n${item.remarks}")
+            }
+            else -> ""
+        }
 
         setContent {
             val theme = NexaColorThemes.all.firstOrNull { it.id == NexaPrefs.themeId } ?: NexaColorThemes.all.first()
@@ -77,9 +87,19 @@ class NexaAlarmActivity : ComponentActivity() {
                         .padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("NEXA ALARM", color = theme.primaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text(
+                        if (isTest) "TEST ALARM" else "NEXA ALARM",
+                        color = theme.primaryColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp
+                    )
                     Spacer(Modifier.height(12.dp))
                     Text(title, color = Color(0xFFF8FAFC), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    if (subtitle.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(subtitle, color = Color(0xFFCBD5E1), fontSize = 13.sp)
+                    }
                     Spacer(Modifier.height(28.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(
@@ -88,7 +108,12 @@ class NexaAlarmActivity : ComponentActivity() {
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color.White.copy(alpha = 0.12f))
                                 .clickable {
-                                    if (id.isNotBlank()) NexaAlarmEngine.snooze(this@NexaAlarmActivity, id, 10)
+                                    if (isTest) {
+                                        NexaAlarmEngine.stopAlarmRing()
+                                        NexaAlarmEngine.snooze(this@NexaAlarmActivity, "nexa_test_alarm", 10)
+                                    } else if (id.isNotBlank()) {
+                                        NexaAlarmEngine.snooze(this@NexaAlarmActivity, id, 10)
+                                    }
                                     finish()
                                 }
                                 .padding(vertical = 14.dp),
@@ -102,13 +127,19 @@ class NexaAlarmActivity : ComponentActivity() {
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(theme.primaryColor)
                                 .clickable {
-                                    if (id.isNotBlank()) NexaAlarmEngine.dismiss(this@NexaAlarmActivity, id)
+                                    if (isTest) {
+                                        NexaAlarmEngine.stopAlarmRing()
+                                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                                        nm?.cancel(ai.nexa.personal.service.NexaReminderIdentity.notificationId("nexa_test_alarm"))
+                                    } else if (id.isNotBlank()) {
+                                        NexaAlarmEngine.dismiss(this@NexaAlarmActivity, id)
+                                    }
                                     finish()
                                 }
                                 .padding(vertical = 14.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Dismiss", color = Color(0xFF07070D), fontWeight = FontWeight.Bold)
+                            Text(if (isTest) "Stop" else "Dismiss", color = Color(0xFF07070D), fontWeight = FontWeight.Bold)
                         }
                     }
                 }

@@ -129,6 +129,7 @@ fun NexaApp() {
     var showProfileSettings by remember { mutableStateOf(false) }
     var showSavedMemoryDetail by remember { mutableStateOf(false) }
     var showReminderDetail by remember { mutableStateOf(false) }
+    var showPluginCenter by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
     var showCallModal by remember { mutableStateOf(false) }
@@ -152,6 +153,7 @@ fun NexaApp() {
         showProfileSettings = false
         showSavedMemoryDetail = false
         showReminderDetail = false
+        showPluginCenter = false
         showAutomations = false
         showHeyModal = false
         showCallModal = false
@@ -191,6 +193,9 @@ fun NexaApp() {
                 link.contains("reminder") -> {
                     showReminderDetail = true
                 }
+                link.contains("plugin") -> {
+                    showPluginCenter = true
+                }
                 link.contains("automation") -> {
                     showAutomations = true
                 }
@@ -206,10 +211,11 @@ fun NexaApp() {
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = !showOnboarding && (showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray)
+        showReminderDetail || showPluginCenter || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray)
     BackHandler(enabled = hasOverlay) {
         when {
             showVisionModal -> showVisionModal = false
+            showPluginCenter -> { showPluginCenter = false; showSettings = false }
             showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
             showReminderDetail -> { showReminderDetail = false; showProfileSettings = true }
             showProfileSettings -> { showProfileSettings = false; showProfile = true }
@@ -503,7 +509,8 @@ fun NexaApp() {
                 onOpenProfile = { showSettings = false; showProfile = true },
                 onHeyModal = { showHeyModal = true },
                 onCallModal = { showSettings = false; showCallModal = true },
-                tick = tick
+                tick = tick,
+                onOpenPlugins = { showSettings = false; showPluginCenter = true }
             )
         }
 
@@ -532,7 +539,8 @@ fun NexaApp() {
                             navigateToSignInAfterSignOut()
                         }
                     }
-                }
+                },
+                onOpenPlugins = { showProfile = false; showPluginCenter = true }
             )
         }
 
@@ -591,6 +599,12 @@ fun NexaApp() {
             RemindersDetailScreen(
                 onBack = { showReminderDetail = false; showProfileSettings = true },
                 onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
+            )
+        }
+        if (showPluginCenter) {
+            NexaPluginCenterScreen(
+                onBack = { showPluginCenter = false },
+                onClose = { showPluginCenter = false }
             )
         }
         if (showVisionModal) {

@@ -174,7 +174,8 @@ internal fun SwitchRow(
 internal fun SettingsPopover(
     accent: Color, themeId: String, wakeRunning: Boolean,
     onSelectTheme: (NexaColorTheme) -> Unit, onClose: () -> Unit, onOpenProfile: () -> Unit,
-    onHeyModal: () -> Unit, onCallModal: () -> Unit, tick: Int
+    onHeyModal: () -> Unit, onCallModal: () -> Unit, tick: Int,
+    onOpenPlugins: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val secondary = LocalNexaTheme.current.secondaryColor
@@ -493,6 +494,20 @@ internal fun SettingsPopover(
                                         }
                                     }
                                 }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .nexaGlassRow(accent, selected = true)
+                                    .clickable { onOpenPlugins() }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Plugin Control Center", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("56 plugins • dynamic permissions & test runner", color = NexaMuted, fontSize = 10.sp)
+                                }
+                                Text("›", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                             Text("Accessibility help", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clickable { NexaPerms.openAccessibility(context) }.padding(8.dp))
                         }
@@ -974,7 +989,7 @@ internal fun TypeModePanel(
 /* ------------------------------------------------------------------ profile */
 
 @Composable
-internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermissions: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit, onSignOut: () -> Unit = {}) {
+internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermissions: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit, onSignOut: () -> Unit = {}, onOpenPlugins: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val roomMemory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
@@ -1386,7 +1401,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                                     .nexaGlassRow(authAccent, selected = true, radius = 12.dp)
                                     .clickable(enabled = !syncBusy) {
                                         syncBusy = true
-                                        authCardStatus = "Syncing settings to Cloud Firestore…"
+                                        authCardStatus = "Syncing settings to Cloudflare D1…"
                                         scope.launch {
                                             val res = ai.nexa.personal.auth.NexaFirestoreSync.syncNow(context)
                                             authCardStatus = when (res) {
@@ -1431,15 +1446,30 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             }
 
             Spacer(Modifier.height(14.dp))
-            Label("Back up key to my account")
+            NexaAccountSyncPanel()
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nexaGlassRow(LocalNexaAccent.current, selected = true, radius = 16.dp)
+                    .clickable { onOpenPlugins() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Plugin Control Center", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Manage all 56 native plugins, permissions & test actions", color = NexaMuted, fontSize = 11.sp)
+                }
+                Text("›", color = LocalNexaAccent.current, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Label("Back up key to Cloudflare D1")
             Text(
-                "Account backup is not connected yet. Your API key stays in encrypted app storage on this device; no account upload or cloud backup is performed.",
+                "When your recovery passphrase is unlocked above, your API key is encrypted client-side (PBKDF2-SHA256 → AES-256-GCM) and backed up in Cloudflare D1 — never plaintext, never in Firestore or R2.",
                 color = NexaMuted, fontSize = 11.sp
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Account backup unavailable", color = NexaText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Switch(checked = false, onCheckedChange = {}, enabled = false)
-            }
 
             Spacer(Modifier.height(14.dp))
             Label("Google AI Studio API key")
@@ -3537,123 +3567,5 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
 
 @Composable
 internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
-    var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
-    var newReminder by remember { mutableStateOf("") }
-    var reminderTime by remember { mutableStateOf("09:00") }
-    var status by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(NexaBackground.copy(alpha=.97f)).systemBarsPadding()
-        .padding(horizontal=18.dp,vertical=14.dp).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Choice("← Back",false,onBack); Spacer(Modifier.weight(1f))
-            Text("Reminders",color=NexaText,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f)); Choice("×",false,onClose)
-        }
-        Text("Scheduled local reminders · NEXA will notify you at the selected time.",color=NexaMuted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=14.dp))
-        var speakAloud by remember { mutableStateOf(NexaPrefs.speakRemindersAloud) }
-        var alarmItems by remember { mutableStateOf(ai.nexa.personal.service.NexaAlarmStore.listAll()) }
-        var searchQuery by remember { mutableStateOf("") }
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Speak reminders & alarms aloud", color = NexaText, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Switch(checked = speakAloud, onCheckedChange = { speakAloud = it; NexaPrefs.speakRemindersAloud = it })
-        }
-        NexaField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = "Search alarms or reminders…",
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-        )
-        val filteredAlarms = alarmItems.filter {
-            searchQuery.isBlank() || it.title.contains(searchQuery, ignoreCase = true) ||
-                it.kind.name.contains(searchQuery, ignoreCase = true)
-        }
-        filteredAlarms.forEach { item ->
-            val timeStr = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(item.triggerAtMillis))
-            val stateLabel = if (item.enabled) "Active" else "Paused"
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = .055f)).border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(16.dp)).padding(13.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${item.kind.name} · $timeStr · $stateLabel", color = LocalNexaAccent.current, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text(item.title, color = NexaText, fontSize = 13.sp)
-                }
-                Text(if (item.enabled) "Pause" else "Resume", color = LocalNexaAccent.current, fontSize = 11.sp, modifier = Modifier.clickable {
-                    if (item.enabled) {
-                        ai.nexa.personal.service.NexaAlarmEngine.pause(context, item.id)
-                        status = "Paused ${item.title}."
-                    } else {
-                        ai.nexa.personal.service.NexaAlarmEngine.resume(context, item.id)
-                        status = "Resumed ${item.title}."
-                    }
-                    alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
-                }.padding(6.dp))
-                Text("+10m", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.clickable {
-                    ai.nexa.personal.service.NexaAlarmEngine.snooze(context, item.id, 10)
-                    alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
-                    status = "Snoozed ${item.title} by 10 minutes."
-                }.padding(6.dp))
-                Text("Cancel", color = NexaRed, fontSize = 11.sp, modifier = Modifier.clickable {
-                    ai.nexa.personal.service.NexaAlarmEngine.cancel(context, item.id)
-                    alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
-                    status = "Cancelled ${item.title}."
-                }.padding(6.dp))
-            }
-        }
-        if(reminders.isEmpty() && alarmItems.isEmpty()) SettingsInfoCard { Text("No reminders or alarms yet.",color=NexaMuted,fontSize=13.sp) }
-        reminders.forEachIndexed { index, reminder ->
-            Row(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha=.055f)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(16.dp)).padding(13.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Text(reminder,color=NexaText,fontSize=13.sp,modifier=Modifier.weight(1f))
-                Text("Delete",color=NexaRed,fontSize=11.sp,modifier=Modifier.clickable {
-                    NexaReminderScheduler.cancel(context, reminder)
-                    reminders=reminders.toMutableList().also { if(index in it.indices) it.removeAt(index) }
-                    NexaPrefs.reminderList=reminders; status="Reminder deleted."
-                }.padding(8.dp))
-            }
-        }
-        NexaField(value=newReminder,onValueChange={newReminder=it},placeholder="What should NEXA remind you?",modifier=Modifier.fillMaxWidth())
-        Spacer(Modifier.height(8.dp))
-        NexaField(value=reminderTime,onValueChange={reminderTime=it.filter { ch -> ch.isDigit() || ch==':' }.take(5)},placeholder="Time (24-hour HH:mm)",modifier=Modifier.fillMaxWidth())
-        Text("Uses your phone's local time. If the time has passed today, it schedules for tomorrow.",color=NexaMuted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
-        Spacer(Modifier.height(8.dp))
-        Choice("＋ Schedule reminder",false) {
-            val cleanReminder = newReminder.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(160)
-            val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(reminderTime.trim())
-            val hour = match?.groupValues?.get(1)?.toIntOrNull()
-            val minute = match?.groupValues?.get(2)?.toIntOrNull()
-            when {
-                cleanReminder.isBlank() -> status="Enter a reminder first."
-                match == null || hour == null || hour !in 0..23 || minute == null || minute !in 0..59 -> status="Enter a valid time, for example 09:30."
-                alarmItems.any { it.title.equals(cleanReminder, ignoreCase=true) && it.hour == hour && it.minute == minute } -> status="That reminder is already saved."
-                alarmItems.size >= 100 -> status="You can save up to 100 reminders. Delete one before adding another."
-                else -> {
-                    val triggerAt = ai.nexa.personal.service.NexaAlarmEngine.computeNextTriggerMillis(hour!!, minute!!)
-                    val item = ai.nexa.personal.service.NexaScheduledItem(
-                        id = java.util.UUID.randomUUID().toString(),
-                        kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
-                        title = cleanReminder,
-                        hour = hour,
-                        minute = minute,
-                        triggerAtMillis = triggerAt
-                    )
-                    when (val res = ai.nexa.personal.service.NexaAlarmEngine.schedule(context, item)) {
-                        is ai.nexa.personal.service.ScheduleResult.Scheduled -> {
-                            alarmItems = ai.nexa.personal.service.NexaAlarmStore.listAll()
-                            newReminder = ""
-                            status = res.message
-                        }
-                        is ai.nexa.personal.service.ScheduleResult.PermissionRequired -> {
-                            status = res.message
-                            ai.nexa.personal.service.NexaAlarmEngine.openExactAlarmSettings(context)
-                        }
-                        is ai.nexa.personal.service.ScheduleResult.Failed -> {
-                            status = res.message
-                        }
-                    }
-                }
-            }
-        }
-        if(status.isNotBlank()) Text(status,color=NexaGreen,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
-    }
+    NexaReminderScreen(onBack = onBack, onClose = onClose)
 }

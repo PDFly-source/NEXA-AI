@@ -35,7 +35,28 @@ import java.util.concurrent.TimeUnit
 
 enum class NexaScheduleKind { ALARM, REMINDER }
 
-enum class NexaRecurrence { NONE, DAILY, WEEKDAYS, WEEKLY }
+enum class NexaRecurrence { NONE, DAILY, WEEKDAYS, WEEKLY, MONTHLY, YEARLY }
+
+enum class NexaReminderStyle(val displayName: String) {
+    BANNER("Banner"),
+    ALARM("Alarm Reminder"),
+    SILENT("No Reminder")
+}
+
+enum class NexaReminderStatus(val displayName: String) {
+    ACTIVE("Active"),
+    PAUSED("Paused"),
+    COMPLETED("Completed"),
+    CANCELLED("Cancelled")
+}
+
+data class TestTriggerResult(
+    val ok: Boolean,
+    val message: String,
+    val missingPermission: String = "",
+    val openNotificationSettings: Boolean = false,
+    val openChannelSettings: Boolean = false
+)
 
 data class NexaScheduledItem(
     val id: String,
@@ -46,7 +67,17 @@ data class NexaScheduledItem(
     val triggerAtMillis: Long,
     val recurrence: NexaRecurrence = NexaRecurrence.NONE,
     val enabled: Boolean = true,
-    val speakAloud: Boolean = true
+    val speakAloud: Boolean = true,
+    val style: NexaReminderStyle = if (kind == NexaScheduleKind.ALARM) NexaReminderStyle.ALARM else NexaReminderStyle.BANNER,
+    val timezoneId: String = NexaReminderTimeCalculator.DEFAULT_TIMEZONE_ID,
+    val location: String = "",
+    val remarks: String = "",
+    val status: NexaReminderStatus = if (enabled) NexaReminderStatus.ACTIVE else NexaReminderStatus.PAUSED,
+    val anchorMonth: Int = 0,
+    val anchorDay: Int = 0,
+    val selectedWeekday: Int = 0,
+    val soundEnabled: Boolean = true,
+    val vibrate: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -58,20 +89,54 @@ data class NexaScheduledItem(
         put("recurrence", recurrence.name)
         put("enabled", enabled)
         put("speakAloud", speakAloud)
+        put("style", style.name)
+        put("timezoneId", timezoneId)
+        put("location", location)
+        put("remarks", remarks)
+        put("status", status.name)
+        put("anchorMonth", anchorMonth)
+        put("anchorDay", anchorDay)
+        put("selectedWeekday", selectedWeekday)
+        put("soundEnabled", soundEnabled)
+        put("vibrate", vibrate)
     }
 
     companion object {
         fun fromJson(o: JSONObject): NexaScheduledItem? = runCatching {
+            val kind = runCatching { NexaScheduleKind.valueOf(o.optString("kind", "REMINDER")) }
+                .getOrDefault(NexaScheduleKind.REMINDER)
+            val enabled = o.optBoolean("enabled", true)
+            val style = runCatching {
+                NexaReminderStyle.valueOf(
+                    o.optString("style", if (kind == NexaScheduleKind.ALARM) "ALARM" else "BANNER")
+                )
+            }.getOrDefault(if (kind == NexaScheduleKind.ALARM) NexaReminderStyle.ALARM else NexaReminderStyle.BANNER)
+            val status = runCatching {
+                NexaReminderStatus.valueOf(o.optString("status", if (enabled) "ACTIVE" else "PAUSED"))
+            }.getOrDefault(if (enabled) NexaReminderStatus.ACTIVE else NexaReminderStatus.PAUSED)
+            val rec = runCatching { NexaRecurrence.valueOf(o.optString("recurrence", "NONE")) }
+                .getOrDefault(NexaRecurrence.NONE)
             NexaScheduledItem(
                 id = o.getString("id"),
-                kind = NexaScheduleKind.valueOf(o.optString("kind", "REMINDER")),
+                kind = kind,
                 title = o.optString("title", "NEXA Reminder"),
                 hour = o.optInt("hour", 9),
                 minute = o.optInt("minute", 0),
                 triggerAtMillis = o.getLong("triggerAtMillis"),
-                recurrence = NexaRecurrence.valueOf(o.optString("recurrence", "NONE")),
-                enabled = o.optBoolean("enabled", true),
-                speakAloud = o.optBoolean("speakAloud", true)
+                recurrence = rec,
+                enabled = enabled,
+                speakAloud = o.optBoolean("speakAloud", true),
+                style = style,
+                timezoneId = o.optString("timezoneId", NexaReminderTimeCalculator.DEFAULT_TIMEZONE_ID)
+                    .ifBlank { NexaReminderTimeCalculator.DEFAULT_TIMEZONE_ID },
+                location = o.optString("location", ""),
+                remarks = o.optString("remarks", ""),
+                status = status,
+                anchorMonth = o.optInt("anchorMonth", 0),
+                anchorDay = o.optInt("anchorDay", 0),
+                selectedWeekday = o.optInt("selectedWeekday", 0),
+                soundEnabled = o.optBoolean("soundEnabled", true),
+                vibrate = o.optBoolean("vibrate", true)
             )
         }.getOrNull()
     }
@@ -163,32 +228,18 @@ object NexaAlarmEngine {
         return cal.timeInMillis
     }
 
-    fun nextRecurrenceMillis(item: NexaScheduledItem, nowMillis: Long = System.currentTimeMillis()): Long? {
-        if (item.recurrence == NexaRecurrence.NONE) return null
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = maxOf(item.triggerAtMillis, nowMillis)
-            set(Calendar.HOUR_OF_DAY, item.hour.coerceIn(0, 23))
-            set(Calendar.MINUTE, item.minute.coerceIn(0, 59))
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        while (cal.timeInMillis <= nowMillis) {
-            when (item.recurrence) {
-                NexaRecurrence.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
-                NexaRecurrence.WEEKLY -> cal.add(Calendar.WEEK_OF_YEAR, 1)
-                NexaRecurrence.WEEKDAYS -> {
-                    cal.add(Calendar.DAY_OF_YEAR, 1)
-                    while (cal.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY ||
-                        cal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
-                    ) {
-                        cal.add(Calendar.DAY_OF_YEAR, 1)
-                    }
-                }
-                NexaRecurrence.NONE -> return null
-            }
-        }
-        return cal.timeInMillis
-    }
+    fun nextRecurrenceMillis(item: NexaScheduledItem, nowMillis: Long = System.currentTimeMillis()): Long? =
+        NexaReminderTimeCalculator.computeNextOccurrence(
+            baseTriggerMillis = maxOf(item.triggerAtMillis, nowMillis),
+            hour24 = item.hour,
+            minute = item.minute,
+            recurrence = item.recurrence,
+            zoneId = item.timezoneId,
+            anchorDayOfMonth = item.anchorDay,
+            anchorMonth1Based = item.anchorMonth,
+            selectedWeekdayCalendar = item.selectedWeekday,
+            nowMillis = nowMillis
+        )
 
     fun schedule(context: Context, item: NexaScheduledItem): ScheduleResult {
         if (!NexaPrefs.secureStorageAvailable) {
@@ -197,6 +248,21 @@ object NexaAlarmEngine {
         if (item.triggerAtMillis <= System.currentTimeMillis()) {
             return ScheduleResult.Failed("Scheduled time must be in the future.")
         }
+
+        val normalized = item.copy(
+            enabled = true,
+            status = NexaReminderStatus.ACTIVE,
+            timezoneId = NexaReminderTimeCalculator.safeTimeZone(item.timezoneId).id
+        )
+
+        // "No Reminder" (SILENT): save & manage the scheduled event without notification or alarm sound.
+        if (normalized.style == NexaReminderStyle.SILENT) {
+            NexaAlarmStore.upsert(normalized)
+            mirrorAlarmToRoom(context, normalized, deleted = false)
+            val whenText = NexaReminderTimeCalculator.formatFullDateTime(normalized.triggerAtMillis, normalized.timezoneId)
+            return ScheduleResult.Scheduled(normalized, "Saved quietly (No Reminder) for $whenText: ${normalized.title}.")
+        }
+
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             ?: return ScheduleResult.Failed("AlarmManager service is unavailable.")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
@@ -207,22 +273,24 @@ object NexaAlarmEngine {
         }
 
         val deduplicated = NexaAlarmStore.listAll().firstOrNull {
-            it.id != item.id &&
+            it.id != normalized.id &&
                 it.enabled &&
-                it.kind == item.kind &&
-                it.hour == item.hour &&
-                it.minute == item.minute &&
-                it.recurrence == item.recurrence &&
-                it.title.equals(item.title, ignoreCase = true)
-        }?.let { existing -> item.copy(id = existing.id) } ?: item
+                it.status == NexaReminderStatus.ACTIVE &&
+                it.kind == normalized.kind &&
+                it.hour == normalized.hour &&
+                it.minute == normalized.minute &&
+                it.recurrence == normalized.recurrence &&
+                it.timezoneId == normalized.timezoneId &&
+                it.title.equals(normalized.title, ignoreCase = true)
+        }?.let { existing -> normalized.copy(id = existing.id) } ?: normalized
 
         return try {
             val pi = buildPendingIntent(context, deduplicated.id, ACTION_FIRE, PendingIntent.FLAG_UPDATE_CURRENT)
                 ?: return ScheduleResult.Failed("Unable to allocate PendingIntent.")
-            if (deduplicated.kind == NexaScheduleKind.ALARM) {
+            if (deduplicated.style == NexaReminderStyle.ALARM || deduplicated.kind == NexaScheduleKind.ALARM) {
                 val showIntent = PendingIntent.getActivity(
                     context,
-                    deduplicated.id.hashCode(),
+                    NexaReminderIdentity.notificationId("show:${deduplicated.id}"),
                     Intent(context, NexaAlarmActivity::class.java)
                         .putExtra(EXTRA_ID, deduplicated.id)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -272,15 +340,7 @@ object NexaAlarmEngine {
     fun cancel(context: Context, id: String): Boolean {
         stopAlarmRing()
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return false
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        val pi = buildPendingIntent(context, existing.id, ACTION_FIRE, PendingIntent.FLAG_NO_CREATE)
-        if (pi != null) {
-            am?.cancel(pi)
-            pi.cancel()
-        }
-        runCatching {
-            WorkManager.getInstance(context.applicationContext).cancelUniqueWork("nexa_rem_${existing.id}")
-        }
+        cancelSystemAlarms(context, existing.id)
         NexaAlarmStore.remove(id)
         mirrorAlarmToRoom(context, existing, deleted = true)
         CoroutineScope(Dispatchers.IO).launch {
@@ -289,18 +349,54 @@ object NexaAlarmEngine {
         return true
     }
 
-    fun pause(context: Context, id: String): Boolean {
+    /** Marks a reminder CANCELLED while retaining it for history/filtering; Delete removes permanently. */
+    fun cancelKeepRecord(context: Context, id: String): Boolean {
+        stopAlarmRing()
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return false
+        cancelSystemAlarms(context, existing.id)
+        val cancelled = existing.copy(enabled = false, status = NexaReminderStatus.CANCELLED)
+        NexaAlarmStore.upsert(cancelled)
+        mirrorAlarmToRoom(context, cancelled, deleted = true)
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { NexaCloudClient.cancelReminderInCloud(context, id) }
+        }
+        return true
+    }
+
+    fun delete(context: Context, id: String): Boolean = cancel(context, id)
+
+    fun complete(context: Context, id: String): Boolean {
+        stopAlarmRing()
+        val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return false
+        cancelSystemAlarms(context, existing.id)
+        val done = existing.copy(enabled = false, status = NexaReminderStatus.COMPLETED)
+        NexaAlarmStore.upsert(done)
+        mirrorAlarmToRoom(context, done, deleted = false)
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { NexaCloudClient.completeReminderInCloud(context, id) }
+        }
+        return true
+    }
+
+    private fun cancelSystemAlarms(context: Context, id: String) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        val pi = buildPendingIntent(context, existing.id, ACTION_FIRE, PendingIntent.FLAG_NO_CREATE)
+        val pi = buildPendingIntent(context, id, ACTION_FIRE, PendingIntent.FLAG_NO_CREATE)
         if (pi != null) {
             am?.cancel(pi)
             pi.cancel()
         }
         runCatching {
-            WorkManager.getInstance(context.applicationContext).cancelUniqueWork("nexa_rem_${existing.id}")
+            WorkManager.getInstance(context.applicationContext).cancelUniqueWork("nexa_rem_$id")
         }
-        val paused = existing.copy(enabled = false)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.cancel(NexaReminderIdentity.notificationId(id))
+        nm?.cancel(id.hashCode())
+    }
+
+    fun pause(context: Context, id: String): Boolean {
+        val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return false
+        cancelSystemAlarms(context, existing.id)
+        val paused = existing.copy(enabled = false, status = NexaReminderStatus.PAUSED)
         NexaAlarmStore.upsert(paused)
         mirrorAlarmToRoom(context, paused, deleted = false)
         return true
@@ -309,8 +405,13 @@ object NexaAlarmEngine {
     fun resume(context: Context, id: String): ScheduleResult {
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id }
             ?: return ScheduleResult.Failed("Alarm not found.")
-        val nextMillis = computeNextTriggerMillis(existing.hour, existing.minute)
-        return schedule(context, existing.copy(enabled = true, triggerAtMillis = nextMillis))
+        val nextMillis = if (existing.triggerAtMillis > System.currentTimeMillis()) {
+            existing.triggerAtMillis
+        } else {
+            nextRecurrenceMillis(existing, System.currentTimeMillis())
+                ?: computeNextTriggerMillis(existing.hour, existing.minute)
+        }
+        return schedule(context, existing.copy(enabled = true, status = NexaReminderStatus.ACTIVE, triggerAtMillis = nextMillis))
     }
 
     private fun mirrorAlarmToRoom(context: Context, item: NexaScheduledItem, deleted: Boolean) {
@@ -336,7 +437,7 @@ object NexaAlarmEngine {
                             recurrence = item.recurrence.name,
                             enabled = item.enabled,
                             speakAloud = item.speakAloud,
-                            completed = false,
+                            completed = item.status == NexaReminderStatus.COMPLETED,
                             createdAt = now,
                             updatedAt = now,
                             schemaVersion = 2,
@@ -353,14 +454,20 @@ object NexaAlarmEngine {
         stopAlarmRing()
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id }
             ?: return ScheduleResult.Failed("Alarm not found.")
-        val nextMillis = System.currentTimeMillis() + minutes * 60_000L
-        val cal = Calendar.getInstance().apply { timeInMillis = nextMillis }
+        val safeMins = minutes.coerceIn(1, 120)
+        val nextMillis = System.currentTimeMillis() + safeMins * 60_000L
+        val cal = Calendar.getInstance(NexaReminderTimeCalculator.safeTimeZone(existing.timezoneId)).apply {
+            timeInMillis = nextMillis
+        }
         val snoozed = existing.copy(
             triggerAtMillis = nextMillis,
             hour = cal.get(Calendar.HOUR_OF_DAY),
-            minute = cal.get(Calendar.MINUTE)
+            minute = cal.get(Calendar.MINUTE),
+            enabled = true,
+            status = NexaReminderStatus.ACTIVE
         )
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.cancel(NexaReminderIdentity.notificationId(id))
         nm?.cancel(id.hashCode())
         return schedule(context, snoozed)
     }
@@ -368,30 +475,28 @@ object NexaAlarmEngine {
     fun dismiss(context: Context, id: String) {
         stopAlarmRing()
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.cancel(NexaReminderIdentity.notificationId(id))
         nm?.cancel(id.hashCode())
         val existing = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return
         val next = nextRecurrenceMillis(existing, System.currentTimeMillis() + 1_000L)
         if (next != null) {
             schedule(context, existing.copy(triggerAtMillis = next))
         } else {
-            cancel(context, id)
+            complete(context, id)
         }
     }
 
     fun restoreAll(context: Context) {
         val now = System.currentTimeMillis()
         NexaAlarmStore.listAll().forEach { item ->
-            if (!item.enabled) return@forEach
+            if (!item.enabled || item.status != NexaReminderStatus.ACTIVE) return@forEach
             val target = if (item.triggerAtMillis <= now) {
                 nextRecurrenceMillis(item, now)
             } else {
-                // Recompute wall-clock trigger if timezone shifted for clock-based alarms
-                if (item.recurrence != NexaRecurrence.NONE) {
-                    computeNextTriggerMillis(item.hour, item.minute, tomorrow = false, nowMillis = now)
-                } else item.triggerAtMillis
+                item.triggerAtMillis
             }
             if (target == null || target <= now) {
-                cancel(context, item.id)
+                complete(context, item.id)
             } else {
                 schedule(context, item.copy(triggerAtMillis = target))
             }
@@ -405,7 +510,7 @@ object NexaAlarmEngine {
             .putExtra(EXTRA_ID, id)
         return PendingIntent.getBroadcast(
             context,
-            "$id:$action".hashCode(),
+            NexaReminderIdentity.notificationId("$id:$action"),
             intent,
             flags or PendingIntent.FLAG_IMMUTABLE
         )
@@ -427,46 +532,159 @@ object NexaAlarmEngine {
         )
     }
 
+    fun checkNotificationAndChannel(context: Context, channelId: String): TestTriggerResult {
+        ensureChannels(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return TestTriggerResult(
+                ok = false,
+                message = "POST_NOTIFICATIONS permission is denied. Grant Notifications in Android Settings.",
+                missingPermission = "POST_NOTIFICATIONS",
+                openNotificationSettings = true
+            )
+        }
+        val nm = context.getSystemService(NotificationManager::class.java)
+            ?: return TestTriggerResult(false, "Android NotificationManager is unavailable.")
+        if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            return TestTriggerResult(
+                ok = false,
+                message = "Notifications are disabled for NEXA in Android Settings.",
+                missingPermission = "Notifications Disabled",
+                openNotificationSettings = true
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = nm.getNotificationChannel(channelId)
+            if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) {
+                return TestTriggerResult(
+                    ok = false,
+                    message = "Notification channel '${ch.name}' is blocked. Enable it in Android Channel Settings.",
+                    missingPermission = "Channel '${ch.name}' Blocked",
+                    openChannelSettings = true
+                )
+            }
+        }
+        return TestTriggerResult(true, "Ready")
+    }
+
+    /** Immediate, offline Test Reminder notification. Does NOT create any scheduled reminder. */
+    fun fireTestReminder(context: Context): TestTriggerResult {
+        val gate = checkNotificationAndChannel(context, CHANNEL_REMINDERS)
+        if (!gate.ok) return gate
+        return try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return TestTriggerResult(false, "NotificationManager unavailable.")
+            val notifId = NexaReminderIdentity.notificationId("nexa_test_reminder")
+            val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("NEXA Test Reminder")
+                .setContentText("Your test reminder is working correctly.")
+                .setStyle(NotificationCompat.BigTextStyle().bigText("Your test reminder is working correctly."))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(notifId, notification)
+            TestTriggerResult(true, "NEXA Test Reminder posted to the Android notification tray.")
+        } catch (se: SecurityException) {
+            TestTriggerResult(false, "Notification permission denied: ${se.localizedMessage}", missingPermission = "POST_NOTIFICATIONS", openNotificationSettings = true)
+        } catch (e: Exception) {
+            TestTriggerResult(false, "Failed to post test reminder: ${e.localizedMessage ?: "unknown error"}")
+        }
+    }
+
+    /** Immediate, offline Test Alarm notification + sound/vibration + Stop & Snooze actions. Does NOT create a future alarm. */
+    fun fireTestAlarm(context: Context, playSound: Boolean = true, vibrate: Boolean = true): TestTriggerResult {
+        val gate = checkNotificationAndChannel(context, CHANNEL_ALARMS)
+        if (!gate.ok) return gate
+        return try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return TestTriggerResult(false, "NotificationManager unavailable.")
+            val testId = "nexa_test_alarm"
+            val notifId = NexaReminderIdentity.notificationId(testId)
+            val stopPi = buildPendingIntent(context, testId, ACTION_DISMISS, PendingIntent.FLAG_UPDATE_CURRENT)
+            val snoozePi = buildPendingIntent(context, testId, ACTION_SNOOZE, PendingIntent.FLAG_UPDATE_CURRENT)
+            val fullScreenIntent = Intent(context, NexaAlarmActivity::class.java)
+                .putExtra(EXTRA_ID, testId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val fullScreenPi = PendingIntent.getActivity(
+                context, notifId, fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ALARMS)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("NEXA Test Alarm")
+                .setContentText("Your test alarm is working correctly. Tap Stop to silence.")
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setAutoCancel(true)
+                .addAction(0, "Stop", stopPi)
+                .addAction(0, "Snooze 5m", snoozePi)
+                .setFullScreenIntent(fullScreenPi, true)
+                .build()
+            nm.notify(notifId, notification)
+            startAlarmRing(context, playSound = playSound, vibrate = vibrate, autoStopMs = 15_000L)
+            TestTriggerResult(true, "NEXA Test Alarm triggered with notification tray entry and Stop/Snooze actions.")
+        } catch (se: SecurityException) {
+            TestTriggerResult(false, "Alarm notification blocked: ${se.localizedMessage}", missingPermission = "POST_NOTIFICATIONS", openNotificationSettings = true)
+        } catch (e: Exception) {
+            TestTriggerResult(false, "Failed to trigger test alarm: ${e.localizedMessage ?: "unknown error"}")
+        }
+    }
+
     fun fireNotificationAndUi(context: Context, item: NexaScheduledItem) {
+        if (item.style == NexaReminderStyle.SILENT) {
+            return
+        }
         ensureChannels(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val channel = if (item.kind == NexaScheduleKind.ALARM) CHANNEL_ALARMS else CHANNEL_REMINDERS
+        val isAlarmStyle = item.style == NexaReminderStyle.ALARM || item.kind == NexaScheduleKind.ALARM
+        val channel = if (isAlarmStyle) CHANNEL_ALARMS else CHANNEL_REMINDERS
 
+        val notifId = NexaReminderIdentity.notificationId(item.id)
         val snoozePi = buildPendingIntent(context, item.id, ACTION_SNOOZE, PendingIntent.FLAG_UPDATE_CURRENT)
         val dismissPi = buildPendingIntent(context, item.id, ACTION_DISMISS, PendingIntent.FLAG_UPDATE_CURRENT)
         val fullScreenIntent = Intent(context, NexaAlarmActivity::class.java)
             .putExtra(EXTRA_ID, item.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val fullScreenPi = PendingIntent.getActivity(
-            context, item.id.hashCode(), fullScreenIntent,
+            context, notifId, fullScreenIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (item.kind == NexaScheduleKind.ALARM) "NEXA Alarm" else "NEXA Reminder"
+        val title = if (isAlarmStyle) "NEXA Alarm" else "NEXA Reminder"
+        val bodyText = buildString {
+            append(item.title)
+            if (item.location.isNotBlank()) append(" · ").append(item.location)
+            if (item.remarks.isNotBlank()) append("\n").append(item.remarks)
+        }
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(item.title)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(if (item.kind == NexaScheduleKind.ALARM) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setPriority(if (isAlarmStyle) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (isAlarmStyle) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .addAction(0, "Snooze 10m", snoozePi)
             .addAction(0, "Dismiss", dismissPi)
-        if (item.kind == NexaScheduleKind.ALARM) {
+        if (isAlarmStyle) {
             builder.setFullScreenIntent(fullScreenPi, true)
         } else {
             builder.setContentIntent(fullScreenPi)
         }
-        nm.notify(item.id.hashCode(), builder.build())
+        nm.notify(notifId, builder.build())
 
-        if (item.kind == NexaScheduleKind.ALARM) {
-            startAlarmRing(context)
+        if (isAlarmStyle) {
+            startAlarmRing(context, playSound = item.soundEnabled, vibrate = item.vibrate)
             runCatching { context.startActivity(fullScreenIntent) }
         }
         if (item.speakAloud && NexaPrefs.speakRemindersAloud) {
             runCatching {
                 ai.nexa.personal.audio.NexaTts(context.applicationContext).speak(
-                    "${title}: ${item.title}",
+                    "$title: ${item.title}",
                     NexaPrefs.language,
                     NexaPrefs.voiceGender
                 )
@@ -477,38 +695,47 @@ object NexaAlarmEngine {
     @Volatile
     private var activeRingtone: android.media.Ringtone? = null
 
-    fun startAlarmRing(context: Context) {
+    fun startAlarmRing(context: Context, playSound: Boolean = true, vibrate: Boolean = true, autoStopMs: Long = 0L) {
         stopAlarmRing()
-        runCatching {
-            val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
-                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
-                ?: return
-            val ringtone = android.media.RingtoneManager.getRingtone(context.applicationContext, uri) ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                ringtone.audioAttributes = android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
+        if (playSound) {
+            runCatching {
+                val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                    ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                    ?: return@runCatching
+                val ringtone = android.media.RingtoneManager.getRingtone(context.applicationContext, uri) ?: return@runCatching
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    ringtone.audioAttributes = android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    ringtone.isLooping = true
+                }
+                ringtone.play()
+                activeRingtone = ringtone
+                if (autoStopMs > 0L) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (activeRingtone === ringtone) stopAlarmRing()
+                    }, autoStopMs)
+                }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ringtone.isLooping = true
-            }
-            ringtone.play()
-            activeRingtone = ringtone
         }
-        runCatching {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
-            }
-            if (vibrator?.hasVibrator() == true) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(800L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+        if (vibrate) {
+            runCatching {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
                 } else {
                     @Suppress("DEPRECATION")
-                    vibrator.vibrate(800L)
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                }
+                if (vibrator?.hasVibrator() == true) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator.vibrate(android.os.VibrationEffect.createOneShot(800L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(800L)
+                    }
                 }
             }
         }
@@ -524,6 +751,18 @@ class NexaAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         NexaPrefs.init(context)
         val id = intent?.getStringExtra(NexaAlarmEngine.EXTRA_ID) ?: return
+        if (id == "nexa_test_alarm") {
+            NexaAlarmEngine.stopAlarmRing()
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(NexaReminderIdentity.notificationId(id))
+            if (intent.action == NexaAlarmEngine.ACTION_SNOOZE) {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    { NexaAlarmEngine.fireTestAlarm(context) },
+                    5 * 60_000L
+                )
+            }
+            return
+        }
         when (intent.action) {
             NexaAlarmEngine.ACTION_SNOOZE -> NexaAlarmEngine.snooze(context, id, 10)
             NexaAlarmEngine.ACTION_DISMISS -> NexaAlarmEngine.dismiss(context, id)
@@ -533,8 +772,8 @@ class NexaAlarmReceiver : BroadcastReceiver() {
                 if (item.recurrence != NexaRecurrence.NONE) {
                     val next = NexaAlarmEngine.nextRecurrenceMillis(item, System.currentTimeMillis() + 2_000L)
                     if (next != null) NexaAlarmEngine.schedule(context, item.copy(triggerAtMillis = next))
-                } else if (item.kind == NexaScheduleKind.REMINDER) {
-                    NexaAlarmStore.remove(id)
+                } else {
+                    NexaAlarmEngine.complete(context, id)
                 }
             }
         }
@@ -796,12 +1035,22 @@ object NexaAlarmVoiceParser {
         }
 
         // Recurring or clock-time alarm / reminder
-        val hasSpecificWeekday = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-            .any { text.contains(it) }
+        val weekdayMap = mapOf(
+            "sunday" to Calendar.SUNDAY,
+            "monday" to Calendar.MONDAY,
+            "tuesday" to Calendar.TUESDAY,
+            "wednesday" to Calendar.WEDNESDAY,
+            "thursday" to Calendar.THURSDAY,
+            "friday" to Calendar.FRIDAY,
+            "saturday" to Calendar.SATURDAY
+        )
+        val matchedWeekday = weekdayMap.entries.firstOrNull { text.contains(it.key) }?.value ?: 0
         val recurrence = when {
+            text.contains("every year") || text.contains("yearly") || text.contains("annually") -> NexaRecurrence.YEARLY
+            text.contains("every month") || text.contains("monthly") -> NexaRecurrence.MONTHLY
             text.contains("every day") || text.contains("daily") || text.contains("har roz") || text.contains("protidin") -> NexaRecurrence.DAILY
             text.contains("weekday") -> NexaRecurrence.WEEKDAYS
-            text.contains("every week") || text.contains("weekly") || (text.contains("every") && hasSpecificWeekday) -> NexaRecurrence.WEEKLY
+            text.contains("every week") || text.contains("weekly") || (text.contains("every") && matchedWeekday != 0) -> NexaRecurrence.WEEKLY
             else -> NexaRecurrence.NONE
         }
         val tomorrow = text.contains("tomorrow") || text.contains("kal") || text.contains("kailoi")
@@ -810,10 +1059,15 @@ object NexaAlarmVoiceParser {
             return "What time should I set that ${if (hasAlarmWord && !hasReminderWord) "alarm" else "reminder"} for?"
         }
         val kind = if (hasAlarmWord && !hasReminderWord) NexaScheduleKind.ALARM else NexaScheduleKind.REMINDER
+        val style = when {
+            text.contains("no reminder") || text.contains("silent") -> NexaReminderStyle.SILENT
+            kind == NexaScheduleKind.ALARM -> NexaReminderStyle.ALARM
+            else -> NexaReminderStyle.BANNER
+        }
         val title = if (kind == NexaScheduleKind.ALARM) {
             "Alarm"
         } else {
-            text.replace(Regex("\\b(hey\\s+nexa|nexa|remind\\s+me|reminder|every\\s+day|daily|every\\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|tomorrow|today|kal|kailoi|morning|night|evening|diya|lagai|set|for|at|to|baje)\\b"), " ")
+            text.replace(Regex("\\b(hey\\s+nexa|nexa|remind\\s+me|reminder|every\\s+day|daily|every\\s+week|weekly|every\\s+month|monthly|every\\s+year|yearly|annually|every\\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|no\\s+reminder|silent|tomorrow|today|kal|kailoi|morning|night|evening|diya|lagai|set|for|at|to|baje|a)\\b"), " ")
                 .replace(Regex("\\b\\d{1,2}(:\\d{2})?\\s*(am|pm)?\\b"), " ")
                 .replace(Regex("[,]+"), " ")
                 .replace(Regex("\\s+"), " ")
@@ -821,7 +1075,23 @@ object NexaAlarmVoiceParser {
                 .ifBlank { "NEXA Reminder" }
                 .replaceFirstChar(Char::uppercase)
         }
-        val triggerAt = NexaAlarmEngine.computeNextTriggerMillis(time.first, time.second, tomorrow = tomorrow)
+        val tzId = NexaReminderTimeCalculator.DEFAULT_TIMEZONE_ID
+        val nowMs = System.currentTimeMillis()
+        val calNow = Calendar.getInstance(NexaReminderTimeCalculator.safeTimeZone(tzId)).apply { timeInMillis = nowMs }
+        var triggerAt = if (matchedWeekday != 0 && recurrence == NexaRecurrence.WEEKLY) {
+            NexaReminderTimeCalculator.computeNextOccurrence(
+                baseTriggerMillis = nowMs,
+                hour24 = time.first,
+                minute = time.second,
+                recurrence = NexaRecurrence.WEEKLY,
+                zoneId = tzId,
+                selectedWeekdayCalendar = matchedWeekday,
+                nowMillis = nowMs
+            ) ?: NexaAlarmEngine.computeNextTriggerMillis(time.first, time.second, tomorrow = tomorrow)
+        } else {
+            NexaAlarmEngine.computeNextTriggerMillis(time.first, time.second, tomorrow = tomorrow)
+        }
+        val anchorCal = Calendar.getInstance(NexaReminderTimeCalculator.safeTimeZone(tzId)).apply { timeInMillis = triggerAt }
         val item = NexaScheduledItem(
             id = UUID.randomUUID().toString(),
             kind = kind,
@@ -829,7 +1099,12 @@ object NexaAlarmVoiceParser {
             hour = time.first,
             minute = time.second,
             triggerAtMillis = triggerAt,
-            recurrence = recurrence
+            recurrence = recurrence,
+            style = style,
+            timezoneId = tzId,
+            anchorMonth = anchorCal.get(Calendar.MONTH) + 1,
+            anchorDay = anchorCal.get(Calendar.DAY_OF_MONTH),
+            selectedWeekday = matchedWeekday
         )
         return when (val res = NexaAlarmEngine.schedule(context, item)) {
             is ScheduleResult.Scheduled -> res.message

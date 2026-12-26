@@ -452,7 +452,7 @@ object NexaAuthManager {
     }
 
     /**
-     * Deletes the authenticated user's cloud Firestore documents and Firebase Auth account.
+     * Deletes the authenticated user's Cloudflare D1 account data and Firebase Auth account.
      * Prompts for reauthentication if Firebase requires a recent login, and never reports
      * success if deletion fails. Local encrypted memory is only cleared when deleteLocalMemory=true.
      */
@@ -471,7 +471,7 @@ object NexaAuthManager {
             if (reauthErr != null) return reauthErr
         }
 
-        // Delete cloud Firestore documents first while still authenticated.
+        // Delete Cloudflare D1 account data first while still authenticated.
         val cloudDelete = NexaFirestoreSync.deleteUserCloudData(activityContext, user.uid)
         if (cloudDelete.isFailure) {
             return AuthResult.Error("Could not delete cloud data: ${cloudDelete.exceptionOrNull()?.localizedMessage ?: "unknown error"}")

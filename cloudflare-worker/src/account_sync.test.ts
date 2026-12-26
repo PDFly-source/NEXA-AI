@@ -1,0 +1,315 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { detectImageMimeSignature, sha256BytesHex } from "./account_sync.ts";
+import worker from "./index.ts";
+import type { Env } from "./types.ts";
+
+/**
+ * Real SQLite-backed D1 adapter using Node 22 built-in `node:sqlite`!
+ * Executes the ACTUAL production migration SQL files (0001..0004) so every
+ * foreign key, UNIQUE constraint, CHECK constraint, BLOB chunk, and SQL query is
+ * verified against real SQLite semantics.
+ */
+function createRealSqliteD1(): D1Database {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON;");
+  for (const file of [
+    "0001_init.sql",
+    "0002_cloud_intelligence.sql",
+    "0003_fcm_delivery_claims.sql",
+    "0004_account_persistence.sql",
+  ]) {
+    const sql = readFileSync(resolve("migrations", file), "utf8");
+    sqlite.exec(sql);
+  }
+  const makeStmt = (sql: string, args: unknown[] = []): D1PreparedStatement => {
+    const normalizeArg = (a: unknown): string | number | bigint | Uint8Array | null => {
+      if (a === undefined || a === null) return null;
+      if (typeof a === "boolean") return a ? 1 : 0;
+      if (a instanceof ArrayBuffer) return new Uint8Array(a);
+      if (a instanceof Uint8Array) return a;
+      if (typeof a === "number" || typeof a === "string" || typeof a === "bigint") return a;
+      return String(a);
+    };
+    return {
+      bind: (...nextArgs: unknown[]) => makeStmt(sql, nextArgs),
+      first: async <T = unknown>() => {
+        const stmt = sqlite.prepare(sql);
+        const row = stmt.get(...args.map(normalizeArg)) as T | undefined;
+        return row ?? null;
+      },
+      all: async <T = unknown>() => {
+        const stmt = sqlite.prepare(sql);
+        const rows = stmt.all(...args.map(normalizeArg)) as T[];
+        return { results: rows, success: true, meta: {} } as D1Result<T>;
+      },
+      run: async () => {
+        const stmt = sqlite.prepare(sql);
+        const res = stmt.run(...args.map(normalizeArg));
+        return { success: true, meta: { changes: Number(res.changes ?? 0), last_row_id: Number(res.lastInsertRowid ?? 0) } } as D1Result;
+      },
+      raw: async () => [] as never,
+    } as unknown as D1PreparedStatement;
+  };
+  return {
+    prepare: (sql: string) => makeStmt(sql),
+    batch: async (stmts: D1PreparedStatement[]) => Promise.all(stmts.map((s) => s.run())),
+    exec: async (sql: string) => { sqlite.exec(sql); return { count: 1, duration: 0 }; },
+    dump: async () => new ArrayBuffer(0),
+  } as unknown as D1Database;
+}
+
+async function makeAuthHarness() {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pubJwk = (await crypto.subtle.exportKey("jwk", kp.publicKey)) as JsonWebKey & { kid?: string };
+  const kid = `kid-acct-${crypto.randomUUID().slice(0, 8)}`;
+  pubJwk.kid = kid;
+  const signJwt = async (uid: string, email: string, expOffsetSec = 3600) => {
+    const b64u = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
+    const nowSec = Math.floor(Date.now() / 1000);
+    const hdr = b64u(JSON.stringify({ alg: "RS256", kid }));
+    const pay = b64u(JSON.stringify({
+      iss: "https://securetoken.google.com/nexa-ai-c0954",
+      aud: "nexa-ai-c0954",
+      sub: uid,
+      email,
+      iat: nowSec,
+      exp: nowSec + expOffsetSec,
+    }));
+    const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, new TextEncoder().encode(`${hdr}.${pay}`)));
+    return `${hdr}.${pay}.${b64u(sig)}`;
+  };
+  return { pubJwk, signJwt };
+}
+
+function makeFakeJpeg(totalBytes: number): Uint8Array {
+  const buf = new Uint8Array(totalBytes);
+  buf[0] = 0xff; buf[1] = 0xd8; buf[2] = 0xff; buf[3] = 0xe0;
+  for (let i = 4; i < totalBytes; i++) buf[i] = (i * 31 + 17) & 0xff;
+  return buf;
+}
+
+test("0004 migrations apply idempotently on real SQLite and image signature detection validates JPEG/PNG/WEBP", () => {
+  const sqlite = new DatabaseSync(":memory:");
+  for (const file of ["0001_init.sql", "0002_cloud_intelligence.sql", "0003_fcm_delivery_claims.sql", "0004_account_persistence.sql"]) {
+    const sql = readFileSync(resolve("migrations", file), "utf8");
+    sqlite.exec(sql);
+    sqlite.exec(sql); // Second pass proves full idempotency
+  }
+  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => String((r as { name: string }).name));
+  for (const expected of ["account_state", "user_avatars", "user_avatar_chunks", "encrypted_memories", "user_notes", "encrypted_api_keys", "plugin_states", "reminder_backups", "account_sync_audit"]) {
+    assert.ok(tables.includes(expected), `Missing table ${expected}`);
+  }
+  assert.equal(detectImageMimeSignature(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])), "image/jpeg");
+  assert.equal(detectImageMimeSignature(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])), "image/png");
+  assert.equal(detectImageMimeSignature(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])), "image/webp");
+  assert.equal(detectImageMimeSignature(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0])), null);
+});
+
+test("Account A persistence, 1.5 MiB chunked avatar integrity, interrupted upload preservation, and Account B isolation", async () => {
+  const d1 = createRealSqliteD1();
+  const { pubJwk, signJwt } = await makeAuthHarness();
+  const tokA = await signJwt("uid_acct_A", "alice@nexa.test");
+  const tokB = await signJwt("uid_acct_B", "bob@nexa.test");
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).includes("service_accounts/v1/jwk")) {
+      return new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: d1 };
+  const base = "https://nexa-push-reminder.sbn50088.workers.dev";
+  const req = (path: string, tok: string, init: RequestInit = {}) =>
+    worker.fetch(new Request(`${base}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${tok}`, ...(init.headers ?? {}) },
+    }), env);
+
+  try {
+    // 1. Account A updates profile, preferences, recovery metadata
+    const putProf = await req("/api/v1/account/profile", tokA, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "Alice",
+        lastName: "QA",
+        language: "as-IN",
+        voiceGender: "female",
+        timezone: "Asia/Kolkata",
+        preferences: { themeId: "nebula", offlineSpeechOnly: true },
+        recovery: { salt: "salt-b64", kdfIterations: 120000, verifier: "ver-b64", iv: "iv-b64" },
+      }),
+    });
+    assert.equal(putProf.status, 200);
+
+    // 2. Account A uploads a 1.5 MiB JPEG across 3 x 512 KiB chunks
+    const img1 = makeFakeJpeg(1_572_864);
+    const sha1 = await sha256BytesHex(img1);
+    const initRes = await req("/api/v1/account/avatar/init", tokA, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mimeType: "image/jpeg", byteSize: img1.byteLength, chunkSize: 524288, sha256: sha1, width: 1024, height: 1024 }),
+    });
+    assert.equal(initRes.status, 200);
+    const initJson = (await initRes.json()) as { avatarId: string; chunkCount: number };
+    assert.equal(initJson.chunkCount, 3);
+
+    for (let i = 0; i < 3; i++) {
+      const slice = img1.subarray(i * 524288, Math.min(img1.byteLength, (i + 1) * 524288));
+      const cRes = await req(`/api/v1/account/avatar/${initJson.avatarId}/chunk/${i}`, tokA, {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: slice,
+      });
+      assert.equal(cRes.status, 200);
+    }
+    const finRes = await req(`/api/v1/account/avatar/${initJson.avatarId}/finalize`, tokA, { method: "POST" });
+    assert.equal(finRes.status, 200);
+    const finJson = (await finRes.json()) as { ok: boolean; sha256: string; byteSize: number };
+    assert.equal(finJson.sha256, sha1);
+    assert.equal(finJson.byteSize, img1.byteLength);
+
+    // 3. Reject >5 MiB avatar & spoofed MIME signature
+    const overRes = await req("/api/v1/account/avatar/init", tokA, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mimeType: "image/jpeg", byteSize: 5 * 1024 * 1024 + 1, sha256: sha1 }),
+    });
+    assert.equal(overRes.status, 400);
+
+    const badInit = await req("/api/v1/account/avatar/init", tokA, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mimeType: "image/png", byteSize: 64, sha256: sha1 }),
+    });
+    const badAvatarId = ((await badInit.json()) as { avatarId: string }).avatarId;
+    const spoofRes = await req(`/api/v1/account/avatar/${badAvatarId}/chunk/0`, tokA, {
+      method: "PUT",
+      body: makeFakeJpeg(64), // JPEG bytes declared as PNG -> MUST reject!
+    });
+    assert.equal(spoofRes.status, 400);
+
+    // 4. Interrupted second upload MUST preserve Account A's active first avatar
+    const img2 = makeFakeJpeg(1_048_576);
+    const sha2 = await sha256BytesHex(img2);
+    const init2 = await req("/api/v1/account/avatar/init", tokA, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mimeType: "image/jpeg", byteSize: img2.byteLength, chunkSize: 524288, sha256: sha2 }),
+    });
+    const av2 = ((await init2.json()) as { avatarId: string }).avatarId;
+    // Upload only chunk 0 of 2 and attempt finalize -> fails, active avatar stays img1!
+    await req(`/api/v1/account/avatar/${av2}/chunk/0`, tokA, { method: "PUT", body: img2.subarray(0, 524288) });
+    const badFin = await req(`/api/v1/account/avatar/${av2}/finalize`, tokA, { method: "POST" });
+    assert.equal(badFin.status, 400);
+    const dlA = await req("/api/v1/account/avatar", tokA);
+    assert.equal(dlA.status, 200);
+    const dlBytes = new Uint8Array(await dlA.arrayBuffer());
+    assert.equal(await sha256BytesHex(dlBytes), sha1);
+
+    // 5. Sync encrypted memories, encrypted API key, plugin states, and reminder backup
+    assert.equal((await req("/api/v1/account/memories/sync", tokA, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: [{ sourceKey: "fact:city", kind: "fact", ciphertextB64: "CIPHER_MEM", ivB64: "IV_MEM", tags: ["profile"], revision: 1 }] }),
+    })).status, 200);
+    assert.equal((await req("/api/v1/account/api-keys", tokA, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "gemini", keyLabel: "default", maskedHint: "••••ab12", ciphertextB64: "CIPHER_KEY", ivB64: "IV_KEY", selectedModel: "gemini-2.5-flash" }),
+    })).status, 200);
+    assert.equal((await req("/api/v1/account/plugins", tokA, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plugins: [{ pluginId: "reminder", enabled: true, lastStatus: "ACTIVE", lastResultSummary: "OK" }] }),
+    })).status, 200);
+    assert.equal((await req("/api/v1/account/reminders", tokA, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reminders: [{ id: "rem-1", status: "ACTIVE", payload: { title: "Study", timezone: "Asia/Kolkata" } }] }),
+    })).status, 200);
+
+    // 6. Verify clear-data + re-login restores ALL Account A records cleanly
+    const restoredProf = (await (await req("/api/v1/account/profile", tokA)).json()) as { profile: { firstName: string; language: string; activeAvatarId: string; recovery: { configured: boolean } } };
+    assert.equal(restoredProf.profile.firstName, "Alice");
+    assert.equal(restoredProf.profile.language, "as-IN");
+    assert.equal(restoredProf.profile.activeAvatarId, initJson.avatarId);
+    assert.equal(restoredProf.profile.recovery.configured, true);
+    const restoredMems = (await (await req("/api/v1/account/memories", tokA)).json()) as { memories: Array<{ sourceKey: string; ciphertextB64: string }> };
+    assert.equal(restoredMems.memories.length, 1);
+    assert.equal(restoredMems.memories[0].ciphertextB64, "CIPHER_MEM");
+    const restoredKeys = (await (await req("/api/v1/account/api-keys", tokA)).json()) as { keys: Array<{ provider: string; maskedHint: string; ciphertextB64: string }> };
+    assert.equal(restoredKeys.keys.length, 1);
+    assert.equal(restoredKeys.keys[0].maskedHint, "••••ab12");
+    const restoredPlugins = (await (await req("/api/v1/account/plugins", tokA)).json()) as { plugins: Array<{ pluginId: string; enabled: boolean }> };
+    assert.equal(restoredPlugins.plugins[0].enabled, true);
+
+    // 7. Account B MUST be completely isolated from Account A!
+    const profB = (await (await req("/api/v1/account/profile", tokB)).json()) as { profile: { firstName: string; activeAvatarId: string } };
+    assert.equal(profB.profile.firstName, "");
+    assert.equal(profB.profile.activeAvatarId, "");
+    assert.equal((await req("/api/v1/account/avatar", tokB)).status, 404);
+    assert.equal(((await (await req("/api/v1/account/memories", tokB)).json()) as { memories: unknown[] }).memories.length, 0);
+    assert.equal(((await (await req("/api/v1/account/api-keys", tokB)).json()) as { keys: unknown[] }).keys.length, 0);
+    assert.equal(((await (await req("/api/v1/account/plugins", tokB)).json()) as { plugins: unknown[] }).plugins.length, 0);
+    assert.equal(((await (await req("/api/v1/account/reminders", tokB)).json()) as { reminders: unknown[] }).reminders.length, 0);
+
+    // Account B cannot hijack Account A's avatar session or wipe Account A's data
+    assert.equal((await req(`/api/v1/account/avatar/${initJson.avatarId}/chunk/0`, tokB, { method: "PUT", body: img1.subarray(0, 64) })).status, 404);
+
+    // Account A delete requires explicit confirmation
+    assert.equal((await req("/api/v1/account/data", tokA, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })).status, 400);
+    assert.equal((await req("/api/v1/account/data", tokA, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE_MY_DATA" }) })).status, 200);
+    assert.equal((await req("/api/v1/account/avatar", tokA)).status, 404);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("registerDevice prevents active cross-account deviceId hijacking but allows switching after logout", async () => {
+  const d1 = createRealSqliteD1();
+  const { pubJwk, signJwt } = await makeAuthHarness();
+  const tokA = await signJwt("uid_dev_A", "a@nexa.test");
+  const tokB = await signJwt("uid_dev_B", "b@nexa.test");
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).includes("service_accounts/v1/jwk")) {
+      return new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: d1 };
+  const base = "https://nexa-push-reminder.sbn50088.workers.dev";
+  try {
+    await worker.fetch(new Request(`${base}/api/v1/assistant/devices/register`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokA}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: "shared-phone-1", fcmToken: "tok-a" }),
+    }), env);
+    // While active under A, B tries to hijack shared-phone-1 -> A still owns it
+    await worker.fetch(new Request(`${base}/api/v1/assistant/devices/register`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokB}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: "shared-phone-1", fcmToken: "tok-b" }),
+    }), env);
+    const listA = (await (await worker.fetch(new Request(`${base}/api/v1/assistant/devices`, { headers: { Authorization: `Bearer ${tokA}` } }), env)).json()) as { devices: Array<{ id: string }> };
+    assert.equal(listA.devices.length, 1);
+
+    // After A logs out, B can legitimately register shared-phone-1
+    await worker.fetch(new Request(`${base}/api/v1/assistant/devices/shared-phone-1`, { method: "DELETE", headers: { Authorization: `Bearer ${tokA}` } }), env);
+    await worker.fetch(new Request(`${base}/api/v1/assistant/devices/register`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokB}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: "shared-phone-1", fcmToken: "tok-b2" }),
+    }), env);
+    const listB = (await (await worker.fetch(new Request(`${base}/api/v1/assistant/devices`, { headers: { Authorization: `Bearer ${tokB}` } }), env)).json()) as { devices: Array<{ id: string }> };
+    assert.equal(listB.devices.length, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

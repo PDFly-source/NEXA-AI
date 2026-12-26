@@ -27,6 +27,7 @@ import {
   updateAutomation,
   validateAutomationPayload,
 } from "./automation.ts";
+import { handleAccountSyncRequest } from "./account_sync.ts";
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { dispatchFcmForUser } from "./fcm.ts";
 import { ReminderScheduler } from "./reminder_do.ts";
@@ -276,6 +277,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (path === "/api/v1/assistant/me" && request.method === "GET") {
       return jsonResponse({ uid: user.sub, email: user.email ?? "", projectId });
     }
+
+    // Account-Wise Cloudflare D1 Persistence (/api/v1/account/*)
+    const accountResp = await handleAccountSyncRequest(request, env, user, path, url);
+    if (accountResp) return accountResp;
 
     // Devices
     if (path === "/api/v1/assistant/devices/register" && request.method === "POST") {

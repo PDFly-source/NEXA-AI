@@ -345,6 +345,60 @@ object NexaPrefs {
         get() = p().getString("qa_reports_json", "") ?: ""
         set(value) = p().edit().putString("qa_reports_json", value).apply()
 
+    // v1.1.5 Plugin Control Center & Local Plugin Stores
+    var pluginStatesJson: String
+        get() = p().getString("plugin_states_json", "") ?: ""
+        set(value) = p().edit().putString("plugin_states_json", value).apply()
+
+    var localNotesJson: String
+        get() = if (secureStorageAvailable) p().getString("local_notes_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("local_notes_json", value).apply() }
+
+    var localTodosJson: String
+        get() = if (secureStorageAvailable) p().getString("local_todos_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("local_todos_json", value).apply() }
+
+    var localExpensesJson: String
+        get() = if (secureStorageAvailable) p().getString("local_expenses_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("local_expenses_json", value).apply() }
+
+    // v1.1.5 Cloudflare Account Sync & Recoverable Encryption Metadata (NEVER stores passphrase itself)
+    var cloudSyncStatus: String
+        get() = p().getString("cloud_sync_status", "Saved locally") ?: "Saved locally"
+        set(value) = p().edit().putString("cloud_sync_status", value).apply()
+
+    var cloudSyncVersion: Int
+        get() = p().getInt("cloud_sync_version", 0)
+        set(value) = p().edit().putInt("cloud_sync_version", value).apply()
+
+    var cloudPendingChanges: Int
+        get() = p().getInt("cloud_pending_changes", 0)
+        set(value) = p().edit().putInt("cloud_pending_changes", value.coerceAtLeast(0)).apply()
+
+    var recoverySaltB64: String
+        get() = p().getString("recovery_salt_b64", "") ?: ""
+        set(value) = p().edit().putString("recovery_salt_b64", value).apply()
+
+    var recoveryVerifierB64: String
+        get() = p().getString("recovery_verifier_b64", "") ?: ""
+        set(value) = p().edit().putString("recovery_verifier_b64", value).apply()
+
+    var recoveryIvB64: String
+        get() = p().getString("recovery_iv_b64", "") ?: ""
+        set(value) = p().edit().putString("recovery_iv_b64", value).apply()
+
+    var cloudApiKeysMetaJson: String
+        get() = if (secureStorageAvailable) p().getString("cloud_api_keys_meta_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("cloud_api_keys_meta_json", value).apply() }
+
+    var activeAvatarId: String
+        get() = p().getString("active_avatar_id", "") ?: ""
+        set(value) = p().edit().putString("active_avatar_id", value).apply()
+
+    var activeAvatarSha256: String
+        get() = p().getString("active_avatar_sha256", "") ?: ""
+        set(value) = p().edit().putString("active_avatar_sha256", value).apply()
+
     fun clearKey() {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()

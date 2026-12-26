@@ -26,7 +26,8 @@ export async function registerDevice(
          status = 'active',
          last_active_at = excluded.last_active_at,
          updated_at = excluded.updated_at,
-         deleted_at = NULL`
+         deleted_at = NULL
+       WHERE devices.uid = excluded.uid OR devices.status = 'logged_out'`
     )
       .bind(deviceId, uid, deviceModel, androidVersion, appVersion, timezone, now, now, now)
       .run();

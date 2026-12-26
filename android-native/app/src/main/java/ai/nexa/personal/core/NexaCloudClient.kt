@@ -75,7 +75,7 @@ object NexaCloudClient {
         put("fcmToken", fcmToken)
         put("deviceModel", deviceModel)
         put("androidVersion", androidVersion)
-        put("appVersion", "1.1.4")
+        put("appVersion", "1.1.5")
         put("timezone", timezone)
     }
 
