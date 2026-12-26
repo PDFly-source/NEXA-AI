@@ -111,28 +111,37 @@ export async function runDueAutomationsCron(env: Env, nowMs = Date.now()): Promi
 
   let dispatched = 0;
   for (const auto of due.results ?? []) {
-    const taskId = crypto.randomUUID();
+    const idempotencyKey = `${auto.id}:${auto.next_run_at}`;
+    const candidateTaskId = crypto.randomUUID();
+    // The unique (uid, idempotency_key) index makes alarm retries safe. If a
+    // prior alarm inserted the outbox row but failed before Queue.send(), reuse it.
     await env.NEXA_D1.prepare(
-      `INSERT INTO scheduled_tasks (id, uid, automation_id, task_type, payload_json, status, scheduled_for, attempts, max_attempts, idempotency_key, created_at, updated_at)
+      `INSERT OR IGNORE INTO scheduled_tasks (id, uid, automation_id, task_type, payload_json, status, scheduled_for, attempts, max_attempts, idempotency_key, created_at, updated_at)
        VALUES (?, ?, ?, 'execute_automation', ?, 'pending', ?, 0, 3, ?, ?, ?)`
     )
       .bind(
-        taskId,
+        candidateTaskId,
         auto.uid,
         auto.id,
         JSON.stringify({ title: auto.title, promptOrAction: auto.prompt_or_action }),
         nowMs,
-        `${auto.id}:${auto.next_run_at}`,
+        idempotencyKey,
         nowMs,
         nowMs
       )
       .run();
 
-    if (env.NEXA_TASK_QUEUE) {
+    const task = await env.NEXA_D1.prepare(
+      "SELECT id, status FROM scheduled_tasks WHERE uid = ? AND idempotency_key = ? LIMIT 1"
+    )
+      .bind(auto.uid, idempotencyKey)
+      .first<{ id: string; status: string }>();
+
+    if (env.NEXA_TASK_QUEUE && task && (task.status === "pending" || task.status === "failed")) {
       await env.NEXA_TASK_QUEUE.send({
         jobType: "execute_automation",
         uid: auto.uid,
-        resourceId: taskId,
+        resourceId: task.id,
       });
     }
 
