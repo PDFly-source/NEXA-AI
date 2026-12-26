@@ -2,7 +2,7 @@ name: NEXA CI
 
 on:
   pull_request:
-    branches: [main, feat/long-term-memory-room-objectbox-20261223]
+    branches: [main, feat/long-term-memory-room-objectbox-20261223, feat/sqlcipher-room3-keystore-20261224]
   push:
     branches: [main, feat/sqlcipher-room3-keystore-20261224]
   workflow_dispatch:
