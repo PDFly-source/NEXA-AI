@@ -37,6 +37,11 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
         return res.results?.[0] ?? null;
       },
       all: async <T = unknown>() => {
+        if (normSql.includes("FROM fcm_delivery_claims WHERE uid = ? AND device_id = ? AND idempotency_key = ?")) {
+          return { results: tables.fcm_delivery_claims
+            .filter((c) => c.uid === args[0] && c.device_id === args[1] && c.idempotency_key === args[2])
+            .map((c) => ({ status: c.status })) as T[] };
+        }
         if (normSql.includes("FROM device_tokens WHERE uid = ? AND is_valid = 1")) {
           return { results: tables.device_tokens.filter((r) => r.uid === args[0] && r.is_valid === 1) as T[] };
         }
