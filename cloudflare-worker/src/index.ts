@@ -76,6 +76,26 @@ export default {
       try {
         if (payload.jobType === "execute_automation" && env.NEXA_D1) {
           const startedAt = Date.now();
+          const now = Date.now();
+          // Atomic claim prevents concurrent/duplicate Queue deliveries from
+          // executing the same task. A five-minute lease permits recovery if a
+          // consumer crashes after claiming but before recording completion.
+          const claim = await env.NEXA_D1.prepare(
+            `UPDATE scheduled_tasks
+             SET status = 'running', attempts = attempts + 1, updated_at = ?
+             WHERE id = ? AND uid = ? AND attempts < max_attempts
+               AND (status IN ('pending', 'failed') OR (status = 'running' AND updated_at < ?))`
+          )
+            .bind(now, payload.resourceId, payload.uid, now - 5 * 60_000)
+            .run();
+
+          if ((claim.meta?.changes ?? 0) === 0) {
+            // Already completed, actively claimed, or exhausted: acknowledge
+            // this duplicate rather than causing an infinite retry loop.
+            msg.ack();
+            continue;
+          }
+
           await dispatchFcmForUser(env, {
             uid: payload.uid,
             category: "TASK_COMPLETION",
@@ -83,7 +103,7 @@ export default {
             body: `Task ${payload.resourceId} executed.`,
           });
           await env.NEXA_D1.prepare(
-            "UPDATE scheduled_tasks SET status = 'succeeded', updated_at = ? WHERE id = ? AND uid = ?"
+            "UPDATE scheduled_tasks SET status = 'succeeded', last_error = '', updated_at = ? WHERE id = ? AND uid = ? AND status = 'running'"
           )
             .bind(Date.now(), payload.resourceId, payload.uid)
             .run();
@@ -95,18 +115,28 @@ export default {
         }
         msg.ack();
       } catch (err) {
+        let shouldRetry = true;
         if (env.NEXA_D1) {
           try {
-            await env.NEXA_D1.prepare(
-              "UPDATE scheduled_tasks SET status = 'failed', attempts = attempts + 1, last_error = ?, updated_at = ? WHERE id = ? AND uid = ?"
+            const now = Date.now();
+            const task = await env.NEXA_D1.prepare(
+              "SELECT attempts, max_attempts FROM scheduled_tasks WHERE id = ? AND uid = ? LIMIT 1"
             )
-              .bind(String(err).slice(0, 300), Date.now(), payload.resourceId, payload.uid)
+              .bind(payload.resourceId, payload.uid)
+              .first<{ attempts: number; max_attempts: number }>();
+            const exhausted = Boolean(task && task.attempts >= task.max_attempts);
+            shouldRetry = !exhausted;
+            await env.NEXA_D1.prepare(
+              "UPDATE scheduled_tasks SET status = ?, last_error = ?, updated_at = ? WHERE id = ? AND uid = ? AND status = 'running'"
+            )
+              .bind(exhausted ? "dead_letter" : "failed", String(err).slice(0, 300), now, payload.resourceId, payload.uid)
               .run();
           } catch {
-            // Do not block queue retry if D1 itself is transiently unavailable.
+            // Preserve Queue retry if D1 is transiently unavailable.
           }
         }
-        msg.retry({ delaySeconds: 60 });
+        if (shouldRetry) msg.retry({ delaySeconds: 60 });
+        else msg.ack();
       }
     }
   },
