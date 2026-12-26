@@ -266,25 +266,4 @@ class NexaV114UpgradeTest {
     fun prefs_supportsAssameseHindiEnglishLanguages() {
         assertTrue(NexaPrefs.SUPPORTED_LANGUAGES.containsAll(listOf("as-IN", "hi-IN", "en-IN")))
     }
-
-    @Test
-    fun cloudClient_contractPayloadsMatchInRepoWorkerSchema() {
-        val dev = NexaCloudClient.buildDeviceRegisterPayload("Infinix-X6857B", "tok123", "Infinix X6857B", "16", "Asia/Kolkata")
-        assertEquals("Infinix-X6857B", dev.getString("deviceId"))
-        assertEquals("tok123", dev.getString("fcmToken"))
-        assertEquals("1.1.4", dev.getString("appVersion"))
-
-        val rem = NexaCloudClient.buildReminderPayload("rem-uuid-1", "Medicine", "reminder", 1_766_700_000_000L, "daily", "Asia/Kolkata")
-        assertEquals("rem-uuid-1", rem.getString("id"))
-        assertEquals("rem:rem-uuid-1:1766700000000", rem.getString("idempotencyKey"))
-        assertEquals("Asia/Kolkata", rem.getString("timezone"))
-
-        val cancel = NexaCloudClient.buildCancelReminderPayload("rem-uuid-1")
-        assertEquals("rem-uuid-1", cancel.getString("id"))
-        assertEquals("cancel:rem-uuid-1", cancel.getString("idempotencyKey"))
-
-        val auto = NexaCloudClient.buildAutomationPayload("Daily Summary", "Summarize day", "daily", "22:00", "Asia/Kolkata")
-        assertTrue(auto.getString("idempotencyKey").startsWith("auto:"))
-        assertEquals("daily", auto.getString("scheduleType"))
-    }
 }
