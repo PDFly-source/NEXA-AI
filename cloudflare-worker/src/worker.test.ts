@@ -329,7 +329,7 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           tables.fcm_delivery_claims.push({ id, uid, device_id, idempotency_key, status: "sending", attempts: 1, last_error: "", created_at, updated_at });
           return { meta: { changes: 1 } };
         }
-        if (normSql.startsWith("UPDATE fcm_delivery_claims SET status = 'uncertain'")) {
+        if (normSql.startsWith("UPDATE fcm_delivery_claims SET status = 'uncertain'") && normSql.includes("AND updated_at <= ?")) {
           const [updated, uid, device_id, idempotency_key, cutoff] = args;
           let changes = 0;
           tables.fcm_delivery_claims.forEach((c) => {
@@ -349,12 +349,19 @@ function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown
           });
           return { meta: { changes } };
         }
-        if (normSql.startsWith("UPDATE fcm_delivery_claims SET status = ?")) {
-          const [status, last_error, updated, uid, device_id, idempotency_key] = args;
+        if (normSql.startsWith("UPDATE fcm_delivery_claims SET status =")) {
+          const literal = normSql.match(/SET status = '(accepted|failed|uncertain)'/);
+          const [first, second, third, fourth, fifth, sixth] = args;
+          const status = literal?.[1] ?? String(first);
+          const lastError = literal ? String(first ?? "") : String(second ?? "");
+          const updated = literal ? second : third;
+          const uid = literal ? third : fourth;
+          const deviceId = literal ? fourth : fifth;
+          const idempotencyKey = literal ? fifth : sixth;
           let changes = 0;
           tables.fcm_delivery_claims.forEach((c) => {
-            if (c.uid === uid && c.device_id === device_id && c.idempotency_key === idempotency_key && c.status === "sending") {
-              c.status = status; c.last_error = last_error; c.updated_at = updated; changes++;
+            if (c.uid === uid && c.device_id === deviceId && c.idempotency_key === idempotencyKey && c.status === "sending") {
+              c.status = status; c.last_error = lastError; c.updated_at = updated; changes++;
             }
           });
           return { meta: { changes } };
