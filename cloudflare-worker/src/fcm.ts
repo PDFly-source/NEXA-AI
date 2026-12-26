@@ -185,39 +185,50 @@ export async function dispatchFcmForUser(
       continue;
     }
 
-    if (params.idempotencyKey) {
-      const prior = await env.NEXA_D1.prepare(
-        "SELECT id FROM notification_jobs WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'accepted' LIMIT 1"
-      )
-        .bind(params.uid, row.device_id, params.idempotencyKey)
-        .first<{ id: string }>();
-      if (prior) {
+    const jobId = crypto.randomUUID();
+    const idempotencyKey = params.idempotencyKey?.trim() ?? "";
+    let claimed = false;
+
+    // Reserve before contacting FCM. A unique database key serializes concurrent
+    // deliveries across Worker isolates. Ambiguous sends are never automatically replayed.
+    if (idempotencyKey) {
+      const staleBefore = now - 5 * 60_000;
+      await env.NEXA_D1.prepare(
+        "UPDATE fcm_delivery_claims SET status = 'uncertain', last_error = 'Stale sending claim; external outcome unknown', updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'sending' AND updated_at <= ?"
+      ).bind(now, params.uid, row.device_id, idempotencyKey, staleBefore).run();
+
+      const claimInsert = await env.NEXA_D1.prepare(
+        "INSERT OR IGNORE INTO fcm_delivery_claims (id, uid, device_id, idempotency_key, status, attempts, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, 'sending', 1, '', ?, ?)"
+      ).bind(jobId, params.uid, row.device_id, idempotencyKey, now, now).run();
+
+      if ((claimInsert.meta?.changes ?? 0) === 1) {
+        claimed = true;
+      } else {
+        const retryClaim = await env.NEXA_D1.prepare(
+          "UPDATE fcm_delivery_claims SET status = 'sending', attempts = attempts + 1, last_error = '', updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'failed'"
+        ).bind(now, params.uid, row.device_id, idempotencyKey).run();
+        claimed = (retryClaim.meta?.changes ?? 0) === 1;
+      }
+
+      if (!claimed) {
         suppressed++;
         continue;
       }
     }
 
-    const jobId = crypto.randomUUID();
     if (!accessToken) {
       failed++;
+      const error = "FIREBASE_SERVICE_ACCOUNT_JSON missing or OAuth token failed";
+      if (idempotencyKey) {
+        await env.NEXA_D1.prepare(
+          "UPDATE fcm_delivery_claims SET status = 'failed', last_error = ?, updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'sending'"
+        ).bind(error, now, params.uid, row.device_id, idempotencyKey).run();
+      }
       await env.NEXA_D1.prepare(
         `INSERT INTO notification_jobs (id, uid, device_id, category, title, body, data_json, status, attempts, last_error, idempotency_key, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', 1, ?, ?, ?, ?)`
-      )
-        .bind(
-          jobId,
-          params.uid,
-          row.device_id,
-          params.category,
-          params.title,
-          params.body,
-          JSON.stringify(params.data ?? {}),
-          "FIREBASE_SERVICE_ACCOUNT_JSON missing or OAuth token failed",
-          params.idempotencyKey ?? "",
-          now,
-          now
-        )
-        .run();
+      ).bind(jobId, params.uid, row.device_id, params.category, params.title, params.body,
+        JSON.stringify(params.data ?? {}), error, idempotencyKey, now, now).run();
       continue;
     }
 
@@ -229,57 +240,70 @@ export async function dispatchFcmForUser(
       data: params.data,
     });
 
-    const resp = await fetchFn(
-      `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
+    let resp: Response;
+    let responseText = "";
+    try {
+      resp = await fetchFn(
+        `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      if (!resp.ok) responseText = await resp.text();
+    } catch (error) {
+      // A timeout/connection reset can happen after FCM accepted the request.
+      // Keep the key blocked; replaying could produce a duplicate notification.
+      const detail = error instanceof Error ? error.message : "Unknown FCM transport error";
+      if (idempotencyKey) {
+        await env.NEXA_D1.prepare(
+          "UPDATE fcm_delivery_claims SET status = 'uncertain', last_error = ?, updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'sending'"
+        ).bind(detail.slice(0, 300), Date.now(), params.uid, row.device_id, idempotencyKey).run();
       }
-    );
+      failed++;
+      continue;
+    }
 
     if (resp.ok) {
       accepted++;
+      // Mark the durable claim accepted before writing secondary history rows.
+      // If a later D1 write fails, a retry still sees the accepted claim and will not resend.
+      if (idempotencyKey) {
+        await env.NEXA_D1.prepare(
+          "UPDATE fcm_delivery_claims SET status = 'accepted', last_error = '', updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'sending'"
+        ).bind(Date.now(), params.uid, row.device_id, idempotencyKey).run();
+      }
       await env.NEXA_D1.prepare(
         `INSERT INTO notification_jobs (id, uid, device_id, category, title, body, data_json, status, attempts, last_error, idempotency_key, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'accepted', 1, '', ?, ?, ?)`
-      )
-        .bind(
-          jobId,
-          params.uid,
-          row.device_id,
-          params.category,
-          params.title,
-          params.body,
-          JSON.stringify(params.data ?? {}),
-          params.idempotencyKey ?? "",
-          now,
-          now
-        )
-        .run();
+      ).bind(jobId, params.uid, row.device_id, params.category, params.title, params.body,
+        JSON.stringify(params.data ?? {}), idempotencyKey, now, now).run();
       await env.NEXA_D1.prepare(
         `INSERT INTO notification_history (id, uid, device_id, category, channel_id, title, body, delivery_state, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'accepted', ?)`
-      )
-        .bind(crypto.randomUUID(), params.uid, row.device_id, params.category, channelId, params.title, params.body, now)
-        .run();
+      ).bind(crypto.randomUUID(), params.uid, row.device_id, params.category, channelId, params.title, params.body, now).run();
     } else {
       failed++;
-      const errText = await resp.text();
-      if (resp.status === 404 || errText.includes("UNREGISTERED") || errText.includes("INVALID_ARGUMENT")) {
+      const ambiguous = resp.status === 408 || resp.status >= 500;
+      const claimStatus = ambiguous ? "uncertain" : "failed";
+      if (idempotencyKey) {
+        await env.NEXA_D1.prepare(
+          "UPDATE fcm_delivery_claims SET status = ?, last_error = ?, updated_at = ? WHERE uid = ? AND device_id = ? AND idempotency_key = ? AND status = 'sending'"
+        ).bind(claimStatus, responseText.slice(0, 300), Date.now(), params.uid, row.device_id, idempotencyKey).run();
+      }
+      if (resp.status === 404 || responseText.includes("UNREGISTERED")) {
         await env.NEXA_D1.prepare("UPDATE device_tokens SET is_valid = 0, updated_at = ? WHERE id = ? AND uid = ?")
-          .bind(now, row.id, params.uid)
-          .run();
+          .bind(Date.now(), row.id, params.uid).run();
       }
       await env.NEXA_D1.prepare(
         `INSERT INTO notification_history (id, uid, device_id, category, channel_id, title, body, delivery_state, error_detail, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?)`
-      )
-        .bind(crypto.randomUUID(), params.uid, row.device_id, params.category, channelId, params.title, params.body, errText.slice(0, 300), now)
-        .run();
+      ).bind(crypto.randomUUID(), params.uid, row.device_id, params.category, channelId, params.title, params.body,
+        responseText.slice(0, 300), now).run();
     }
   }
 
