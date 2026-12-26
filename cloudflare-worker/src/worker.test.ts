@@ -10,19 +10,22 @@ import worker from "./index.ts";
 import type { Env } from "./types.ts";
 
 // Lightweight in-memory D1 mock to verify UID scoping, idempotency, retries & invalid token cleanup
-function createMockD1(): D1Database {
+function createMockD1(seedTables?: Partial<Record<string, Record<string, unknown>[]>>): D1Database & {
+  _tables: Record<string, Record<string, unknown>[]>;
+} {
   const tables: Record<string, Record<string, unknown>[]> = {
-    devices: [],
-    device_tokens: [],
-    automations: [],
-    scheduled_tasks: [],
-    reminders: [],
-    notification_jobs: [],
-    notification_history: [],
-    task_execution_logs: [],
+    devices: seedTables?.devices ? [...seedTables.devices] : [],
+    device_tokens: seedTables?.device_tokens ? [...seedTables.device_tokens] : [],
+    automations: seedTables?.automations ? [...seedTables.automations] : [],
+    scheduled_tasks: seedTables?.scheduled_tasks ? [...seedTables.scheduled_tasks] : [],
+    reminders: seedTables?.reminders ? [...seedTables.reminders] : [],
+    notification_jobs: seedTables?.notification_jobs ? [...seedTables.notification_jobs] : [],
+    notification_history: seedTables?.notification_history ? [...seedTables.notification_history] : [],
+    task_execution_logs: seedTables?.task_execution_logs ? [...seedTables.task_execution_logs] : [],
   };
   const prepare = (sql: string) => {
     let args: unknown[] = [];
+    const normSql = sql.replace(/\s+/g, " ").trim();
     const stmt = {
       bind: (...params: unknown[]) => {
         args = params;
@@ -33,92 +36,290 @@ function createMockD1(): D1Database {
         return res.results?.[0] ?? null;
       },
       all: async <T = unknown>() => {
-        if (sql.includes("FROM device_tokens WHERE uid = ? AND is_valid = 1")) {
+        if (normSql.includes("FROM device_tokens WHERE uid = ? AND is_valid = 1")) {
           return { results: tables.device_tokens.filter((r) => r.uid === args[0] && r.is_valid === 1) as T[] };
         }
-        if (sql.includes("FROM devices WHERE uid = ?")) {
+        if (normSql.includes("FROM devices WHERE uid = ?")) {
           return { results: tables.devices.filter((r) => r.uid === args[0] && r.deleted_at == null) as T[] };
         }
-        if (sql.includes("FROM automations WHERE uid = ? AND idempotency_key = ?")) {
-          return { results: tables.automations.filter((r) => r.uid === args[0] && r.idempotency_key === args[1]) as T[] };
+        if (normSql.includes("SELECT MIN(next_run_at) AS next_run_at FROM automations")) {
+          const active = tables.automations
+            .filter((r) => r.status === "enabled" && r.deleted_at == null && Number(r.next_run_at) > 0)
+            .map((r) => Number(r.next_run_at));
+          const minVal = active.length > 0 ? Math.min(...active) : null;
+          return { results: [{ next_run_at: minVal }] as T[] };
         }
-        if (sql.includes("FROM automations WHERE status = 'enabled'")) {
-          return { results: tables.automations.filter((r) => r.status === "enabled" && Number(r.next_run_at) <= Number(args[0])) as T[] };
+        if (normSql.includes("FROM automations WHERE uid = ? AND idempotency_key = ?")) {
+          return { results: tables.automations.filter((r) => r.uid === args[0] && r.idempotency_key === args[1] && r.deleted_at == null) as T[] };
         }
-        if (sql.includes("FROM reminders WHERE uid = ? AND idempotency_key = ?")) {
+        if (normSql.includes("FROM automations WHERE id = ? AND uid = ? AND deleted_at IS NULL")) {
+          return { results: tables.automations.filter((r) => r.id === args[0] && r.uid === args[1] && r.deleted_at == null) as T[] };
+        }
+        if (normSql.includes("FROM automations WHERE uid = ? AND deleted_at IS NULL")) {
+          return { results: tables.automations.filter((r) => r.uid === args[0] && r.deleted_at == null) as T[] };
+        }
+        if (normSql.includes("FROM automations WHERE status = 'enabled'")) {
+          return {
+            results: tables.automations
+              .filter(
+                (r) => r.status === "enabled" && r.deleted_at == null && Number(r.next_run_at) > 0 && Number(r.next_run_at) <= Number(args[0])
+              )
+              .map((r) => ({ ...r })) as T[],
+          };
+        }
+        if (normSql.includes("FROM scheduled_tasks WHERE uid = ? AND idempotency_key = ?")) {
+          return {
+            results: tables.scheduled_tasks.filter(
+              (r) => r.uid === args[0] && r.idempotency_key === args[1]
+            ) as T[],
+          };
+        }
+        if (normSql.includes("FROM scheduled_tasks WHERE status IN ('pending', 'failed') AND attempts < max_attempts AND updated_at <= ?")) {
+          const cutoff = Number(args[0]);
+          return {
+            results: tables.scheduled_tasks.filter(
+              (r) => (r.status === "pending" || r.status === "failed") && Number(r.attempts) < Number(r.max_attempts) && Number(r.updated_at) <= cutoff
+            ) as T[],
+          };
+        }
+        if (normSql.includes("FROM scheduled_tasks WHERE status IN ('pending', 'failed') AND attempts < max_attempts LIMIT 1")) {
+          const found = tables.scheduled_tasks.find(
+            (r) => (r.status === "pending" || r.status === "failed") && Number(r.attempts) < Number(r.max_attempts)
+          );
+          return { results: (found ? [{ id: found.id }] : []) as T[] };
+        }
+        if (normSql.includes("SELECT payload_json FROM scheduled_tasks WHERE id = ? AND uid = ?")) {
+          return { results: tables.scheduled_tasks.filter((r) => r.id === args[0] && r.uid === args[1]) as T[] };
+        }
+        if (normSql.includes("SELECT attempts, max_attempts FROM scheduled_tasks WHERE id = ? AND uid = ?")) {
+          return { results: tables.scheduled_tasks.filter((r) => r.id === args[0] && r.uid === args[1]) as T[] };
+        }
+        if (normSql.includes("FROM reminders WHERE uid = ? AND idempotency_key = ?")) {
           return { results: tables.reminders.filter((r) => r.uid === args[0] && r.idempotency_key === args[1]) as T[] };
         }
         return { results: [] as T[] };
       },
       run: async () => {
-        if (sql.startsWith("INSERT INTO devices")) {
+        if (normSql.startsWith("INSERT INTO devices")) {
           const [id, uid, model, androidVer, appVer, tz, lastActive, created, updated] = args;
           const idx = tables.devices.findIndex((d) => d.id === id);
           const row = { id, uid, device_model: model, android_version: androidVer, app_version: appVer, timezone: tz, status: "active", last_active_at: lastActive, created_at: created, updated_at: updated, deleted_at: null };
           if (idx >= 0) tables.devices[idx] = row; else tables.devices.push(row);
           return { meta: { changes: 1 } };
         }
-        if (sql.startsWith("INSERT INTO device_tokens")) {
+        if (normSql.startsWith("INSERT INTO device_tokens")) {
           const [id, uid, device_id, fcm_token, token_updated_at, created_at, updated_at] = args;
           tables.device_tokens.push({ id, uid, device_id, fcm_token, preferences_json: "{}", is_valid: 1, token_updated_at, created_at, updated_at });
           return { meta: { changes: 1 } };
         }
-        if (sql.startsWith("UPDATE devices SET status = 'logged_out'")) {
+        if (normSql.startsWith("UPDATE devices SET status = 'logged_out'")) {
           const [updated, id, uid] = args;
           let changes = 0;
           tables.devices.forEach((d) => { if (d.id === id && d.uid === uid) { d.status = "logged_out"; d.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
-        if (sql.startsWith("UPDATE device_tokens SET is_valid = 0 WHERE id = ? AND uid = ?")) {
+        if (normSql.startsWith("UPDATE device_tokens SET is_valid = 0 WHERE id = ? AND uid = ?")) {
           const [updated, id, uid] = args;
           let changes = 0;
           tables.device_tokens.forEach((t) => { if (t.id === id && t.uid === uid) { t.is_valid = 0; t.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
-        if (sql.startsWith("INSERT INTO automations")) {
+        if (normSql.startsWith("INSERT INTO automations")) {
           const [id, uid, title, prompt_or_action, schedule_type, cron_or_time, timezone, condition_json, next_run_at, idempotency_key, created_at, updated_at] = args;
           tables.automations.push({ id, uid, title, prompt_or_action, schedule_type, cron_or_time, timezone, condition_json, status: "enabled", next_run_at, last_run_at: 0, retry_count: 0, idempotency_key, created_at, updated_at, deleted_at: null });
           return { meta: { changes: 1 } };
         }
-        if (sql.startsWith("UPDATE automations SET status = ?")) {
+        if (normSql.startsWith("UPDATE automations SET status = ?, updated_at = ?")) {
           const [status, updated, id, uid] = args;
           let changes = 0;
-          tables.automations.forEach((a) => { if (a.id === id && a.uid === uid) { a.status = status; a.updated_at = updated; changes++; } });
+          tables.automations.forEach((a) => { if (a.id === id && a.uid === uid && a.deleted_at == null) { a.status = status; a.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
-        if (sql.startsWith("INSERT INTO scheduled_tasks")) {
-          tables.scheduled_tasks.push({ id: args[0], uid: args[1], automation_id: args[2], status: "pending" });
+        if (normSql.startsWith("UPDATE automations SET status = 'disabled', deleted_at = ?")) {
+          const [deletedAt, updated, id, uid] = args;
+          let changes = 0;
+          tables.automations.forEach((a) => { if (a.id === id && a.uid === uid && a.deleted_at == null) { a.status = "disabled"; a.deleted_at = deletedAt; a.updated_at = updated; changes++; } });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE automations SET title = ?, prompt_or_action = ?")) {
+          const [title, promptOrAction, scheduleType, cronOrTime, timezone, conditionJson, status, nextRunAt, updated, id, uid] = args;
+          let changes = 0;
+          tables.automations.forEach((a) => {
+            if (a.id === id && a.uid === uid && a.deleted_at == null) {
+              a.title = title;
+              a.prompt_or_action = promptOrAction;
+              a.schedule_type = scheduleType;
+              a.cron_or_time = cronOrTime;
+              a.timezone = timezone;
+              a.condition_json = conditionJson;
+              a.status = status;
+              a.next_run_at = nextRunAt;
+              a.updated_at = updated;
+              changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE automations SET last_run_at = ?, next_run_at = ?, status = ?, updated_at = ? WHERE id = ? AND uid = ? AND status = 'enabled' AND next_run_at = ?")) {
+          const [lastRunAt, nextRunAt, status, updated, id, uid, expectedNextRunAt] = args;
+          let changes = 0;
+          tables.automations.forEach((a) => {
+            if (a.id === id && a.uid === uid && a.status === "enabled" && a.deleted_at == null && Number(a.next_run_at) === Number(expectedNextRunAt)) {
+              a.last_run_at = lastRunAt;
+              a.next_run_at = nextRunAt;
+              a.status = status;
+              a.updated_at = updated;
+              changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("INSERT OR IGNORE INTO scheduled_tasks")) {
+          const [id, uid, automation_id, payload_json, scheduled_for, idempotency_key, created_at, updated_at] = args;
+          const dup =
+            (idempotency_key && tables.scheduled_tasks.some((t) => t.uid === uid && t.idempotency_key === idempotency_key)) ||
+            tables.scheduled_tasks.some((t) => t.id === id);
+          if (dup) return { meta: { changes: 0 } };
+          tables.scheduled_tasks.push({
+            id,
+            uid,
+            automation_id,
+            task_type: "execute_automation",
+            payload_json,
+            status: "pending",
+            scheduled_for,
+            attempts: 0,
+            max_attempts: 3,
+            last_error: "",
+            idempotency_key,
+            created_at,
+            updated_at,
+          });
           return { meta: { changes: 1 } };
         }
-        if (sql.startsWith("INSERT INTO reminders")) {
+        if (normSql.startsWith("INSERT INTO scheduled_tasks")) {
+          tables.scheduled_tasks.push({
+            id: args[0],
+            uid: args[1],
+            automation_id: args[2],
+            status: "pending",
+            attempts: 0,
+            max_attempts: 3,
+            last_error: "",
+            idempotency_key: "",
+            created_at: Date.now(),
+            updated_at: Date.now(),
+          });
+          return { meta: { changes: 1 } };
+        }
+        if (normSql.startsWith("UPDATE scheduled_tasks SET status = 'running', attempts = attempts + 1")) {
+          const [now, id, uid, leaseCutoff] = args;
+          let changes = 0;
+          tables.scheduled_tasks.forEach((t) => {
+            if (
+              t.id === id &&
+              t.uid === uid &&
+              Number(t.attempts) < Number(t.max_attempts) &&
+              (t.status === "pending" || t.status === "failed" || (t.status === "running" && Number(t.updated_at) < Number(leaseCutoff)))
+            ) {
+              t.status = "running";
+              t.attempts = Number(t.attempts) + 1;
+              t.updated_at = now;
+              changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE scheduled_tasks SET status = 'dead_letter', last_error = 'Max attempts exhausted after lease expiry'")) {
+          const [now, id, uid, leaseCutoff] = args;
+          let changes = 0;
+          tables.scheduled_tasks.forEach((t) => {
+            if (t.id === id && t.uid === uid && t.status === "running" && Number(t.attempts) >= Number(t.max_attempts) && Number(t.updated_at) < Number(leaseCutoff)) {
+              t.status = "dead_letter";
+              t.last_error = "Max attempts exhausted after lease expiry";
+              t.updated_at = now;
+              changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE scheduled_tasks SET status = 'succeeded'")) {
+          const [now, id, uid] = args;
+          let changes = 0;
+          tables.scheduled_tasks.forEach((t) => {
+            if (t.id === id && t.uid === uid && t.status === "running") {
+              t.status = "succeeded";
+              t.last_error = "";
+              t.updated_at = now;
+              changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE scheduled_tasks SET status = ?, last_error = ?")) {
+          const [status, lastError, now, id, uid] = args;
+          let changes = 0;
+          tables.scheduled_tasks.forEach((t) => {
+            if (t.id === id && t.uid === uid && t.status === "running") {
+              t.status = status;
+              t.last_error = lastError;
+              t.updated_at = now;
+              changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("UPDATE scheduled_tasks SET updated_at = ? WHERE id = ? AND uid = ?")) {
+          const [now, id, uid, expectedUpdatedAt] = args;
+          const checkExpected = normSql.includes("AND updated_at = ?");
+          let changes = 0;
+          tables.scheduled_tasks.forEach((t) => {
+            if (
+              t.id === id &&
+              t.uid === uid &&
+              (t.status === "pending" || t.status === "failed") &&
+              (!checkExpected || Number(t.updated_at) === Number(expectedUpdatedAt))
+            ) {
+              t.updated_at = now;
+              changes++;
+            }
+          });
+          return { meta: { changes } };
+        }
+        if (normSql.startsWith("INSERT INTO task_execution_logs")) {
+          const [id, uid, task_id, duration_ms, created_at] = args;
+          tables.task_execution_logs.push({ id, uid, task_id, status: "succeeded", message: "Executed cleanly", duration_ms, created_at });
+          return { meta: { changes: 1 } };
+        }
+        if (normSql.startsWith("INSERT INTO reminders")) {
           const [id, uid, title, kind, trigger_at, recurrence, timezone, idempotency_key, created_at, updated_at] = args;
           tables.reminders.push({ id, uid, title, kind, trigger_at, recurrence, timezone, status: "active", snooze_until: 0, idempotency_key, created_at, updated_at, deleted_at: null });
           return { meta: { changes: 1 } };
         }
-        if (sql.startsWith("UPDATE reminders SET status = 'snoozed'")) {
+        if (normSql.startsWith("UPDATE reminders SET status = 'snoozed'")) {
           const [snoozeUntil, triggerAt, updated, id, uid] = args;
           let changes = 0;
           tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid) { r.status = "snoozed"; r.snooze_until = snoozeUntil; r.trigger_at = triggerAt; r.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
-        if (sql.startsWith("UPDATE reminders SET status = 'completed'")) {
+        if (normSql.startsWith("UPDATE reminders SET status = 'completed'")) {
           const [updated, id, uid] = args;
           let changes = 0;
           tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid) { r.status = "completed"; r.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
-        if (sql.startsWith("UPDATE reminders SET status = 'cancelled'")) {
+        if (normSql.startsWith("UPDATE reminders SET status = 'cancelled'")) {
           const [deletedAt, updated, id, uid] = args;
           let changes = 0;
           tables.reminders.forEach((r) => { if (r.id === id && r.uid === uid && r.deleted_at === null) { r.status = "cancelled"; r.deleted_at = deletedAt; r.updated_at = updated; changes++; } });
           return { meta: { changes } };
         }
-        if (sql.startsWith("INSERT INTO notification_jobs")) {
+        if (normSql.startsWith("INSERT INTO notification_jobs")) {
           tables.notification_jobs.push({ id: args[0], uid: args[1], status: "failed" });
           return { meta: { changes: 1 } };
         }
-        if (sql.startsWith("INSERT INTO notification_history")) {
-          tables.notification_history.push({ id: args[0], uid: args[1], delivery_state: sql.includes("'accepted'") ? "accepted" : "failed" });
+        if (normSql.startsWith("INSERT INTO notification_history")) {
+          tables.notification_history.push({ id: args[0], uid: args[1], delivery_state: normSql.includes("'accepted'") ? "accepted" : "failed" });
           return { meta: { changes: 1 } };
         }
         return { meta: { changes: 0 } };
@@ -126,7 +327,7 @@ function createMockD1(): D1Database {
     };
     return stmt;
   };
-  return { prepare } as unknown as D1Database;
+  return { prepare, _tables: tables } as unknown as D1Database & { _tables: Record<string, Record<string, unknown>[]> };
 }
 
 test("verifyFirebaseIdTokenWithKeys rejects malformed, expired, and cross-project tokens", async () => {
@@ -680,4 +881,491 @@ test("worker queue handler retries on failure and acks on success", async () => 
     envOk
   );
   assert.equal(acked, 1);
+});
+
+async function makeSignedTestJwt(sub: string): Promise<{ jwt: string; pubJwk: JsonWebKey & { kid?: string } }> {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pubJwk = (await crypto.subtle.exportKey("jwk", kp.publicKey)) as JsonWebKey & { kid?: string };
+  pubJwk.kid = `kid-${sub}`;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const headerB64 = Buffer.from(JSON.stringify({ alg: "RS256", kid: pubJwk.kid })).toString("base64url");
+  const unsigned = `${headerB64}.${Buffer.from(
+    JSON.stringify({
+      sub,
+      aud: "nexa-ai-c0954",
+      iss: "https://securetoken.google.com/nexa-ai-c0954",
+      exp: nowSec + 3600,
+      iat: nowSec,
+    })
+  ).toString("base64url")}`;
+  const sig = Buffer.from(
+    await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, new TextEncoder().encode(unsigned))
+  ).toString("base64url");
+  return { jwt: `${unsigned}.${sig}`, pubJwk };
+}
+
+test("global automation bootstrap handles existing D1 automations, empty state, and idempotency without resetting unchanged alarms", async () => {
+  const { jwt, pubJwk } = await makeSignedTestJwt("uidBoot");
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200 })) as typeof fetch;
+
+  try {
+    // 1. Empty scheduler bootstrap -> no alarm scheduled
+    const emptyEnvRef: { current: Env } = {
+      current: { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: createMockD1() },
+    };
+    const emptyDo = createMockDurableObjectNamespace(emptyEnvRef);
+    emptyEnvRef.current.REMINDER_DO = emptyDo.ns;
+
+    const emptyBoot = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/bootstrap", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${jwt}` },
+      }),
+      emptyEnvRef.current
+    );
+    assert.equal(emptyBoot.status, 200);
+    const emptyJson = (await emptyBoot.json()) as { bootstrapped: boolean; nextAlarmAt: number | null };
+    assert.equal(emptyJson.bootstrapped, true);
+    assert.equal(emptyJson.nextAlarmAt, null);
+    assert.equal(emptyDo.getAlarmAt("nexa-global-automation-scheduler"), null);
+
+    // 2. Seed existing enabled automation in D1 with no global alarm initialized
+    const targetRun = Date.now() + 120_000;
+    const seededD1 = createMockD1({
+      automations: [
+        {
+          id: "auto-preexisting",
+          uid: "uidBoot",
+          title: "Seeded Daily",
+          prompt_or_action: "Summary",
+          schedule_type: "daily",
+          cron_or_time: "08:00",
+          timezone: "Asia/Kolkata",
+          condition_json: "{}",
+          status: "enabled",
+          next_run_at: targetRun,
+          last_run_at: 0,
+          retry_count: 0,
+          idempotency_key: "seed-1",
+          created_at: Date.now(),
+          updated_at: Date.now(),
+          deleted_at: null,
+        },
+      ],
+    });
+    const seededEnvRef: { current: Env } = {
+      current: { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: seededD1 },
+    };
+    const seededDo = createMockDurableObjectNamespace(seededEnvRef);
+    seededEnvRef.current.REMINDER_DO = seededDo.ns;
+    assert.equal(seededDo.getAlarmAt("nexa-global-automation-scheduler"), null);
+
+    // First bootstrap sets the global alarm
+    const boot1 = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/bootstrap", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${jwt}` },
+      }),
+      seededEnvRef.current
+    );
+    assert.equal(boot1.status, 200);
+    const boot1Json = (await boot1.json()) as { alarmUpdated: boolean; nextAlarmAt: number };
+    assert.equal(boot1Json.alarmUpdated, true);
+    assert.equal(seededDo.getAlarmAt("nexa-global-automation-scheduler"), targetRun);
+
+    // 3. Repeated bootstrap is idempotent and does NOT unnecessarily reset the alarm
+    const boot2 = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/bootstrap", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${jwt}` },
+      }),
+      seededEnvRef.current
+    );
+    assert.equal(boot2.status, 200);
+    const boot2Json = (await boot2.json()) as { alarmUpdated: boolean; nextAlarmAt: number };
+    assert.equal(boot2Json.alarmUpdated, false);
+    assert.equal(seededDo.getAlarmAt("nexa-global-automation-scheduler"), targetRun);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("automation lifecycle (create, pause, resume, PATCH fields, delete), global alarm rescheduling, and cross-UID isolation", async () => {
+  const userA = await makeSignedTestJwt("uidAutoA");
+  const userB = await makeSignedTestJwt("uidAutoB");
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const u = typeof input === "string" ? input : input.toString();
+    if (u.includes("jwk")) return new Response(JSON.stringify({ keys: [userA.pubJwk, userB.pubJwk] }), { status: 200 });
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const d1 = createMockD1();
+    const envRef: { current: Env } = {
+      current: { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: d1 },
+    };
+    const doMock = createMockDurableObjectNamespace(envRef);
+    envRef.current.REMINDER_DO = doMock.ns;
+
+    const headersA = { Authorization: `Bearer ${userA.jwt}`, "Content-Type": "application/json" };
+    const headersB = { Authorization: `Bearer ${userB.jwt}`, "Content-Type": "application/json" };
+
+    // Unsupported custom cron & invalid timezone rejected with 400
+    const badCron = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations", {
+        method: "POST",
+        headers: headersA,
+        body: JSON.stringify({ title: "Bad Cron", scheduleType: "custom", cronOrTime: "0 9 * * 1-5" }),
+      }),
+      envRef.current
+    );
+    assert.equal(badCron.status, 400);
+
+    const badTz = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations", {
+        method: "POST",
+        headers: headersA,
+        body: JSON.stringify({ title: "Bad TZ", scheduleType: "daily", timezone: "Mars/Olympus" }),
+      }),
+      envRef.current
+    );
+    assert.equal(badTz.status, 400);
+
+    // Create automation -> schedules global alarm
+    const t1 = Date.now() + 300_000;
+    const cRes = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations", {
+        method: "POST",
+        headers: headersA,
+        body: JSON.stringify({ id: "auto-life-1", title: "Evening Brief", scheduleType: "daily", nextRunAt: t1, idempotencyKey: "k-life-1" }),
+      }),
+      envRef.current
+    );
+    assert.equal(cRes.status, 200);
+    assert.equal(doMock.getAlarmAt("nexa-global-automation-scheduler"), t1);
+
+    // User B cannot PATCH, pause, or DELETE User A's automation
+    const patchB = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/auto-life-1", {
+        method: "PATCH",
+        headers: headersB,
+        body: JSON.stringify({ title: "Hacked" }),
+      }),
+      envRef.current
+    );
+    assert.equal(patchB.status, 404);
+    const delB = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/auto-life-1", {
+        method: "DELETE",
+        headers: headersB,
+      }),
+      envRef.current
+    );
+    assert.equal(((await delB.json()) as { ok: boolean }).ok, false);
+
+    // Pause -> clears global alarm
+    const pauseA = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/auto-life-1/pause", {
+        method: "POST",
+        headers: headersA,
+      }),
+      envRef.current
+    );
+    assert.equal(((await pauseA.json()) as { ok: boolean }).ok, true);
+    assert.equal(doMock.getAlarmAt("nexa-global-automation-scheduler"), null);
+
+    // Resume -> restores global alarm
+    const resumeA = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/auto-life-1/resume", {
+        method: "POST",
+        headers: headersA,
+      }),
+      envRef.current
+    );
+    assert.equal(((await resumeA.json()) as { ok: boolean }).ok, true);
+    assert.equal(doMock.getAlarmAt("nexa-global-automation-scheduler"), t1);
+
+    // PATCH updates title, scheduleType, nextRunAt and reschedules global alarm
+    const t2 = Date.now() + 600_000;
+    const patchA = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/auto-life-1", {
+        method: "PATCH",
+        headers: headersA,
+        body: JSON.stringify({ title: "Updated Weekly Brief", scheduleType: "weekly", nextRunAt: t2 }),
+      }),
+      envRef.current
+    );
+    assert.equal(patchA.status, 200);
+    assert.equal(d1._tables.automations[0].title, "Updated Weekly Brief");
+    assert.equal(d1._tables.automations[0].schedule_type, "weekly");
+    assert.equal(doMock.getAlarmAt("nexa-global-automation-scheduler"), t2);
+
+    // Delete -> soft deletes & clears global alarm
+    const delA = await worker.fetch(
+      new Request("https://nexa-push-reminder.sbn50088.workers.dev/api/v1/assistant/automations/auto-life-1", {
+        method: "DELETE",
+        headers: headersA,
+      }),
+      envRef.current
+    );
+    assert.equal(((await delA.json()) as { ok: boolean }).ok, true);
+    assert.equal(doMock.getAlarmAt("nexa-global-automation-scheduler"), null);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("concurrent scheduler invocations, D1 idempotency race, Queue send failure/outbox recovery, and one-time vs recurring semantics", async () => {
+  const now = Date.now();
+  const d1 = createMockD1({
+    automations: [
+      {
+        id: "auto-once",
+        uid: "uidRace",
+        title: "One-Time",
+        prompt_or_action: "Ping",
+        schedule_type: "one_time",
+        cron_or_time: "",
+        timezone: "Asia/Kolkata",
+        condition_json: "{}",
+        status: "enabled",
+        next_run_at: now - 1000,
+        last_run_at: 0,
+        retry_count: 0,
+        idempotency_key: "once-1",
+        created_at: now - 5000,
+        updated_at: now - 5000,
+        deleted_at: null,
+      },
+      {
+        id: "auto-rec",
+        uid: "uidRace",
+        title: "Daily",
+        prompt_or_action: "Ping",
+        schedule_type: "daily",
+        cron_or_time: "",
+        timezone: "Asia/Kolkata",
+        condition_json: "{}",
+        status: "enabled",
+        next_run_at: now - 1000,
+        last_run_at: 0,
+        retry_count: 0,
+        idempotency_key: "rec-1",
+        created_at: now - 5000,
+        updated_at: now - 5000,
+        deleted_at: null,
+      },
+    ],
+  });
+
+  let failQueue = true;
+  const sentMessages: Array<{ resourceId: string }> = [];
+  const env: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+    MIN_APP_VERSION: "1.1.0",
+    CONFIGURATION_VERSION: "1",
+    NEXA_D1: d1,
+    NEXA_TASK_QUEUE: {
+      send: async (msg: { resourceId: string }) => {
+        if (failQueue) throw new Error("Queue unavailable");
+        sentMessages.push(msg);
+      },
+    } as unknown as Queue<never>,
+  };
+
+  // 1. Queue send failure leaves automation schedule un-advanced and task row pending
+  await assert.rejects(() => runDueAutomationsCron(env, now), /Queue unavailable/);
+  assert.equal(d1._tables.scheduled_tasks.length, 1);
+  assert.equal(d1._tables.automations[0].status, "enabled");
+  assert.equal(d1._tables.automations[0].next_run_at, now - 1000);
+
+  // 2. Concurrent recovery after Queue recovers (>=60s later so stale outbox row is eligible)
+  failQueue = false;
+  const later = now + 65_000;
+  const [c1, c2] = await Promise.all([runDueAutomationsCron(env, later), runDueAutomationsCron(env, later)]);
+  assert.equal(c1 + c2, 2); // Each of the 2 automations advanced exactly once
+  assert.equal(d1._tables.scheduled_tasks.length, 2); // No duplicate task rows
+  assert.equal(sentMessages.length, 2); // No duplicate queue sends
+
+  // One-time automation is completed and never repeated; recurring automation advances
+  const onceRow = d1._tables.automations.find((a) => a.id === "auto-once")!;
+  const recRow = d1._tables.automations.find((a) => a.id === "auto-rec")!;
+  assert.equal(onceRow.status, "completed");
+  assert.equal(onceRow.next_run_at, 0);
+  assert.equal(recRow.status, "enabled");
+  assert.ok(Number(recRow.next_run_at) > later);
+});
+
+test("queue consumer enforces atomic claim, lease recovery, retry counting, max_attempts dead_letter, and no duplicate logs/notifications", async () => {
+  const saKp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", saKp.privateKey)).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----`;
+
+  const now = Date.now();
+  const d1 = createMockD1({
+    device_tokens: [
+      { id: "dt1", uid: "uidQ", device_id: "d1", fcm_token: "tok-q-1", preferences_json: "{}", is_valid: 1, token_updated_at: now, created_at: now, updated_at: now },
+    ],
+    scheduled_tasks: [
+      { id: "task-ok", uid: "uidQ", automation_id: "a1", task_type: "execute_automation", payload_json: '{"title":"Morning Brief"}', status: "pending", scheduled_for: now, attempts: 0, max_attempts: 3, last_error: "", idempotency_key: "k-ok", created_at: now, updated_at: now },
+      { id: "task-fail", uid: "uidQ", automation_id: "a2", task_type: "execute_automation", payload_json: '{"title":"Failing Task"}', status: "pending", scheduled_for: now, attempts: 0, max_attempts: 2, last_error: "", idempotency_key: "k-fail", created_at: now, updated_at: now },
+      { id: "task-crashed", uid: "uidQ", automation_id: "a3", task_type: "execute_automation", payload_json: '{"title":"Crashed Lease"}', status: "running", scheduled_for: now - 400_000, attempts: 1, max_attempts: 3, last_error: "", idempotency_key: "k-crash", created_at: now - 400_000, updated_at: now - 360_000 },
+    ],
+  });
+
+  const env: Env = {
+    FIREBASE_PROJECT_ID: "nexa-ai-c0954",
+    MIN_APP_VERSION: "1.1.0",
+    CONFIGURATION_VERSION: "1",
+    NEXA_D1: d1,
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "fcm@nexa-ai-c0954.iam.gserviceaccount.com", private_key: pem }),
+  };
+
+  let failFcm = false;
+  let fcmSends = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const u = typeof input === "string" ? input : input.toString();
+    if (u.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "tok" }), { status: 200 });
+    if (u.includes("fcm.googleapis.com")) {
+      if (failFcm) return new Response("FCM 500", { status: 500 });
+      fcmSends++;
+      return new Response(JSON.stringify({ name: "msg-1" }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const makeMsg = (resourceId: string) => {
+      const state = { acked: 0, retried: 0 };
+      return {
+        state,
+        msg: {
+          body: { jobType: "execute_automation", uid: "uidQ", resourceId },
+          ack: () => { state.acked++; },
+          retry: () => { state.retried++; },
+        },
+      };
+    };
+
+    // 1. Concurrent consumers for task-ok -> only ONE executes, both ack, 1 log, 1 notification
+    const m1 = makeMsg("task-ok");
+    const m2 = makeMsg("task-ok");
+    await Promise.all([
+      worker.queue({ messages: [m1.msg] } as unknown as MessageBatch<never>, env),
+      worker.queue({ messages: [m2.msg] } as unknown as MessageBatch<never>, env),
+    ]);
+    assert.equal(m1.state.acked + m2.state.acked, 2);
+    assert.equal(fcmSends, 1);
+    assert.equal(d1._tables.task_execution_logs.filter((l) => l.task_id === "task-ok").length, 1);
+
+    // Duplicate redelivery after completion -> acked, no duplicate log/notification
+    const mDup = makeMsg("task-ok");
+    await worker.queue({ messages: [mDup.msg] } as unknown as MessageBatch<never>, env);
+    assert.equal(mDup.state.acked, 1);
+    assert.equal(fcmSends, 1);
+    assert.equal(d1._tables.task_execution_logs.filter((l) => l.task_id === "task-ok").length, 1);
+
+    // 2. Crashed consumer with expired 5-min lease recovers and succeeds
+    const mCrash = makeMsg("task-crashed");
+    await worker.queue({ messages: [mCrash.msg] } as unknown as MessageBatch<never>, env);
+    assert.equal(mCrash.state.acked, 1);
+    const crashedRow = d1._tables.scheduled_tasks.find((t) => t.id === "task-crashed")!;
+    assert.equal(crashedRow.status, "succeeded");
+    assert.equal(crashedRow.attempts, 2);
+
+    // 3. Failing task retries up to max_attempts (2) and transitions to dead_letter
+    failFcm = true;
+    const mf1 = makeMsg("task-fail");
+    await worker.queue({ messages: [mf1.msg] } as unknown as MessageBatch<never>, env);
+    assert.equal(mf1.state.retried, 1);
+    assert.equal(d1._tables.scheduled_tasks.find((t) => t.id === "task-fail")!.status, "failed");
+
+    const mf2 = makeMsg("task-fail");
+    await worker.queue({ messages: [mf2.msg] } as unknown as MessageBatch<never>, env);
+    assert.equal(mf2.state.acked, 1); // Exhausted -> dead_letter & acked (no infinite retry)
+    assert.equal(mf2.state.retried, 0);
+    assert.equal(d1._tables.scheduled_tasks.find((t) => t.id === "task-fail")!.status, "dead_letter");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("global automation DO alarm reschedules cleanly after transient D1/Queue failures and DO restart", async () => {
+  let failD1 = true;
+  const baseD1 = createMockD1({
+    automations: [
+      {
+        id: "auto-rec-do",
+        uid: "uidDoRec",
+        title: "Recoverable",
+        prompt_or_action: "Ping",
+        schedule_type: "daily",
+        cron_or_time: "",
+        timezone: "Asia/Kolkata",
+        condition_json: "{}",
+        status: "enabled",
+        next_run_at: Date.now() - 1000,
+        last_run_at: 0,
+        retry_count: 0,
+        idempotency_key: "do-rec-1",
+        created_at: Date.now() - 5000,
+        updated_at: Date.now() - 5000,
+        deleted_at: null,
+      },
+    ],
+  });
+  const flakyD1 = {
+    prepare: (sql: string) => {
+      if (failD1) {
+        return {
+          bind: () => ({
+            all: async () => { throw new Error("D1 transient"); },
+            first: async () => { throw new Error("D1 transient"); },
+            run: async () => { throw new Error("D1 transient"); },
+          }),
+          all: async () => { throw new Error("D1 transient"); },
+          first: async () => { throw new Error("D1 transient"); },
+          run: async () => { throw new Error("D1 transient"); },
+        };
+      }
+      return baseD1.prepare(sql);
+    },
+  } as unknown as D1Database;
+
+  const envRef: { current: Env } = {
+    current: { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: flakyD1 },
+  };
+  const doMock = createMockDurableObjectNamespace(envRef);
+  envRef.current.REMINDER_DO = doMock.ns;
+
+  // Put DO into global automation mode
+  const stub = doMock.ns.get(doMock.ns.idFromName("nexa-global-automation-scheduler"));
+  failD1 = false;
+  await stub.fetch("https://automation-do.internal/automation/bootstrap", { method: "POST" });
+
+  // Simulate transient D1 outage during alarm(): alarm() throws, but finally MUST schedule 60s backoff alarm (not lose wake-up!)
+  failD1 = true;
+  const tFail = Date.now();
+  await assert.rejects(() => doMock.getInstance("nexa-global-automation-scheduler").alarm(tFail), /D1 transient/);
+  const backoffAlarm = doMock.getAlarmAt("nexa-global-automation-scheduler");
+  assert.equal(backoffAlarm, tFail + 60_000);
+
+  // Simulate DO restart after outage, then D1 recovers -> alarm fires & schedules next daily run
+  failD1 = false;
+  const restarted = doMock.restartInstance("nexa-global-automation-scheduler");
+  const res = await restarted.alarm(tFail + 60_000);
+  assert.equal(res.fired, 1);
+  assert.equal(res.rescheduled, 1);
+  assert.ok((doMock.getAlarmAt("nexa-global-automation-scheduler") ?? 0) > tFail + 60_000);
 });
