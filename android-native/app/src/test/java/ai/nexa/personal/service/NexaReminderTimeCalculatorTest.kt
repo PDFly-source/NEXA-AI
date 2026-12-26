@@ -184,6 +184,6 @@ class NexaReminderTimeCalculatorTest {
         assertEquals(9, cal.get(Calendar.HOUR_OF_DAY))
         assertEquals(0, cal.get(Calendar.MINUTE))
         // 23-hour day across spring-forward DST
-        assertEquals(23L * 3600L * 1000L, after - before)
+        assertEquals(23L * 3600L * 1000L, after!! - before)
     }
 }
