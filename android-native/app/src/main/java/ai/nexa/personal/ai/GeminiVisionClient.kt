@@ -44,7 +44,7 @@ object GeminiVisionClient {
     fun analyzeFrame(
         jpegBytes: ByteArray,
         question: String,
-        apiKey: String = runCatching { NexaPrefs.geminiApiKey }.getOrDefault(""),
+        apiKey: String = runCatching { NexaPrefs.geminiKey }.getOrDefault(""),
         model: String = DEFAULT_MODEL,
         localOnlyMode: Boolean = false,
         nowMs: Long = System.currentTimeMillis()
