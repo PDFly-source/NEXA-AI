@@ -1,6 +1,10 @@
 name: Publish NEXA ONE v1.1.6 Release
 
 on:
+  push:
+    branches: [feat/v1.1.6-ai-avatars]
+    paths:
+      - ".github/workflows/publish-v116-release.yml"
   workflow_dispatch:
 
 permissions:
