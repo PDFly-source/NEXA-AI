@@ -1086,6 +1086,17 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     var newReminder by remember { mutableStateOf("") }
     var newRoutine by remember { mutableStateOf("") }
 
+    var activeGlassPreset by remember(syncUi.avatarGlassPreset, syncUi.restoreRevision) {
+        mutableStateOf(
+            ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(
+                syncUi.avatarGlassPreset.ifBlank { NexaPrefs.avatarGlassPreset }
+            ).id
+        )
+    }
+    var showAvatarStudio by remember { mutableStateOf(false) }
+    val dpSyncState = syncUi.avatarSyncState.ifBlank { NexaPrefs.avatarSyncState }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1099,15 +1110,6 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             Spacer(Modifier.height(12.dp))
 
             val avatarSpec = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(selectedAvatarId)
-            var activeGlassPreset by remember(syncUi.avatarGlassPreset, syncUi.restoreRevision) {
-                mutableStateOf(
-                    ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(
-                        syncUi.avatarGlassPreset.ifBlank { NexaPrefs.avatarGlassPreset }
-                    ).id
-                )
-            }
-            var showAvatarStudio by remember { mutableStateOf(false) }
-            val dpSyncState = syncUi.avatarSyncState.ifBlank { NexaPrefs.avatarSyncState }
             val dpPillColor = when (dpSyncState) {
                 "Synced to cloud" -> Color(0xFF34D399)
                 "Sync failed" -> Color(0xFFF87171)
@@ -1166,20 +1168,6 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         Text("Tap DP to customize ›", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }
-            if (showAvatarStudio) {
-                NexaAvatarStudioDialog(
-                    currentAvatarId = selectedAvatarId,
-                    currentGlassPreset = activeGlassPreset,
-                    syncStateLabel = dpSyncState,
-                    onDismiss = { showAvatarStudio = false },
-                    onConfirm = { chosen, preset ->
-                        selectedAvatarId = chosen.id
-                        activeGlassPreset = preset.id
-                        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(context, chosen.id, preset.id)
-                        showAvatarStudio = false
-                    }
-                )
             }
             Spacer(Modifier.height(16.dp))
             Label("Your name")
@@ -1950,6 +1938,21 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (showAvatarStudio) {
+        NexaAvatarStudioDialog(
+            currentAvatarId = selectedAvatarId,
+            currentGlassPreset = activeGlassPreset,
+            syncStateLabel = dpSyncState,
+            onDismiss = { showAvatarStudio = false },
+            onConfirm = { chosen, preset ->
+                selectedAvatarId = chosen.id
+                activeGlassPreset = preset.id
+                ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(context, chosen.id, preset.id)
+                showAvatarStudio = false
+            }
+        )
+    }
     }
 }
 

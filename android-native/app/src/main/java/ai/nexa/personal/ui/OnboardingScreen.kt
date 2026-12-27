@@ -181,7 +181,10 @@ fun OnboardingScreen(
         }
     }
 
-    BackHandler(enabled = pagerState.currentPage > 0) {
+    var showTermsDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = pagerState.currentPage > 0 && !showTermsDialog && !showPrivacyDialog) {
         if (pagerState.currentPage == OnboardingFlowLogic.STEP_AUTH && showEmailForm) {
             showEmailForm = false
         } else {
@@ -750,19 +753,11 @@ fun OnboardingScreen(
                                 )
                             }
 
-                            var showTermsDialog by remember { mutableStateOf(false) }
-                            var showPrivacyDialog by remember { mutableStateOf(false) }
                             Spacer(Modifier.height(4.dp))
                             NexaLegalConsentFooter(
                                 onOpenTerms = { showTermsDialog = true },
                                 onOpenPrivacy = { showPrivacyDialog = true }
                             )
-                            if (showTermsDialog) {
-                                NexaTermsScreen(onDismiss = { showTermsDialog = false })
-                            }
-                            if (showPrivacyDialog) {
-                                NexaPrivacyPolicyScreen(onDismiss = { showPrivacyDialog = false })
-                            }
                         }
                     }
                 }
@@ -816,6 +811,12 @@ fun OnboardingScreen(
                     }
                 }
             }
+        }
+        if (showTermsDialog) {
+            NexaTermsScreen(onDismiss = { showTermsDialog = false })
+        }
+        if (showPrivacyDialog) {
+            NexaPrivacyPolicyScreen(onDismiss = { showPrivacyDialog = false })
         }
     }
 }
