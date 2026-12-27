@@ -29,6 +29,7 @@ import {
   validateAutomationPayload,
 } from "./automation.ts";
 import { handleAccountSyncRequest } from "./account_sync.ts";
+import { handleAdminPromptRequest, handlePublicPromptRequest } from "./prompts.ts";
 import { deactivateDevice, listUserDevices, registerDevice } from "./devices.ts";
 import { dispatchFcmForUser } from "./fcm.ts";
 import { ReminderScheduler } from "./reminder_do.ts";
@@ -265,6 +266,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       });
     }
 
+    // Modular 12-module public read-only remote prompts (falls back cleanly if 0007 not yet applied)
+    const publicPromptResp = await handlePublicPromptRequest(request, env, path, url);
+    if (publicPromptResp) return publicPromptResp;
+
     // ---------------------------------------------------------------- Strict Firebase ID-Token Auth Gate
     const user = await verifyFirebaseIdToken(request, projectId);
     if (!user) {
@@ -278,6 +283,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (path === "/api/v1/assistant/me" && request.method === "GET") {
       return jsonResponse({ uid: user.sub, email: user.email ?? "", projectId });
     }
+
+    // Owner/Admin-only remote prompt management (/api/v1/assistant/admin/prompts*)
+    const adminPromptResp = await handleAdminPromptRequest(request, env, user, path);
+    if (adminPromptResp) return adminPromptResp;
 
     // Account-Wise Cloudflare D1 Persistence (/api/v1/account/*)
     const accountResp = await handleAccountSyncRequest(request, env, user, path, url);

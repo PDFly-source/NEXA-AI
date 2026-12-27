@@ -9,6 +9,7 @@ export interface Env {
   FIREBASE_SERVICE_ACCOUNT_JSON?: string;
   NEXA_DATA_MASTER_KEY?: string;
   NEXA_DATA_MASTER_KEY_ID?: string;
+  NEXA_ADMIN_UIDS?: string;
 }
 
 export interface FirebaseJwtPayload {

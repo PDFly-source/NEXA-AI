@@ -558,20 +558,10 @@ fun NexaApp() {
         }
 
         if (showType) {
-            TypeModePanel(
-                messages = messages,
-                typed = typed,
-                onTyped = { typed = it },
-                hasKey = NexaPrefs.geminiKey.isNotBlank(),
+            NexaChatGlassScreen(
+                onClose = { showType = false },
                 onOpenProfile = { showType = false; showProfile = true },
-                onSend = {
-                    val text = typed.trim()
-                    if (text.isNotEmpty()) {
-                        NexaWakeService.sendText(context, text)
-                        typed = ""
-                    }
-                },
-                onClose = { showType = false }
+                onOpenAutomations = { showType = false; showAutomations = true }
             )
         }
 
