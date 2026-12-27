@@ -17,16 +17,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -37,11 +35,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -211,8 +212,15 @@ internal fun NexaAvatarStudioDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { win ->
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+                win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -253,104 +261,65 @@ internal fun NexaAvatarStudioDialog(
                 )
             }
 
-            Scaffold(
-                containerColor = Color.Transparent,
-                topBar = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .displayCutoutPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Brush.linearGradient(listOf(animC1, animC2)))
-                                    .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
-                                    .clickable(onClick = onDismiss),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("←", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Column {
-                                Text("3D Glassmorphism Avatar Studio", color = Color(0xFFF8F7FC), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("34 unique characters · Tap or swipe", color = Color(0xFFA8A2BE), fontSize = 11.sp)
-                            }
-                        }
-                        // View mode toggle (Swipe | Grid)
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                                .padding(3.dp)
-                        ) {
-                            listOf("swipe" to "Swipe", "grid" to "Grid").forEach { (id, label) ->
-                                val active = viewMode == id
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(if (active) Color.White.copy(alpha = 0.18f) else Color.Transparent)
-                                        .clickable { viewMode = id }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Text(label, color = if (active) Color.White else Color(0xFFA8A2BE), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                    }
-                },
-                bottomBar = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF0B0716).copy(alpha = 0.94f))
-                            .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
-                            .navigationBarsPadding()
-                            .displayCutoutPadding()
-                            .imePadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(0.36f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
-                                .clickable(onClick = onDismiss)
-                                .testTag("avatar_studio_close_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(0.64f)
-                                .height(48.dp)
-                                .shadow(16.dp, RoundedCornerShape(16.dp), ambientColor = animC1, spotColor = animC1)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Brush.linearGradient(listOf(animC1, animC2)))
-                                .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
-                                .clickable { onConfirm(previewSpec, preset) }
-                                .testTag("avatar_studio_confirm_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Use ${previewSpec.displayName}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .safeDrawingPadding()
+            ) {
+                // Fixed Top Header Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Brush.linearGradient(listOf(animC1, animC2)))
+                                .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("←", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column {
+                            Text("3D Glassmorphism Avatar Studio", color = Color(0xFFF8F7FC), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("34 unique characters · Tap or swipe", color = Color(0xFFA8A2BE), fontSize = 11.sp)
+                        }
+                    }
+                    // View mode toggle (Swipe | Grid)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                            .padding(3.dp)
+                    ) {
+                        listOf("swipe" to "Swipe", "grid" to "Grid").forEach { (id, label) ->
+                            val active = viewMode == id
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (active) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                                    .clickable { viewMode = id }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(label, color = if (active) Color.White else Color(0xFFA8A2BE), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+            // Independently scrollable body area (never pushes fixed bottom bar off screen!)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(if (viewMode == "swipe") Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -528,129 +497,173 @@ internal fun NexaAvatarStudioDialog(
                 }
 
                 // Main Content Area: Horizontal Swipe Carousel OR Grid
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (viewMode == "swipe") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                HorizontalPager(
-                                    state = pagerState,
-                                    contentPadding = PaddingValues(horizontal = 72.dp),
-                                    pageSpacing = 12.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { pageIdx ->
-                                    val spec = filtered[pageIdx]
-                                    val pageOffset = ((pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction).coerceIn(-2f, 2f)
-                                    val absOff = pageOffset.absoluteValue
-                                    val scale = (1.04f - absOff * 0.15f).coerceIn(0.84f, 1.04f)
-                                    val alphaVal = (1f - absOff * 0.35f).coerceIn(0.55f, 1f)
-                                    val rotY = (pageOffset * -12f).coerceIn(-16f, 16f)
-                                    val selected = spec.id == previewSpec.id
-                                    StudioAvatarCard(
-                                        spec = spec,
-                                        preset = preset,
-                                        selected = selected,
-                                        modifier = Modifier
-                                            .graphicsLayer {
-                                                scaleX = scale
-                                                scaleY = scale
-                                                alpha = alphaVal
-                                                rotationY = rotY
-                                                cameraDistance = 12f * density
-                                            },
-                                        onClick = {
-                                            previewSpec = spec
-                                            scope.launch { pagerState.animateScrollToPage(pageIdx) }
-                                        }
-                                    )
-                                }
-
-                                // Prev / Next quick-tap glass arrows
-                                if (pagerState.currentPage > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.CenterStart)
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF120D20).copy(alpha = 0.78f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-                                            .clickable {
-                                                scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("‹", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                if (pagerState.currentPage < filtered.lastIndex) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.CenterEnd)
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF120D20).copy(alpha = 0.78f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-                                            .clickable {
-                                                scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(filtered.lastIndex)) }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("›", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(14.dp))
-                            Text(
-                                "← Swipe horizontally through ${filtered.size} avatars →",
-                                color = Color(0xFFA8A2BE),
-                                fontSize = 11.sp
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            // Compact animated dot indicator window
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val start = (pagerState.currentPage - 4).coerceAtLeast(0)
-                                val end = (start + 9).coerceAtMost(filtered.lastIndex)
-                                for (i in start..end) {
-                                    val active = i == pagerState.currentPage
-                                    val w by animateDpAsState(if (active) 24.dp else 7.dp, tween(220), label = "dotW")
-                                    Box(
-                                        Modifier
-                                            .height(7.dp)
-                                            .width(w)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (active) Brush.horizontalGradient(listOf(animC1, animC2))
-                                                else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.24f)))
-                                            )
-                                            .clickable { scope.launch { pagerState.animateScrollToPage(i) } }
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 8.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(filtered, key = { it.id }) { spec ->
+                if (viewMode == "swipe") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            HorizontalPager(
+                                state = pagerState,
+                                contentPadding = PaddingValues(horizontal = 72.dp),
+                                pageSpacing = 12.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { pageIdx ->
+                                val spec = filtered[pageIdx]
+                                val pageOffset = ((pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction).coerceIn(-2f, 2f)
+                                val absOff = pageOffset.absoluteValue
+                                val scale = (1.04f - absOff * 0.15f).coerceIn(0.84f, 1.04f)
+                                val alphaVal = (1f - absOff * 0.35f).coerceIn(0.55f, 1f)
+                                val rotY = (pageOffset * -12f).coerceIn(-16f, 16f)
+                                val selected = spec.id == previewSpec.id
                                 StudioAvatarCard(
                                     spec = spec,
                                     preset = preset,
-                                    selected = spec.id == previewSpec.id,
-                                    onClick = { previewSpec = spec }
+                                    selected = selected,
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                            alpha = alphaVal
+                                            rotationY = rotY
+                                            cameraDistance = 12f * density
+                                        },
+                                    onClick = {
+                                        previewSpec = spec
+                                        scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                                    }
+                                )
+                            }
+
+                            // Prev / Next quick-tap glass arrows
+                            if (pagerState.currentPage > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF120D20).copy(alpha = 0.78f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                        .clickable {
+                                            scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("‹", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (pagerState.currentPage < filtered.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF120D20).copy(alpha = 0.78f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                        .clickable {
+                                            scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(filtered.lastIndex)) }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("›", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "← Swipe horizontally through ${filtered.size} avatars →",
+                            color = Color(0xFFA8A2BE),
+                            fontSize = 11.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        // Compact animated dot indicator window
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val start = (pagerState.currentPage - 4).coerceAtLeast(0)
+                            val end = (start + 9).coerceAtMost(filtered.lastIndex)
+                            for (i in start..end) {
+                                val active = i == pagerState.currentPage
+                                val w by animateDpAsState(if (active) 24.dp else 7.dp, tween(220), label = "dotW")
+                                Box(
+                                    Modifier
+                                        .height(7.dp)
+                                        .width(w)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (active) Brush.horizontalGradient(listOf(animC1, animC2))
+                                            else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.24f)))
+                                        )
+                                        .clickable { scope.launch { pagerState.animateScrollToPage(i) } }
                                 )
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
                     }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) {
+                        items(filtered, key = { it.id }) { spec ->
+                            StudioAvatarCard(
+                                spec = spec,
+                                preset = preset,
+                                selected = spec.id == previewSpec.id,
+                                onClick = { previewSpec = spec }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Permanently Fixed Bottom Action Bar (always visible above gesture/navigation bar)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0B0716).copy(alpha = 0.96f))
+                    .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(0.36f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                        .clickable(onClick = onDismiss)
+                        .testTag("avatar_studio_close_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(0.64f)
+                        .height(48.dp)
+                        .shadow(16.dp, RoundedCornerShape(16.dp), ambientColor = animC1, spotColor = animC1)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(animC1, animC2)))
+                        .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+                        .clickable { onConfirm(previewSpec, preset) }
+                        .testTag("avatar_studio_confirm_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Use ${previewSpec.displayName}",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             }

@@ -7,23 +7,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,12 +29,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 
 private val LegalCyan = Color(0xFF22D3EE)
 private val LegalMuted = Color(0xFF9CA3AF)
@@ -143,8 +144,15 @@ private fun LegalDocumentDialog(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { win ->
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+                win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -154,69 +162,44 @@ private fun LegalDocumentDialog(
                     )
                 )
         ) {
-            Scaffold(
-                containerColor = Color.Transparent,
-                topBar = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .displayCutoutPadding()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                .clickable(onClick = onDismiss)
-                                .testTag("legal_back_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("←", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                            Text(subtitle, color = LegalMuted, fontSize = 11.sp)
-                        }
-                    }
-                },
-                bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+            ) {
+                // Fixed Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF0A0714).copy(alpha = 0.94f))
-                            .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
-                            .navigationBarsPadding()
-                            .displayCutoutPadding()
-                            .imePadding()
-                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .testTag("legal_back_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFF06B6D4), Color(0xFF8B5CF6))))
-                                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-                                .clickable(onClick = onDismiss)
-                                .testTag("legal_close_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Close & Return", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text("←", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(subtitle, color = LegalMuted, fontSize = 11.sp)
                     }
                 }
-            ) { innerPadding ->
+
+                // Independently Scrollable Legal Content
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                        .padding(horizontal = 18.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     sections.forEach { (heading, body) ->
@@ -233,7 +216,45 @@ private fun LegalDocumentDialog(
                             Text(body, color = LegalBody, fontSize = 12.5.sp, lineHeight = 19.sp)
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                // Permanently Fixed Bottom Action Bar (Back + Close & Return)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0A0714).copy(alpha = 0.96f))
+                        .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(0.35f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                            .clickable(onClick = onDismiss)
+                            .testTag("legal_bottom_back_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Back", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(0.65f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF06B6D4), Color(0xFF8B5CF6))))
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                            .clickable(onClick = onDismiss)
+                            .testTag("legal_close_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Close & Return", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
