@@ -454,7 +454,12 @@ object NexaAuthManager {
         }
         testAuthStateOverride = false
         NexaCloudAccountSync.lockRecoveryInMemory()
-        NexaAccountVault.wipeActiveWorkingState(appCtx, cancelAlarms = true)
+        if (activeUid.isNotBlank()) {
+            NexaAccountVault.wipeActiveWorkingState(appCtx, cancelAlarms = true)
+        } else {
+            NexaPrefs.authEmail = ""
+            NexaPrefs.lastCloudSyncAt = 0L
+        }
         refreshAuthState(null)
         return AuthResult.Success(email = "", emailVerified = false)
     }
@@ -475,7 +480,9 @@ object NexaAuthManager {
                     .clearCredentialState(ClearCredentialStateRequest())
             }
             NexaCloudAccountSync.lockRecoveryInMemory()
-            NexaAccountVault.wipeActiveWorkingState(appCtx, cancelAlarms = true)
+            if (activeUid.isNotBlank()) {
+                NexaAccountVault.wipeActiveWorkingState(appCtx, cancelAlarms = true)
+            }
         }
         NexaPrefs.authEmail = ""
         NexaPrefs.lastCloudSyncAt = 0L
