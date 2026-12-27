@@ -215,7 +215,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
             qMatch && fMatch
         }
         if (searchQuery.isBlank() && activeFilter == PluginFilter.ALL) {
-            buildList {
+            buildList<PluginListItem> {
                 filtered.groupBy { it.first.category }
                     .entries
                     .sortedBy { it.key }
