@@ -166,6 +166,24 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         NexaVisionSession.updateState { it.copy(cameraOpen = true, cameraEnabled = true, mode = initialMode) }
     }
 
+    LaunchedEffect(cameraEnabled, granted) {
+        if (cameraEnabled && granted) {
+            val shouldAnnounce = ai.nexa.personal.ai.MultimodalSessionManager.onCameraStarted(useFrontCamera)
+            if (shouldAnnounce) {
+                runCatching {
+                    tts.speak(
+                        ai.nexa.personal.ai.MultimodalSessionManager.CAMERA_ANNOUNCEMENT_HI_EN,
+                        TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "nexa-camera-ready"
+                    )
+                }
+            }
+        } else {
+            ai.nexa.personal.ai.MultimodalSessionManager.onCameraStopped()
+        }
+    }
+
     val photoCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         capturedPhoto = bitmap
         photoAnswer = ""
@@ -198,6 +216,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            ai.nexa.personal.ai.MultimodalSessionManager.onCameraStopped()
             NexaVisionSession.clearSession()
             runCatching { tts.stop(); tts.shutdown() }
         }
@@ -213,6 +232,32 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("NEXA LIVE VISION", color = accent, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
+            if (cameraEnabled && granted) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xCC0D1117))
+                        .border(1.dp, Color(0x6622C55E), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF22C55E))
+                            .padding(horizontal = 4.dp)
+                    )
+                    Text(
+                        "Nexa is watching",
+                        color = Color(0xFFF0FDF4),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.padding(horizontal = 4.dp))
+            }
             Text("✕", color = NexaText, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
         }
         Spacer(Modifier.height(6.dp))
