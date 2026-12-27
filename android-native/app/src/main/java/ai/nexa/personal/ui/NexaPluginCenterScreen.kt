@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,24 +32,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import ai.nexa.personal.core.NexaCapabilityRegistry
 import ai.nexa.personal.plugins.NexaPluginDefinition
 import ai.nexa.personal.plugins.NexaPluginRegistry
 import ai.nexa.personal.plugins.NexaPluginRunner
 import ai.nexa.personal.plugins.NexaPluginStateStore
 import ai.nexa.personal.plugins.NexaPluginStatus
+import kotlinx.coroutines.launch
 
 private enum class PluginFilter(val label: String) {
     ALL("All (56)"),
     ACTIVE("Active"),
     ADD("Add"),
-    PERMISSION("Permissions"),
+    PERMISSION("Need Perm"),
+    ERROR("Errors"),
     UNSUPPORTED("Unsupported")
 }
 
@@ -57,6 +60,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val accent = LocalNexaAccent.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableIntStateOf(0) }
     var activeTab by remember { mutableStateOf("plugins") }
     var searchQuery by remember { mutableStateOf("") }
@@ -64,6 +68,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var selectedPlugin by remember { mutableStateOf<NexaPluginDefinition?>(null) }
     var testInput by remember { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf("") }
+    var runningPluginId by remember { mutableStateOf("") }
     var confirmPendingPlugin by remember { mutableStateOf<Pair<NexaPluginDefinition, String>?>(null) }
 
     // Recalculate dynamic plugin statuses whenever returning from Android Settings or resuming.
@@ -84,23 +89,41 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
     }
     val activeCount = allEntries.count { it.third == NexaPluginStatus.ACTIVE }
     val permCount = allEntries.count { it.third == NexaPluginStatus.PERMISSION_REQUIRED }
-    val unsupCount = allEntries.count { it.third == NexaPluginStatus.UNSUPPORTED }
+    val errCount = allEntries.count { it.third == NexaPluginStatus.ERROR }
     val implCount = NexaPluginRegistry.implementedCount()
+    val unsupCount = allEntries.count { it.third == NexaPluginStatus.UNSUPPORTED }
 
     val filtered = allEntries.filter { (def, _, st) ->
         val qMatch = searchQuery.isBlank() ||
             def.name.contains(searchQuery, ignoreCase = true) ||
             def.id.contains(searchQuery, ignoreCase = true) ||
             def.description.contains(searchQuery, ignoreCase = true) ||
-            def.functionName.contains(searchQuery, ignoreCase = true)
+            def.functionName.contains(searchQuery, ignoreCase = true) ||
+            def.providerMode.contains(searchQuery, ignoreCase = true)
         val fMatch = when (activeFilter) {
             PluginFilter.ALL -> true
             PluginFilter.ACTIVE -> st == NexaPluginStatus.ACTIVE
             PluginFilter.ADD -> st == NexaPluginStatus.ADD
             PluginFilter.PERMISSION -> st == NexaPluginStatus.PERMISSION_REQUIRED
+            PluginFilter.ERROR -> st == NexaPluginStatus.ERROR
             PluginFilter.UNSUPPORTED -> st == NexaPluginStatus.UNSUPPORTED
         }
         qMatch && fMatch
+    }
+
+    fun runPlugin(plugin: NexaPluginDefinition, input: String, confirmed: Boolean) {
+        runningPluginId = plugin.id
+        statusBanner = "[${plugin.name}] Running…"
+        scope.launch {
+            val res = NexaPluginRunner.executeAsync(context, plugin.id, input, confirmed = confirmed)
+            statusBanner = if (res.success) {
+                "[${plugin.name}] OK: ${res.message}"
+            } else {
+                "[${plugin.name}] ERROR (${res.errorCode}): ${res.message}"
+            }
+            runningPluginId = ""
+            refreshTick++
+        }
     }
 
     Column(
@@ -125,19 +148,19 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "56-plugin catalogue · $implCount native implemented · $unsupCount external/unavailable",
+            "$implCount/${allEntries.size} implemented · native Kotlin/Compose + free HTTPS APIs (zero WebView, zero fake success)",
             color = NexaMuted,
             fontSize = 11.sp
         )
 
         Spacer(Modifier.height(10.dp))
 
-        // Dynamic Summary Strip
+        // Dynamic Summary Strip (accurate real-time state, never misleading green badges)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryMetric("Active", "$activeCount", Color(0xFF38BDF8), Modifier.weight(1f))
             SummaryMetric("Need Perm", "$permCount", Color(0xFFF59E0B), Modifier.weight(1f))
-            SummaryMetric("Native", "$implCount", accent, Modifier.weight(1f))
-            SummaryMetric("Pending", "$unsupCount", Color(0xFFEC4899), Modifier.weight(1f))
+            SummaryMetric("Errors", "$errCount", NexaRed, Modifier.weight(1f))
+            SummaryMetric("Impl", "$implCount/56", accent, Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(10.dp))
@@ -166,7 +189,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
 
         if (activeTab == "permissions") {
             Text(
-                "Permissions are requested only when needed. Special Android access must be granted in system Settings.",
+                "Permissions are requested only when required. Special Android access must be granted in system Settings.",
                 color = NexaMuted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 8.dp)
             )
             NexaCapabilityRegistry.inspectAll(context).forEach { cap ->
@@ -201,7 +224,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
             NexaField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = "Search 56 plugins by name, ID, or function…",
+                placeholder = "Search 56 plugins by name, ID, provider, or function…",
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
@@ -210,7 +233,8 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 PluginFilter.entries.forEach { f ->
-                    TabPill(f.label, activeFilter == f) { activeFilter = f }
+                    val label = if (f == PluginFilter.UNSUPPORTED && unsupCount > 0) "Unsupported ($unsupCount)" else f.label
+                    TabPill(label, activeFilter == f) { activeFilter = f }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -219,6 +243,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
             selectedPlugin?.let { sel ->
                 val selState = runtimeStates[sel.id]
                 val selStatus = NexaPluginRegistry.computeStatus(context, sel, selState)
+                val isBusy = runningPluginId == sel.id
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -233,11 +258,15 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
                         Text("Close", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.clickable { selectedPlugin = null }.padding(4.dp))
                     }
                     Text(sel.description, color = Color(0xFFE2E8F0), fontSize = 12.sp)
-                    Text("Function: ${sel.functionName} · Input: ${sel.inputDescription}", color = NexaMuted, fontSize = 11.sp)
-                    Text("Permission: ${sel.permissionLabel} · Status: ${selStatus.label}", color = accent, fontSize = 11.sp)
-                    if (!sel.implemented) {
+                    Text("Function: ${sel.functionName}() · Provider: ${sel.providerMode}", color = accent, fontSize = 11.sp)
+                    Text("Input: ${sel.inputDescription}", color = NexaMuted, fontSize = 11.sp)
+                    Text("Permission: ${sel.permissionLabel} · Status: ${selStatus.label}", color = Color(0xFFCBD5E1), fontSize = 11.sp)
+                    if (sel.requiresConfirmation) {
+                        Text("⚠ Sensitive action — explicit confirmation required before execution.", color = Color(0xFFFDE68A), fontSize = 10.sp)
+                    }
+                    if (!sel.implemented || selStatus == NexaPluginStatus.UNSUPPORTED) {
                         Spacer(Modifier.height(6.dp))
-                        Text(sel.unavailableReason.ifBlank { "This plugin is not implemented in this version." }, color = Color(0xFFFCA5A5), fontSize = 11.sp)
+                        Text(sel.unavailableReason.ifBlank { "Not supported on this device hardware." }, color = Color(0xFFFCA5A5), fontSize = 11.sp)
                     } else {
                         Spacer(Modifier.height(8.dp))
                         NexaField(
@@ -248,17 +277,16 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Choice("Run Test", true) {
+                            Choice(if (isBusy) "Running…" else "Run Test", !isBusy) {
+                                if (isBusy) return@Choice
                                 if (sel.requiresConfirmation) {
                                     confirmPendingPlugin = sel to testInput
                                 } else {
-                                    val res = NexaPluginRunner.execute(context, sel.id, testInput, confirmed = false)
-                                    statusBanner = "[${sel.name}] ${res.message}"
-                                    refreshTick++
+                                    runPlugin(sel, testInput, confirmed = false)
                                 }
                             }
                             if (sel.requiredCapabilities.isNotEmpty()) {
-                                Choice("Settings", false) {
+                                Choice("Permission Settings", false) {
                                     NexaCapabilityRegistry.launchSettingsIntent(context, sel.requiredCapabilities.first())
                                 }
                             }
@@ -279,13 +307,12 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
                         .padding(12.dp)
                 ) {
                     Text("Confirm sensitive action: ${p.name}", color = Color(0xFFFDE68A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Input: ${inp.ifBlank { "(default)" }}", color = Color(0xFFFef3C7), fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Choice("Confirm & Run", true) {
-                            val res = NexaPluginRunner.execute(context, p.id, inp, confirmed = true)
-                            statusBanner = "[${p.name}] ${res.message}"
                             confirmPendingPlugin = null
-                            refreshTick++
+                            runPlugin(p, inp, confirmed = true)
                         }
                         Choice("Cancel", false) { confirmPendingPlugin = null }
                     }
@@ -312,7 +339,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(def.name, color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("${def.id} · ${def.functionName}()", color = accent, fontSize = 10.sp)
+                            Text("${def.id} · ${def.providerMode}", color = accent, fontSize = 10.sp)
                         }
                         Box(
                             Modifier
@@ -326,20 +353,22 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Text(def.description, color = Color(0xFFCBD5E1), fontSize = 11.sp)
                     Text("Input: ${def.inputDescription} · Perm: ${def.permissionLabel}", color = NexaMuted, fontSize = 10.sp)
-                    if (!rt?.lastResultSummary.isNullOrBlank()) {
+                    if (!rt?.lastError.isNullOrBlank()) {
+                        Text("Last error (${rt?.lastError}): ${rt?.lastResultSummary}", color = Color(0xFFFCA5A5), fontSize = 10.sp)
+                    } else if (!rt?.lastResultSummary.isNullOrBlank()) {
                         Text("Last: ${rt?.lastResultSummary}", color = Color(0xFF94A3B8), fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!def.implemented) {
+                        if (status == NexaPluginStatus.UNSUPPORTED) {
                             Text(
-                                "This plugin is not implemented in this version.",
+                                def.unavailableReason.ifBlank { "Hardware feature not available on this device." },
                                 color = Color(0xFF94A3B8), fontSize = 10.sp
                             )
                         } else {
                             val isEnabled = rt?.enabled == true
                             Text(
-                                if (isEnabled) "Already Active (Disable)" else "＋ Add",
+                                if (isEnabled) "Enabled (Disable)" else "＋ Add",
                                 color = if (isEnabled) Color(0xFF38BDF8) else accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,

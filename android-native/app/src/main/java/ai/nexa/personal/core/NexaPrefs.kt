@@ -362,6 +362,26 @@ object NexaPrefs {
         get() = if (secureStorageAvailable) p().getString("local_expenses_json", "") ?: "" else ""
         set(value) { if (secureStorageAvailable) p().edit().putString("local_expenses_json", value).apply() }
 
+    var localShoppingJson: String
+        get() = if (secureStorageAvailable) p().getString("local_shopping_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("local_shopping_json", value).apply() }
+
+    var funJokeIndex: Int
+        get() = p().getInt("fun_joke_index", 0)
+        set(value) = p().edit().putInt("fun_joke_index", value.coerceAtLeast(0)).apply()
+
+    var quizIndex: Int
+        get() = p().getInt("quiz_index", 0)
+        set(value) = p().edit().putInt("quiz_index", value.coerceAtLeast(0)).apply()
+
+    var learningHistoryJson: String
+        get() = p().getString("learning_history_json", "") ?: ""
+        set(value) = p().edit().putString("learning_history_json", value).apply()
+
+    var lastPickedDocumentSummary: String
+        get() = p().getString("last_picked_doc_summary", "") ?: ""
+        set(value) = p().edit().putString("last_picked_doc_summary", value.take(600)).apply()
+
     // v1.1.5 Cloudflare Account Sync & Recoverable Encryption Metadata (NEVER stores passphrase itself)
     var cloudSyncStatus: String
         get() = p().getString("cloud_sync_status", "Saved locally") ?: "Saved locally"

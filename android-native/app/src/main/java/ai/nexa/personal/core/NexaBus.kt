@@ -81,6 +81,10 @@ object NexaBus {
     private val _deepLinkRequest = MutableStateFlow<String?>(null)
     val deepLinkRequest: StateFlow<String?> = _deepLinkRequest.asStateFlow()
 
+    // In-app native SAF document picker & Photo Picker triggers ("document" | "photo").
+    private val _pickerRequest = MutableStateFlow<String?>(null)
+    val pickerRequest: StateFlow<String?> = _pickerRequest.asStateFlow()
+
     val sessionActive: Boolean
         get() = _state.value != NexaState.PASSIVE_WAKE
 
@@ -141,6 +145,14 @@ object NexaBus {
 
     fun consumeDeepLinkRequest() {
         _deepLinkRequest.value = null
+    }
+
+    fun requestPicker(kind: String) {
+        _pickerRequest.value = kind
+    }
+
+    fun consumePickerRequest() {
+        _pickerRequest.value = null
     }
 
     fun add(message: NexaMessage) {

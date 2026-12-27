@@ -182,6 +182,77 @@ fun NexaApp() {
         }
     }
 
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val meta = runCatching {
+                var name = uri.lastPathSegment ?: "document"
+                var size = -1L
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        name = c.getString(0) ?: name
+                        if (!c.isNull(1)) size = c.getLong(1)
+                    }
+                }
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                val preview = if (mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) || name.endsWith(".json", true)) {
+                    context.contentResolver.openInputStream(uri)?.use { inp ->
+                        val buf = ByteArray(240)
+                        val n = inp.read(buf)
+                        if (n > 0) String(buf, 0, n, Charsets.UTF_8).replace("\n", " ").trim() else ""
+                    }.orEmpty()
+                } else ""
+                buildString {
+                    append("$name ($mime")
+                    if (size >= 0) append(", ${size}B")
+                    append(")")
+                    if (preview.isNotBlank()) append(" — $preview")
+                }
+            }.getOrDefault(uri.toString())
+            NexaPrefs.lastPickedDocumentSummary = meta
+            ai.nexa.personal.plugins.NexaPluginStateStore.recordResult(
+                "file_photo",
+                ai.nexa.personal.plugins.NexaPluginStatus.ACTIVE,
+                "Selected: $meta"
+            )
+            NexaBus.setStatus("Selected document: ${meta.take(90)}")
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "image" }
+            ai.nexa.personal.plugins.NexaPluginStateStore.recordResult(
+                "gallery",
+                ai.nexa.personal.plugins.NexaPluginStatus.ACTIVE,
+                "Selected photo ($mime): ${uri.lastPathSegment ?: uri}"
+            )
+            NexaBus.setStatus("Selected photo from Photo Picker.")
+        }
+    }
+
+    val pickerRequest by NexaBus.pickerRequest.collectAsState()
+    LaunchedEffect(pickerRequest) {
+        when (pickerRequest) {
+            "document" -> {
+                documentPickerLauncher.launch(arrayOf("*/*"))
+                NexaBus.consumePickerRequest()
+            }
+            "photo" -> {
+                photoPickerLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+                NexaBus.consumePickerRequest()
+            }
+        }
+    }
+
     val deepLinkRequest by NexaBus.deepLinkRequest.collectAsState()
     LaunchedEffect(deepLinkRequest) {
         val link = deepLinkRequest?.lowercase()
