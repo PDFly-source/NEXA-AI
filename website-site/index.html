@@ -250,7 +250,10 @@ footer{background:var(--night);color:var(--mist);padding:44px 0 calc(36px + env(
 /* ---------- responsive ---------- */
 @media (max-width:980px){
   .nav,.top__cta{display:none}
-  .menu-btn{display:inline-flex}
+  .menu-btn{display:inline-flex;flex:none;position:relative;z-index:2}
+  .top.open .drawer{display:block;position:relative;z-index:1;max-height:calc(100vh - 76px);overflow-y:auto;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  .drawer a{min-height:48px;display:flex;align-items:center}
+  .drawer .btn{justify-content:center}
   .hero__grid{grid-template-columns:1fr;padding:48px 0 60px;gap:44px}
   .hero h1{max-width:16ch}
   .stage{max-width:520px}
@@ -1891,6 +1894,19 @@ const CONFIG = {
   var y=$('#year');if(y)y.textContent=new Date().getFullYear();
 
   /* Download navigation + real APK delivery */
+  function focusAndroidDownload(){
+    choose('android',true);
+    var section=$('#download');
+    var panel=$('#panel-android');
+    var card=$('#panel-android .getcard');
+    if(section){
+      section.scrollIntoView({behavior:'smooth',block:'start'});
+      if(card){
+        card.classList.add('is-highlighted');
+        window.setTimeout(function(){card.classList.remove('is-highlighted')},2200);
+      }
+    }
+  }
   function wire(os){
     var url = os==='android'?CONFIG.androidUrl:CONFIG.windowsUrl;
     $('[data-dl="'+os+'"]').forEach(function(a){
@@ -1899,26 +1915,23 @@ const CONFIG = {
         a.href=url;
         if(inGuide){
           a.removeAttribute('target');
-          a.setAttribute('download','nexa-one-v1.1.3.apk');
+          a.removeAttribute('download');
           a.addEventListener('click',function(){
             var status=$('#download-status');
-            if(status){status.textContent='Opening the official APK download… Check your browser downloads or notification tray for progress.';status.classList.add('is-active');}
+            if(status){status.textContent='Starting official APK download… Follow progress in your browser downloads or notification tray.';status.classList.add('is-active');}
           });
         }else{
-          a.removeAttribute('target');
+          a.href='#download';
           a.addEventListener('click',function(e){
             e.preventDefault();
-            choose(os,true);
-            $('#download').scrollIntoView({behavior:'smooth',block:'start'});
-            var card=$('#panel-android .getcard');
-            if(card){card.classList.add('is-highlighted');setTimeout(function(){card.classList.remove('is-highlighted')},1600);}
+            focusAndroidDownload();
           });
         }
       }else{
         a.classList.add('pending');
         a.addEventListener('click',function(e){
           e.preventDefault();
-          if(!inGuide){choose(os,true);$('#download').scrollIntoView({behavior:'smooth',block:'start'});}
+          if(!inGuide){focusAndroidDownload();}
           say(os==='android'?'The Android download link will be added soon.':'The Windows download link will be added soon.');
         });
       }
@@ -1947,13 +1960,36 @@ const CONFIG = {
   var ua = navigator.userAgent||'';
   choose(/Android/i.test(ua)?'android':(/Windows/i.test(ua)?'windows':'android'));
 
-  /* mobile menu */
-  var top = $('#top'), btn = $('#menuBtn');
-  btn.addEventListener('click',function(){
-    var open = top.classList.toggle('open');
-    btn.setAttribute('aria-expanded',open?'true':'false');
-  });
-  $$('#drawer a').forEach(function(a){a.addEventListener('click',function(){top.classList.remove('open');btn.setAttribute('aria-expanded','false')})});
+  /* Responsive navigation: open, close, escape, and close after navigation */
+  var top = $('#top'), btn = $('#menuBtn'), drawer = $('#drawer');
+  function closeMenu(){
+    if(!top||!btn)return;
+    top.classList.remove('open');
+    btn.setAttribute('aria-expanded','false');
+    btn.setAttribute('aria-label','Open menu');
+  }
+  if(top&&btn&&drawer){
+    btn.addEventListener('click',function(){
+      var open=!top.classList.contains('open');
+      top.classList.toggle('open',open);
+      btn.setAttribute('aria-expanded',open?'true':'false');
+      btn.setAttribute('aria-label',open?'Close menu':'Open menu');
+    });
+    $('#drawer a').forEach(function(a){
+      a.addEventListener('click',function(e){
+        var href=a.getAttribute('href')||'';
+        closeMenu();
+        if(href==='#download'){
+          e.preventDefault();
+          focusAndroidDownload();
+        }
+      });
+    });
+    document.addEventListener('keydown',function(e){if(e.key==='Escape')closeMenu();});
+    document.addEventListener('click',function(e){
+      if(top.classList.contains('open')&&!top.contains(e.target))closeMenu();
+    });
+  }
 
   /* legal links */
   $$('[data-legal]').forEach(function(a){
