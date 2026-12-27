@@ -833,9 +833,9 @@ object NexaAlarmVoiceParser {
             "আঠ" to "8", "আট" to "8", "आठ" to "8",
             "নয়" to "9", "নয়" to "9", "नौ" to "9",
             "এক" to "1", "एक" to "1",
-            "মিনিটৰ" to "minute", "মিনিট" to "minute", "मिनट" to "minute", "mins" to "minute", "min" to "minute",
+            "মিনিটৰ" to "minute", "মিনিট" to "minute", "मिनट" to "minute",
             "ঘণ্টাৰ" to "hour", "ঘণ্টা" to "hour", "ঘন্টা" to "hour", "घंटा" to "hour", "ঘণ্টে" to "hour", "घंटे" to "hour",
-            "ছেকেণ্ড" to "second", "সেকেন্ড" to "second", "सेकंड" to "second", "secs" to "second", "sec" to "second",
+            "ছেকেণ্ড" to "second", "সেকেন্ড" to "second", "सेकंड" to "second",
             "সুবহ" to "morning", "সুবেহ" to "morning", "সকাল" to "morning", "ৰাতিপুৱা" to "morning", "পুৱা" to "morning", "পূৱা" to "morning", "सुबह" to "morning",
             "সন্ধিয়া" to "evening", "সন্ধ্যা" to "evening", "সন্ধা" to "evening", "বিয়লি" to "evening", "বিয়লি" to "evening", "গধূলি" to "evening", "शाम" to "evening",
             "ৰাতি" to "night", "রাত" to "night", "रात" to "night",
@@ -863,6 +863,9 @@ object NexaAlarmVoiceParser {
         for ((from, to) in replacements) {
             s = s.replace(from, to)
         }
+        // Normalize short English time units strictly on word boundaries so "minute"/"second" are never mangled.
+        s = s.replace(Regex("\\bmins?\\b"), "minute")
+        s = s.replace(Regex("\\bsecs?\\b"), "second")
         // Normalize standalone Hinglish "bad" when used after a time unit (e.g. "2 minute bad")
         s = s.replace(Regex("(\\b(?:second|seconds|minute|minutes|hour|hours)\\b)\\s+bad\\b"), "$1 after")
         return s.replace(Regex("\\s+"), " ").trim()
