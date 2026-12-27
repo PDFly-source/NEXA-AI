@@ -217,6 +217,97 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         }
         Spacer(Modifier.height(6.dp))
 
+        // Execute voice-driven CameraX actions emitted by NexaRouter
+        val pendingCameraCommand by ai.nexa.personal.core.NexaBus.cameraCommand.collectAsState()
+        LaunchedEffect(pendingCameraCommand) {
+            val cmd = pendingCameraCommand ?: return@LaunchedEffect
+            ai.nexa.personal.core.NexaBus.consumeCameraCommand()
+            when (cmd) {
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT -> {
+                    useFrontCamera = true
+                    torchEnabled = false
+                    runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+                    NexaVisionSession.updateState { it.copy(useFrontCamera = true, torchEnabled = false) }
+                    visionStatus = "Switched to front camera."
+                }
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK -> {
+                    useFrontCamera = false
+                    NexaVisionSession.updateState { it.copy(useFrontCamera = false) }
+                    visionStatus = "Switched to rear camera."
+                }
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON -> {
+                    if (hasFlash && !useFrontCamera && cameraEnabled) {
+                        torchEnabled = true
+                        runCatching { boundCamera?.cameraControl?.enableTorch(true) }
+                        NexaVisionSession.updateState { it.copy(torchEnabled = true) }
+                        visionStatus = "Flash turned on."
+                    } else {
+                        visionStatus = "Flash is unavailable on the current camera."
+                    }
+                }
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF -> {
+                    torchEnabled = false
+                    runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+                    NexaVisionSession.updateState { it.copy(torchEnabled = false) }
+                    visionStatus = "Flash turned off."
+                }
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN -> {
+                    val zs = boundCamera?.cameraInfo?.zoomState?.value
+                    if (zs != null) {
+                        val target = (zs.zoomRatio * 1.5f).coerceIn(zs.minZoomRatio, zs.maxZoomRatio)
+                        runCatching { boundCamera?.cameraControl?.setZoomRatio(target) }
+                        visionStatus = "Zoomed in (${"%.1f".format(target)}x)."
+                    }
+                }
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT -> {
+                    val zs = boundCamera?.cameraInfo?.zoomState?.value
+                    if (zs != null) {
+                        val target = (zs.zoomRatio / 1.5f).coerceIn(zs.minZoomRatio, zs.maxZoomRatio)
+                        runCatching { boundCamera?.cameraControl?.setZoomRatio(target) }
+                        visionStatus = "Zoomed out (${"%.1f".format(target)}x)."
+                    }
+                }
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE -> {
+                    val ic = imageCaptureRef
+                    if (cameraEnabled && granted && ic != null) {
+                        ic.takePicture(
+                            ContextCompat.getMainExecutor(context),
+                            object : ImageCapture.OnImageCapturedCallback() {
+                                override fun onCaptureSuccess(image: ImageProxy) {
+                                    runCatching {
+                                        val raw = image.toBitmap()
+                                        val rot = image.imageInfo.rotationDegrees
+                                        val rotated = if (rot != 0) {
+                                            val m = Matrix().apply { postRotate(rot.toFloat()) }
+                                            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also {
+                                                if (it !== raw && !raw.isRecycled) raw.recycle()
+                                            }
+                                        } else raw
+                                        capturedPhoto = rotated
+                                        photoBoxes = liveBoxes
+                                        NexaVisionSession.updateState { it.copy(frozen = true) }
+                                        visionStatus = "Captured frame via CameraX ImageCapture."
+                                    }.onFailure {
+                                        capturedPhoto = previewViewRef?.bitmap
+                                    }
+                                    image.close()
+                                }
+
+                                override fun onError(exception: ImageCaptureException) {
+                                    visionStatus = "Capture failed: ${exception.message ?: "camera error"}"
+                                }
+                            }
+                        )
+                    } else {
+                        visionStatus = "Camera is not ready to capture."
+                    }
+                }
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE -> {
+                    onClose()
+                }
+            }
+        }
+
         // Camera Hardware Controls: ON/OFF, Front/Rear, Flash, Capture, Clear Session
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
