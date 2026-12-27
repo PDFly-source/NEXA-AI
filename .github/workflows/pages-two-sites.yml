@@ -7,6 +7,8 @@ on:
       - "dist/**"
       - "website-site/**"
       - ".github/workflows/pages-two-sites.yml"
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -26,19 +28,30 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
-      - name: Assemble both websites
+      - name: Assemble both websites and resolve latest production APK
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           mkdir -p _site/nexa _site/nexa-site
           cp -a dist/. _site/nexa/
           cp -a website-site/. _site/nexa-site/
+          release_json="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPOSITORY/releases/latest")"
+          version="$(jq -r '.tag_name' <<< "$release_json")"
+          apk_name="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].name // empty' <<< "$release_json")"
+          apk_url="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].browser_download_url // empty' <<< "$release_json")"
+          apk_bytes="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].size // 0' <<< "$release_json")"
+          test -n "$version" && test -n "$apk_name" && test -n "$apk_url"
+          apk_mib="$(awk -v n="$apk_bytes" 'BEGIN {printf "%.1f MiB", n/1048576}')"
+          jq -n --arg version "$version" --arg apkName "$apk_name" --arg apkUrl "$apk_url" --arg apkSize "($apk_mib)" '{version:$version,apkName:$apkName,apkUrl:$apkUrl,apkSize:$apkSize}' > _site/nexa-site/release.json
           touch _site/.nojekyll
           cat > _site/index.html <<'EOF'
           <!doctype html>
           <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07070d"><title>NEXA — Choose your experience</title>
           <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07070d;color:#f4f4fa;font:16px system-ui}main{width:min(680px,90vw)}a{display:block;margin:14px 0;padding:22px;border:1px solid #34334f;border-radius:18px;color:#e8e7ff;text-decoration:none;background:#111120}small{display:block;color:#a7a5bd;margin-top:6px}</style></head>
-          <body><main><h1>NEXA</h1><p>Choose a NEXA experience</p><a href="./nexa/">NEXA AI — Web App<small>Existing NEXA AI web application</small></a><a href="./nexa-site/">NEXA — Product Website<small>Complete website migrated from WebsitePublisher</small></a></main></body></html>
+          <body><main><h1>NEXA</h1><p>Choose a NEXA experience</p><a href="./nexa/">NEXA AI — Web App<small>Existing NEXA AI web application</small></a><a href="./nexa-site/">NEXA — Product Website<small>Complete product website</small></a></main></body></html>
           EOF
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

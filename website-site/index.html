@@ -1893,6 +1893,27 @@ const CONFIG = {
   $$('[data-exe]').forEach(function(e){e.textContent=CONFIG.exeName});
   var y=$('#year');if(y)y.textContent=new Date().getFullYear();
 
+  /* Auto-sync the newest published production APK release */
+  function syncLatestProductionRelease(){
+    fetch('./release.json?ts='+Date.now(),{cache:'no-store'})
+      .then(function(r){if(!r.ok)throw new Error('release metadata unavailable');return r.json()})
+      .then(function(info){
+        if(!info||!info.version||!info.apkUrl)return;
+        CONFIG.version=info.version;
+        CONFIG.androidUrl=info.apkUrl;
+        CONFIG.androidSize=info.apkSize||'';
+        $('[data-version]').forEach(function(e){e.textContent=CONFIG.version});
+        $('[data-size="android"]').forEach(function(e){e.textContent=CONFIG.androidSize});
+        $('[data-dl="android"]').forEach(function(a){
+          if(a.closest('.getcard')){a.href=CONFIG.androidUrl;a.removeAttribute('download');}
+        });
+        var status=$('#download-status');
+        if(status)status.textContent='Latest official production release '+CONFIG.version+'. Secure APK download from NEXA GitHub Releases.';
+      })
+      .catch(function(){var s=$('#download-status');if(s)s.textContent='Showing the last verified release information. Check GitHub Releases for the newest version.';});
+  }
+  syncLatestProductionRelease();
+
   /* Download navigation + real APK delivery */
   function focusAndroidDownload(){
     choose('android',true);
@@ -1901,10 +1922,13 @@ const CONFIG = {
     var card=$('#panel-android .getcard');
     if(section){
       section.scrollIntoView({behavior:'smooth',block:'start'});
-      if(card){
-        card.classList.add('is-highlighted');
-        window.setTimeout(function(){card.classList.remove('is-highlighted')},2200);
-      }
+      window.setTimeout(function(){
+        if(card){
+          card.scrollIntoView({behavior:'smooth',block:'center'});
+          card.classList.add('is-highlighted');
+          window.setTimeout(function(){card.classList.remove('is-highlighted')},2600);
+        }
+      },420);
     }
   }
   function wire(os){
