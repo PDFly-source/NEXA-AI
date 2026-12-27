@@ -163,16 +163,7 @@ jobs:
           echo "=== Remote D1 migrations list (pre-migration) ==="
           npx wrangler d1 migrations list "$EXPECTED_D1_NAME" --remote || true
           echo "=== Existing row counts (no user contents) ==="
-          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "
-            SELECT 'users' AS tbl, COUNT(*) AS cnt FROM users
-            UNION ALL SELECT 'devices', COUNT(*) FROM devices
-            UNION ALL SELECT 'device_tokens', COUNT(*) FROM device_tokens
-            UNION ALL SELECT 'automations', COUNT(*) FROM automations
-            UNION ALL SELECT 'scheduled_tasks', COUNT(*) FROM scheduled_tasks
-            UNION ALL SELECT 'reminders', COUNT(*) FROM reminders
-            UNION ALL SELECT 'notification_jobs', COUNT(*) FROM notification_jobs
-            UNION ALL SELECT 'notification_history', COUNT(*) FROM notification_history;
-          " || true
+          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM devices) AS devices, (SELECT COUNT(*) FROM device_tokens) AS device_tokens, (SELECT COUNT(*) FROM automations) AS automations, (SELECT COUNT(*) FROM scheduled_tasks) AS scheduled_tasks, (SELECT COUNT(*) FROM reminders) AS reminders, (SELECT COUNT(*) FROM notification_jobs) AS notification_jobs, (SELECT COUNT(*) FROM notification_history) AS notification_history, (SELECT COUNT(*) FROM fcm_delivery_claims) AS fcm_delivery_claims;" || true
 
       - name: Create and verify recoverable D1 backup (Time Travel bookmark + export integrity check)
         id: backup
@@ -268,14 +259,7 @@ jobs:
           fi
 
           echo "=== Post-migration safe row counts (existing data intact) ==="
-          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "
-            SELECT 'users' AS tbl, COUNT(*) AS cnt FROM users
-            UNION ALL SELECT 'devices', COUNT(*) FROM devices
-            UNION ALL SELECT 'device_tokens', COUNT(*) FROM device_tokens
-            UNION ALL SELECT 'reminders', COUNT(*) FROM reminders
-            UNION ALL SELECT 'notification_history', COUNT(*) FROM notification_history
-            UNION ALL SELECT 'fcm_delivery_claims', COUNT(*) FROM fcm_delivery_claims;
-          " || true
+          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM devices) AS devices, (SELECT COUNT(*) FROM device_tokens) AS device_tokens, (SELECT COUNT(*) FROM reminders) AS reminders, (SELECT COUNT(*) FROM notification_history) AS notification_history, (SELECT COUNT(*) FROM fcm_delivery_claims) AS fcm_delivery_claims, (SELECT COUNT(*) FROM account_state) AS account_state, (SELECT COUNT(*) FROM account_workspace_items) AS account_workspace_items;" || true
 
       - name: Deploy canonical single Worker (v1.1.5)
         if: ${{ inputs.confirm_production == 'DEPLOY' }}
