@@ -1,0 +1,86 @@
+name: Publish NEXA ONE v1.1.6-fix1 Release
+
+on:
+  push:
+    branches: [feat/v1.1.6-ai-avatars]
+    paths:
+      - ".github/workflows/publish-v116-fix1-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified APK artifact from CI run 52125953954
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p rel
+          gh run download 52125953954 -R "${{ github.repository }}" -n nexa-api36-debug-71dffb72ad74efb61cf4c0ac5e4f7097fda370c1 -D rel
+          ls -lh rel
+          EXPECTED_SHA="f4e2aaa9569c7426fc0f18b25f0fe0fdbe6313412556f4bc53b86f44c8ee7eca"
+          ACTUAL_SHA="$(sha256sum rel/app-debug.apk | awk '{print $1}')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          ACTUAL_SIZE="$(stat -c '%s' rel/app-debug.apk)"
+          test "$ACTUAL_SIZE" = "236258181"
+          cp rel/app-debug.apk rel/nexa-one-v1.1.6-fix1-debug.apk
+          sha256sum rel/nexa-one-v1.1.6-fix1-debug.apk | awk '{print $1 "  nexa-one-v1.1.6-fix1-debug.apk"}' > rel/nexa-one-v1.1.6-fix1-debug.apk.sha256
+          cat rel/nexa-one-v1.1.6-fix1-debug.apk.sha256
+
+      - name: Create or update v1.1.6-fix1 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > rel/NOTES.md << 'EOF'
+          # NEXA ONE v1.1.6-fix1 (`versionCode 10106`)
+
+          > **Signing note:** This release asset (`nexa-one-v1.1.6-fix1-debug.apk`) is **debug-signed using the stable NEXA debug certificate** (`ea75b7e464b72b2675c342f7381dc9562a900a371e1e139eb95001c9275b2f36`) verified across two independent CI runners. It is **not** a Play Store production keystore release APK.
+
+          ## What's Fixed in `v1.1.6-fix1`
+          - **Fixed Bottom Action Buttons (All 6 Buttons Verified on Device & Android 16 Emulator):**
+            - **Terms of Service:** `Back` + `Close & Return` permanently visible and pinned above system bars.
+            - **Privacy Policy:** `Back` + `Close & Return` permanently visible and pinned above system bars.
+            - **3D Glassmorphism Avatar Studio:** `Close` + `Use <Name>` permanently visible and pinned above system bars.
+            - Replaced floating Compose `Dialog` windows with in-Activity root-level overlays (`zIndex(60f)` + `BackHandler`) hoisted outside `HorizontalPager`, `systemBarsPadding()`, and `verticalScroll`.
+            - Enabled `enableEdgeToEdge(...)` in `MainActivity.onCreate()` for accurate Android 16 (API 36) `WindowInsets.safeDrawing` handling.
+          - **Strict Backend-Only Admin Prompt Architecture:**
+            - Public prompt endpoints return metadata only (`backendManaged: true`) with zero raw prompt text exposed to the Android app UI, logs, local DB, or `SharedPreferences`.
+            - Admin prompt management remains fail-closed (`401`/`403`) behind `NEXA_ADMIN_UIDS`.
+          - **Regression Test Coverage:** Added `NexaOverlayBottomButtonsTest` (`53/53` Android 16 emulator instrumentation tests passed).
+
+          ## Verification & Checksum
+          - **Package ID:** `ai.nexa.personal`
+          - **Target SDK:** Android 16 (API 36)
+          - **APK Source Commit:** `71dffb72ad74efb61cf4c0ac5e4f7097fda370c1`
+          - **CI Run:** https://github.com/PDFly-source/NEXA-AI/actions/runs/52125953954 (5/5 jobs GREEN)
+          - **File:** `nexa-one-v1.1.6-fix1-debug.apk`
+          - **Size:** `236,258,181` bytes (`225.3 MiB`)
+          - **SHA-256:** `f4e2aaa9569c7426fc0f18b25f0fe0fdbe6313412556f4bc53b86f44c8ee7eca`
+          - **Original `v1.1.6` release:** Preserved untouched.
+
+          ## Installation
+          1. Download `nexa-one-v1.1.6-fix1-debug.apk` below.
+          2. Open the downloaded file on Android and allow installs from your browser or Files app if prompted.
+          3. Verify the SHA-256 checksum matches above if desired.
+          4. Install directly over your existing NEXA ONE debug-signed build to preserve local data.
+
+          ---
+          *Created by PKD • NEXA Developer*
+          EOF
+          if gh release view v1.1.6-fix1 -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.1.6-fix1 rel/nexa-one-v1.1.6-fix1-debug.apk rel/nexa-one-v1.1.6-fix1-debug.apk.sha256 --clobber -R "${{ github.repository }}"
+            gh release edit v1.1.6-fix1 --title "NEXA ONE v1.1.6-fix1 (UI Fix • Debug-Signed Stable Cert)" --notes-file rel/NOTES.md --latest -R "${{ github.repository }}"
+          else
+            gh release create v1.1.6-fix1 rel/nexa-one-v1.1.6-fix1-debug.apk rel/nexa-one-v1.1.6-fix1-debug.apk.sha256 \
+              --target 71dffb72ad74efb61cf4c0ac5e4f7097fda370c1 \
+              --title "NEXA ONE v1.1.6-fix1 (UI Fix • Debug-Signed Stable Cert)" \
+              --notes-file rel/NOTES.md \
+              --latest \
+              -R "${{ github.repository }}"
+          fi

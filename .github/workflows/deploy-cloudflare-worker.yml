@@ -360,25 +360,30 @@ jobs:
           test "$CONFIG_STATUS" = "200"
           cat "$RUNNER_TEMP/nexa-config.json"; echo ""
 
-          # Modular 12-module remote prompt verification (ETag, 304, integrityHash, moduleCount)
+          # Modular 12-module remote prompt verification (backend-only metadata, ETag, 304, no raw prompt leakage)
           PROMPT_HEADERS="$RUNNER_TEMP/nexa-prompts.hdr"
           PROMPTS_STATUS="$(curl --silent -D "$PROMPT_HEADERS" --output "$RUNNER_TEMP/nexa-prompts.json" --write-out '%{http_code}' "$PROD_BASE_URL/api/v1/assistant/prompts?appVersion=10106")"
           test "$PROMPTS_STATUS" = "200"
           node -e '
             const fs = require("fs");
             const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-            if (p.moduleCount !== 12 || !p.integrityHash || p.integrityHash.length !== 64) {
-              console.error("Prompts payload invalid:", p);
+            if (p.moduleCount !== 12 || p.backendManaged !== true || !p.integrityHash || p.integrityHash.length !== 64) {
+              console.error("Prompts metadata payload invalid:", p);
               process.exit(1);
             }
             const required = ["identity_prompt","core_system_prompt","self_knowledge_prompt","local_brain_prompt","voice_assistant_prompt","automation_prompt","plugin_system_prompt","memory_prompt","text_to_nexa_prompt","privacy_security_prompt","response_style_prompt","feature_manifest"];
             for (const k of required) {
-              if (!p.modules || !p.modules[k] || !p.modules[k].content || p.modules[k].integrityHash?.length !== 64) {
-                console.error("Missing/invalid prompt module:", k);
+              const m = p.modules && p.modules[k];
+              if (!m || m.backendManaged !== true || m.integrityHash?.length !== 64) {
+                console.error("Missing/invalid prompt module metadata:", k, m);
+                process.exit(1);
+              }
+              if (typeof m.content !== "undefined" && m.content !== null) {
+                console.error("SECURITY FAILURE: raw prompt content leaked in public metadata for:", k);
                 process.exit(1);
               }
             }
-            console.log("Verified all 12 prompt modules live (knowledgeVersion=" + p.knowledgeVersion + ")");
+            console.log("Verified all 12 backend-only prompt modules live with zero raw content leakage (knowledgeVersion=" + p.knowledgeVersion + ")");
           ' "$RUNNER_TEMP/nexa-prompts.json"
           ETAG_VAL="$(grep -i '^etag:' "$PROMPT_HEADERS" | sed -E 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//;s/\r$//' | head -n 1)"
           if [ -n "$ETAG_VAL" ]; then
