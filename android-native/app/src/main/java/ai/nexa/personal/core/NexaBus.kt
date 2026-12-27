@@ -77,6 +77,13 @@ object NexaBus {
     private val _cameraOpenRequest = MutableStateFlow<String?>(null)
     val cameraOpenRequest: StateFlow<String?> = _cameraOpenRequest.asStateFlow()
 
+    // Voice-driven live CameraX actions while camera is open.
+    enum class CameraVoiceCommand {
+        SWITCH_FRONT, SWITCH_BACK, CAPTURE, TORCH_ON, TORCH_OFF, ZOOM_IN, ZOOM_OUT, CLOSE
+    }
+    private val _cameraCommand = MutableStateFlow<CameraVoiceCommand?>(null)
+    val cameraCommand: StateFlow<CameraVoiceCommand?> = _cameraCommand.asStateFlow()
+
     // Notification tap deep-link trigger (e.g. "nexa://ota", "nexa://settings", "nexa://reminders").
     private val _deepLinkRequest = MutableStateFlow<String?>(null)
     val deepLinkRequest: StateFlow<String?> = _deepLinkRequest.asStateFlow()
@@ -135,6 +142,14 @@ object NexaBus {
 
     fun consumeCameraOpenRequest() {
         _cameraOpenRequest.value = null
+    }
+
+    fun requestCameraCommand(command: CameraVoiceCommand) {
+        _cameraCommand.value = command
+    }
+
+    fun consumeCameraCommand() {
+        _cameraCommand.value = null
     }
 
     fun requestDeepLink(link: String?) {

@@ -835,17 +835,26 @@ object NexaAlarmVoiceParser {
             "এক" to "1", "एक" to "1",
             "মিনিট" to "minute", "मिनट" to "minute",
             "ঘণ্টা" to "hour", "ঘন্টা" to "hour", "घंटा" to "hour",
-            "সুবহ" to "morning", "সুবেহ" to "morning", "সকাল" to "morning", "ৰাতিপুৱা" to "morning", "सुबह" to "morning",
-            "বজে" to "baje", "বাজি" to "baje", "बजे" to "baje",
+            "সুবহ" to "morning", "সুবেহ" to "morning", "সকাল" to "morning", "ৰাতিপুৱা" to "morning", "পুৱা" to "morning", "পূৱা" to "morning", "सुबह" to "morning",
+            "সন্ধিয়া" to "evening", "সন্ধ্যা" to "evening", "সন্ধা" to "evening", "বিয়লি" to "evening", "বিয়লি" to "evening", "গধূলি" to "evening", "शाम" to "evening",
+            "ৰাতি" to "night", "রাত" to "night", "रात" to "night",
+            "বজাত" to "baje", "বজে" to "baje", "বাজি" to "baje", "बजे" to "baje",
             "বাদ" to "after", "পিছত" to "after", "बाद" to "after",
+            "আজি" to "today", "আজ" to "today", "आज" to "today",
             "কাল" to "tomorrow", "কাইলৈ" to "tomorrow", "कल" to "tomorrow",
+            "প্ৰতিদিনে" to "daily", "প্রতিদিনে" to "daily", "প্রতিদিন" to "daily", "প্ৰতিদিন" to "daily", "रोज" to "daily", "हर दिन" to "daily", "हर रोज" to "daily",
             "এলার্ম" to "alarm", "এলাৰ্ম" to "alarm", "अलार्म" to "alarm",
-            "ইয়াদ" to "remind", "ইয়াদ" to "remind", "মনত" to "remind", "याद" to "remind",
-            "বন্ধ কৰো" to "cancel", "বন্ধ করো" to "cancel", "বंद करो" to "cancel", "बंद करो" to "cancel", "বন্ধ" to "cancel", "बंद" to "cancel",
+            "ইয়াদ" to "remind", "ইয়াদ" to "remind", "মনত পেলাবা" to "remind", "মনত পেলাই দিবা" to "remind", "মনত" to "remind", "याद दिलाना" to "remind", "याद" to "remind",
+            "লগাই দিয়া" to "set", "লগাই দিবা" to "set", "দিবা" to "set", "लगा दो" to "set", "लगाओ" to "set",
+            "বন্ধ কৰো" to "cancel", "বন্ধ করো" to "cancel", "বন্ধ কৰা" to "cancel", "বंद करो" to "cancel", "बंद करो" to "cancel", "বন্ধ" to "cancel", "बंद" to "cancel",
             "স্নুজ" to "snooze", "स्नूज़" to "snooze",
+            "ঔষধ খাবলৈ" to "take medicine", "ঔষধ" to "medicine",
+            "পঢ়িবলৈ" to "study", "পঢ়া" to "study",
             "rati puwa" to "morning", "puwa" to "morning",
+            "shaam" to "evening", "sham" to "evening", "sandhya" to "evening", "godhuli" to "evening",
             "raat" to "night", "rat" to "night", "rati" to "night",
-            "aji" to "today", "aaj" to "today"
+            "aji" to "today", "aaj" to "today",
+            "har roz" to "daily", "har din" to "daily", "protidine" to "daily", "protidin" to "daily"
         )
         for ((from, to) in replacements) {
             s = s.replace(from, to)

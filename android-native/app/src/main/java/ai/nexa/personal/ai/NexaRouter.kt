@@ -70,11 +70,59 @@ object NexaRouter {
     private fun cameraVisionRoute(ctx: Context, text: String): String? {
         val snap = ai.nexa.personal.vision.NexaVisionSession.snapshot.value
         val hasActiveVisionSession = snap.cameraOpen && snap.updatedAt > 0L
+
+        // Direct voice camera control actions (work in English, Hindi, and Assamese)
+        val cmd = when {
+            text.contains("close camera") || text.contains("camera band") || text.contains("কেমেৰা বন্ধ") || text.contains("ক্যামেরা বন্ধ") || text.contains("कैमरा बंद") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE
+            text.contains("switch to front") || text.contains("front camera") || text.contains("selfie camera") || text.contains("ফ্ৰণ্ট কেমেৰা") || text.contains("ফ্রন্ট ক্যামেরা") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT
+            text.contains("switch to back") || text.contains("back camera") || text.contains("rear camera") || text.contains("বেক কেমেৰা") || text.contains("ব্যাক ক্যামেরা") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK
+            text.contains("take a photo") || text.contains("capture this") || text.contains("take photo") || text.contains("click photo") || text.contains("ফটো তোলা") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE
+            text.contains("turn on flash") || text.contains("flash on") || text.contains("ফ্লেছ অন") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON
+            text.contains("turn off flash") || text.contains("flash off") || text.contains("ফ্লেছ বন্ধ") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF
+            text.contains("zoom in") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN
+            text.contains("zoom out") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT
+            else -> null
+        }
+        if (cmd != null) {
+            if (cmd != ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE) {
+                val cap = ai.nexa.personal.core.NexaCapabilityRegistry.checkCameraVision(ctx)
+                if (!cap.permissionGranted) {
+                    ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+                    return cap.repairInstruction
+                }
+                if (!snap.cameraOpen) {
+                    ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+                }
+            }
+            ai.nexa.personal.core.NexaBus.requestCameraCommand(cmd)
+            return when (cmd) {
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE -> "Closing the camera."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT -> "Switching to the front camera."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK -> "Switching to the back camera."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE -> "Capturing a photo now."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON -> "Turning camera flash on."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF -> "Turning camera flash off."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN -> "Zooming in."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT -> "Zooming out."
+            }
+        }
+
         val wantsVision = text == "open camera" ||
             text == "camera on" ||
             text.endsWith("camera on") ||
+            text.contains("camera খোলা") ||
+            text.contains("কেমেৰা খোলা") ||
             text == "open vision" ||
             text.contains("ক্যামেরা") ||
+            text.contains("কেমেৰা") ||
             text.contains("कैमरा") ||
             text.contains("পহচান") ||
             text.contains("पहचान") ||
@@ -82,16 +130,23 @@ object NexaRouter {
             text.contains("गिनो") ||
             text.contains("পড়ো") ||
             text.contains("পঢ়া") ||
+            text.contains("পঢ়ি দিয়া") ||
             text.contains("पढ़ो") ||
             text.contains("স্কেন") ||
             text.contains("स्कैन") ||
+            text.contains("কি দেখিছা") ||
+            text.contains("মোৰ সন্মুখত কি আছে") ||
+            text.contains("এই বস্তুটো কি") ||
+            text.contains("কি লিখা আছে") ||
             text.contains("what can you see") ||
             text.contains("what do you see") ||
             text.contains("what am i looking at") ||
             text.contains("what is in front of me") ||
             text.contains("what is this object") ||
+            text.contains("identify this object") ||
             text.contains("what is on the") ||
             text.contains("describe the scene") ||
+            text.contains("describe this scene") ||
             text.contains("what does this do") ||
             text.contains("moi ki dekhi asu") ||
             text.contains("ki dekhi asu") ||
@@ -105,7 +160,10 @@ object NexaRouter {
             text.contains("table par kya") ||
             text.contains("read this text") ||
             text.contains("read this document") ||
+            text.contains("written on this paper") ||
             text.contains("written on this receipt") ||
+            text.contains("read this qr") ||
+            text.contains("scan this document") ||
             text.contains("scan qr") ||
             text.contains("scan barcode") ||
             text.contains("count objects") ||
@@ -122,8 +180,8 @@ object NexaRouter {
         }
 
         val mode = when {
-            text.contains("receipt") || text.contains("document") || text.contains("text") || text.contains("read") ||
-                text.contains("কাগজ") || text.contains("পড়ো") || text.contains("পঢ়া") || text.contains("पढ़ो") || text.contains("লিখা") -> "ocr"
+            text.contains("receipt") || text.contains("document") || text.contains("paper") || text.contains("text") || text.contains("read") ||
+                text.contains("কাগজ") || text.contains("পড়ো") || text.contains("পঢ়া") || text.contains("পঢ়ি") || text.contains("पढ़ो") || text.contains("লিখা") -> "ocr"
             text.contains("qr") || text.contains("barcode") || text.contains("scan") || text.contains("স্কেন") || text.contains("स्कैन") -> "qr"
             text.contains("object") || text.contains("count") || text.contains("বস্তু") || text.contains("গিনো") || text.contains("गिनो") || text.contains("পহচান") -> "yolo"
             else -> "auto"
