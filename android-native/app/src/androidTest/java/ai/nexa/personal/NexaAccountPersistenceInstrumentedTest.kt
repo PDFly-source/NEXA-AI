@@ -40,7 +40,7 @@ class NexaAccountPersistenceInstrumentedTest {
     }
 
     @After
-    fun cleanup() = runBlocking {
+    fun cleanup(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
         NexaAccountVault.deleteAccountSnapshot(uidA)
@@ -48,7 +48,7 @@ class NexaAccountPersistenceInstrumentedTest {
     }
 
     @Test
-    fun accountSwitchAtoBtoAPreservesAllCategoriesAndIsolatesB() = runBlocking {
+    fun accountSwitchAtoBtoAPreservesAllCategoriesAndIsolatesB(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val roomMem = RoomBackedNexaMemory(ctx)
 
