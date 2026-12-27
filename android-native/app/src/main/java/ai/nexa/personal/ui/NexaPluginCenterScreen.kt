@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -180,8 +181,9 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val runtimeStates = remember(refreshTick) { NexaPluginStateStore.loadAll() }
-    val allEntries = remember(refreshTick) {
+    val syncUi by NexaCloudAccountSync.uiState.collectAsState()
+    val runtimeStates = remember(refreshTick, syncUi.restoreRevision) { NexaPluginStateStore.loadAll() }
+    val allEntries = remember(refreshTick, syncUi.restoreRevision) {
         NexaPluginRegistry.allPlugins.map { def ->
             val rt = runtimeStates[def.id]
             Triple(def, rt, NexaPluginRegistry.computeStatus(context, def, rt))
@@ -751,7 +753,7 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
                                             filled = isEnabled
                                         ) {
                                             NexaPluginStateStore.setEnabled(def.id, !isEnabled)
-                                            NexaCloudAccountSync.markDirtyAndSaveVault(context)
+                                            NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.PLUGINS)
                                             statusBannerOk = true
                                             statusBanner = "${def.name} ${if (!isEnabled) "enabled" else "disabled"}."
                                             refreshTick++

@@ -305,6 +305,9 @@ object NexaAlarmEngine {
             mirrorAlarmToRoom(context, deduplicated, deleted = false)
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching {
+                    ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.REMINDERS)
+                }
+                runCatching {
                     NexaCloudClient.syncReminderToCloud(
                         context = context,
                         id = deduplicated.id,

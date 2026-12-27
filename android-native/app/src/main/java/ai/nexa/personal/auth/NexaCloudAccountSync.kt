@@ -14,8 +14,14 @@ import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmStore
 import ai.nexa.personal.service.NexaScheduledItem
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,23 +39,65 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
+enum class SyncCategory(val label: String) {
+    PROFILE("Profile"),
+    PROFILE_PHOTO("Profile Photo"),
+    MEMORIES("Memories"),
+    API_KEYS("API Keys"),
+    PLUGINS("Plugins"),
+    REMINDERS("Reminders"),
+    TODOS("Todos"),
+    NOTES("Notes"),
+    EXPENSES("Expenses"),
+    SHOPPING("Shopping"),
+    LEARNING("Learning"),
+    AUTOMATION_RULES("Automation Rules"),
+    ASSISTANT_PREFS("Assistant Preferences")
+}
+
+enum class CategoryStatus(val badge: String) {
+    SYNCED("✓"),
+    RESTORED("✓"),
+    PENDING("Pending"),
+    LOCKED("Locked"),
+    LOCAL_ONLY("Local"),
+    FAILED("Failed")
+}
+
+data class AccountSyncUiState(
+    val overallStatus: String = "Local only",
+    val isRestoring: Boolean = false,
+    val isSyncing: Boolean = false,
+    val syncVersion: Int = 0,
+    val pendingChanges: Int = 0,
+    val lastUploadedAtMs: Long = 0L,
+    val lastRestoredAtMs: Long = 0L,
+    val lastError: String = "",
+    val missingPassphraseWarning: Boolean = false,
+    val restoreRevision: Int = 0,
+    val categories: Map<SyncCategory, CategoryStatus> = emptyMap()
+)
+
 /**
- * Canonical Cloudflare Worker + D1 Account Persistence Client for NEXA ONE v1.1.5.
+ * Cloudflare Worker + D1 Account-Wise Persistence Engine (v1.1.5).
  *
- * Architecture Invariants:
- * - Firebase Auth is used ONLY for identity & ID token issuance.
- * - Zero Firestore user-data storage, zero Firebase Storage, zero Cloudflare R2.
- * - Avatars up to 5 MiB are stored as 512 KiB binary D1 BLOB chunks with SHA-256 verification.
+ * Strict architecture invariants:
+ * - Firebase Auth is identity ONLY (verified JWT sub = owner uid).
+ * - ZERO Firestore user-data storage, ZERO Firebase Storage, ZERO Cloudflare R2.
+ * - Avatars up to 5 MiB are stored as 512 KiB binary D1 BLOB chunks with SHA-256 verification
+ *   and persisted locally using file:// URIs so Android ContentResolver can always render them.
  * - Private memories and API keys are encrypted client-side via NexaCloudCrypto using a
  *   user-controlled recovery passphrase (never uploaded plaintext, never hardcoded key).
- * - Every account also maintains an encrypted local per-UID vault snapshot via NexaAccountVault
- *   so switching accounts (A -> B -> A) NEVER destroys Account A's unsynced local state.
+ * - Never displays "Saved in Cloudflare" when ANY required category was skipped, locked, or failed.
+ * - Automatic background sync via WorkManager (NexaAccountBackupWorker) and automatic restore
+ *   on login/app start with reactive StateFlow updates for all mounted UI screens.
  */
 object NexaCloudAccountSync {
     const val MAX_AVATAR_BYTES = 5 * 1024 * 1024
     const val AVATAR_CHUNK_SIZE = 512 * 1024
 
     private val syncMutex = Mutex()
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val octetMedia = "application/octet-stream".toMediaType()
     private val http = OkHttpClient.Builder()
@@ -61,18 +109,48 @@ object NexaCloudAccountSync {
     @Volatile
     private var activePassphrase: String = ""
 
+    private val _uiState = MutableStateFlow(AccountSyncUiState())
+    val uiState: StateFlow<AccountSyncUiState> = _uiState.asStateFlow()
+
     fun unlockRecoveryInMemory(passphrase: String) {
         activePassphrase = passphrase
+        refreshUiStateFromPrefs()
     }
 
     fun lockRecoveryInMemory() {
         activePassphrase = ""
+        refreshUiStateFromPrefs()
     }
 
     fun isRecoveryUnlocked(): Boolean = activePassphrase.length >= 6
 
+    fun refreshUiStateFromPrefs() {
+        val prev = _uiState.value
+        val parsedCats = loadManifestCategories()
+        _uiState.value = prev.copy(
+            overallStatus = NexaPrefs.cloudSyncStatus.ifBlank { "Local only" },
+            syncVersion = NexaPrefs.cloudSyncVersion,
+            pendingChanges = NexaPrefs.cloudPendingChanges,
+            lastUploadedAtMs = NexaPrefs.lastCloudSyncAt,
+            lastRestoredAtMs = NexaPrefs.cloudLastRestoreAt,
+            missingPassphraseWarning = hasLocalEncryptedDataWithoutPassphrase(),
+            categories = parsedCats.ifEmpty { prev.categories }
+        )
+    }
+
+    fun notifyRestoringStarted() {
+        _uiState.value = _uiState.value.copy(
+            isRestoring = true,
+            overallStatus = "Restoring your account securely…",
+            lastError = ""
+        )
+    }
+
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun stableId(prefix: String, value: String): String =
+        "$prefix-${sha256Hex(value.toByteArray(Charsets.UTF_8)).take(20)}"
 
     private suspend fun getFreshToken(): String? {
         val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() ?: return null
@@ -109,16 +187,105 @@ object NexaCloudAccountSync {
         }.getOrDefault(0 to null)
     }
 
-    /** Marks current account dirty and snapshots immediately into the encrypted per-UID vault. */
-    fun markDirtyAndSaveVault(context: Context) {
+    private fun hasLocalEncryptedDataWithoutPassphrase(): Boolean {
+        val hasLocalMem = NexaPrefs.memoryText.isNotBlank()
+        val hasLocalKey = NexaPrefs.geminiKey.isNotBlank()
+        if (!hasLocalMem && !hasLocalKey) return false
+        return NexaPrefs.recoverySaltB64.isBlank() || !isRecoveryUnlocked()
+    }
+
+    private fun loadDirtyCategories(): MutableSet<String> {
+        val out = mutableSetOf<String>()
+        runCatching {
+            val arr = JSONArray(NexaPrefs.cloudDirtyCategoriesJson.ifBlank { "[]" })
+            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(out::add)
+        }
+        return out
+    }
+
+    private fun saveDirtyCategories(dirty: Set<String>) {
+        NexaPrefs.cloudDirtyCategoriesJson = JSONArray(dirty.toList().sorted()).toString()
+    }
+
+    private fun loadManifestCategories(): Map<SyncCategory, CategoryStatus> {
+        val map = mutableMapOf<SyncCategory, CategoryStatus>()
+        runCatching {
+            val obj = JSONObject(NexaPrefs.cloudManifestJson.ifBlank { "{}" })
+            val cats = obj.optJSONObject("categories") ?: return@runCatching
+            SyncCategory.entries.forEach { cat ->
+                val statusName = cats.optString(cat.name)
+                if (statusName.isNotBlank()) {
+                    runCatching { CategoryStatus.valueOf(statusName) }.getOrNull()?.let { map[cat] = it }
+                }
+            }
+        }
+        return map
+    }
+
+    private fun saveManifest(categories: Map<SyncCategory, CategoryStatus>, version: Int, lastUploaded: Long, lastRestored: Long) {
+        val catsObj = JSONObject()
+        categories.forEach { (k, v) -> catsObj.put(k.name, v.name) }
+        val manifest = JSONObject()
+            .put("schemaVersion", 5)
+            .put("syncVersion", version)
+            .put("lastUploadedAt", lastUploaded)
+            .put("lastRestoredAt", lastRestored)
+            .put("categories", catsObj)
+        NexaPrefs.cloudManifestJson = manifest.toString()
+    }
+
+    /** Marks current account dirty, snapshots per-UID vault immediately, and schedules durable WorkManager sync. */
+    fun markDirtyAndSaveVault(context: Context, category: SyncCategory? = null) {
         val uid = NexaAuthManager.currentUser(context)?.uid ?: NexaPrefs.lastAuthenticatedUid
         if (uid.isNotBlank()) {
             NexaPrefs.lastAuthenticatedUid = uid
             NexaPrefs.cloudPendingChanges = NexaPrefs.cloudPendingChanges + 1
-            if (NexaPrefs.cloudSyncStatus == "Saved in Cloudflare") {
-                NexaPrefs.cloudSyncStatus = "Sync pending"
+            if (category != null) {
+                val dirty = loadDirtyCategories()
+                dirty.add(category.name)
+                saveDirtyCategories(dirty)
+            }
+            if (NexaPrefs.cloudSyncStatus == "Saved in Cloudflare" || NexaPrefs.cloudSyncStatus == "Restored successfully") {
+                NexaPrefs.cloudSyncStatus = "Sync queued"
             }
             NexaAccountVault.saveAccountSnapshot(uid, context)
+            val cats = loadManifestCategories().toMutableMap()
+            if (category != null) cats[category] = CategoryStatus.PENDING
+            _uiState.value = _uiState.value.copy(
+                overallStatus = NexaPrefs.cloudSyncStatus,
+                pendingChanges = NexaPrefs.cloudPendingChanges,
+                missingPassphraseWarning = hasLocalEncryptedDataWithoutPassphrase(),
+                categories = cats
+            )
+            if (NexaAuthManager.currentUser(context)?.isAnonymous == false) {
+                NexaAccountBackupWorker.enqueueSync(context)
+            }
+        }
+    }
+
+    /** Copies a picked content:// or file:// image into app-private storage as file:// and triggers auto-sync. */
+    suspend fun persistAndQueueAvatar(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(context.filesDir, "profile").apply { mkdirs() }
+            val temp = File(dir, "avatar_local_${System.currentTimeMillis()}.bin")
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IllegalArgumentException("Could not read selected photo.")
+            if (copied <= 0L) {
+                temp.delete()
+                throw IllegalArgumentException("Selected photo is empty.")
+            }
+            val bytes = temp.readBytes()
+            val localHash = sha256Hex(bytes)
+            // Keep app-private file:// URI so ContentResolver & reboot always resolve cleanly.
+            val fileUri = Uri.fromFile(temp).toString()
+            NexaPrefs.profilePhotoUri = fileUri
+            NexaPrefs.activeAvatarLocalHash = localHash
+            if (localHash != NexaPrefs.activeAvatarSha256) {
+                NexaPrefs.activeAvatarId = "" // force re-upload of replacement avatar
+            }
+            markDirtyAndSaveVault(context, SyncCategory.PROFILE_PHOTO)
+            fileUri
         }
     }
 
@@ -135,7 +302,7 @@ object NexaCloudAccountSync {
         return last
     }
 
-    suspend fun setupRecoveryPassphrase(passphrase: String): Result<String> {
+    suspend fun setupRecoveryPassphrase(passphrase: String, context: Context? = null): Result<String> {
         if (passphrase.length < 6) return Result.failure(IllegalArgumentException("Use at least 6 characters."))
         val bundle = NexaCloudCrypto.createRecoveryBundle(passphrase)
         val body = JSONObject().put(
@@ -155,16 +322,21 @@ object NexaCloudAccountSync {
         NexaPrefs.recoveryIvB64 = bundle.ivB64
         activePassphrase = passphrase
         NexaPrefs.cloudSyncVersion = resp.optInt("syncVersion", NexaPrefs.cloudSyncVersion)
-        return Result.success("Recovery passphrase saved in Cloudflare metadata (passphrase itself never uploaded).")
+        // Immediately encrypt and upload existing local memories & API keys!
+        if (context != null) {
+            bgScope.launch { runCatching { syncNow(context.applicationContext, passphraseOverride = passphrase) } }
+        }
+        refreshUiStateFromPrefs()
+        return Result.success("Recovery passphrase saved in Cloudflare metadata. Encrypting & uploading memories/keys now.")
     }
 
     private fun buildWorkspaceSyncItems(revision: Int): JSONArray {
         val out = JSONArray()
         fun appendArray(collection: String, rawJson: String, idKey: String = "id") {
             val arr = runCatching { JSONArray(rawJson.ifBlank { "[]" }) }.getOrDefault(JSONArray())
-            for (i in 0 until minOf(arr.length(), 100)) {
+            for (i in 0 until minOf(arr.length(), 150)) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString(idKey).ifBlank { o.optString("item").ifBlank { "$collection-$i" } }.take(100)
+                val id = o.optString(idKey).ifBlank { o.optString("item").ifBlank { stableId(collection, o.toString()) } }.take(100)
                 out.put(
                     JSONObject()
                         .put("collection", collection)
@@ -179,16 +351,56 @@ object NexaCloudAccountSync {
         appendArray("expense", NexaPrefs.localExpensesJson)
         appendArray("shopping", NexaPrefs.localShoppingJson, idKey = "item")
         appendArray("learning", NexaPrefs.learningHistoryJson, idKey = "topic")
-        NexaPrefs.smartRuleList.take(50).forEachIndexed { idx, encoded ->
+
+        // Stable content-hashed IDs for automation rules (prevents index-shift duplicates)
+        NexaPrefs.smartRuleList.distinct().take(60).forEach { encoded ->
             out.put(
                 JSONObject()
                     .put("collection", "automation_rule")
-                    .put("itemId", "rule-$idx-${encoded.hashCode()}")
+                    .put("itemId", stableId("rule", encoded))
                     .put("revision", revision.coerceAtLeast(1))
                     .put("payload", JSONObject().put("encoded", encoded))
             )
         }
+
+        // Persist additional user-owned config inside already-deployed plugin_config collection
+        val putConfig = { key: String, payload: JSONObject ->
+            out.put(
+                JSONObject()
+                    .put("collection", "plugin_config")
+                    .put("itemId", key)
+                    .put("revision", revision.coerceAtLeast(1))
+                    .put("payload", payload)
+            )
+        }
+        if (NexaPrefs.automationWorkflowsJson.isNotBlank()) {
+            putConfig("automation_workflows", JSONObject().put("raw", NexaPrefs.automationWorkflowsJson.take(7500)))
+        }
+        if (NexaPrefs.reminderList.isNotEmpty()) {
+            putConfig("legacy_reminders", JSONObject().put("items", JSONArray(NexaPrefs.reminderList.take(100))))
+        }
+        if (NexaPrefs.reminderSchedules.isNotEmpty()) {
+            putConfig("legacy_reminder_schedules", JSONObject().put("items", JSONArray(NexaPrefs.reminderSchedules.take(100))))
+        }
+        if (NexaPrefs.routineList.isNotEmpty()) {
+            putConfig("routines", JSONObject().put("items", JSONArray(NexaPrefs.routineList.take(60))))
+        }
+        if (NexaPrefs.notificationCategoryPrefsJson.isNotBlank()) {
+            putConfig("notification_category_prefs", JSONObject().put("raw", NexaPrefs.notificationCategoryPrefsJson.take(4000)))
+        }
         return out
+    }
+
+    private fun readLocalAvatarFile(rawUri: String, context: Context): ByteArray? {
+        if (rawUri.isBlank()) return null
+        return runCatching {
+            when {
+                rawUri.startsWith("content://") -> context.contentResolver.openInputStream(Uri.parse(rawUri))?.use { it.readBytes() }
+                rawUri.startsWith("file://") -> Uri.parse(rawUri).path?.let { File(it).takeIf(File::isFile)?.readBytes() }
+                File(rawUri).isFile -> File(rawUri).readBytes()
+                else -> null
+            }
+        }.getOrNull()
     }
 
     suspend fun syncNow(context: Context, passphraseOverride: String? = null): SyncResult = syncMutex.withLock {
@@ -197,23 +409,29 @@ object NexaCloudAccountSync {
         }
         val user = NexaAuthManager.currentUser(context)
         if (user == null || user.isAnonymous) {
+            NexaPrefs.cloudSyncStatus = "Local only"
+            refreshUiStateFromPrefs()
             return@withLock SyncResult.OfflineOrDisabled("Sign in to sync your account with Cloudflare D1.")
         }
-        // Always persist locally into the encrypted per-UID vault first so data is never lost!
+        // Always persist locally into the encrypted per-UID vault first!
         NexaPrefs.lastAuthenticatedUid = user.uid
         NexaAccountVault.saveAccountSnapshot(user.uid, context)
+        _uiState.value = _uiState.value.copy(isSyncing = true, overallStatus = "Syncing", lastError = "")
 
         val token = getFreshToken() ?: run {
-            NexaPrefs.cloudSyncStatus = "Sync pending"
+            NexaPrefs.cloudSyncStatus = "Sync queued"
+            _uiState.value = _uiState.value.copy(isSyncing = false, overallStatus = "Sync queued", lastError = "Firebase ID token unavailable.")
             return@withLock SyncResult.Error("Firebase ID token unavailable; data preserved in local vault.")
         }
-        NexaPrefs.cloudSyncStatus = "Sync pending"
 
+        val catStatus = loadManifestCategories().toMutableMap()
         val now = System.currentTimeMillis()
+        val displayName = listOf(NexaPrefs.firstName, NexaPrefs.lastName).filter { it.isNotBlank() }.joinToString(" ")
+            .ifBlank { NexaPrefs.userName }
         val profileBody = JSONObject()
             .put("firstName", NexaPrefs.firstName)
             .put("lastName", NexaPrefs.lastName)
-            .put("displayName", listOf(NexaPrefs.firstName, NexaPrefs.lastName).filter { it.isNotBlank() }.joinToString(" "))
+            .put("displayName", displayName)
             .put("language", NexaPrefs.language)
             .put("voiceGender", NexaPrefs.voiceGender)
             .put("voicePreset", NexaPrefs.voicePreset)
@@ -222,12 +440,17 @@ object NexaCloudAccountSync {
                 "preferences",
                 JSONObject()
                     .put("themeId", NexaPrefs.themeId)
+                    .put("orbColor", NexaPrefs.orbColor)
+                    .put("orbSecondaryColor", NexaPrefs.orbSecondaryColor)
                     .put("autoCycle", NexaPrefs.orbAutoCycle)
+                    .put("bubbleAutoCloseMinutes", NexaPrefs.bubbleAutoCloseMinutes)
                     .put("enabledLanguages", JSONArray(NexaPrefs.enabledLanguages.toList().sorted()))
                     .put("silenceTimeoutMs", NexaPrefs.silenceTimeoutMs)
                     .put("headsetAutoRoute", NexaPrefs.headsetAutoRoute)
                     .put("offlineSpeechOnly", NexaPrefs.offlineSpeechOnly)
                     .put("speakRemindersAloud", NexaPrefs.speakRemindersAloud)
+                    .put("continuousLearningEnabled", NexaPrefs.continuousLearningEnabled)
+                    .put("silentTypeMode", NexaPrefs.silentTypeMode)
             )
             .put(
                 "automationSettings",
@@ -237,30 +460,45 @@ object NexaCloudAccountSync {
                     .put("bubbleEnabled", NexaPrefs.bubbleOnHey)
                     .put("showHeard", NexaPrefs.showWhatNexaHeard)
                     .put("notificationReading", NexaPrefs.notificationReading)
+                    .put("callAssistant", NexaPrefs.callAssistant)
+                    .put("screenReading", NexaPrefs.screenReading)
+                    .put("screenControl", NexaPrefs.screenControl)
+                    .put("visionHistoryConsent", NexaPrefs.visionHistoryConsent)
             )
             .put(
                 "localBrainMeta",
                 JSONObject()
                     .put("localModelEnabled", NexaPrefs.localModelEnabled)
                     .put("ollamaEnabled", NexaPrefs.ollamaEnabled)
+                    .put("ollamaBaseUrl", NexaPrefs.ollamaBaseUrl)
                     .put("ollamaModel", NexaPrefs.ollamaModel)
+                    .put("remoteConfigUrl", NexaPrefs.remoteConfigUrl)
+                    .put("remoteLiveModel", NexaPrefs.remoteLiveModel)
             )
 
         val (profCode, profResp) = apiJson("PUT", "/api/v1/account/profile", profileBody, token)
         if (profCode !in 200..299 || profResp?.optBoolean("ok") != true) {
+            catStatus[SyncCategory.PROFILE] = CategoryStatus.FAILED
+            catStatus[SyncCategory.ASSISTANT_PREFS] = CategoryStatus.FAILED
             NexaPrefs.cloudSyncStatus = "Sync failed"
+            saveManifest(catStatus, NexaPrefs.cloudSyncVersion, NexaPrefs.lastCloudSyncAt, NexaPrefs.cloudLastRestoreAt)
             NexaAccountVault.saveAccountSnapshot(user.uid, context)
-            val reason = if (profCode == 404) {
-                "Cloudflare account API unavailable (HTTP 404 — v1.1.5 Worker/D1 migration not deployed yet). Saved safely in local encrypted account vault."
-            } else {
-                "Cloudflare profile sync failed (HTTP $profCode). Saved safely in local encrypted account vault."
-            }
+            val reason = "Cloudflare profile sync failed (HTTP $profCode). Data preserved in local vault."
+            _uiState.value = _uiState.value.copy(
+                isSyncing = false,
+                overallStatus = "Sync failed",
+                lastError = reason,
+                categories = catStatus
+            )
             return@withLock SyncResult.Error(reason)
         }
+        catStatus[SyncCategory.PROFILE] = CategoryStatus.SYNCED
+        catStatus[SyncCategory.ASSISTANT_PREFS] = CategoryStatus.SYNCED
         var latestVersion = profResp.optInt("syncVersion", NexaPrefs.cloudSyncVersion)
         val failures = mutableListOf<String>()
+        var lockedWarning = false
 
-        // Sync plugin states (strict status check!)
+        // 1. Plugin states (56 plugins)
         val pluginArr = JSONArray()
         NexaPluginStateStore.loadAll().values.forEach { st ->
             pluginArr.put(
@@ -276,14 +514,18 @@ object NexaCloudAccountSync {
             val (plCode, plResp) = apiJson("PUT", "/api/v1/account/plugins", JSONObject().put("plugins", pluginArr), token)
             if (plCode in 200..299 && plResp?.optBoolean("ok") == true) {
                 latestVersion = plResp.optInt("syncVersion", latestVersion)
+                catStatus[SyncCategory.PLUGINS] = CategoryStatus.SYNCED
             } else {
+                catStatus[SyncCategory.PLUGINS] = CategoryStatus.FAILED
                 failures += "plugins (HTTP $plCode)"
             }
+        } else {
+            catStatus[SyncCategory.PLUGINS] = CategoryStatus.SYNCED
         }
 
-        // Sync reminder backups (strict status check!)
+        // 2. Reminders & alarms
         val remArr = JSONArray()
-        NexaAlarmStore.listAll().take(100).forEach { item ->
+        NexaAlarmStore.listAll().take(150).forEach { item ->
             remArr.put(
                 JSONObject()
                     .put("id", item.id)
@@ -295,34 +537,83 @@ object NexaCloudAccountSync {
             val (rmCode, remResp) = apiJson("PUT", "/api/v1/account/reminders", JSONObject().put("reminders", remArr), token)
             if (rmCode in 200..299 && remResp?.optBoolean("ok") == true) {
                 latestVersion = remResp.optInt("syncVersion", latestVersion)
+                catStatus[SyncCategory.REMINDERS] = CategoryStatus.SYNCED
             } else {
+                catStatus[SyncCategory.REMINDERS] = CategoryStatus.FAILED
                 failures += "reminders (HTTP $rmCode)"
             }
+        } else {
+            catStatus[SyncCategory.REMINDERS] = CategoryStatus.SYNCED
         }
 
-        // Sync workspace collections (todos, notes, expenses, shopping, learning, automation rules)
+        // 3. Workspace collections (todos, notes, expenses, shopping, learning, automation rules, plugin_config)
         val wsArr = buildWorkspaceSyncItems(latestVersion + 1)
         if (wsArr.length() > 0) {
             val (wsCode, wsResp) = apiJson("PUT", "/api/v1/account/workspace", JSONObject().put("items", wsArr), token)
             if (wsCode in 200..299 && wsResp?.optBoolean("ok") == true) {
                 latestVersion = wsResp.optInt("syncVersion", latestVersion)
+                val wsOk = CategoryStatus.SYNCED
+                catStatus[SyncCategory.TODOS] = wsOk
+                catStatus[SyncCategory.NOTES] = wsOk
+                catStatus[SyncCategory.EXPENSES] = wsOk
+                catStatus[SyncCategory.SHOPPING] = wsOk
+                catStatus[SyncCategory.LEARNING] = wsOk
+                catStatus[SyncCategory.AUTOMATION_RULES] = wsOk
             } else {
+                val wsFail = CategoryStatus.FAILED
+                catStatus[SyncCategory.TODOS] = wsFail
+                catStatus[SyncCategory.NOTES] = wsFail
+                catStatus[SyncCategory.EXPENSES] = wsFail
+                catStatus[SyncCategory.SHOPPING] = wsFail
+                catStatus[SyncCategory.LEARNING] = wsFail
+                catStatus[SyncCategory.AUTOMATION_RULES] = wsFail
                 failures += "workspace (HTTP $wsCode)"
             }
+        } else {
+            listOf(
+                SyncCategory.TODOS, SyncCategory.NOTES, SyncCategory.EXPENSES,
+                SyncCategory.SHOPPING, SyncCategory.LEARNING, SyncCategory.AUTOMATION_RULES
+            ).forEach { catStatus[it] = CategoryStatus.SYNCED }
         }
 
-        // Upload avatar via chunked D1 BLOB storage if present locally and not yet uploaded
-        if (NexaPrefs.profilePhotoUri.isNotBlank() && NexaPrefs.activeAvatarId.isBlank()) {
-            val rawUri = NexaPrefs.profilePhotoUri
-            val avRes = if (rawUri.startsWith("content://") || rawUri.startsWith("file://")) {
-                uploadAvatarUriChunked(context, Uri.parse(rawUri))
-            } else if (File(rawUri).isFile) {
-                uploadAvatarFileChunked(context, File(rawUri))
-            } else null
-            if (avRes?.isFailure == true) failures += "avatar"
+        // 4. Avatar chunked D1 BLOB upload (re-uploads whenever bytes hash differs!)
+        val localPhotoRaw = NexaPrefs.profilePhotoUri
+        if (localPhotoRaw.isNotBlank()) {
+            val photoBytes = readLocalAvatarFile(localPhotoRaw, context)
+            val localHash = photoBytes?.let(::sha256Hex).orEmpty()
+            val needsUpload = NexaPrefs.activeAvatarId.isBlank() ||
+                (localHash.isNotBlank() && localHash != NexaPrefs.activeAvatarSha256)
+            if (needsUpload && photoBytes != null) {
+                val temp = File.createTempFile("nexa_av_sync_", ".bin", context.cacheDir)
+                val avRes = try {
+                    temp.writeBytes(photoBytes)
+                    uploadAvatarFileChunked(context, temp)
+                } finally {
+                    runCatching { temp.delete() }
+                }
+                if (avRes.isSuccess) {
+                    NexaPrefs.activeAvatarLocalHash = NexaPrefs.activeAvatarSha256
+                    catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
+                } else {
+                    catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.FAILED
+                    failures += "avatar"
+                }
+            } else if (NexaPrefs.activeAvatarId.isNotBlank()) {
+                catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
+            } else {
+                catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.LOCAL_ONLY
+            }
+        } else {
+            catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
         }
 
-        // Encrypt & sync private memories + API key ONLY when recovery passphrase is unlocked
+        // 5. Client-side encrypted memories (up to 200 Room facts + memoryText) & API keys
+        val roomFacts = runCatching {
+            MemoryRoomDatabase.get(context).memoryDao().recentDocuments(200).filter { it.kind == "fact" }
+        }.getOrDefault(emptyList())
+        val hasLocalMemories = NexaPrefs.memoryText.isNotBlank() || roomFacts.isNotEmpty()
+        val hasLocalApiKey = NexaPrefs.geminiKey.isNotBlank()
+
         val pass = (passphraseOverride ?: activePassphrase).takeIf { it.length >= 6 }
         var memSyncedNote = ""
         if (pass != null && NexaPrefs.recoverySaltB64.isNotBlank()) {
@@ -339,8 +630,7 @@ object NexaCloudAccountSync {
                         .put("revision", latestVersion + 1)
                 )
             }
-            val facts = runCatching { MemoryRoomDatabase.get(context).memoryDao().recentDocuments(50).filter { it.kind == "fact" } }.getOrDefault(emptyList())
-            facts.forEach { doc ->
+            roomFacts.forEach { doc ->
                 val env = NexaCloudCrypto.encrypt(key, JSONObject().put("title", doc.title).put("body", doc.body).toString())
                 memItems.put(
                     JSONObject()
@@ -355,12 +645,16 @@ object NexaCloudAccountSync {
                 val (mc, mResp) = apiJson("POST", "/api/v1/account/memories/sync", JSONObject().put("items", memItems), token)
                 if (mc in 200..299 && mResp?.optBoolean("ok") == true) {
                     latestVersion = mResp.optInt("syncVersion", latestVersion)
+                    catStatus[SyncCategory.MEMORIES] = CategoryStatus.SYNCED
                     memSyncedNote = " + ${memItems.length()} encrypted memory item(s)"
                 } else {
+                    catStatus[SyncCategory.MEMORIES] = CategoryStatus.FAILED
                     failures += "memories (HTTP $mc)"
                 }
+            } else {
+                catStatus[SyncCategory.MEMORIES] = CategoryStatus.SYNCED
             }
-            if (NexaPrefs.geminiKey.isNotBlank()) {
+            if (hasLocalApiKey) {
                 val env = NexaCloudCrypto.encrypt(key, NexaPrefs.geminiKey)
                 val body = JSONObject()
                     .put("provider", "gemini")
@@ -370,26 +664,68 @@ object NexaCloudAccountSync {
                     .put("ivB64", env.ivB64)
                     .put("selectedModel", NexaPrefs.remoteLiveModel)
                 val (kc, kResp) = apiJson("PUT", "/api/v1/account/api-keys", body, token)
-                if (kc !in 200..299 || kResp?.optBoolean("ok") != true) {
+                if (kc in 200..299 && kResp?.optBoolean("ok") == true) {
+                    catStatus[SyncCategory.API_KEYS] = CategoryStatus.SYNCED
+                } else {
+                    catStatus[SyncCategory.API_KEYS] = CategoryStatus.FAILED
                     failures += "api-keys (HTTP $kc)"
                 }
+            } else {
+                catStatus[SyncCategory.API_KEYS] = CategoryStatus.SYNCED
             }
         } else {
-            memSyncedNote = " (memories/API keys stay in encrypted local vault until recovery passphrase is unlocked)"
+            if (hasLocalMemories) {
+                catStatus[SyncCategory.MEMORIES] = CategoryStatus.LOCKED
+                lockedWarning = true
+            } else {
+                catStatus[SyncCategory.MEMORIES] = CategoryStatus.SYNCED
+            }
+            if (hasLocalApiKey) {
+                catStatus[SyncCategory.API_KEYS] = CategoryStatus.LOCKED
+                lockedWarning = true
+            } else {
+                catStatus[SyncCategory.API_KEYS] = CategoryStatus.SYNCED
+            }
         }
 
         NexaPrefs.cloudSyncVersion = latestVersion
         NexaPrefs.cloudSyncEnabled = true
-        if (failures.isNotEmpty()) {
-            NexaPrefs.cloudSyncStatus = "Sync partial"
-            NexaAccountVault.saveAccountSnapshot(user.uid, context)
-            return@withLock SyncResult.Error("Partial sync — failed: ${failures.joinToString(", ")}. Local vault preserved.")
+
+        val finalStatus = when {
+            failures.isNotEmpty() -> "Partially saved"
+            lockedWarning -> "Recovery passphrase required"
+            else -> "Saved in Cloudflare"
         }
-        NexaPrefs.cloudPendingChanges = 0
-        NexaPrefs.cloudSyncStatus = "Saved in Cloudflare"
+        if (failures.isEmpty() && !lockedWarning) {
+            NexaPrefs.cloudPendingChanges = 0
+            saveDirtyCategories(emptySet())
+            NexaPrefs.lastCloudSyncAt = now
+        }
+        NexaPrefs.cloudSyncStatus = finalStatus
+        saveManifest(catStatus, latestVersion, if (failures.isEmpty()) now else NexaPrefs.lastCloudSyncAt, NexaPrefs.cloudLastRestoreAt)
         NexaAccountVault.saveAccountSnapshot(user.uid, context)
+        _uiState.value = _uiState.value.copy(
+            isSyncing = false,
+            overallStatus = finalStatus,
+            syncVersion = latestVersion,
+            pendingChanges = NexaPrefs.cloudPendingChanges,
+            lastUploadedAtMs = NexaPrefs.lastCloudSyncAt,
+            missingPassphraseWarning = lockedWarning,
+            lastError = if (failures.isNotEmpty()) "Failed: ${failures.joinToString(", ")}" else "",
+            categories = catStatus
+        )
+
+        if (failures.isNotEmpty()) {
+            return@withLock SyncResult.Error("Partially saved — failed: ${failures.joinToString(", ")}. Local vault preserved.")
+        }
+        if (lockedWarning) {
+            return@withLock SyncResult.Success(
+                "Profile, photo, plugins, reminders & workspace saved to Cloudflare D1. Set/unlock your recovery passphrase to back up private memories & API keys.",
+                now
+            )
+        }
         NexaAuthManager.notifySyncSuccess(now, "Saved in Cloudflare at ${NexaAuthManager.formatSyncTime(now)}")
-        SyncResult.Success("Synced profile, prefs, plugins, workspace & reminders to Cloudflare D1$memSyncedNote.", now)
+        SyncResult.Success("All categories saved in Cloudflare D1$memSyncedNote.", now)
     }
 
     suspend fun restoreFromCloud(
@@ -399,10 +735,17 @@ object NexaCloudAccountSync {
     ): SyncResult = syncMutex.withLock {
         val uid = NexaAuthManager.currentUser(context)?.uid.orEmpty()
         if (!NexaAuthManager.isFirebaseConfigured(context) || uid.isBlank()) {
+            _uiState.value = _uiState.value.copy(isRestoring = false)
             return@withLock SyncResult.OfflineOrDisabled("Sign in to restore your Cloudflare account data.")
         }
-        // Safe account switch: ALWAYS snapshot previous UID before clearing working state,
-        // and immediately restore new UID's local encrypted vault so A -> B -> A never loses data!
+
+        _uiState.value = _uiState.value.copy(
+            isRestoring = true,
+            overallStatus = "Restoring your account securely…",
+            lastError = ""
+        )
+
+        // Safe account switch: ALWAYS snapshot previous UID before clearing working state.
         val prevUid = NexaPrefs.lastAuthenticatedUid
         if (prevUid != uid) {
             NexaAccountVault.switchActiveAccount(prevUid, uid, context)
@@ -410,32 +753,56 @@ object NexaCloudAccountSync {
             NexaAccountVault.restoreAccountSnapshot(uid, context)
         }
 
-        val token = getFreshToken() ?: return@withLock SyncResult.Error("Firebase ID token unavailable; local vault kept.")
+        val token = getFreshToken() ?: run {
+            NexaPrefs.cloudSyncStatus = "Restore pending"
+            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Restore pending", lastError = "Firebase ID token unavailable.")
+            return@withLock SyncResult.Error("Firebase ID token unavailable; local vault kept.")
+        }
+
+        val catStatus = mutableMapOf<SyncCategory, CategoryStatus>()
         val (code, resp) = apiJson("GET", "/api/v1/account/profile", null, token)
         if (code !in 200..299 || resp?.optBoolean("ok") != true) {
-            NexaPrefs.cloudSyncStatus = if (code == 404) "Local vault only" else "Sync pending"
+            NexaPrefs.cloudSyncStatus = "Restore pending"
+            _uiState.value = _uiState.value.copy(
+                isRestoring = false,
+                overallStatus = "Restore pending",
+                lastError = "HTTP $code while loading Cloudflare profile."
+            )
             return@withLock SyncResult.Error("Could not fetch Cloudflare profile (HTTP $code). Local encrypted vault preserved.")
         }
-        val profile = resp.optJSONObject("profile") ?: return@withLock SyncResult.OfflineOrDisabled("No Cloudflare profile found yet; local vault preserved.")
+        val profile = resp.optJSONObject("profile") ?: run {
+            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Local only")
+            return@withLock SyncResult.OfflineOrDisabled("No Cloudflare profile found yet; local vault preserved.")
+        }
         if (profile.optString("uid") != uid) {
+            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Sync failed", lastError = "Account ownership mismatch rejected.")
             return@withLock SyncResult.Error("Account ownership mismatch rejected.")
         }
 
         // Empty-response protection: never overwrite valid local data with blank defaults!
         profile.optString("firstName").takeIf { it.isNotBlank() }?.let { NexaPrefs.firstName = it }
         profile.optString("lastName").takeIf { it.isNotBlank() }?.let { NexaPrefs.lastName = it }
+        val rebuiltName = listOf(NexaPrefs.firstName, NexaPrefs.lastName).filter { it.isNotBlank() }.joinToString(" ")
+            .ifBlank { profile.optString("displayName") }
+        if (rebuiltName.isNotBlank()) NexaPrefs.userName = rebuiltName
         profile.optString("language").takeIf { it in NexaPrefs.SUPPORTED_LANGUAGES }?.let { NexaPrefs.language = it }
         profile.optString("voiceGender").takeIf { it.isNotBlank() }?.let { NexaPrefs.voiceGender = if (it == "male") "male" else "female" }
         profile.optString("voicePreset").takeIf { it.isNotBlank() }?.let { NexaPrefs.voicePreset = it }
         NexaPrefs.cloudSyncVersion = profile.optInt("syncVersion", 1)
+        catStatus[SyncCategory.PROFILE] = CategoryStatus.RESTORED
 
         profile.optJSONObject("preferences")?.let { prefs ->
             prefs.optString("themeId").takeIf { it.isNotBlank() }?.let { NexaPrefs.themeId = it }
+            if (prefs.has("orbColor")) NexaPrefs.orbColor = prefs.optLong("orbColor", NexaPrefs.orbColor)
+            if (prefs.has("orbSecondaryColor")) NexaPrefs.orbSecondaryColor = prefs.optLong("orbSecondaryColor", NexaPrefs.orbSecondaryColor)
             if (prefs.has("autoCycle")) NexaPrefs.orbAutoCycle = prefs.optBoolean("autoCycle")
+            if (prefs.has("bubbleAutoCloseMinutes")) NexaPrefs.bubbleAutoCloseMinutes = prefs.optInt("bubbleAutoCloseMinutes", 0)
             if (prefs.has("silenceTimeoutMs")) NexaPrefs.silenceTimeoutMs = prefs.optLong("silenceTimeoutMs", 3500L)
             if (prefs.has("headsetAutoRoute")) NexaPrefs.headsetAutoRoute = prefs.optBoolean("headsetAutoRoute", true)
             if (prefs.has("offlineSpeechOnly")) NexaPrefs.offlineSpeechOnly = prefs.optBoolean("offlineSpeechOnly", false)
             if (prefs.has("speakRemindersAloud")) NexaPrefs.speakRemindersAloud = prefs.optBoolean("speakRemindersAloud", true)
+            if (prefs.has("continuousLearningEnabled")) NexaPrefs.continuousLearningEnabled = prefs.optBoolean("continuousLearningEnabled", true)
+            if (prefs.has("silentTypeMode")) NexaPrefs.silentTypeMode = prefs.optBoolean("silentTypeMode", false)
             prefs.optJSONArray("enabledLanguages")?.let { arr ->
                 val set = buildSet {
                     for (i in 0 until arr.length()) {
@@ -447,10 +814,26 @@ object NexaCloudAccountSync {
             }
         }
         profile.optJSONObject("automationSettings")?.let { auto ->
+            if (auto.has("heyNexaEnabled")) NexaPrefs.heyNexa = auto.optBoolean("heyNexaEnabled", false)
             if (auto.has("wakeSensitivity")) NexaPrefs.wakeSensitivity = if (auto.optString("wakeSensitivity") == "high") "high" else "normal"
+            if (auto.has("bubbleEnabled")) NexaPrefs.bubbleOnHey = auto.optBoolean("bubbleEnabled", true)
             if (auto.has("showHeard")) NexaPrefs.showWhatNexaHeard = auto.optBoolean("showHeard", true)
             if (auto.has("notificationReading")) NexaPrefs.notificationReading = auto.optBoolean("notificationReading", false)
+            if (auto.has("callAssistant")) NexaPrefs.callAssistant = auto.optBoolean("callAssistant", false)
+            if (auto.has("screenReading")) NexaPrefs.screenReading = auto.optBoolean("screenReading", false)
+            if (auto.has("screenControl")) NexaPrefs.screenControl = auto.optBoolean("screenControl", false)
+            if (auto.has("visionHistoryConsent")) NexaPrefs.visionHistoryConsent = auto.optBoolean("visionHistoryConsent", false)
         }
+        profile.optJSONObject("localBrainMeta")?.let { brain ->
+            if (brain.has("localModelEnabled")) NexaPrefs.localModelEnabled = brain.optBoolean("localModelEnabled", false)
+            if (brain.has("ollamaEnabled")) NexaPrefs.ollamaEnabled = brain.optBoolean("ollamaEnabled", false)
+            brain.optString("ollamaBaseUrl").takeIf { it.isNotBlank() }?.let { NexaPrefs.ollamaBaseUrl = it }
+            brain.optString("ollamaModel").takeIf { it.isNotBlank() }?.let { NexaPrefs.ollamaModel = it }
+            brain.optString("remoteConfigUrl").takeIf { it.isNotBlank() }?.let { NexaPrefs.remoteConfigUrl = it }
+            brain.optString("remoteLiveModel").takeIf { it.isNotBlank() }?.let { NexaPrefs.remoteLiveModel = it }
+        }
+        catStatus[SyncCategory.ASSISTANT_PREFS] = CategoryStatus.RESTORED
+
         profile.optJSONObject("recovery")?.let { rec ->
             if (rec.optBoolean("configured")) {
                 NexaPrefs.recoverySaltB64 = rec.optString("salt")
@@ -459,79 +842,132 @@ object NexaCloudAccountSync {
             }
         }
 
-        // Restore avatar from chunked D1 BLOB storage
-        profile.optJSONObject("avatar")?.let { av ->
-            val avId = av.optString("id")
-            if (avId.isNotBlank() && (NexaPrefs.profilePhotoUri.isBlank() || !File(NexaPrefs.profilePhotoUri).exists() || NexaPrefs.activeAvatarId != avId)) {
-                downloadActiveAvatar(context, token, avId)
+        val failures = mutableListOf<String>()
+
+        // Restore avatar from chunked D1 BLOB storage (ALWAYS writes file:// URI so ProfileScreen renders it!)
+        val avatarMeta = profile.optJSONObject("avatar")
+        if (avatarMeta != null) {
+            val avId = avatarMeta.optString("id")
+            val avSha = avatarMeta.optString("sha256")
+            val existingLocalBytes = readLocalAvatarFile(NexaPrefs.profilePhotoUri, context)
+            val alreadyMatches = avId.isNotBlank() &&
+                NexaPrefs.activeAvatarId == avId &&
+                existingLocalBytes != null &&
+                (avSha.isBlank() || sha256Hex(existingLocalBytes) == avSha)
+            if (avId.isNotBlank() && !alreadyMatches) {
+                val ok = downloadActiveAvatar(context, token, avId)
+                catStatus[SyncCategory.PROFILE_PHOTO] = if (ok) CategoryStatus.RESTORED else {
+                    failures += "avatar"; CategoryStatus.FAILED
+                }
+            } else {
+                catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.RESTORED
             }
+        } else {
+            catStatus[SyncCategory.PROFILE_PHOTO] = if (NexaPrefs.profilePhotoUri.isNotBlank()) CategoryStatus.LOCAL_ONLY else CategoryStatus.RESTORED
         }
 
-        // Restore plugin states
-        val (_, plResp) = apiJson("GET", "/api/v1/account/plugins", null, token)
-        plResp?.optJSONArray("plugins")?.let { arr ->
-            val existing = NexaPluginStateStore.loadAll().toMutableMap()
-            for (i in 0 until arr.length()) {
-                val p = arr.optJSONObject(i) ?: continue
-                val id = p.optString("pluginId")
-                if (id.isBlank()) continue
-                val prev = existing[id]
-                existing[id] = ai.nexa.personal.plugins.NexaPluginRuntimeState(
-                    pluginId = id,
-                    enabled = p.optBoolean("enabled", false),
-                    lastStatus = runCatching { NexaPluginStatus.valueOf(p.optString("lastStatus", "ADD")) }.getOrDefault(NexaPluginStatus.ADD),
-                    lastResultSummary = p.optString("lastResultSummary", prev?.lastResultSummary.orEmpty()),
-                    lastExecutedAtMs = p.optLong("lastExecutedAt", prev?.lastExecutedAtMs ?: 0L)
-                )
+        // Restore plugin states (56 plugins)
+        val (plCode, plResp) = apiJson("GET", "/api/v1/account/plugins", null, token)
+        if (plCode in 200..299 && plResp != null) {
+            plResp.optJSONArray("plugins")?.takeIf { it.length() > 0 }?.let { arr ->
+                val existing = NexaPluginStateStore.loadAll().toMutableMap()
+                for (i in 0 until arr.length()) {
+                    val p = arr.optJSONObject(i) ?: continue
+                    val id = p.optString("pluginId")
+                    if (id.isBlank()) continue
+                    val prev = existing[id]
+                    existing[id] = ai.nexa.personal.plugins.NexaPluginRuntimeState(
+                        pluginId = id,
+                        enabled = p.optBoolean("enabled", false),
+                        lastStatus = runCatching { NexaPluginStatus.valueOf(p.optString("lastStatus", "ADD")) }.getOrDefault(NexaPluginStatus.ADD),
+                        lastResultSummary = p.optString("lastResultSummary", prev?.lastResultSummary.orEmpty()),
+                        lastExecutedAtMs = p.optLong("lastExecutedAt", prev?.lastExecutedAtMs ?: 0L)
+                    )
+                }
+                NexaPluginStateStore.saveAll(existing)
             }
-            NexaPluginStateStore.saveAll(existing)
+            catStatus[SyncCategory.PLUGINS] = CategoryStatus.RESTORED
+        } else {
+            catStatus[SyncCategory.PLUGINS] = CategoryStatus.FAILED
+            failures += "plugins (HTTP $plCode)"
         }
 
-        // Restore reminders (never wipe local reminders on empty server response!)
-        val (_, remResp) = apiJson("GET", "/api/v1/account/reminders", null, token)
-        remResp?.optJSONArray("reminders")?.takeIf { it.length() > 0 }?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val r = arr.optJSONObject(i)?.optJSONObject("payload") ?: continue
-                NexaScheduledItem.fromJson(r)?.let { item ->
-                    NexaAlarmStore.upsert(item)
-                    if (item.enabled && item.triggerAtMillis > System.currentTimeMillis()) {
-                        NexaAlarmEngine.schedule(context, item)
+        // Restore reminders (deduplicated; never wipe local on empty server response!)
+        val (rmCode, remResp) = apiJson("GET", "/api/v1/account/reminders", null, token)
+        if (rmCode in 200..299 && remResp != null) {
+            remResp.optJSONArray("reminders")?.takeIf { it.length() > 0 }?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val r = arr.optJSONObject(i)?.optJSONObject("payload") ?: continue
+                    NexaScheduledItem.fromJson(r)?.let { item ->
+                        NexaAlarmStore.upsert(item)
+                        if (item.enabled && item.triggerAtMillis > System.currentTimeMillis()) {
+                            runCatching { NexaAlarmEngine.schedule(context, item) }
+                        }
                     }
                 }
             }
+            catStatus[SyncCategory.REMINDERS] = CategoryStatus.RESTORED
+        } else {
+            catStatus[SyncCategory.REMINDERS] = CategoryStatus.FAILED
+            failures += "reminders (HTTP $rmCode)"
         }
 
-        // Restore workspace collections (todos, notes, expenses, shopping, learning, automation rules)
-        val (_, wsResp) = apiJson("GET", "/api/v1/account/workspace", null, token)
-        wsResp?.optJSONArray("items")?.takeIf { it.length() > 0 }?.let { arr ->
-            val todos = JSONArray()
-            val notes = JSONArray()
-            val expenses = JSONArray()
-            val shopping = JSONArray()
-            val learning = JSONArray()
-            val rules = mutableListOf<String>()
-            for (i in 0 until arr.length()) {
-                val entry = arr.optJSONObject(i) ?: continue
-                if (!entry.isNull("deletedAt") && entry.optLong("deletedAt", 0L) > 0L) continue
-                val payload = entry.optJSONObject("payload") ?: continue
-                when (entry.optString("collection")) {
-                    "todo" -> todos.put(payload)
-                    "note" -> notes.put(payload)
-                    "expense" -> expenses.put(payload)
-                    "shopping" -> shopping.put(payload)
-                    "learning" -> learning.put(payload)
-                    "automation_rule" -> payload.optString("encoded").takeIf { it.isNotBlank() }?.let { rules += it }
+        // Restore workspace collections (todos, notes, expenses, shopping, learning, automation rules, plugin_config)
+        val (wsCode, wsResp) = apiJson("GET", "/api/v1/account/workspace", null, token)
+        if (wsCode in 200..299 && wsResp != null) {
+            wsResp.optJSONArray("items")?.takeIf { it.length() > 0 }?.let { arr ->
+                val todos = JSONArray()
+                val notes = JSONArray()
+                val expenses = JSONArray()
+                val shopping = JSONArray()
+                val learning = JSONArray()
+                val rules = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val entry = arr.optJSONObject(i) ?: continue
+                    if (!entry.isNull("deletedAt") && entry.optLong("deletedAt", 0L) > 0L) continue
+                    val payload = entry.optJSONObject("payload") ?: continue
+                    when (entry.optString("collection")) {
+                        "todo" -> todos.put(payload)
+                        "note" -> notes.put(payload)
+                        "expense" -> expenses.put(payload)
+                        "shopping" -> shopping.put(payload)
+                        "learning" -> learning.put(payload)
+                        "automation_rule" -> payload.optString("encoded").takeIf { it.isNotBlank() }?.let { rules += it }
+                        "plugin_config" -> when (entry.optString("itemId")) {
+                            "automation_workflows" -> payload.optString("raw").takeIf { it.isNotBlank() }?.let { NexaPrefs.automationWorkflowsJson = it }
+                            "notification_category_prefs" -> payload.optString("raw").takeIf { it.isNotBlank() }?.let { NexaPrefs.notificationCategoryPrefsJson = it }
+                            "legacy_reminders" -> payload.optJSONArray("items")?.takeIf { it.length() > 0 }?.let { a ->
+                                NexaPrefs.reminderList = buildList { for (j in 0 until a.length()) add(a.optString(j)) }.filter { it.isNotBlank() }
+                            }
+                            "legacy_reminder_schedules" -> payload.optJSONArray("items")?.takeIf { it.length() > 0 }?.let { a ->
+                                NexaPrefs.reminderSchedules = buildList { for (j in 0 until a.length()) add(a.optString(j)) }.filter { it.isNotBlank() }
+                            }
+                            "routines" -> payload.optJSONArray("items")?.takeIf { it.length() > 0 }?.let { a ->
+                                NexaPrefs.routineList = buildList { for (j in 0 until a.length()) add(a.optString(j)) }.filter { it.isNotBlank() }
+                            }
+                        }
+                    }
                 }
+                if (todos.length() > 0) NexaPrefs.localTodosJson = todos.toString()
+                if (notes.length() > 0) NexaPrefs.localNotesJson = notes.toString()
+                if (expenses.length() > 0) NexaPrefs.localExpensesJson = expenses.toString()
+                if (shopping.length() > 0) NexaPrefs.localShoppingJson = shopping.toString()
+                if (learning.length() > 0) NexaPrefs.learningHistoryJson = learning.toString()
+                if (rules.isNotEmpty()) NexaPrefs.smartRuleList = rules.distinct().takeLast(60)
             }
-            if (todos.length() > 0) NexaPrefs.localTodosJson = todos.toString()
-            if (notes.length() > 0) NexaPrefs.localNotesJson = notes.toString()
-            if (expenses.length() > 0) NexaPrefs.localExpensesJson = expenses.toString()
-            if (shopping.length() > 0) NexaPrefs.localShoppingJson = shopping.toString()
-            if (learning.length() > 0) NexaPrefs.learningHistoryJson = learning.toString()
-            if (rules.isNotEmpty()) NexaPrefs.smartRuleList = rules.distinct().takeLast(30)
+            listOf(
+                SyncCategory.TODOS, SyncCategory.NOTES, SyncCategory.EXPENSES,
+                SyncCategory.SHOPPING, SyncCategory.LEARNING, SyncCategory.AUTOMATION_RULES
+            ).forEach { catStatus[it] = CategoryStatus.RESTORED }
+        } else {
+            listOf(
+                SyncCategory.TODOS, SyncCategory.NOTES, SyncCategory.EXPENSES,
+                SyncCategory.SHOPPING, SyncCategory.LEARNING, SyncCategory.AUTOMATION_RULES
+            ).forEach { catStatus[it] = CategoryStatus.FAILED }
+            failures += "workspace (HTTP $wsCode)"
         }
 
-        // Restore encrypted API key masked metadata + decrypt memories/keys if passphrase is unlocked
+        // Restore encrypted API key masked metadata + decrypt memories/keys ONLY if passphrase is verified
         val (_, keyResp) = apiJson("GET", "/api/v1/account/api-keys", null, token)
         val keysArr = keyResp?.optJSONArray("keys") ?: JSONArray()
         val metaArr = JSONArray()
@@ -550,70 +986,99 @@ object NexaCloudAccountSync {
         if (metaArr.length() > 0) NexaPrefs.cloudApiKeysMetaJson = metaArr.toString()
 
         val pass = (passphraseOverride ?: activePassphrase).takeIf { it.length >= 6 }
+        val recoveryConfigured = NexaPrefs.recoverySaltB64.isNotBlank() && NexaPrefs.recoveryVerifierB64.isNotBlank()
         var decryptedNote = ""
-        if (pass != null && NexaPrefs.recoverySaltB64.isNotBlank() && NexaPrefs.recoveryVerifierB64.isNotBlank()) {
+        var needsPassphrase = false
+
+        if (pass != null && recoveryConfigured) {
             val bundle = RecoveryBundle(NexaPrefs.recoverySaltB64, NexaPrefs.recoveryVerifierB64, NexaPrefs.recoveryIvB64, NexaCloudCrypto.DEFAULT_ITERATIONS)
             if (NexaCloudCrypto.verifyRecoveryPassphrase(pass, bundle)) {
                 val key = NexaCloudCrypto.deriveKey(pass, NexaPrefs.recoverySaltB64)
-                val (_, mResp) = apiJson("GET", "/api/v1/account/memories", null, token)
-                val roomMem = RoomBackedNexaMemory(context)
-                mResp?.optJSONArray("memories")?.let { arr ->
+                val (mc, mResp) = apiJson("GET", "/api/v1/account/memories?limit=200", null, token)
+                if (mc in 200..299 && mResp != null) {
+                    val roomMem = RoomBackedNexaMemory(context)
                     var count = 0
-                    for (i in 0 until arr.length()) {
-                        val m = arr.optJSONObject(i) ?: continue
-                        val plain = runCatching {
-                            NexaCloudCrypto.decrypt(key, EncryptedEnvelope(m.optString("ciphertextB64"), m.optString("ivB64")))
-                        }.getOrNull() ?: continue
-                        if (m.optString("sourceKey") == "memory:text") {
-                            NexaPrefs.memoryText = plain
-                        } else if (m.optString("kind") == "fact") {
-                            runCatching {
-                                val obj = JSONObject(plain)
-                                roomMem.rememberFact(obj.optString("title"), obj.optString("body"))
+                    mResp.optJSONArray("memories")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            val m = arr.optJSONObject(i) ?: continue
+                            val plain = runCatching {
+                                NexaCloudCrypto.decrypt(key, EncryptedEnvelope(m.optString("ciphertextB64"), m.optString("ivB64")))
+                            }.getOrNull() ?: continue
+                            if (m.optString("sourceKey") == "memory:text") {
+                                NexaPrefs.memoryText = plain
+                            } else if (m.optString("kind") == "fact") {
+                                runCatching {
+                                    val obj = JSONObject(plain)
+                                    roomMem.rememberFact(obj.optString("title"), obj.optString("body"))
+                                }
                             }
+                            count++
                         }
-                        count++
                     }
                     decryptedNote = " + $count decrypted memory item(s)"
+                    catStatus[SyncCategory.MEMORIES] = CategoryStatus.RESTORED
+                } else {
+                    catStatus[SyncCategory.MEMORIES] = CategoryStatus.FAILED
+                    failures += "memories (HTTP $mc)"
                 }
+                var keysRestored = 0
                 for (i in 0 until keysArr.length()) {
                     val k = keysArr.optJSONObject(i) ?: continue
                     if (k.optString("provider") == "gemini") {
                         runCatching {
                             NexaCloudCrypto.decrypt(key, EncryptedEnvelope(k.optString("ciphertextB64"), k.optString("ivB64")))
-                        }.getOrNull()?.let { plainKey -> NexaPrefs.geminiKey = plainKey }
+                        }.getOrNull()?.let { plainKey ->
+                            NexaPrefs.geminiKey = plainKey
+                            keysRestored++
+                        }
                     }
                 }
+                catStatus[SyncCategory.API_KEYS] = CategoryStatus.RESTORED
+                if (keysRestored > 0) decryptedNote += " + API key restored"
                 activePassphrase = pass
             } else {
-                decryptedNote = " (wrong recovery passphrase: encrypted memories/keys kept locked)"
+                catStatus[SyncCategory.MEMORIES] = CategoryStatus.LOCKED
+                catStatus[SyncCategory.API_KEYS] = CategoryStatus.LOCKED
+                needsPassphrase = true
+                decryptedNote = " (wrong recovery passphrase: ciphertext preserved)"
             }
-        } else if (NexaPrefs.recoveryVerifierB64.isNotBlank()) {
-            decryptedNote = " (enter recovery passphrase to restore encrypted memories/API keys)"
+        } else if (recoveryConfigured || keysArr.length() > 0) {
+            catStatus[SyncCategory.MEMORIES] = CategoryStatus.LOCKED
+            catStatus[SyncCategory.API_KEYS] = CategoryStatus.LOCKED
+            needsPassphrase = true
+            decryptedNote = " (enter recovery passphrase to decrypt memories & API keys)"
+        } else {
+            catStatus[SyncCategory.MEMORIES] = CategoryStatus.RESTORED
+            catStatus[SyncCategory.API_KEYS] = CategoryStatus.RESTORED
         }
 
         val now = System.currentTimeMillis()
         NexaPrefs.cloudSyncEnabled = true
-        NexaPrefs.cloudSyncStatus = "Restored successfully"
-        NexaAccountVault.saveAccountSnapshot(uid, context)
-        NexaAuthManager.notifySyncSuccess(now, "Restored from Cloudflare at ${NexaAuthManager.formatSyncTime(now)}")
-        SyncResult.Success("Restored profile, avatar, plugins, workspace & reminders from Cloudflare D1$decryptedNote.", now)
-    }
-
-    /** Copies a content:// or file:// image into a bounded temp file and uploads it as chunked D1 BLOBs. */
-    suspend fun uploadAvatarUriChunked(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
-        val temp = File.createTempFile("nexa_avatar_upload_", ".bin", context.cacheDir)
-        try {
-            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
-            } ?: return@withContext Result.failure(IllegalArgumentException("Could not read selected avatar URI."))
-            if (copied <= 0L) return@withContext Result.failure(IllegalArgumentException("Selected avatar is empty."))
-            uploadAvatarFileChunked(context, temp)
-        } catch (t: Throwable) {
-            Result.failure(t)
-        } finally {
-            runCatching { temp.delete() }
+        NexaPrefs.cloudLastRestoreAt = now
+        NexaPrefs.cloudLastRestoredUid = uid
+        val finalStatus = when {
+            failures.isNotEmpty() -> "Partially saved"
+            needsPassphrase -> "Recovery passphrase required"
+            else -> "Restored successfully"
         }
+        NexaPrefs.cloudSyncStatus = finalStatus
+        saveManifest(catStatus, NexaPrefs.cloudSyncVersion, NexaPrefs.lastCloudSyncAt, now)
+        NexaAccountVault.saveAccountSnapshot(uid, context)
+        val nextRev = _uiState.value.restoreRevision + 1
+        _uiState.value = _uiState.value.copy(
+            isRestoring = false,
+            overallStatus = finalStatus,
+            syncVersion = NexaPrefs.cloudSyncVersion,
+            pendingChanges = NexaPrefs.cloudPendingChanges,
+            lastUploadedAtMs = NexaPrefs.lastCloudSyncAt,
+            lastRestoredAtMs = now,
+            missingPassphraseWarning = needsPassphrase,
+            restoreRevision = nextRev,
+            lastError = if (failures.isNotEmpty()) "Failed: ${failures.joinToString(", ")}" else "",
+            categories = catStatus
+        )
+        NexaAuthManager.notifySyncSuccess(now, "$finalStatus at ${NexaAuthManager.formatSyncTime(now)}")
+        SyncResult.Success("Restored profile, photo, plugins, reminders & workspace from Cloudflare D1$decryptedNote.", now)
     }
 
     /** Uploads an image (max 5 MiB) as 512 KiB binary chunks to Cloudflare D1 with SHA-256 verification. */
@@ -623,7 +1088,6 @@ object NexaCloudAccountSync {
         var bytes = file.readBytes()
         var mime = detectMime(bytes)
         if (bytes.size > MAX_AVATAR_BYTES || mime == null) {
-            // Attempt safe resize + JPEG re-encode for oversized photos before rejecting.
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 ?: return@withContext Result.failure(IllegalArgumentException("Unsupported image format (JPEG/PNG/WEBP only)."))
             val scale = minOf(1f, 1024f / maxOf(bmp.width, bmp.height).coerceAtLeast(1))
@@ -671,7 +1135,7 @@ object NexaCloudAccountSync {
         Result.success("Uploaded avatar (${bytes.size} bytes, SHA-256 verified) to Cloudflare D1.")
     }
 
-    private suspend fun downloadActiveAvatar(context: Context, token: String, avatarId: String) = withContext(Dispatchers.IO) {
+    private suspend fun downloadActiveAvatar(context: Context, token: String, avatarId: String): Boolean = withContext(Dispatchers.IO) {
         val req = Request.Builder()
             .url("${baseUrl()}/api/v1/account/avatar")
             .header("Authorization", "Bearer $token")
@@ -679,27 +1143,38 @@ object NexaCloudAccountSync {
             .build()
         runCatching {
             http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use
-                val bytes = resp.body?.bytes() ?: return@use
+                if (!resp.isSuccessful) return@use false
+                val bytes = resp.body?.bytes() ?: return@use false
                 val expectedSha = resp.header("X-Avatar-Sha256").orEmpty()
-                if (expectedSha.isNotBlank() && sha256Hex(bytes) != expectedSha) return@use
+                val actualSha = sha256Hex(bytes)
+                if (expectedSha.isNotBlank() && actualSha != expectedSha) return@use false
                 val dir = File(context.filesDir, "profile").apply { mkdirs() }
                 val target = File(dir, "avatar_cf_${System.currentTimeMillis()}.bin")
                 target.writeBytes(bytes)
-                NexaPrefs.profilePhotoUri = target.absolutePath
+                // Store valid file:// URI so Android ContentResolver always loads it!
+                NexaPrefs.profilePhotoUri = Uri.fromFile(target).toString()
                 NexaPrefs.activeAvatarId = avatarId
-                NexaPrefs.activeAvatarSha256 = expectedSha
+                NexaPrefs.activeAvatarSha256 = expectedSha.ifBlank { actualSha }
+                NexaPrefs.activeAvatarLocalHash = actualSha
+                true
             }
-        }
+        }.getOrDefault(false)
     }
 
     suspend fun deleteAvatar(context: Context): Result<Unit> {
         val (code, _) = apiJson("DELETE", "/api/v1/account/avatar")
-        if (code !in 200..299) return Result.failure(IllegalStateException("Delete avatar failed (HTTP $code)."))
+        if (code !in 200..299 && code != 404) return Result.failure(IllegalStateException("Delete avatar failed (HTTP $code)."))
         NexaPrefs.activeAvatarId = ""
         NexaPrefs.activeAvatarSha256 = ""
-        NexaPrefs.profilePhotoUri.takeIf { it.isNotBlank() }?.let { runCatching { File(it).delete() } }
+        NexaPrefs.activeAvatarLocalHash = ""
+        NexaPrefs.profilePhotoUri.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching {
+                val p = if (raw.startsWith("file://")) Uri.parse(raw).path else raw
+                if (!p.isNullOrBlank()) File(p).delete()
+            }
+        }
         NexaPrefs.profilePhotoUri = ""
+        refreshUiStateFromPrefs()
         return Result.success(Unit)
     }
 
@@ -722,6 +1197,7 @@ object NexaCloudAccountSync {
     suspend fun clearAccountLocalState(context: Context) {
         activePassphrase = ""
         NexaAccountVault.wipeActiveWorkingState(context, cancelAlarms = true)
+        _uiState.value = AccountSyncUiState()
     }
 
     private fun detectMime(bytes: ByteArray): String? {

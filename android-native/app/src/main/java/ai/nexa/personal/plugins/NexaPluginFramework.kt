@@ -701,6 +701,7 @@ object NexaPluginRunner {
                 } else {
                     arr.put(JSONObject().put("id", UUID.randomUUID().toString()).put("text", input.take(500)).put("ts", System.currentTimeMillis()))
                     NexaPrefs.localNotesJson = arr.toString()
+                    ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.NOTES)
                     NexaPluginResult(true, mapOf("count" to arr.length().toString()), message = "Saved note (${arr.length()} total).")
                 }
             }
@@ -711,6 +712,7 @@ object NexaPluginRunner {
                 } else {
                     arr.put(JSONObject().put("id", UUID.randomUUID().toString()).put("title", input.take(160)).put("done", false).put("ts", System.currentTimeMillis()))
                     NexaPrefs.localTodosJson = arr.toString()
+                    ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.TODOS)
                     NexaPluginResult(true, mapOf("count" to arr.length().toString()), message = "Added task: ${input.take(60)}.")
                 }
             }
@@ -729,6 +731,7 @@ object NexaPluginRunner {
                 val arr = runCatching { JSONArray(NexaPrefs.localExpensesJson.ifBlank { "[]" }) }.getOrDefault(JSONArray())
                 arr.put(JSONObject().put("id", UUID.randomUUID().toString()).put("amount", amount).put("category", category).put("note", note).put("ts", System.currentTimeMillis()))
                 NexaPrefs.localExpensesJson = arr.toString()
+                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.EXPENSES)
                 NexaPluginResult(true, mapOf("amount" to "$amount", "category" to category), message = "Logged expense ₹$amount ($category).")
             }
             "settings" -> {
@@ -896,6 +899,7 @@ object NexaPluginRunner {
                 val hist = runCatching { JSONArray(NexaPrefs.learningHistoryJson.ifBlank { "[]" }) }.getOrDefault(JSONArray())
                 hist.put(JSONObject().put("topic", title).put("ts", System.currentTimeMillis()))
                 NexaPrefs.learningHistoryJson = hist.toString()
+                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.LEARNING)
                 NexaPluginResult(true, mapOf("lesson" to title, "completedCount" to "${hist.length()}"), message = "Lesson: $title\n$body")
             }
             "study" -> {

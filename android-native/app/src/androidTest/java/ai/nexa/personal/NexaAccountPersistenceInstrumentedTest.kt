@@ -3,6 +3,7 @@ package ai.nexa.personal
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import ai.nexa.personal.auth.NexaAccountVault
+import ai.nexa.personal.auth.NexaCloudCrypto
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.memory.room.RoomBackedNexaMemory
 import ai.nexa.personal.plugins.NexaPluginStateStore
@@ -10,15 +11,19 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /**
- * Verifies the owner-reported Test A (Account A -> Sign out -> Account B isolated ->
- * Sign out -> Account A restores ALL saved data) directly against NexaPrefs, SQLCipher/Room,
- * plugin state store, workspace collections, and automation rules.
+ * Full-category Android 16 persistence regression suite:
+ * - Test A: Account A saves every category -> sign out -> Account B sees zero A data ->
+ *           Account B saves own data -> switch back to A restores ALL A data (zero loss).
+ * - Test E: Recovery passphrase encryption/decryption round-trip + wrong passphrase rejected
+ *           without corrupting ciphertext.
  */
 @RunWith(AndroidJUnit4::class)
 class NexaAccountPersistenceInstrumentedTest {
@@ -43,19 +48,33 @@ class NexaAccountPersistenceInstrumentedTest {
     }
 
     @Test
-    fun accountSwitchAtoBtoAPreservesAllAccountADataAndIsolatesB() = runBlocking {
+    fun accountSwitchAtoBtoAPreservesAllCategoriesAndIsolatesB() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val roomMem = RoomBackedNexaMemory(ctx)
 
-        // Ensure clean start
         NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
 
-        // 1. Account A saves profile, memory, Room fact, plugins, workspace items, automation rules
+        // Create a real local avatar file with file:// URI
+        val avDir = File(ctx.filesDir, "profile").apply { mkdirs() }
+        val avFile = File(avDir, "test_avatar_a.bin").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3, 4, 5, 6, 7, 8, 9)) }
+        val avUri = android.net.Uri.fromFile(avFile).toString()
+
+        // 1. Account A saves EVERY category
         NexaPrefs.lastAuthenticatedUid = uidA
         NexaPrefs.firstName = "Aarav"
         NexaPrefs.lastName = "Verma"
         NexaPrefs.userName = "Aarav Verma"
+        NexaPrefs.profilePhotoUri = avUri
+        NexaPrefs.activeAvatarId = "av-a-1"
+        NexaPrefs.activeAvatarSha256 = "abc123"
         NexaPrefs.language = "hi-IN"
+        NexaPrefs.voiceGender = "male"
+        NexaPrefs.voicePreset = "male_deep"
+        NexaPrefs.themeId = "aurora"
+        NexaPrefs.orbColor = 0xFF10B981L
+        NexaPrefs.ollamaBaseUrl = "http://127.0.0.1:11434"
+        NexaPrefs.ollamaModel = "qwen2.5:7b"
+        NexaPrefs.ollamaEnabled = true
         NexaPrefs.memoryText = "Account A secret memory: lives in Guwahati"
         roomMem.rememberFact("home_city", "Guwahati")
         NexaPluginStateStore.setEnabled("weather", true)
@@ -66,16 +85,26 @@ class NexaAccountPersistenceInstrumentedTest {
         NexaPrefs.localShoppingJson = """[{"item":"Assam Tea","qty":"1"}]"""
         NexaPrefs.learningHistoryJson = """[{"topic":"Jetpack Compose","score":95}]"""
         NexaPrefs.smartRuleList = listOf("Morning A|08:00|brief")
+        NexaPrefs.automationWorkflowsJson = """[{"id":"wf-a1","name":"Battery Saver"}]"""
+        NexaPrefs.reminderList = listOf("Legacy A Reminder")
+        NexaPrefs.routineList = listOf("Morning A|say hi")
+        NexaPrefs.notificationCategoryPrefsJson = """{"reminders":true}"""
 
         // 2. Account A signs out -> snapshot saved, active working state wiped
         NexaAccountVault.saveAccountSnapshot(uidA, ctx)
         NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
 
         assertEquals("", NexaPrefs.firstName)
+        assertEquals("", NexaPrefs.userName)
+        assertEquals("", NexaPrefs.profilePhotoUri)
         assertEquals("", NexaPrefs.memoryText)
+        assertEquals("", NexaPrefs.geminiKey)
         assertEquals("", NexaPrefs.localTodosJson)
         assertEquals("", NexaPrefs.localNotesJson)
+        assertEquals("", NexaPrefs.automationWorkflowsJson)
         assertEquals("", NexaPrefs.pluginStatesJson)
+        assertTrue(NexaPrefs.reminderList.isEmpty())
+        assertTrue(NexaPrefs.routineList.isEmpty())
         assertTrue(NexaPrefs.smartRuleList.isEmpty())
         assertTrue(roomMem.factsList().isEmpty())
 
@@ -98,10 +127,18 @@ class NexaAccountPersistenceInstrumentedTest {
         // 4. Switch from Account B back to Account A
         NexaAccountVault.switchActiveAccount(uidB, uidA, ctx)
 
-        // Verify ALL Account A data is restored intact
+        // Verify ALL Account A categories restored intact
         assertEquals("Aarav", NexaPrefs.firstName)
         assertEquals("Verma", NexaPrefs.lastName)
+        assertEquals("Aarav Verma", NexaPrefs.userName)
+        assertTrue(NexaPrefs.profilePhotoUri.startsWith("file://"))
+        assertEquals("av-a-1", NexaPrefs.activeAvatarId)
         assertEquals("hi-IN", NexaPrefs.language)
+        assertEquals("male_deep", NexaPrefs.voicePreset)
+        assertEquals("aurora", NexaPrefs.themeId)
+        assertEquals(0xFF10B981L, NexaPrefs.orbColor)
+        assertTrue(NexaPrefs.ollamaEnabled)
+        assertEquals("qwen2.5:7b", NexaPrefs.ollamaModel)
         assertEquals("Account A secret memory: lives in Guwahati", NexaPrefs.memoryText)
         assertTrue(NexaPluginStateStore.loadAll()["weather"]?.enabled == true)
         assertTrue(NexaPluginStateStore.loadAll()["calculator"]?.enabled == true)
@@ -112,6 +149,10 @@ class NexaAccountPersistenceInstrumentedTest {
         assertTrue(NexaPrefs.localExpensesJson.contains("500"))
         assertTrue(NexaPrefs.localShoppingJson.contains("Assam Tea"))
         assertTrue(NexaPrefs.learningHistoryJson.contains("Jetpack Compose"))
+        assertTrue(NexaPrefs.automationWorkflowsJson.contains("Battery Saver"))
+        assertEquals(listOf("Legacy A Reminder"), NexaPrefs.reminderList)
+        assertEquals(listOf("Morning A|say hi"), NexaPrefs.routineList)
+        assertEquals("""{"reminders":true}""", NexaPrefs.notificationCategoryPrefsJson)
         assertEquals(listOf("Morning A|08:00|brief"), NexaPrefs.smartRuleList)
         assertTrue(roomMem.factsList().any { it.first == "home_city" && it.second == "Guwahati" })
 
@@ -125,5 +166,31 @@ class NexaAccountPersistenceInstrumentedTest {
         assertFalse(NexaPrefs.localTodosJson.contains("Account A Task"))
         assertEquals(listOf("Evening B|20:00|summary"), NexaPrefs.smartRuleList)
         assertTrue(roomMem.factsList().any { it.first == "home_city" && it.second == "Mumbai" })
+
+        avFile.delete()
+    }
+
+    @Test
+    fun recoveryPassphraseEncryptsMemoryAndApiKeyAndRejectsWrongPassphrase() {
+        val bundle = NexaCloudCrypto.createRecoveryBundle("StrongPassphrase#115")
+        assertTrue(NexaCloudCrypto.verifyRecoveryPassphrase("StrongPassphrase#115", bundle))
+        assertFalse(NexaCloudCrypto.verifyRecoveryPassphrase("WrongPassphrase", bundle))
+
+        val key = NexaCloudCrypto.deriveKey("StrongPassphrase#115", bundle.saltB64)
+        val secretApiKey = "test-api-key-1234567890"
+        val secretMemory = "Private memory note survives clear data"
+        val envKey = NexaCloudCrypto.encrypt(key, secretApiKey)
+        val envMem = NexaCloudCrypto.encrypt(key, secretMemory)
+
+        assertNotEquals(secretApiKey, envKey.ciphertextB64)
+        assertNotEquals(secretMemory, envMem.ciphertextB64)
+
+        // Wrong passphrase must fail decryption cleanly without mutating ciphertext
+        val wrongKey = NexaCloudCrypto.deriveKey("WrongPassphrase", bundle.saltB64)
+        assertTrue(runCatching { NexaCloudCrypto.decrypt(wrongKey, envKey) }.isFailure)
+
+        // Right passphrase restores exact plaintext after simulated reinstall
+        assertEquals(secretApiKey, NexaCloudCrypto.decrypt(key, envKey))
+        assertEquals(secretMemory, NexaCloudCrypto.decrypt(key, envMem))
     }
 }

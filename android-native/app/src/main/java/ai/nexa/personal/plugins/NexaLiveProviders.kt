@@ -733,6 +733,7 @@ object NexaLiveProviders {
                 if (item.isBlank()) return NexaPluginResult(false, errorCode = "EMPTY_ITEM", message = "Use add:<item name>.")
                 arr.put(JSONObject().put("item", item.take(120)).put("done", false).put("ts", System.currentTimeMillis()))
                 NexaPrefs.localShoppingJson = arr.toString()
+                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.SHOPPING)
                 NexaPluginResult(true, mapOf("count" to "${arr.length()}", "item" to item), message = "Added '$item' to shopping list (${arr.length()} total).")
             }
             raw.startsWith("done:", ignoreCase = true) -> {
@@ -743,8 +744,10 @@ object NexaLiveProviders {
                     if (o.optString("item").lowercase(Locale.US).contains(q)) { o.put("done", true); updated++ }
                 }
                 NexaPrefs.localShoppingJson = arr.toString()
-                if (updated > 0) NexaPluginResult(true, mapOf("updated" to "$updated"), message = "Marked $updated shopping item(s) done.")
-                else NexaPluginResult(false, errorCode = "ITEM_NOT_FOUND", message = "No shopping item matched '$q'.")
+                if (updated > 0) {
+                    ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.SHOPPING)
+                    NexaPluginResult(true, mapOf("updated" to "$updated"), message = "Marked $updated shopping item(s) done.")
+                } else NexaPluginResult(false, errorCode = "ITEM_NOT_FOUND", message = "No shopping item matched '$q'.")
             }
             raw.startsWith("remove:", ignoreCase = true) -> {
                 val q = raw.substringAfter(":").trim().lowercase(Locale.US)
@@ -755,8 +758,10 @@ object NexaLiveProviders {
                     if (o.optString("item").lowercase(Locale.US).contains(q)) removed++ else kept.put(o)
                 }
                 NexaPrefs.localShoppingJson = kept.toString()
-                if (removed > 0) NexaPluginResult(true, mapOf("removed" to "$removed"), message = "Removed $removed item(s) from shopping list.")
-                else NexaPluginResult(false, errorCode = "ITEM_NOT_FOUND", message = "No shopping item matched '$q'.")
+                if (removed > 0) {
+                    ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.SHOPPING)
+                    NexaPluginResult(true, mapOf("removed" to "$removed"), message = "Removed $removed item(s) from shopping list.")
+                } else NexaPluginResult(false, errorCode = "ITEM_NOT_FOUND", message = "No shopping item matched '$q'.")
             }
             raw.startsWith("price:", ignoreCase = true) -> {
                 val q = raw.substringAfter(":").trim()

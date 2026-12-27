@@ -118,6 +118,20 @@ fun NexaApp() {
         ) {
             onboardingInitialStep = if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 4
             showOnboarding = true
+        } else {
+            val signedUser = ai.nexa.personal.auth.NexaAuthManager.currentUser(context)
+            if (signedUser != null && !signedUser.isAnonymous) {
+                ai.nexa.personal.auth.NexaCloudAccountSync.refreshUiStateFromPrefs()
+                if (NexaPrefs.cloudLastRestoredUid != signedUser.uid) {
+                    val res = ai.nexa.personal.auth.NexaCloudAccountSync.restoreFromCloud(context, forceOnSignIn = false)
+                    if (res is ai.nexa.personal.auth.SyncResult.Error) {
+                        ai.nexa.personal.auth.NexaAccountBackupWorker.enqueueRestore(context)
+                    }
+                }
+                if (NexaPrefs.cloudPendingChanges > 0) {
+                    ai.nexa.personal.auth.NexaAccountBackupWorker.enqueueSync(context)
+                }
+            }
         }
     }
     var showSettings by remember { mutableStateOf(false) }
@@ -689,6 +703,24 @@ fun NexaApp() {
                 Box(Modifier.clickable(enabled = false, onClick = {})) {
                     NexaVisionModal(initialMode = visionInitialMode, onClose = { showVisionModal = false })
                 }
+            }
+        }
+        val syncUi by ai.nexa.personal.auth.NexaCloudAccountSync.uiState.collectAsState()
+        LaunchedEffect(syncUi.restoreRevision) {
+            if (syncUi.restoreRevision > 0) activeThemeId = NexaPrefs.themeId
+        }
+        if (syncUi.isRestoring && !showOnboarding) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .systemBarsPadding()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF0A1628).copy(alpha = 0.92f))
+                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text("Restoring your account securely…", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

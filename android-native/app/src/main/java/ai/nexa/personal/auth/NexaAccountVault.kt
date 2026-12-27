@@ -128,24 +128,38 @@ object NexaAccountVault {
             .put("profilePhotoUri", NexaPrefs.profilePhotoUri)
             .put("activeAvatarId", NexaPrefs.activeAvatarId)
             .put("activeAvatarSha256", NexaPrefs.activeAvatarSha256)
+            .put("activeAvatarLocalHash", NexaPrefs.activeAvatarLocalHash)
             .put("language", NexaPrefs.language)
             .put("enabledLanguages", JSONArray(NexaPrefs.enabledLanguages.toList().sorted()))
             .put("voiceGender", NexaPrefs.voiceGender)
             .put("voicePreset", NexaPrefs.voicePreset)
             .put("themeId", NexaPrefs.themeId)
+            .put("orbColor", NexaPrefs.orbColor)
+            .put("orbSecondaryColor", NexaPrefs.orbSecondaryColor)
             .put("orbAutoCycle", NexaPrefs.orbAutoCycle)
+            .put("bubbleAutoCloseMinutes", NexaPrefs.bubbleAutoCloseMinutes)
             .put("silenceTimeoutMs", NexaPrefs.silenceTimeoutMs)
             .put("headsetAutoRoute", NexaPrefs.headsetAutoRoute)
             .put("offlineSpeechOnly", NexaPrefs.offlineSpeechOnly)
             .put("speakRemindersAloud", NexaPrefs.speakRemindersAloud)
+            .put("continuousLearningEnabled", NexaPrefs.continuousLearningEnabled)
+            .put("silentTypeMode", NexaPrefs.silentTypeMode)
+            .put("callAssistant", NexaPrefs.callAssistant)
+            .put("screenReading", NexaPrefs.screenReading)
+            .put("screenControl", NexaPrefs.screenControl)
+            .put("visionHistoryConsent", NexaPrefs.visionHistoryConsent)
             .put("heyNexa", NexaPrefs.heyNexa)
             .put("wakeSensitivity", NexaPrefs.wakeSensitivity)
             .put("bubbleOnHey", NexaPrefs.bubbleOnHey)
             .put("showWhatNexaHeard", NexaPrefs.showWhatNexaHeard)
             .put("notificationReading", NexaPrefs.notificationReading)
+            .put("notificationCategoryPrefsJson", NexaPrefs.notificationCategoryPrefsJson)
             .put("localModelEnabled", NexaPrefs.localModelEnabled)
             .put("ollamaEnabled", NexaPrefs.ollamaEnabled)
+            .put("ollamaBaseUrl", NexaPrefs.ollamaBaseUrl)
             .put("ollamaModel", NexaPrefs.ollamaModel)
+            .put("remoteConfigUrl", NexaPrefs.remoteConfigUrl)
+            .put("remoteLiveModel", NexaPrefs.remoteLiveModel)
             .put("memoryText", NexaPrefs.memoryText)
             .put("roomFacts", roomFacts)
             .put("pluginStatesJson", NexaPrefs.pluginStatesJson)
@@ -154,11 +168,19 @@ object NexaAccountVault {
             .put("localExpensesJson", NexaPrefs.localExpensesJson)
             .put("localShoppingJson", NexaPrefs.localShoppingJson)
             .put("learningHistoryJson", NexaPrefs.learningHistoryJson)
+            .put("automationWorkflowsJson", NexaPrefs.automationWorkflowsJson)
+            .put("reminderList", JSONArray(NexaPrefs.reminderList))
+            .put("reminderSchedules", JSONArray(NexaPrefs.reminderSchedules))
+            .put("routineList", JSONArray(NexaPrefs.routineList))
             .put("smartRules", JSONArray(NexaPrefs.smartRuleList))
             .put("reminders", reminders)
             .put("cloudSyncStatus", NexaPrefs.cloudSyncStatus)
             .put("cloudSyncVersion", NexaPrefs.cloudSyncVersion)
             .put("cloudPendingChanges", NexaPrefs.cloudPendingChanges)
+            .put("cloudDirtyCategoriesJson", NexaPrefs.cloudDirtyCategoriesJson)
+            .put("cloudManifestJson", NexaPrefs.cloudManifestJson)
+            .put("cloudLastRestoreAt", NexaPrefs.cloudLastRestoreAt)
+            .put("cloudLastRestoredUid", NexaPrefs.cloudLastRestoredUid)
             .put("lastCloudSyncAt", NexaPrefs.lastCloudSyncAt)
             .put("recoverySaltB64", NexaPrefs.recoverySaltB64)
             .put("recoveryVerifierB64", NexaPrefs.recoveryVerifierB64)
@@ -189,10 +211,13 @@ object NexaAccountVault {
 
         NexaPrefs.firstName = obj.optString("firstName")
         NexaPrefs.lastName = obj.optString("lastName")
-        NexaPrefs.userName = obj.optString("userName")
+        NexaPrefs.userName = obj.optString("userName").ifBlank {
+            listOf(NexaPrefs.firstName, NexaPrefs.lastName).filter { it.isNotBlank() }.joinToString(" ")
+        }
         NexaPrefs.profilePhotoUri = obj.optString("profilePhotoUri")
         NexaPrefs.activeAvatarId = obj.optString("activeAvatarId")
         NexaPrefs.activeAvatarSha256 = obj.optString("activeAvatarSha256")
+        NexaPrefs.activeAvatarLocalHash = obj.optString("activeAvatarLocalHash")
         obj.optString("language").takeIf { it in NexaPrefs.SUPPORTED_LANGUAGES }?.let { NexaPrefs.language = it }
         obj.optJSONArray("enabledLanguages")?.let { arr ->
             val set = buildSet {
@@ -206,17 +231,30 @@ object NexaAccountVault {
         NexaPrefs.voiceGender = if (obj.optString("voiceGender") == "male") "male" else "female"
         obj.optString("voicePreset").takeIf { it.isNotBlank() }?.let { NexaPrefs.voicePreset = it }
         obj.optString("themeId").takeIf { it.isNotBlank() }?.let { NexaPrefs.themeId = it }
+        if (obj.has("orbColor")) NexaPrefs.orbColor = obj.optLong("orbColor", 0xFF22D3EEL)
+        if (obj.has("orbSecondaryColor")) NexaPrefs.orbSecondaryColor = obj.optLong("orbSecondaryColor", 0xFF8B5CF6L)
         if (obj.has("orbAutoCycle")) NexaPrefs.orbAutoCycle = obj.optBoolean("orbAutoCycle")
+        if (obj.has("bubbleAutoCloseMinutes")) NexaPrefs.bubbleAutoCloseMinutes = obj.optInt("bubbleAutoCloseMinutes", 0)
         if (obj.has("silenceTimeoutMs")) NexaPrefs.silenceTimeoutMs = obj.optLong("silenceTimeoutMs", 3500L)
         if (obj.has("headsetAutoRoute")) NexaPrefs.headsetAutoRoute = obj.optBoolean("headsetAutoRoute", true)
         if (obj.has("offlineSpeechOnly")) NexaPrefs.offlineSpeechOnly = obj.optBoolean("offlineSpeechOnly", false)
         if (obj.has("speakRemindersAloud")) NexaPrefs.speakRemindersAloud = obj.optBoolean("speakRemindersAloud", true)
+        if (obj.has("continuousLearningEnabled")) NexaPrefs.continuousLearningEnabled = obj.optBoolean("continuousLearningEnabled", true)
+        if (obj.has("silentTypeMode")) NexaPrefs.silentTypeMode = obj.optBoolean("silentTypeMode", false)
+        if (obj.has("callAssistant")) NexaPrefs.callAssistant = obj.optBoolean("callAssistant", false)
+        if (obj.has("screenReading")) NexaPrefs.screenReading = obj.optBoolean("screenReading", false)
+        if (obj.has("screenControl")) NexaPrefs.screenControl = obj.optBoolean("screenControl", false)
+        if (obj.has("visionHistoryConsent")) NexaPrefs.visionHistoryConsent = obj.optBoolean("visionHistoryConsent", false)
         if (obj.has("wakeSensitivity")) NexaPrefs.wakeSensitivity = if (obj.optString("wakeSensitivity") == "high") "high" else "normal"
         if (obj.has("showWhatNexaHeard")) NexaPrefs.showWhatNexaHeard = obj.optBoolean("showWhatNexaHeard", true)
         if (obj.has("notificationReading")) NexaPrefs.notificationReading = obj.optBoolean("notificationReading", false)
+        if (obj.has("notificationCategoryPrefsJson")) NexaPrefs.notificationCategoryPrefsJson = obj.optString("notificationCategoryPrefsJson")
         if (obj.has("localModelEnabled")) NexaPrefs.localModelEnabled = obj.optBoolean("localModelEnabled", false)
         if (obj.has("ollamaEnabled")) NexaPrefs.ollamaEnabled = obj.optBoolean("ollamaEnabled", false)
+        obj.optString("ollamaBaseUrl").takeIf { it.isNotBlank() }?.let { NexaPrefs.ollamaBaseUrl = it }
         obj.optString("ollamaModel").takeIf { it.isNotBlank() }?.let { NexaPrefs.ollamaModel = it }
+        if (obj.has("remoteConfigUrl")) NexaPrefs.remoteConfigUrl = obj.optString("remoteConfigUrl")
+        if (obj.has("remoteLiveModel")) NexaPrefs.remoteLiveModel = obj.optString("remoteLiveModel")
 
         NexaPrefs.memoryText = obj.optString("memoryText")
         NexaPrefs.pluginStatesJson = obj.optString("pluginStatesJson")
@@ -225,14 +263,28 @@ object NexaAccountVault {
         NexaPrefs.localExpensesJson = obj.optString("localExpensesJson")
         NexaPrefs.localShoppingJson = obj.optString("localShoppingJson")
         NexaPrefs.learningHistoryJson = obj.optString("learningHistoryJson")
+        NexaPrefs.automationWorkflowsJson = obj.optString("automationWorkflowsJson")
+        obj.optJSONArray("reminderList")?.let { arr ->
+            NexaPrefs.reminderList = buildList { for (i in 0 until arr.length()) add(arr.optString(i)) }.filter { it.isNotBlank() }
+        }
+        obj.optJSONArray("reminderSchedules")?.let { arr ->
+            NexaPrefs.reminderSchedules = buildList { for (i in 0 until arr.length()) add(arr.optString(i)) }.filter { it.isNotBlank() }
+        }
+        obj.optJSONArray("routineList")?.let { arr ->
+            NexaPrefs.routineList = buildList { for (i in 0 until arr.length()) add(arr.optString(i)) }.filter { it.isNotBlank() }
+        }
         obj.optJSONArray("smartRules")?.let { arr ->
             NexaPrefs.smartRuleList = buildList {
                 for (i in 0 until arr.length()) add(arr.optString(i))
             }.filter { it.isNotBlank() }
         }
-        NexaPrefs.cloudSyncStatus = obj.optString("cloudSyncStatus", "Saved locally")
+        NexaPrefs.cloudSyncStatus = obj.optString("cloudSyncStatus", "Local only")
         NexaPrefs.cloudSyncVersion = obj.optInt("cloudSyncVersion", 0)
         NexaPrefs.cloudPendingChanges = obj.optInt("cloudPendingChanges", 0)
+        NexaPrefs.cloudDirtyCategoriesJson = obj.optString("cloudDirtyCategoriesJson")
+        NexaPrefs.cloudManifestJson = obj.optString("cloudManifestJson")
+        NexaPrefs.cloudLastRestoreAt = obj.optLong("cloudLastRestoreAt", 0L)
+        NexaPrefs.cloudLastRestoredUid = obj.optString("cloudLastRestoredUid")
         NexaPrefs.lastCloudSyncAt = obj.optLong("lastCloudSyncAt", 0L)
         NexaPrefs.recoverySaltB64 = obj.optString("recoverySaltB64")
         NexaPrefs.recoveryVerifierB64 = obj.optString("recoveryVerifierB64")
@@ -265,21 +317,20 @@ object NexaAccountVault {
 
     /**
      * Clears ALL active working account data (profile, memory, Room DB, plugins, todos,
-     * notes, expenses, shopping, learning, automation rules, reminders) so Account B can
-     * NEVER see Account A's cached state. Does NOT delete Account A's encrypted vault snapshot.
+     * notes, expenses, shopping, learning, automation rules/workflows, legacy reminders/routines,
+     * API key, notification prefs) so Account B can NEVER see Account A's cached state.
+     * Does NOT delete Account A's encrypted vault snapshot.
      */
     suspend fun wipeActiveWorkingState(context: Context, cancelAlarms: Boolean = true) = withContext(Dispatchers.IO) {
-        val oldPhoto = NexaPrefs.profilePhotoUri
-        // Only remove downloaded temp avatars if not referenced inside a vault snapshot.
-        if (oldPhoto.contains("avatar_cf_") && oldPhoto.isNotBlank()) {
-            // Keep file if needed by vault re-restore; clear active URI reference only.
-        }
         NexaPrefs.firstName = ""
         NexaPrefs.lastName = ""
         NexaPrefs.userName = ""
         NexaPrefs.profilePhotoUri = ""
         NexaPrefs.activeAvatarId = ""
         NexaPrefs.activeAvatarSha256 = ""
+        NexaPrefs.activeAvatarLocalHash = ""
+        NexaPrefs.geminiKey = ""
+        NexaPrefs.sessionKey = ""
         NexaPrefs.memoryText = ""
         NexaPrefs.pluginStatesJson = ""
         NexaPrefs.localTodosJson = ""
@@ -287,14 +338,23 @@ object NexaAccountVault {
         NexaPrefs.localExpensesJson = ""
         NexaPrefs.localShoppingJson = ""
         NexaPrefs.learningHistoryJson = ""
+        NexaPrefs.automationWorkflowsJson = ""
+        NexaPrefs.reminderList = emptyList()
+        NexaPrefs.reminderSchedules = emptyList()
+        NexaPrefs.routineList = emptyList()
+        NexaPrefs.notificationCategoryPrefsJson = ""
         NexaPrefs.smartRuleList = emptyList()
         NexaPrefs.lastPickedDocumentSummary = ""
         NexaPrefs.authEmail = ""
         NexaPrefs.lastCloudSyncAt = 0L
         NexaPrefs.lastAuthenticatedUid = ""
-        NexaPrefs.cloudSyncStatus = "Saved locally"
+        NexaPrefs.cloudSyncStatus = "Local only"
         NexaPrefs.cloudSyncVersion = 0
         NexaPrefs.cloudPendingChanges = 0
+        NexaPrefs.cloudDirtyCategoriesJson = ""
+        NexaPrefs.cloudManifestJson = ""
+        NexaPrefs.cloudLastRestoreAt = 0L
+        NexaPrefs.cloudLastRestoredUid = ""
         NexaPrefs.cloudApiKeysMetaJson = ""
         NexaPrefs.recoverySaltB64 = ""
         NexaPrefs.recoveryVerifierB64 = ""

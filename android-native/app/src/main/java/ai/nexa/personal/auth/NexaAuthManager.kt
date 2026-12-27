@@ -331,9 +331,11 @@ object NexaAuthManager {
                     val prevUid = NexaPrefs.lastAuthenticatedUid
                     val newUid = user?.uid.orEmpty()
                     refreshAuthState(user)
+                    NexaCloudAccountSync.notifyRestoringStarted()
                     scope.launch {
                         NexaAccountVault.switchActiveAccount(prevUid, newUid, appCtx)
-                        NexaFirestoreSync.restoreFromCloud(appCtx, forceOnSignIn = true)
+                        val r = NexaFirestoreSync.restoreFromCloud(appCtx, forceOnSignIn = true)
+                        if (r is SyncResult.Error) NexaAccountBackupWorker.enqueueRestore(appCtx)
                     }
                     val email = user?.email.orEmpty()
                     if (cont.isActive) cont.resume(AuthResult.Success(email, user?.isEmailVerified == true))
@@ -356,9 +358,11 @@ object NexaAuthManager {
                     val prevUid = NexaPrefs.lastAuthenticatedUid
                     val newUid = user?.uid.orEmpty()
                     refreshAuthState(user)
+                    NexaCloudAccountSync.notifyRestoringStarted()
                     scope.launch {
                         NexaAccountVault.switchActiveAccount(prevUid, newUid, appCtx)
-                        NexaFirestoreSync.restoreFromCloud(appCtx, forceOnSignIn = true)
+                        val r = NexaFirestoreSync.restoreFromCloud(appCtx, forceOnSignIn = true)
+                        if (r is SyncResult.Error) NexaAccountBackupWorker.enqueueRestore(appCtx)
                     }
                     val resolvedEmail = user?.email ?: email.trim()
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))

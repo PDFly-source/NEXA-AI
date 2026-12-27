@@ -406,10 +406,23 @@ test("workspace persistence, empty-overwrite guard, conflict detection, tombston
     const wsARestore = (await (await req("/api/v1/account/workspace", tokA)).json()) as { items: Array<{ itemId: string }> };
     assert.equal(wsARestore.items.length, 5);
 
-    // 8. Export includes workspace, invalid token denied
+    // 8. Export includes workspace, manifest returns verified counts + SHA-256 checksum, invalid token denied
     const expA = (await (await req("/api/v1/account/export", tokA)).json()) as { workspace: unknown[] };
     assert.equal(expA.workspace.length, 5);
+    const manA = (await (await req("/api/v1/account/manifest", tokA)).json()) as {
+      ok: boolean; checksum: string; categories: { profile: { present: boolean }; workspace: Record<string, { count: number }> };
+    };
+    assert.equal(manA.ok, true);
+    assert.match(manA.checksum, /^[a-f0-9]{64}$/);
+    assert.equal(manA.categories.profile.present, true);
+    assert.equal(manA.categories.workspace.todo?.count, 1);
+    const manB = (await (await req("/api/v1/account/manifest", tokB)).json()) as {
+      ok: boolean; categories: { profile: { present: boolean }; workspace: Record<string, { count: number }> };
+    };
+    assert.equal(manB.categories.profile.present, false);
+    assert.equal(Object.keys(manB.categories.workspace).length, 0);
     assert.equal((await req("/api/v1/account/workspace", "invalid.jwt.token")).status, 401);
+    assert.equal((await req("/api/v1/account/manifest", "invalid.jwt.token")).status, 401);
   } finally {
     globalThis.fetch = origFetch;
   }

@@ -419,6 +419,26 @@ object NexaPrefs {
         get() = p().getString("active_avatar_sha256", "") ?: ""
         set(value) = p().edit().putString("active_avatar_sha256", value).apply()
 
+    var activeAvatarLocalHash: String
+        get() = p().getString("active_avatar_local_hash", "") ?: ""
+        set(value) = p().edit().putString("active_avatar_local_hash", value).apply()
+
+    var cloudDirtyCategoriesJson: String
+        get() = p().getString("cloud_dirty_categories_json", "") ?: ""
+        set(value) = p().edit().putString("cloud_dirty_categories_json", value).apply()
+
+    var cloudManifestJson: String
+        get() = p().getString("cloud_manifest_json", "") ?: ""
+        set(value) = p().edit().putString("cloud_manifest_json", value).apply()
+
+    var cloudLastRestoreAt: Long
+        get() = p().getLong("cloud_last_restore_at", 0L)
+        set(value) = p().edit().putLong("cloud_last_restore_at", value).apply()
+
+    var cloudLastRestoredUid: String
+        get() = p().getString("cloud_last_restored_uid", "") ?: ""
+        set(value) = p().edit().putString("cloud_last_restored_uid", value).apply()
+
     // Per-UID encrypted local account vault helpers (keyed by SHA-256 of verified UID).
     fun getVaultJson(hashedUidKey: String): String =
         if (secureStorageAvailable) p().getString("acct_vault_$hashedUidKey", "") ?: "" else ""

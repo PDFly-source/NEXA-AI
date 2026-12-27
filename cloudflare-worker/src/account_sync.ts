@@ -147,6 +147,46 @@ export async function handleAccountSyncRequest(
     });
   }
 
+  // ---------------------------------------------------------------- Versioned Backup Manifest (counts + checksums)
+  if (path === "/api/v1/account/manifest" && request.method === "GET") {
+    const acc = await ensureAccountRow(env, uid, user.email ?? "");
+    const memCnt = await db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS ts FROM encrypted_memories WHERE uid = ? AND deleted_at IS NULL")
+      .bind(uid).first<{ cnt: number; ts: number | null }>();
+    const keyCnt = await db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS ts FROM encrypted_api_keys WHERE uid = ? AND deleted_at IS NULL")
+      .bind(uid).first<{ cnt: number; ts: number | null }>();
+    const plCnt = await db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS ts FROM plugin_states WHERE uid = ?")
+      .bind(uid).first<{ cnt: number; ts: number | null }>();
+    const remCnt = await db.prepare("SELECT COUNT(*) AS cnt, MAX(updated_at) AS ts FROM reminder_backups WHERE uid = ? AND deleted_at IS NULL")
+      .bind(uid).first<{ cnt: number; ts: number | null }>();
+    const wsRows = await db.prepare(
+      "SELECT collection, COUNT(*) AS cnt, MAX(revision) AS rev, MAX(updated_at) AS ts FROM account_workspace_items WHERE uid = ? AND deleted_at IS NULL GROUP BY collection"
+    ).bind(uid).all<{ collection: string; cnt: number; rev: number | null; ts: number | null }>();
+    const avatar = await db.prepare(
+      "SELECT id, byte_size, sha256_hex, updated_at FROM user_avatars WHERE uid = ? AND status = 'active' ORDER BY updated_at DESC LIMIT 1"
+    ).bind(uid).first<{ id: string; byte_size: number; sha256_hex: string; updated_at: number }>();
+
+    const wsMap: Record<string, { count: number; maxRevision: number; updatedAt: number }> = {};
+    for (const r of wsRows.results ?? []) {
+      wsMap[r.collection] = { count: Number(r.cnt ?? 0), maxRevision: Number(r.rev ?? 0), updatedAt: Number(r.ts ?? 0) };
+    }
+    const manifestPayload = {
+      schemaVersion: Number(acc?.schema_version ?? SCHEMA_VERSION),
+      serverRevision: Number(acc?.sync_version ?? 1),
+      recoveryConfigured: Boolean(acc?.recovery_salt && acc?.recovery_verifier),
+      categories: {
+        profile: { present: Boolean(acc?.first_name || acc?.last_name || acc?.display_name), updatedAt: Number(acc?.updated_at ?? 0) },
+        avatar: { present: Boolean(avatar), byteSize: Number(avatar?.byte_size ?? 0), sha256: String(avatar?.sha256_hex ?? ""), updatedAt: Number(avatar?.updated_at ?? 0) },
+        memories: { count: Number(memCnt?.cnt ?? 0), updatedAt: Number(memCnt?.ts ?? 0) },
+        apiKeys: { count: Number(keyCnt?.cnt ?? 0), updatedAt: Number(keyCnt?.ts ?? 0) },
+        plugins: { count: Number(plCnt?.cnt ?? 0), updatedAt: Number(plCnt?.ts ?? 0) },
+        reminders: { count: Number(remCnt?.cnt ?? 0), updatedAt: Number(remCnt?.ts ?? 0) },
+        workspace: wsMap,
+      },
+    };
+    const checksum = await sha256BytesHex(new TextEncoder().encode(JSON.stringify(manifestPayload)));
+    return jsonResponse({ ok: true, uid, checksum, ...manifestPayload });
+  }
+
   // ---------------------------------------------------------------- Profile
   if (path === "/api/v1/account/profile") {
     if (request.method === "GET") {

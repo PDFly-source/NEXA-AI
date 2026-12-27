@@ -1017,6 +1017,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val roomMemory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
+    val syncUi by ai.nexa.personal.auth.NexaCloudAccountSync.uiState.collectAsState()
     var firstName by remember { mutableStateOf(NexaPrefs.firstName.ifBlank {
         NexaPrefs.userName.substringBefore(" ").takeIf { NexaPrefs.userName.isNotBlank() }.orEmpty()
     }) }
@@ -1036,19 +1037,27 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            profilePhotoUri = uri.toString()
-            NexaPrefs.profilePhotoUri = profilePhotoUri
+            scope.launch {
+                val res = ai.nexa.personal.auth.NexaCloudAccountSync.persistAndQueueAvatar(context, uri)
+                profilePhotoUri = res.getOrDefault(uri.toString())
+            }
         }
     }
     LaunchedEffect(profilePhotoUri) {
         profilePhoto = withContext(Dispatchers.IO) {
             if (profilePhotoUri.isBlank()) null else runCatching {
-                val uri = Uri.parse(profilePhotoUri)
+                val openStream: () -> java.io.InputStream? = {
+                    when {
+                        profilePhotoUri.startsWith("content://") -> context.contentResolver.openInputStream(Uri.parse(profilePhotoUri))
+                        profilePhotoUri.startsWith("file://") -> Uri.parse(profilePhotoUri).path?.let { java.io.File(it).takeIf { f -> f.isFile }?.inputStream() }
+                        else -> java.io.File(profilePhotoUri).takeIf { it.isFile }?.inputStream()
+                    }
+                }
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1) / 512)
                 val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options)?.asImageBitmap() }
+                openStream()?.use { BitmapFactory.decodeStream(it, null, options)?.asImageBitmap() }
             }.getOrNull()
         }
     }
@@ -1065,20 +1074,38 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     var savedFacts by remember { mutableStateOf("") }
     var learnedPreferences by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var memoryStatus by remember { mutableStateOf("") }
-    LaunchedEffect(roomMemory) {
+    LaunchedEffect(roomMemory, syncUi.restoreRevision) {
+        if (syncUi.restoreRevision > 0) {
+            firstName = NexaPrefs.firstName.ifBlank {
+                NexaPrefs.userName.substringBefore(" ").takeIf { NexaPrefs.userName.isNotBlank() }.orEmpty()
+            }
+            lastName = NexaPrefs.lastName.ifBlank {
+                NexaPrefs.userName.substringAfter(" ", "").trim()
+            }
+            voice = NexaPrefs.voiceGender
+            voicePreset = NexaPrefs.voicePreset
+            headsetAutoRoute = NexaPrefs.headsetAutoRoute
+            offlineSpeechOnly = NexaPrefs.offlineSpeechOnly
+            profilePhotoUri = NexaPrefs.profilePhotoUri
+            key = NexaPrefs.geminiKey.ifBlank { NexaPrefs.sessionKey }
+            ollamaEnabled = NexaPrefs.ollamaEnabled
+            ollamaUrl = NexaPrefs.ollamaBaseUrl
+            ollamaModel = NexaPrefs.ollamaModel
+            memory = NexaPrefs.memoryText
+        }
         try {
             val snapshot = withContext(Dispatchers.IO) { roomMemory.factsList() to roomMemory.learnedPreferences() }
-            savedFacts = snapshot.first.joinToString("\\n") { (key, value) -> "$key: $value" }
+            savedFacts = snapshot.first.joinToString("\n") { (k, v) -> "$k: $v" }
             learnedPreferences = snapshot.second
         } catch (error: Exception) {
             memoryStatus = "Encrypted memory unavailable: ${error.message ?: "unknown error"}"
         }
     }
-    var continuousLearning by remember { mutableStateOf(NexaPrefs.continuousLearningEnabled) }
-    var remoteUrl by remember { mutableStateOf(NexaPrefs.remoteConfigUrl) }
+    var continuousLearning by remember(syncUi.restoreRevision) { mutableStateOf(NexaPrefs.continuousLearningEnabled) }
+    var remoteUrl by remember(syncUi.restoreRevision) { mutableStateOf(NexaPrefs.remoteConfigUrl) }
     var remotePill by remember { mutableStateOf("") }
-    var reminders by remember { mutableStateOf(NexaPrefs.reminderList) }
-    var routines by remember { mutableStateOf(NexaPrefs.routineList) }
+    var reminders by remember(syncUi.restoreRevision) { mutableStateOf(NexaPrefs.reminderList) }
+    var routines by remember(syncUi.restoreRevision) { mutableStateOf(NexaPrefs.routineList) }
     var newReminder by remember { mutableStateOf("") }
     var newRoutine by remember { mutableStateOf("") }
 
@@ -1119,13 +1146,16 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Profile photo", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Tap to choose or replace a photo. Stored locally on this device.", color = NexaMuted, fontSize = 11.sp)
+                    Text("Tap to choose or replace a photo. Automatically backed up to Cloudflare D1 (max 5 MB).", color = NexaMuted, fontSize = 11.sp)
                     if (profilePhotoUri.isNotBlank()) {
                         Text("Remove photo", color = NexaRed, fontSize = 11.sp,
                             modifier = Modifier.clickable {
                                 profilePhotoUri = ""
                                 profilePhoto = null
-                                NexaPrefs.profilePhotoUri = ""
+                                scope.launch {
+                                    ai.nexa.personal.auth.NexaCloudAccountSync.deleteAvatar(context)
+                                    ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.PROFILE_PHOTO)
+                                }
                             }.padding(top = 5.dp))
                     }
                 }
@@ -1545,6 +1575,9 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                                 if (rememberKey) {
                                     NexaPrefs.sessionKey = ""
                                     NexaPrefs.geminiKey = clean
+                                    scope.launch(Dispatchers.IO) {
+                                        ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.API_KEYS)
+                                    }
                                 } else {
                                     NexaPrefs.clearKey()
                                     NexaPrefs.sessionKey = clean
@@ -1561,6 +1594,9 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     key = ""
                     keyPill = ""
                     NexaPrefs.clearKey()
+                    scope.launch(Dispatchers.IO) {
+                        ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.API_KEYS)
+                    }
                 }
             }
             if (keyPill.isNotEmpty()) {
