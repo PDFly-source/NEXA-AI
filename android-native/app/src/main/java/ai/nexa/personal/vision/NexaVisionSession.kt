@@ -29,6 +29,7 @@ data class VisionLiveSnapshot(
     val objectCounts: Map<String, Int> = emptyMap(),
     val ocrText: String = "",
     val barcodes: List<String> = emptyList(),
+    val dominantColor: String = "",
     val updatedAt: Long = 0L
 )
 
@@ -71,6 +72,14 @@ object NexaVisionSession {
     fun updateBarcodes(codes: List<String>) {
         _snapshot.value = _snapshot.value.copy(
             barcodes = codes.distinct().take(10),
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    fun updateColor(colorLabel: String) {
+        if (colorLabel.isBlank()) return
+        _snapshot.value = _snapshot.value.copy(
+            dominantColor = colorLabel.trim(),
             updatedAt = System.currentTimeMillis()
         )
     }
@@ -239,6 +248,14 @@ object NexaVisionSession {
             return "In the analyzed frame: $spatial."
         }
 
+        if (q.contains("color") || q.contains("colour") || q.contains("ৰং") || q.contains("रंग") || q.contains("rong")) {
+            return if (snap.dominantColor.isNotBlank()) {
+                "The center of the current camera frame appears mostly ${snap.dominantColor}."
+            } else {
+                "Live camera is active, but the color reading isn't ready yet. Hold the item steadily in the center of the frame."
+            }
+        }
+
         val parts = mutableListOf<String>()
         if (snap.objects.isNotEmpty()) {
             val summary = snap.objectCounts.entries.joinToString(", ") { (label, count) ->
@@ -249,6 +266,9 @@ object NexaVisionSession {
             }
             parts += "Visible scene (${snap.backend}): $summary"
         }
+        if (snap.dominantColor.isNotBlank()) {
+            parts += "Center color: ${snap.dominantColor}"
+        }
         if (snap.ocrText.isNotBlank()) {
             parts += "Text visible: \"${snap.ocrText.take(240)}\""
         }
@@ -256,7 +276,7 @@ object NexaVisionSession {
             parts += "Codes: ${snap.barcodes.joinToString(", ")}"
         }
         return if (parts.isEmpty()) {
-            "Live camera is scanning, but no objects, text, or codes have been detected yet."
+            "Live camera is actively scanning, but no clear objects, text, or QR codes are detected in this frame yet."
         } else {
             parts.joinToString(". ")
         }

@@ -43,8 +43,8 @@ object NexaRouter {
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
         reminder(ctx, text)?.let { return it }
         torch(text)?.let { return it }
+        handleTimer(ctx, text)?.let { return it }
         alarm(text)?.let { return run(ctx, NexaTools.SET_ALARM, it) }
-        timer(text)?.let { return run(ctx, NexaTools.SET_TIMER, it) }
         volume(text)?.let { return run(ctx, NexaTools.SET_VOLUME, it) }
         if (text.startsWith("call ") || text.startsWith("phone karo ")) {
             val who = text.removePrefix("call ").removePrefix("phone karo ").trim()
@@ -140,14 +140,31 @@ object NexaRouter {
             text.contains("কি লিখা আছে") ||
             text.contains("what can you see") ||
             text.contains("what do you see") ||
+            text.contains("what are you seeing") ||
+            text.contains("what you see") ||
+            text.contains("do you see") ||
+            text.contains("can you see") ||
+            text.contains("look at this") ||
             text.contains("what am i looking at") ||
             text.contains("what is in front of me") ||
+            text.contains("what is in my hand") ||
+            text.contains("in my hand") ||
             text.contains("what is this object") ||
+            text.contains("what is this") ||
+            text.contains("what's this") ||
+            text.contains("is this a person") ||
+            text.contains("is this an object") ||
             text.contains("identify this object") ||
             text.contains("what is on the") ||
+            text.contains("what color") ||
+            text.contains("what colour") ||
             text.contains("describe the scene") ||
             text.contains("describe this scene") ||
             text.contains("what does this do") ||
+            text.contains("আমি কেমেৰা দেখুৱাইছোঁ") ||
+            text.contains("এইটো কি") ||
+            text.contains("ৰং কি") ||
+            text.contains("হাতত কি") ||
             text.contains("moi ki dekhi asu") ||
             text.contains("ki dekhi asu") ||
             text.contains("uporot ki ase") ||
@@ -156,6 +173,10 @@ object NexaRouter {
             text.contains("sonsor fale") ||
             text.contains("kya dikh raha") ||
             text.contains("kya hai ye") ||
+            text.contains("kya hai yeh") ||
+            text.contains("yeh kya hai") ||
+            text.contains("mere haath mein") ||
+            text.contains("haath mein kya") ||
             text.contains("samne kya") ||
             text.contains("table par kya") ||
             text.contains("read this text") ||
@@ -167,7 +188,17 @@ object NexaRouter {
             text.contains("scan qr") ||
             text.contains("scan barcode") ||
             text.contains("count objects") ||
-            (hasActiveVisionSession && (text.contains("ki ase") || text.contains("left") || text.contains("right") || text.contains("center")))
+            text.contains("camera open karo") ||
+            text.contains("camera kholo") ||
+            text.contains("camera khulo") ||
+            (snap.cameraOpen && (
+                text.contains("see") || text.contains("seeing") || text.contains("look") ||
+                    text.contains("hand") || text.contains("color") || text.contains("colour") ||
+                    text.contains("ki ase") || text.contains("left") || text.contains("right") ||
+                    text.contains("center") || text.contains("কি") || text.contains("দেখি") ||
+                    text.contains("হাত") || text.contains("ৰং") || text.contains("क्या") ||
+                    text.contains("हाथ") || text.contains("रंग") || text.contains("दिख")
+            ))
         if (!wantsVision) return null
 
         val cap = ai.nexa.personal.core.NexaCapabilityRegistry.checkCameraVision(ctx)

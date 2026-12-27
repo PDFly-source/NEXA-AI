@@ -88,4 +88,52 @@ class NexaV117UpgradeTest {
         NexaBus.consumeCameraCommand()
         assertNull(NexaBus.cameraCommand.value)
     }
+
+    @Test
+    fun phase3ExactUserUtterancesNormalizeCorrectly() {
+        val hinglishAlarm = NexaAlarmVoiceParser.normalizeMultilingual("Alarm set karo 2 min ke bad.")
+        assertTrue("Expected alarm in: $hinglishAlarm", hinglishAlarm.contains("alarm"))
+        assertTrue("Expected 2 minute after in: $hinglishAlarm", hinglishAlarm.contains("2 minute after"))
+
+        val hindiAlarm = NexaAlarmVoiceParser.normalizeMultilingual("दो मिनट बाद अलार्म लगा दो।")
+        assertTrue("Expected alarm in: $hindiAlarm", hindiAlarm.contains("alarm"))
+        assertTrue("Expected 2 minute after in: $hindiAlarm", hindiAlarm.contains("2 minute after"))
+
+        val asAlarm = NexaAlarmVoiceParser.normalizeMultilingual("দুই মিনিটৰ পিছত এলাৰ্ম দিয়া।")
+        assertTrue("Expected alarm in: $asAlarm", asAlarm.contains("alarm"))
+        assertTrue("Expected 2 minute after in: $asAlarm", asAlarm.contains("2 minute after"))
+
+        val asTimer = NexaAlarmVoiceParser.normalizeMultilingual("দুই মিনিটৰ timer দিয়া।")
+        assertTrue("Expected timer in: $asTimer", asTimer.contains("timer"))
+        assertTrue("Expected 2 minute in: $asTimer", asTimer.contains("2 minute"))
+
+        val asReminder = NexaAlarmVoiceParser.normalizeMultilingual("দুই মিনিটৰ পিছত মোক পানী খাবলৈ মনত পেলাবা।")
+        assertTrue("Expected remind in: $asReminder", asReminder.contains("remind"))
+        assertTrue("Expected drink water in: $asReminder", asReminder.contains("drink water"))
+    }
+
+    @Test
+    fun phase3LiveVisionColorAndStaleFrameProtection() {
+        val session = ai.nexa.personal.vision.NexaVisionSession
+        session.clearSession()
+
+        // Closed / empty session must not fabricate detections
+        val emptyAnswer = session.describeCurrentScene("What are you seeing?")
+        assertTrue(emptyAnswer.contains("Opening NEXA Live Camera Vision"))
+
+        // Active frame with real dominantColor and object detection answers directly
+        session.updateState { it.copy(cameraOpen = true, updatedAt = System.currentTimeMillis()) }
+        session.updateColor("warm red")
+        val colorAnswer = session.describeCurrentScene("What color is this?")
+        assertTrue(colorAnswer.contains("warm red"))
+
+        val sceneAnswer = session.describeCurrentScene("What are you seeing?")
+        assertTrue(sceneAnswer.contains("warm red"))
+        assertFalse(sceneAnswer.lowercase().contains("cannot see"))
+
+        // Closing clears live buffer so stale frames are rejected
+        session.clearSession()
+        val afterClose = session.describeCurrentScene("What color is this?")
+        assertFalse(afterClose.contains("warm red"))
+    }
 }

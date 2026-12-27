@@ -833,23 +833,27 @@ object NexaAlarmVoiceParser {
             "আঠ" to "8", "আট" to "8", "आठ" to "8",
             "নয়" to "9", "নয়" to "9", "नौ" to "9",
             "এক" to "1", "एक" to "1",
-            "মিনিট" to "minute", "मिनट" to "minute",
-            "ঘণ্টা" to "hour", "ঘন্টা" to "hour", "घंटा" to "hour",
+            "মিনিটৰ" to "minute", "মিনিট" to "minute", "मिनट" to "minute", "mins" to "minute", "min" to "minute",
+            "ঘণ্টাৰ" to "hour", "ঘণ্টা" to "hour", "ঘন্টা" to "hour", "घंटा" to "hour", "ঘণ্টে" to "hour", "घंटे" to "hour",
+            "ছেকেণ্ড" to "second", "সেকেন্ড" to "second", "सेकंड" to "second", "secs" to "second", "sec" to "second",
             "সুবহ" to "morning", "সুবেহ" to "morning", "সকাল" to "morning", "ৰাতিপুৱা" to "morning", "পুৱা" to "morning", "পূৱা" to "morning", "सुबह" to "morning",
             "সন্ধিয়া" to "evening", "সন্ধ্যা" to "evening", "সন্ধা" to "evening", "বিয়লি" to "evening", "বিয়লি" to "evening", "গধূলি" to "evening", "शाम" to "evening",
             "ৰাতি" to "night", "রাত" to "night", "रात" to "night",
             "বজাত" to "baje", "বজে" to "baje", "বাজি" to "baje", "बजे" to "baje",
-            "বাদ" to "after", "পিছত" to "after", "बाद" to "after",
+            "ke baad" to "after", "ke bad" to "after", "के बाद" to "after", "বাদ" to "after", "পিছত" to "after", "बाद" to "after", "baad" to "after", "pisot" to "after",
             "আজি" to "today", "আজ" to "today", "आज" to "today",
             "কাল" to "tomorrow", "কাইলৈ" to "tomorrow", "कल" to "tomorrow",
             "প্ৰতিদিনে" to "daily", "প্রতিদিনে" to "daily", "প্রতিদিন" to "daily", "প্ৰতিদিন" to "daily", "रोज" to "daily", "हर दिन" to "daily", "हर रोज" to "daily",
             "এলার্ম" to "alarm", "এলাৰ্ম" to "alarm", "अलार्म" to "alarm",
-            "ইয়াদ" to "remind", "ইয়াদ" to "remind", "মনত পেলাবা" to "remind", "মনত পেলাই দিবা" to "remind", "মনত" to "remind", "याद दिलाना" to "remind", "याद" to "remind",
-            "লগাই দিয়া" to "set", "লগাই দিবা" to "set", "দিবা" to "set", "लगा दो" to "set", "लगाओ" to "set",
+            "টাইমাৰ" to "timer", "টাইমার" to "timer", "टाइमर" to "timer",
+            "ইয়াদ" to "remind", "ইয়াদ" to "remind", "মনত পেলাবা" to "remind", "মনত পেলাই দিবা" to "remind", "মনত" to "remind", "याद दिलाना" to "remind", "याद" to "remind", "রিমাইণ্ডাৰ" to "reminder",
+            "লগাই দিয়া" to "set", "লগাই দিবা" to "set", "দিবা" to "set", "দিয়া" to "set", "लगा दो" to "set", "लगाओ" to "set", "लगा" to "set", "lagao" to "set", "laga do" to "set", "set karo" to "set",
             "বন্ধ কৰো" to "cancel", "বন্ধ করো" to "cancel", "বন্ধ কৰা" to "cancel", "বंद करो" to "cancel", "बंद करो" to "cancel", "বন্ধ" to "cancel", "बंद" to "cancel",
             "স্নুজ" to "snooze", "स्नूज़" to "snooze",
+            "পানী খাবলৈ" to "drink water", "पानी पीने" to "drink water",
             "ঔষধ খাবলৈ" to "take medicine", "ঔষধ" to "medicine",
             "পঢ়িবলৈ" to "study", "পঢ়া" to "study",
+            "তিনি" to "3", "দহ" to "10",
             "rati puwa" to "morning", "puwa" to "morning",
             "shaam" to "evening", "sham" to "evening", "sandhya" to "evening", "godhuli" to "evening",
             "raat" to "night", "rat" to "night", "rati" to "night",
@@ -859,6 +863,8 @@ object NexaAlarmVoiceParser {
         for ((from, to) in replacements) {
             s = s.replace(from, to)
         }
+        // Normalize standalone Hinglish "bad" when used after a time unit (e.g. "2 minute bad")
+        s = s.replace(Regex("(\\b(?:second|seconds|minute|minutes|hour|hours)\\b)\\s+bad\\b"), "$1 after")
         return s.replace(Regex("\\s+"), " ").trim()
     }
 
@@ -956,11 +962,13 @@ object NexaAlarmVoiceParser {
             }
         }
 
-        // Relative alarm: e.g. "2 minute after 1 alarm ..."
+        // Relative alarm: e.g. "alarm set karo 2 min ke bad", "2 minute after alarm", "after 2 minutes alarm"
         val relAlarm = Regex("(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?)\\s*(?:after|in|later)\\b").find(text)
-        if (hasAlarmWord && relAlarm != null) {
-            val amount = relAlarm.groupValues[1].toLongOrNull() ?: 0L
-            val unit = relAlarm.groupValues[2]
+        val relAlarmPrefix = Regex("(?:after|in)\\s*(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?)\\b").find(text)
+        val relAlarmMatch = if (hasAlarmWord) (relAlarm ?: relAlarmPrefix) else null
+        if (relAlarmMatch != null) {
+            val amount = relAlarmMatch.groupValues[1].toLongOrNull() ?: 0L
+            val unit = relAlarmMatch.groupValues[2]
             if (amount > 0L) {
                 val mult = when {
                     unit.startsWith("sec") -> 1_000L
@@ -1001,29 +1009,22 @@ object NexaAlarmVoiceParser {
             }
         }
 
-        // Relative reminder: English, Hindi ("baad"), Assamese ("pisot")
+        // Relative reminder: English, Hindi ("after"/"baad"), Assamese ("after"/"pisot")
         val relAfter = Regex("remind me to (.+?) (?:after|in) (\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?)").find(text)
             ?: Regex("remind me (?:after|in) (\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?) to (.+)").find(text)
-            ?: Regex("(\\d{1,3})\\s*(minutes?|mins?|minute|minit|hours?|ghanta)\\s*(?:baad|pisot)\\s*(?:yaad|monot|remind).*?(?:for|to|ke liye)?\\s*(.*)").find(text)
+            ?: Regex("(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|minute|hours?|ghanta)\\s*(?:after|baad|pisot)\\b(.*)").find(text)
         if (relAfter != null) {
             val groups = relAfter.groupValues
-            val isHindiOrAssamese = groups[1].toLongOrNull() != null && (text.contains("baad") || text.contains("pisot"))
-            val isFirstPattern = !isHindiOrAssamese && groups[2].toLongOrNull() != null
-            val amount = when {
-                isHindiOrAssamese -> groups[1].toLongOrNull() ?: 0L
-                isFirstPattern -> groups[2].toLongOrNull() ?: 0L
-                else -> groups[1].toLongOrNull() ?: 0L
+            val isFirstPattern = groups[1].toLongOrNull() == null && groups.getOrNull(2)?.toLongOrNull() != null
+            val amount = if (isFirstPattern) groups[2].toLongOrNull() ?: 0L else groups[1].toLongOrNull() ?: 0L
+            val unit = if (isFirstPattern) groups[3] else groups[2]
+            val rawTask = (if (isFirstPattern) groups[1] else groups.getOrNull(3).orEmpty())
+                .replace(Regex("\\b(remind|me|to|for|ke liye|set|karo|ki|moka|mok)\\b"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (rawTask.isBlank()) {
+                return "What should I remind you about after $amount $unit?"
             }
-            val unit = when {
-                isHindiOrAssamese -> groups[2]
-                isFirstPattern -> groups[3]
-                else -> groups[2]
-            }
-            val rawTask = when {
-                isHindiOrAssamese -> groups.getOrNull(3).orEmpty().ifBlank { "NEXA Reminder" }
-                isFirstPattern -> groups[1]
-                else -> groups[3]
-            }.trim()
             val mult = when {
                 unit.startsWith("sec") -> 1_000L
                 unit.startsWith("min") -> 60_000L
@@ -1068,7 +1069,11 @@ object NexaAlarmVoiceParser {
         val tomorrow = text.contains("tomorrow") || text.contains("kal") || text.contains("kailoi")
         val time = parseClockTime(text)
         if (time == null) {
-            return "What time should I set that ${if (hasAlarmWord && !hasReminderWord) "alarm" else "reminder"} for?"
+            return if (hasAlarmWord && !hasReminderWord) {
+                "What time should I set that alarm for? For example, say 'alarm set karo 2 min ke bad' or '6 AM'."
+            } else {
+                "What should I remind you about, and when? For example, 'remind me in 2 minutes to drink water'."
+            }
         }
         val kind = if (hasAlarmWord && !hasReminderWord) NexaScheduleKind.ALARM else NexaScheduleKind.REMINDER
         val style = when {
