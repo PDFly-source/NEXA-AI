@@ -38,14 +38,22 @@ class EfficientDetMediaPipeDetector(
 ) : AutoCloseable {
 
     private val closed = AtomicBoolean(false)
-    private val detector: ObjectDetector
-    val backendName: String
+    private val appCtx: Context
+    private val modelFileRef: File
+    @Volatile
+    private var detector: ObjectDetector
+    @Volatile
+    private var usingGpu: Boolean = false
+    @Volatile
+    var backendName: String
+        private set
 
     init {
         require(modelFile.isFile && modelFile.length() > 0L) {
             "EfficientDet-Lite0 model file missing or empty: ${modelFile.absolutePath}"
         }
-        val appCtx = context.applicationContext
+        appCtx = context.applicationContext
+        modelFileRef = modelFile
         val lowRam = (appCtx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
             ?.isLowRamDevice == true
 
@@ -57,12 +65,14 @@ class EfficientDetMediaPipeDetector(
                 buildDetector(appCtx, modelFile, Delegate.GPU)
             }.onSuccess {
                 activeBackend = "MediaPipe GPU (INT8)"
+                usingGpu = true
             }.getOrNull()
         }
 
         if (created == null) {
             created = buildDetector(appCtx, modelFile, Delegate.CPU)
             activeBackend = "MediaPipe CPU (INT8)"
+            usingGpu = false
         }
 
         detector = created
@@ -87,6 +97,28 @@ class EfficientDetMediaPipeDetector(
         return ObjectDetector.createFromOptions(appContext, options)
     }
 
+    private fun runInference(scaledArgb: Bitmap): List<DetectedObjectBox> {
+        val mpImage = BitmapImageBuilder(scaledArgb).build()
+        val result = detector.detect(mpImage)
+        val w = scaledArgb.width.toFloat()
+        val h = scaledArgb.height.toFloat()
+        return result.detections().mapNotNull { det ->
+            val cat = det.categories().maxByOrNull { it.score() } ?: return@mapNotNull null
+            val box = det.boundingBox()
+            normalizeDetection(
+                label = cat.categoryName().orEmpty().ifBlank { "object" },
+                confidence = cat.score(),
+                leftPx = box.left,
+                topPx = box.top,
+                rightPx = box.right,
+                bottomPx = box.bottom,
+                imageWidth = w,
+                imageHeight = h,
+                minScore = scoreThreshold
+            )
+        }
+    }
+
     fun detect(bitmap: Bitmap): List<DetectedObjectBox> {
         if (closed.get() || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
             return emptyList()
@@ -96,31 +128,37 @@ class EfficientDetMediaPipeDetector(
         } else {
             bitmap.copy(Bitmap.Config.ARGB_8888, false)
         }
-        val shouldRecycleCopy = argb !== bitmap
+        val shouldRecycleArgb = argb !== bitmap
+        // Scale to contiguous 320x320 ARGB_8888 to match EfficientDet-Lite0 INT8 tensor stride/size
+        // and prevent MediaPipe ToTensorConverter "input data size does not match expected size" errors.
+        val scaled = if (argb.width == MODEL_INPUT_SIZE && argb.height == MODEL_INPUT_SIZE) {
+            argb
+        } else {
+            Bitmap.createScaledBitmap(argb, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE, true)
+        }
+        val shouldRecycleScaled = scaled !== argb && scaled !== bitmap
         return try {
-            val mpImage = BitmapImageBuilder(argb).build()
-            val result = detector.detect(mpImage)
-            val w = argb.width.toFloat()
-            val h = argb.height.toFloat()
-            result.detections().mapNotNull { det ->
-                val cat = det.categories().maxByOrNull { it.score() } ?: return@mapNotNull null
-                val box = det.boundingBox()
-                normalizeDetection(
-                    label = cat.categoryName().orEmpty().ifBlank { "object" },
-                    confidence = cat.score(),
-                    leftPx = box.left,
-                    topPx = box.top,
-                    rightPx = box.right,
-                    bottomPx = box.bottom,
-                    imageWidth = w,
-                    imageHeight = h,
-                    minScore = scoreThreshold
-                )
+            try {
+                runInference(scaled)
+            } catch (firstErr: Throwable) {
+                if (usingGpu && !closed.get()) {
+                    // GPU delegate initialized on this device but failed at runtime inference; fall back to CPU permanently.
+                    synchronized(this) {
+                        if (usingGpu && !closed.get()) {
+                            runCatching { detector.close() }
+                            detector = buildDetector(appCtx, modelFileRef, Delegate.CPU)
+                            usingGpu = false
+                            backendName = "MediaPipe CPU (INT8)"
+                        }
+                    }
+                    runInference(scaled)
+                } else {
+                    throw firstErr
+                }
             }
         } finally {
-            if (shouldRecycleCopy && !argb.isRecycled) {
-                argb.recycle()
-            }
+            if (shouldRecycleScaled && !scaled.isRecycled) scaled.recycle()
+            if (shouldRecycleArgb && !argb.isRecycled) argb.recycle()
         }
     }
 
@@ -131,6 +169,8 @@ class EfficientDetMediaPipeDetector(
     }
 
     companion object {
+        const val MODEL_INPUT_SIZE = 320
+
         internal fun normalizeDetection(
             label: String,
             confidence: Float,
