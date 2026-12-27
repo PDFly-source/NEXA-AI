@@ -78,7 +78,7 @@ jobs:
             gh release edit v1.1.6-fix1 --title "NEXA ONE v1.1.6-fix1 (UI Fix • Debug-Signed Stable Cert)" --notes-file rel/NOTES.md --latest -R "${{ github.repository }}"
           else
             gh release create v1.1.6-fix1 rel/nexa-one-v1.1.6-fix1-debug.apk rel/nexa-one-v1.1.6-fix1-debug.apk.sha256 \
-              --target 71dffb72ad74efb61cf4c0ac5e4f7097fda370c1 \
+              --target feat/v1.1.6-ai-avatars \
               --title "NEXA ONE v1.1.6-fix1 (UI Fix • Debug-Signed Stable Cert)" \
               --notes-file rel/NOTES.md \
               --latest \
