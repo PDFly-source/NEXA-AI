@@ -428,3 +428,25 @@ private fun SyncMetricChip(label: String, value: String, modifier: Modifier = Mo
         Text(value, color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
+
+@Composable
+private fun ActionPill(
+    label: String,
+    accent: Color,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (primary) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
+            .border(1.dp, if (primary) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (primary) Color.White else accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
