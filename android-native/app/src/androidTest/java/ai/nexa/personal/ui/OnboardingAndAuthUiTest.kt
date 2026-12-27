@@ -127,6 +127,7 @@ class OnboardingAndAuthUiTest {
 
         var showSettings by androidx.compose.runtime.mutableStateOf(true)
         var showSignIn by androidx.compose.runtime.mutableStateOf(false)
+        val signInReached = java.util.concurrent.atomic.AtomicBoolean(false)
 
         composeRule.setContent {
             if (showSignIn) {
@@ -147,18 +148,21 @@ class OnboardingAndAuthUiTest {
                     onSignIn = {
                         showSettings = false
                         showSignIn = true
+                        signInReached.set(true)
                     },
                     onSignOutSuccess = {
                         showSettings = false
                         showSignIn = true
+                        signInReached.set(true)
                     }
                 )
             }
         }
 
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("xbooom9@gmail.com").assertIsDisplayed()
         composeRule.onNodeWithText("↪ Sign out").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { showSignIn }
+        composeRule.waitUntil(timeoutMillis = 5_000) { signInReached.get() }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Sign in to NEXA ONE").assertIsDisplayed()
