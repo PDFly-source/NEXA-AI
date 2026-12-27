@@ -688,15 +688,17 @@ object NexaLiveProviders {
         val lines = buildList {
             for (i in 0 until minOf(4, products.length())) {
                 val p = products.optJSONObject(i) ?: continue
-                val name = p.optString("product_name").trim().ifBlank { continue }
-                val brand = p.optString("brands").trim()
-                val nutri = p.optString("nutriscore_grade").trim().uppercase(Locale.US)
-                val info = buildString {
-                    append("${i + 1}. $name")
-                    if (brand.isNotBlank()) append(" — $brand")
-                    if (nutri.isNotBlank()) append(" [Nutri-Score $nutri]")
+                val name = p.optString("product_name").trim()
+                if (name.isNotBlank()) {
+                    val brand = p.optString("brands").trim()
+                    val nutri = p.optString("nutriscore_grade").trim().uppercase(Locale.US)
+                    val info = buildString {
+                        append("${i + 1}. $name")
+                        if (brand.isNotBlank()) append(" — $brand")
+                        if (nutri.isNotBlank()) append(" [Nutri-Score $nutri]")
+                    }
+                    add(info)
                 }
-                add(info)
             }
         }
         if (lines.isEmpty()) {

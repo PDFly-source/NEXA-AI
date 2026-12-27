@@ -447,7 +447,7 @@ object NexaPluginRunner {
     ): NexaPluginResult {
         val plugin = NexaPluginRegistry.byId(pluginId)
             ?: return NexaPluginResult(false, errorCode = "PLUGIN_NOT_FOUND", message = "Plugin '$pluginId' is not registered.")
-        return if (plugin.requiresNetwork || plugin.id in setOf("shopping", "study", "multi_step")) {
+        return if (plugin.requiresNetwork || plugin.id in setOf("shopping", "study", "multi_step", "memory")) {
             withContext(Dispatchers.IO) { execute(context, pluginId, input, confirmed) }
         } else {
             execute(context, pluginId, input, confirmed)
@@ -863,7 +863,7 @@ object NexaPluginRunner {
                     val v = input.substringAfter("=").trim()
                     if (k.isBlank() || v.isBlank()) return NexaPluginResult(false, errorCode = "INVALID_FORMAT", message = "Use key=value format.")
                     NexaPrefs.memoryText = (NexaPrefs.memoryText + "\n$k: $v").trim().take(4000)
-                    runCatching { RoomBackedNexaMemory(context).rememberFact(k, v) }
+                    runCatching { kotlinx.coroutines.runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(context).rememberFact(k, v) } }
                     NexaPluginResult(true, mapOf("key" to k), message = "Saved memory '$k' to encrypted local store.")
                 } else {
                     val lines = NexaPrefs.memoryText.lines().filter { it.isNotBlank() }.size
