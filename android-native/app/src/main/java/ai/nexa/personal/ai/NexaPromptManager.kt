@@ -213,7 +213,7 @@ object NexaPromptManager {
         if (!clean.startsWith("https://")) {
             diagnostics = diagnostics.copy(
                 lastCheckedAtMs = System.currentTimeMillis(),
-                lastError = "Remote prompt URL must use HTTPS; using fallback."
+                lastError = "Remote prompt URL must use HTTPS; using backend-managed metadata defaults."
             )
             return diagnostics
         }
@@ -232,11 +232,18 @@ object NexaPromptManager {
                 check(resp.isSuccessful) { "HTTP ${resp.code}" }
                 val body = resp.body?.string().orEmpty()
                 val newEtag = resp.header("ETag").orEmpty()
-                val payload = parseAndValidate(body, currentAppVersionCode, newEtag)
-                NexaPrefs.remotePrompt = payload.systemPrompt
+                val obj = JSONObject(body)
+                val version = obj.optString("promptVersion", obj.optString("knowledgeVersion", BUNDLED_PROMPT_VERSION)).trim()
+                val minApp = obj.optInt("minimumAppVersion", obj.optInt("minAppVersion", 10100))
+                val integrity = obj.optString("integrityHash", "").trim().lowercase()
+                require(version.isNotBlank()) { "Missing prompt version metadata" }
+                require(currentAppVersionCode >= minApp) { "Prompt metadata requires app version >= $minApp" }
+                require(integrity.length == 64) { "Invalid prompt integrity hash" }
+                // Strict backend-only Admin Prompt policy: never persist raw backend prompt content on device.
+                runCatching { NexaPrefs.remotePrompt = "" }
                 diagnostics = PromptDiagnostics(
-                    activeVersion = payload.promptVersion,
-                    source = "remote_verified",
+                    activeVersion = version,
+                    source = "backend_managed_metadata",
                     etag = newEtag,
                     lastCheckedAtMs = System.currentTimeMillis(),
                     lastError = ""
@@ -244,12 +251,11 @@ object NexaPromptManager {
                 diagnostics
             }
         }.getOrElse { err ->
-            // Automatic safe rollback to last-known-good or bundled default
-            val fallbackSource = if (NexaPrefs.remotePrompt.isNotBlank()) "cached_last_good" else "bundled_default"
+            runCatching { NexaPrefs.remotePrompt = "" }
             diagnostics = diagnostics.copy(
-                source = fallbackSource,
+                source = "bundled_default",
                 lastCheckedAtMs = System.currentTimeMillis(),
-                lastError = err.message ?: "Remote prompt unavailable"
+                lastError = err.message ?: "Remote prompt metadata unavailable"
             )
             diagnostics
         }

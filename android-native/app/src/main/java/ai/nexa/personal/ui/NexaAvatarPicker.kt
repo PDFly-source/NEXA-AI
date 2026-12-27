@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,13 +36,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -210,26 +207,18 @@ internal fun NexaAvatarStudioDialog(
     val animTiltX by animateFloatAsState(tiltX, tween(140), label = "tiltX")
     val animTiltY by animateFloatAsState(tiltY, tween(140), label = "tiltY")
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.let { win ->
-                WindowCompat.setDecorFitsSystemWindows(win, false)
-                win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF1D1236), Color(0xFF0D0919), Color(0xFF07060D))
-                    )
+    BackHandler(onBack = onDismiss)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(60f)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF1D1236), Color(0xFF0D0919), Color(0xFF07060D))
                 )
-        ) {
+            )
+            .pointerInput(Unit) {}
+    ) {
             // Ambient glowing floating orbs tinted to the active avatar
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(
@@ -625,29 +614,29 @@ internal fun NexaAvatarStudioDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF0B0716).copy(alpha = 0.96f))
-                    .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.14f))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .background(Color(0xFF0B0716).copy(alpha = 0.98f))
+                    .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.16f))
+                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .weight(0.36f)
-                        .height(48.dp)
+                        .height(52.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
                         .clickable(onClick = onDismiss)
                         .testTag("avatar_studio_close_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Close", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(
                     modifier = Modifier
                         .weight(0.64f)
-                        .height(48.dp)
+                        .height(52.dp)
                         .shadow(16.dp, RoundedCornerShape(16.dp), ambientColor = animC1, spotColor = animC1)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Brush.linearGradient(listOf(animC1, animC2)))
@@ -659,7 +648,7 @@ internal fun NexaAvatarStudioDialog(
                     Text(
                         "Use ${previewSpec.displayName}",
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -667,7 +656,6 @@ internal fun NexaAvatarStudioDialog(
                 }
             }
             }
-        }
     }
 }
 

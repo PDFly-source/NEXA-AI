@@ -239,7 +239,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     if (path === "/api/v1/assistant/prompt" && request.method === "GET") {
       const integrityHash = await sha256Hex(DEFAULT_SYSTEM_PROMPT);
-      const etag = `"${integrityHash.slice(0, 16)}"`;
+      const etag = `"prompt-meta-${integrityHash.slice(0, 16)}"`;
       if (request.headers.get("If-None-Match") === etag) {
         return new Response(null, { status: 304, headers: { ETag: etag, ...CORS_HEADERS } });
       }
@@ -247,7 +247,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         {
           promptVersion: PROMPT_VERSION,
           minimumAppVersion: env.MIN_APP_VERSION || "1.1.0",
-          systemPrompt: DEFAULT_SYSTEM_PROMPT,
+          backendManaged: true,
           updatedAt: Date.now(),
           configurationVersion: env.CONFIGURATION_VERSION || "2026.12.27-v1.1.5",
           integrityHash,

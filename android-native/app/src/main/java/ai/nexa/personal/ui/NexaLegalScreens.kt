@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,15 +28,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
+import androidx.compose.ui.zIndex
 
 private val LegalCyan = Color(0xFF22D3EE)
 private val LegalMuted = Color(0xFF9CA3AF)
@@ -95,7 +91,7 @@ internal fun NexaLegalConsentFooter(
 
 @Composable
 internal fun NexaTermsScreen(onDismiss: () -> Unit) {
-    LegalDocumentDialog(
+    LegalDocumentOverlay(
         title = "Terms of Service",
         subtitle = "Effective Date: December 27, 2026 · NEXA ONE (ai.nexa.personal)",
         sections = listOf(
@@ -116,7 +112,7 @@ internal fun NexaTermsScreen(onDismiss: () -> Unit) {
 
 @Composable
 internal fun NexaPrivacyPolicyScreen(onDismiss: () -> Unit) {
-    LegalDocumentDialog(
+    LegalDocumentOverlay(
         title = "Privacy Policy",
         subtitle = "Effective Date: December 27, 2026 · NEXA ONE (ai.nexa.personal)",
         sections = listOf(
@@ -135,126 +131,121 @@ internal fun NexaPrivacyPolicyScreen(onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * In-Activity full-screen overlay (NOT a floating Dialog window) so OEM Android 15/16
+ * Dialog window themes can NEVER clip or mis-offset the bottom action bar.
+ */
 @Composable
-private fun LegalDocumentDialog(
+private fun LegalDocumentOverlay(
     title: String,
     subtitle: String,
     sections: List<Pair<String, String>>,
     onDismiss: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    BackHandler(onBack = onDismiss)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(60f)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF140D26), Color(0xFF0A0714), Color(0xFF06050B))
+                )
+            )
+            .pointerInput(Unit) {}
     ) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.let { win ->
-                WindowCompat.setDecorFitsSystemWindows(win, false)
-                win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            }
-        }
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF140D26), Color(0xFF0A0714), Color(0xFF06050B))
-                    )
-                )
+                .safeDrawingPadding()
         ) {
+            // Fixed Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                        .clickable(onClick = onDismiss)
+                        .testTag("legal_back_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("←", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(subtitle, color = LegalMuted, fontSize = 11.sp)
+                }
+            }
+
+            // Independently Scrollable Legal Content
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .safeDrawingPadding()
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Fixed Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
+                sections.forEach { (heading, body) ->
+                    Column(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                            .clickable(onClick = onDismiss)
-                            .testTag("legal_back_button"),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.055f))
+                            .border(1.dp, LegalCyan.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("←", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(subtitle, color = LegalMuted, fontSize = 11.sp)
+                        Text(heading, color = LegalCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(body, color = LegalBody, fontSize = 12.5.sp, lineHeight = 19.sp)
                     }
                 }
+                Spacer(Modifier.height(16.dp))
+            }
 
-                // Independently Scrollable Legal Content
-                Column(
+            // Permanently Fixed Bottom Action Bar (Back + Close & Return)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0A0714).copy(alpha = 0.98f))
+                    .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.16f))
+                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .weight(0.35f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
+                        .clickable(onClick = onDismiss)
+                        .testTag("legal_bottom_back_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    sections.forEach { (heading, body) ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White.copy(alpha = 0.055f))
-                                .border(1.dp, LegalCyan.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(heading, color = LegalCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(body, color = LegalBody, fontSize = 12.5.sp, lineHeight = 19.sp)
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
+                    Text("Back", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-
-                // Permanently Fixed Bottom Action Bar (Back + Close & Return)
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF0A0714).copy(alpha = 0.96f))
-                        .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(0.65f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF06B6D4), Color(0xFF8B5CF6))))
+                        .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+                        .clickable(onClick = onDismiss)
+                        .testTag("legal_close_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(0.35f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
-                            .clickable(onClick = onDismiss)
-                            .testTag("legal_bottom_back_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Back", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(0.65f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF06B6D4), Color(0xFF8B5CF6))))
-                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-                            .clickable(onClick = onDismiss)
-                            .testTag("legal_close_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Close & Return", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text("Close & Return", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -175,10 +175,70 @@ async function getActiveModule(
   };
 }
 
+function toPublicModuleMetadata(mod: {
+  moduleKey: PromptModuleKey;
+  version: number;
+  integrityHash: string;
+  minAppVersion: number;
+  knowledgeVersion: string;
+  source: "d1" | "default";
+  updatedAt: number;
+}) {
+  return {
+    moduleKey: mod.moduleKey,
+    version: mod.version,
+    integrityHash: mod.integrityHash,
+    minAppVersion: mod.minAppVersion,
+    knowledgeVersion: mod.knowledgeVersion,
+    source: mod.source,
+    updatedAt: mod.updatedAt,
+    backendManaged: true,
+  };
+}
+
 /**
- * Public read-only routes:
+ * BACKEND-ONLY internal helper: composes the active Admin Prompt for server-side AI
+ * request processing. NEVER return this string in API responses, errors, or logs.
+ */
+export async function resolveBackendComposedPrompt(
+  env: Env,
+  appVersionCode = 10106,
+  taskModuleKey?: PromptModuleKey
+): Promise<{ composedPrompt: string; integrityHash: string; versions: Record<string, number> }> {
+  const orderedKeys: PromptModuleKey[] = [
+    "privacy_security_prompt",
+    "core_system_prompt",
+    "identity_prompt",
+    "feature_manifest",
+    "self_knowledge_prompt",
+  ];
+  if (taskModuleKey && !orderedKeys.includes(taskModuleKey)) {
+    orderedKeys.push(taskModuleKey);
+  }
+  if (!orderedKeys.includes("response_style_prompt")) {
+    orderedKeys.push("response_style_prompt");
+  }
+  const parts: string[] = [];
+  const versions: Record<string, number> = {};
+  for (const key of orderedKeys) {
+    const mod = await getActiveModule(env, key, appVersionCode);
+    parts.push(mod.content);
+    versions[key] = mod.version;
+  }
+  const composedPrompt = parts.join("\n\n");
+  return {
+    composedPrompt,
+    integrityHash: await sha256Hex(composedPrompt),
+    versions,
+  };
+}
+
+/**
+ * Public read-only METADATA routes (strict backend-only Admin Prompt policy):
  * - GET /api/v1/assistant/prompts
  * - GET /api/v1/assistant/prompts/:moduleKey
+ *
+ * SECURITY: Never returns raw prompt content to Android or public callers.
  */
 export async function handlePublicPromptRequest(
   request: Request,
@@ -190,19 +250,21 @@ export async function handlePublicPromptRequest(
 
   if (path === "/api/v1/assistant/prompts") {
     const appVersionCode = parseVersionCode(url.searchParams.get("appVersion"));
-    const modules: Record<string, unknown> = {};
+    const modules: Record<string, ReturnType<typeof toPublicModuleMetadata>> = {};
     for (const key of PROMPT_MODULE_KEYS) {
-      modules[key] = await getActiveModule(env, key, appVersionCode);
+      const mod = await getActiveModule(env, key, appVersionCode);
+      modules[key] = toPublicModuleMetadata(mod);
     }
     const payload = {
       schemaVersion: 1,
       knowledgeVersion: PROMPT_KNOWLEDGE_VERSION,
       appVersionCode,
       moduleCount: PROMPT_MODULE_KEYS.length,
+      backendManaged: true,
       modules,
     };
     const integrityHash = await sha256Hex(JSON.stringify(payload.modules));
-    const etag = `"prompts-${integrityHash.slice(0, 16)}"`;
+    const etag = `"prompts-meta-${integrityHash.slice(0, 16)}"`;
     if (request.headers.get("If-None-Match") === etag) {
       return new Response(null, { status: 304, headers: { ETag: etag, ...CORS_HEADERS } });
     }
@@ -216,15 +278,16 @@ export async function handlePublicPromptRequest(
   if (singleMatch) {
     const key = singleMatch[1];
     if (!MODULE_KEY_SET.has(key)) {
-      return json({ error: `Unknown prompt module: ${key}` }, 404);
+      return json({ error: "Prompt module not found" }, 404);
     }
     const appVersionCode = parseVersionCode(url.searchParams.get("appVersion"));
     const mod = await getActiveModule(env, key as PromptModuleKey, appVersionCode);
-    const etag = `"${key}-${mod.integrityHash.slice(0, 16)}"`;
+    const meta = toPublicModuleMetadata(mod);
+    const etag = `"${key}-meta-${meta.integrityHash.slice(0, 16)}"`;
     if (request.headers.get("If-None-Match") === etag) {
       return new Response(null, { status: 304, headers: { ETag: etag, ...CORS_HEADERS } });
     }
-    return json(mod, 200, { ETag: etag, "Cache-Control": "public, max-age=300" });
+    return json(meta, 200, { ETag: etag, "Cache-Control": "public, max-age=300" });
   }
 
   return null;
