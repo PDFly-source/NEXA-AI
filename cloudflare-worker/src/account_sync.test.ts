@@ -539,38 +539,40 @@ test("envelope DEK recovery: fail-closed 503, per-account AAD binding, algo coex
     const corruptRow = await d1.prepare("SELECT wrapped_dek_b64 FROM account_encryption_keys WHERE uid = ?").bind("uid_env_A").first<{ wrapped_dek_b64: string }>();
     assert.equal(corruptRow?.wrapped_dek_b64, "AAAA"); // preserved, never wiped!
 
-    // Built-in AI avatar ID persistence inside profile.preferences (no binary upload, strict UID isolation, preserves profile fields)
+    // Built-in 3D Studio avatar ID + glass preset persistence inside profile.preferences (zero binary upload, strict UID isolation)
     await req("/api/v1/account/profile", tokA, {
       method: "PUT",
       body: JSON.stringify({
         uid: "uid_env_B", // spoofed client UID must be ignored
         firstName: "Aarav",
         voicePreset: "male_deep",
-        preferences: { themeId: "aurora", selectedAvatarId: "nexa_aurora" },
+        preferences: { themeId: "aurora", selectedAvatarId: "studio_01_aria", avatarGlassPreset: "aurora" },
       }),
     });
     await req("/api/v1/account/profile", tokB, {
       method: "PUT",
       body: JSON.stringify({
         firstName: "Bhavna",
-        preferences: { themeId: "royal", selectedAvatarId: "nexa_royal" },
+        preferences: { themeId: "royal", selectedAvatarId: "studio_34_vex", avatarGlassPreset: "emerald" },
       }),
     });
     const profA = (await (await req("/api/v1/account/profile", tokA)).json()) as {
       uid: string;
-      profile: { firstName: string; voicePreset: string; preferences: { selectedAvatarId?: string; themeId?: string } };
+      profile: { firstName: string; voicePreset: string; preferences: { selectedAvatarId?: string; avatarGlassPreset?: string; themeId?: string } };
     };
     const profB = (await (await req("/api/v1/account/profile", tokB)).json()) as {
       uid: string;
-      profile: { firstName: string; preferences: { selectedAvatarId?: string; themeId?: string } };
+      profile: { firstName: string; preferences: { selectedAvatarId?: string; avatarGlassPreset?: string; themeId?: string } };
     };
     assert.equal(profA.uid, "uid_env_A");
     assert.equal(profA.profile.firstName, "Aarav");
     assert.equal(profA.profile.voicePreset, "male_deep");
-    assert.equal(profA.profile.preferences.selectedAvatarId, "nexa_aurora");
+    assert.equal(profA.profile.preferences.selectedAvatarId, "studio_01_aria");
+    assert.equal(profA.profile.preferences.avatarGlassPreset, "aurora");
     assert.equal(profB.uid, "uid_env_B");
     assert.equal(profB.profile.firstName, "Bhavna");
-    assert.equal(profB.profile.preferences.selectedAvatarId, "nexa_royal");
+    assert.equal(profB.profile.preferences.selectedAvatarId, "studio_34_vex");
+    assert.equal(profB.profile.preferences.avatarGlassPreset, "emerald");
     assert.equal((await d1.prepare("SELECT COUNT(*) AS c FROM user_avatars").first<{ c: number }>())?.c, 0);
 
     // DELETE_MY_DATA removes account_encryption_keys row

@@ -426,7 +426,8 @@ internal fun SettingsPopover(
                                 NexaAvatarImage(
                                     avatarId = menuSyncUi.selectedAvatarId.ifBlank { NexaPrefs.selectedAvatarId },
                                     size = 42.dp,
-                                    ringWidth = 1.5.dp
+                                    ringWidth = 1.5.dp,
+                                    glassPresetId = menuSyncUi.avatarGlassPreset.ifBlank { NexaPrefs.avatarGlassPreset }
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
@@ -1097,14 +1098,89 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             SheetHeader("Profile & Memory", LocalNexaAccent.current, onClose)
             Spacer(Modifier.height(12.dp))
 
-            NexaAvatarSelectorSection(
-                selectedAvatarId = selectedAvatarId,
-                syncStateLabel = syncUi.avatarSyncState.ifBlank { NexaPrefs.avatarSyncState },
-                onSelectAvatar = { spec ->
-                    selectedAvatarId = spec.id
-                    ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(context, spec.id)
+            val avatarSpec = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(selectedAvatarId)
+            var activeGlassPreset by remember(syncUi.avatarGlassPreset, syncUi.restoreRevision) {
+                mutableStateOf(
+                    ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(
+                        syncUi.avatarGlassPreset.ifBlank { NexaPrefs.avatarGlassPreset }
+                    ).id
+                )
+            }
+            var showAvatarStudio by remember { mutableStateOf(false) }
+            val dpSyncState = syncUi.avatarSyncState.ifBlank { NexaPrefs.avatarSyncState }
+            val dpPillColor = when (dpSyncState) {
+                "Synced to cloud" -> Color(0xFF34D399)
+                "Sync failed" -> Color(0xFFF87171)
+                "Sync pending", "Restore in progress" -> Color(0xFFFBBF24)
+                else -> Color(0xFF93C5FD)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color(avatarSpec.accent1Hex).copy(alpha = 0.34f), RoundedCornerShape(22.dp))
+                    .clickable { showAvatarStudio = true }
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    NexaAvatarImage(
+                        avatarId = avatarSpec.id,
+                        size = 86.dp,
+                        ringWidth = 2.dp,
+                        glassPresetId = activeGlassPreset
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color(avatarSpec.accent1Hex))
+                            .border(2.dp, Color(0xFF0A1020), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✎", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-            )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "3D AVATAR STUDIO · #${avatarSpec.number.toString().padStart(2, '0')} / ${ai.nexa.personal.core.NexaAvatarCatalog.ALL_AVATARS.size}",
+                        color = Color(avatarSpec.accent1Hex),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Text(avatarSpec.displayName, color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("${avatarSpec.vibe} · ${avatarSpec.gender}", color = NexaMuted, fontSize = 11.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(dpPillColor.copy(alpha = 0.16f))
+                                .border(1.dp, dpPillColor.copy(alpha = 0.45f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(dpSyncState, color = dpPillColor, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text("Tap DP to customize ›", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (showAvatarStudio) {
+                NexaAvatarStudioDialog(
+                    currentAvatarId = selectedAvatarId,
+                    currentGlassPreset = activeGlassPreset,
+                    syncStateLabel = dpSyncState,
+                    onDismiss = { showAvatarStudio = false },
+                    onConfirm = { chosen, preset ->
+                        selectedAvatarId = chosen.id
+                        activeGlassPreset = preset.id
+                        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(context, chosen.id, preset.id)
+                        showAvatarStudio = false
+                    }
+                )
+            }
             Spacer(Modifier.height(16.dp))
             Label("Your name")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2859,7 +2935,8 @@ internal fun ProfileSettingsScreen(
                     NexaAvatarImage(
                         avatarId = settingsSyncUi.selectedAvatarId.ifBlank { NexaPrefs.selectedAvatarId },
                         size = 46.dp,
-                        ringWidth = 1.5.dp
+                        ringWidth = 1.5.dp,
+                        glassPresetId = settingsSyncUi.avatarGlassPreset.ifBlank { NexaPrefs.avatarGlassPreset }
                     )
                     Column(Modifier.weight(1f)) {
                         Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -2961,7 +3038,8 @@ internal fun ProfileSettingsScreen(
                     NexaAvatarImage(
                         avatarId = localSyncUi.selectedAvatarId.ifBlank { NexaPrefs.selectedAvatarId },
                         size = 46.dp,
-                        ringWidth = 1.5.dp
+                        ringWidth = 1.5.dp,
+                        glassPresetId = localSyncUi.avatarGlassPreset.ifBlank { NexaPrefs.avatarGlassPreset }
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

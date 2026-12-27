@@ -432,6 +432,10 @@ object NexaPrefs {
         get() = p().getString("avatar_sync_state", "Saved locally") ?: "Saved locally"
         set(value) = p().edit().putString("avatar_sync_state", value).apply()
 
+    var avatarGlassPreset: String
+        get() = p().getString("avatar_glass_preset", "auto") ?: "auto"
+        set(value) = p().edit().putString("avatar_glass_preset", value.trim().lowercase().ifBlank { "auto" }).apply()
+
     var cloudDirtyCategoriesJson: String
         get() = p().getString("cloud_dirty_categories_json", "") ?: ""
         set(value) = p().edit().putString("cloud_dirty_categories_json", value).apply()

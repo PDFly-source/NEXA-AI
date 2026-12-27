@@ -283,55 +283,58 @@ class NexaAccountPersistenceInstrumentedTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
 
-        // Fresh state defaults cleanly to flagship default avatar.
+        // Fresh state defaults cleanly to #25 Victor.
         assertEquals("", NexaPrefs.selectedAvatarId)
         assertEquals(
             ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID,
             ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
         )
+        assertEquals(34, ai.nexa.personal.core.NexaAvatarCatalog.ALL_AVATARS.size)
 
-        // All 11 built-in avatars (1 default + 10 selectable) map to real bundled drawable resources.
+        // All 34 studio characters map to real bundled WebP drawable resources.
         ai.nexa.personal.core.NexaAvatarCatalog.ALL_AVATARS.forEach { spec ->
             val resId = ai.nexa.personal.core.NexaAvatarDrawables.resFor(spec.id)
             assertTrue("Missing drawable for ${spec.id}", resId != 0)
-            val chosen = ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, spec.id)
+            val chosen = ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, spec.id, "cyber")
             assertEquals(spec.id, chosen.id)
             assertEquals(spec.id, NexaPrefs.selectedAvatarId)
+            assertEquals("cyber", NexaPrefs.avatarGlassPreset)
         }
 
-        // Account A selects NEXA Aurora; Account B selects NEXA Royal -> zero leakage.
+        // Account A selects Aria (#01) + aurora glass; Account B selects Vex (#34) + emerald glass -> zero leakage.
         NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
         NexaPrefs.lastAuthenticatedUid = uidA
         NexaPrefs.firstName = "Aarav"
-        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, "nexa_aurora")
+        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, "studio_01_aria", "aurora")
         NexaAccountVault.saveAccountSnapshot(uidA, ctx)
 
         NexaAccountVault.switchActiveAccount(uidA, uidB, ctx)
         assertEquals("", NexaPrefs.selectedAvatarId)
-        assertEquals(
-            ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID,
-            ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
-        )
+        assertEquals("auto", NexaPrefs.avatarGlassPreset)
         NexaPrefs.firstName = "Bhavna"
-        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, "nexa_royal")
+        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, "studio_34_vex", "emerald")
         NexaAccountVault.saveAccountSnapshot(uidB, ctx)
 
-        // Switch back to A -> restores Aurora + Aarav
+        // Switch back to A -> restores Aria + aurora + Aarav
         NexaAccountVault.switchActiveAccount(uidB, uidA, ctx)
-        assertEquals("nexa_aurora", NexaPrefs.selectedAvatarId)
+        assertEquals("studio_01_aria", NexaPrefs.selectedAvatarId)
+        assertEquals("aurora", NexaPrefs.avatarGlassPreset)
         assertEquals("Aarav", NexaPrefs.firstName)
 
-        // Switch back to B -> restores Royal + Bhavna
+        // Switch back to B -> restores Vex + emerald + Bhavna
         NexaAccountVault.switchActiveAccount(uidA, uidB, ctx)
-        assertEquals("nexa_royal", NexaPrefs.selectedAvatarId)
+        assertEquals("studio_34_vex", NexaPrefs.selectedAvatarId)
+        assertEquals("emerald", NexaPrefs.avatarGlassPreset)
         assertEquals("Bhavna", NexaPrefs.firstName)
 
-        // Legacy custom DP user & corrupted avatar ID safely fall back to default without wiping profile name.
+        // Legacy custom DP / old ID / corrupted ID safely falls back to #25 Victor without wiping profile name.
         NexaPrefs.profilePhotoUri = "file:///legacy/custom_avatar.jpg"
         NexaPrefs.selectedAvatarId = "corrupted_unknown_avatar_id"
+        NexaPrefs.avatarGlassPreset = "unknown_tint"
         NexaAccountVault.saveAccountSnapshot(uidB, ctx)
         NexaAccountVault.restoreAccountSnapshot(uidB, ctx)
         assertEquals(ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID, NexaPrefs.selectedAvatarId)
+        assertEquals("auto", NexaPrefs.avatarGlassPreset)
         assertEquals("Bhavna", NexaPrefs.firstName)
     }
 }

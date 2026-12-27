@@ -240,16 +240,21 @@ internal fun NexaAccountSyncPanel() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            NexaAvatarImage(avatarId = currentAvatarSpec.id, size = 34.dp, ringWidth = 1.5.dp)
+            NexaAvatarImage(
+                avatarId = currentAvatarSpec.id,
+                size = 38.dp,
+                ringWidth = 1.6.dp,
+                glassPresetId = syncUi.avatarGlassPreset
+            )
             Column(Modifier.weight(1f)) {
                 Text(
-                    "AI Avatar: ${currentAvatarSpec.displayName}",
+                    "Avatar: ${currentAvatarSpec.displayName} (#${currentAvatarSpec.number.toString().padStart(2, '0')})",
                     color = NexaText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    "Status: ${syncUi.avatarSyncState.ifBlank { "Saved locally" }} · ID-only cloud sync (no binary upload)",
+                    "Status: ${syncUi.avatarSyncState.ifBlank { "Saved locally" }} · 34-character 3D Studio (ID-only sync)",
                     color = NexaMuted,
                     fontSize = 10.sp
                 )

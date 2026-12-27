@@ -77,6 +77,7 @@ data class AccountSyncUiState(
     val automaticRecoveryEnabled: Boolean = false,
     val legacyMigrationPending: Boolean = false,
     val selectedAvatarId: String = ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID,
+    val avatarGlassPreset: String = ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_GLASS_PRESET,
     val avatarSyncState: String = "Saved locally",
     val restoreRevision: Int = 0,
     val categories: Map<SyncCategory, CategoryStatus> = emptyMap()
@@ -131,18 +132,25 @@ object NexaCloudAccountSync {
         uid.isNotBlank() && NexaPrefs.accountDekUid == uid && NexaPrefs.accountDekB64.isNotBlank()
 
     /**
-     * Immediately persists a built-in AI avatar selection locally, updates every reactive
-     * UI surface, saves the per-UID encrypted vault snapshot, and schedules automatic
-     * Cloudflare Worker sync via WorkManager (no manual Save or Sync button needed).
+     * Immediately persists a built-in AI avatar selection (and optional glass tint preset)
+     * locally, updates every reactive UI surface, saves the per-UID encrypted vault snapshot,
+     * and schedules automatic Cloudflare Worker sync via WorkManager.
      */
-    fun selectAvatar(context: Context, avatarId: String): ai.nexa.personal.core.NexaAvatarSpec {
+    fun selectAvatar(
+        context: Context,
+        avatarId: String,
+        glassPresetId: String = NexaPrefs.avatarGlassPreset
+    ): ai.nexa.personal.core.NexaAvatarSpec {
         val chosen = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(avatarId)
+        val preset = ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(glassPresetId)
         val signedIn = NexaAuthManager.currentUser(context)?.isAnonymous == false
         val stateLabel = if (signedIn) "Sync pending" else "Saved locally"
         NexaPrefs.selectedAvatarId = chosen.id
+        NexaPrefs.avatarGlassPreset = preset.id
         NexaPrefs.avatarSyncState = stateLabel
         _uiState.value = _uiState.value.copy(
             selectedAvatarId = chosen.id,
+            avatarGlassPreset = preset.id,
             avatarSyncState = stateLabel
         )
         markDirtyAndSaveVault(context, SyncCategory.PROFILE_PHOTO)
@@ -155,6 +163,7 @@ object NexaCloudAccountSync {
         val uid = NexaPrefs.lastAuthenticatedUid
         val autoEnabled = isDekCachedFor(uid)
         val resolvedAvatar = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
+        val resolvedPreset = ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(NexaPrefs.avatarGlassPreset).id
         _uiState.value = prev.copy(
             overallStatus = NexaPrefs.cloudSyncStatus.ifBlank { "Local only" },
             syncVersion = NexaPrefs.cloudSyncVersion,
@@ -164,6 +173,7 @@ object NexaCloudAccountSync {
             automaticRecoveryEnabled = autoEnabled,
             legacyMigrationPending = NexaPrefs.legacyMigrationPending,
             selectedAvatarId = resolvedAvatar,
+            avatarGlassPreset = resolvedPreset,
             avatarSyncState = NexaPrefs.avatarSyncState.ifBlank { "Saved locally" },
             missingPassphraseWarning = !autoEnabled && hasLocalEncryptedDataWithoutPassphrase() || NexaPrefs.legacyMigrationPending,
             categories = parsedCats.ifEmpty { prev.categories }
@@ -532,6 +542,7 @@ object NexaCloudAccountSync {
                     .put("continuousLearningEnabled", NexaPrefs.continuousLearningEnabled)
                     .put("silentTypeMode", NexaPrefs.silentTypeMode)
                     .put("selectedAvatarId", ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id)
+                    .put("avatarGlassPreset", ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(NexaPrefs.avatarGlassPreset).id)
             )
             .put(
                 "automationSettings",
@@ -923,9 +934,15 @@ object NexaCloudAccountSync {
             if (prefs.has("selectedAvatarId")) {
                 val remoteAvatarId = prefs.optString("selectedAvatarId").trim()
                 if (remoteAvatarId.isNotBlank()) {
-                    // Valid IDs restore directly; unknown/corrupted IDs safely fall back to flagship default.
+                    // Valid IDs restore directly; unknown/corrupted IDs safely fall back to studio default (#25 Victor).
                     NexaPrefs.selectedAvatarId = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(remoteAvatarId).id
                     avatarRestoredFromCloud = true
+                }
+            }
+            if (prefs.has("avatarGlassPreset")) {
+                val remotePreset = prefs.optString("avatarGlassPreset").trim()
+                if (remotePreset.isNotBlank()) {
+                    NexaPrefs.avatarGlassPreset = ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(remotePreset).id
                 }
             }
             prefs.optJSONArray("enabledLanguages")?.let { arr ->
@@ -1321,6 +1338,7 @@ object NexaCloudAccountSync {
             automaticRecoveryEnabled = dekKey != null,
             legacyMigrationPending = legacyPending,
             selectedAvatarId = NexaPrefs.selectedAvatarId,
+            avatarGlassPreset = NexaPrefs.avatarGlassPreset,
             avatarSyncState = NexaPrefs.avatarSyncState,
             missingPassphraseWarning = legacyPending || totalNeedsDek > 0,
             restoreRevision = nextRev,

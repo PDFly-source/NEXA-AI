@@ -749,6 +749,20 @@ fun OnboardingScreen(
                                         .padding(horizontal = 16.dp, vertical = 10.dp)
                                 )
                             }
+
+                            var showTermsDialog by remember { mutableStateOf(false) }
+                            var showPrivacyDialog by remember { mutableStateOf(false) }
+                            Spacer(Modifier.height(4.dp))
+                            NexaLegalConsentFooter(
+                                onOpenTerms = { showTermsDialog = true },
+                                onOpenPrivacy = { showPrivacyDialog = true }
+                            )
+                            if (showTermsDialog) {
+                                NexaTermsScreen(onDismiss = { showTermsDialog = false })
+                            }
+                            if (showPrivacyDialog) {
+                                NexaPrivacyPolicyScreen(onDismiss = { showPrivacyDialog = false })
+                            }
                         }
                     }
                 }

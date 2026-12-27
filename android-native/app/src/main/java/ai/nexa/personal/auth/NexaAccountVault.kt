@@ -140,6 +140,7 @@ object NexaAccountVault {
             .put("activeAvatarLocalHash", NexaPrefs.activeAvatarLocalHash)
             .put("selectedAvatarId", NexaPrefs.selectedAvatarId)
             .put("avatarSyncState", NexaPrefs.avatarSyncState)
+            .put("avatarGlassPreset", NexaPrefs.avatarGlassPreset)
             .put("language", NexaPrefs.language)
             .put("enabledLanguages", JSONArray(NexaPrefs.enabledLanguages.toList().sorted()))
             .put("voiceGender", NexaPrefs.voiceGender)
@@ -232,6 +233,7 @@ object NexaAccountVault {
         val rawSavedAvatar = obj.optString("selectedAvatarId")
         NexaPrefs.selectedAvatarId = if (rawSavedAvatar.isBlank()) "" else ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(rawSavedAvatar).id
         NexaPrefs.avatarSyncState = obj.optString("avatarSyncState", "Saved locally").ifBlank { "Saved locally" }
+        NexaPrefs.avatarGlassPreset = ai.nexa.personal.core.NexaAvatarCatalog.resolveGlassPreset(obj.optString("avatarGlassPreset")).id
         obj.optString("language").takeIf { it in NexaPrefs.SUPPORTED_LANGUAGES }?.let { NexaPrefs.language = it }
         obj.optJSONArray("enabledLanguages")?.let { arr ->
             val set = buildSet {
@@ -345,6 +347,7 @@ object NexaAccountVault {
         NexaPrefs.activeAvatarLocalHash = ""
         NexaPrefs.selectedAvatarId = ""
         NexaPrefs.avatarSyncState = "Saved locally"
+        NexaPrefs.avatarGlassPreset = ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_GLASS_PRESET
         NexaPrefs.geminiKey = ""
         NexaPrefs.sessionKey = ""
         NexaPrefs.memoryText = ""
