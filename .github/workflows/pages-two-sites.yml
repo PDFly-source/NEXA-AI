@@ -40,12 +40,30 @@ jobs:
           cp -a website-site/. _site/nexa-site/
           release_json="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPOSITORY/releases/latest")"
           version="$(jq -r '.tag_name' <<< "$release_json")"
+          release_name="$(jq -r '.name // .tag_name' <<< "$release_json")"
+          published_at="$(jq -r '.published_at // ""' <<< "$release_json" | cut -c1-10)"
+          release_url="$(jq -r '.html_url // ""' <<< "$release_json")"
+          body_text="$(jq -r '.body // ""' <<< "$release_json")"
+          version_code="$(printf '%s' "$body_text" | grep -oE 'versionCode[^0-9]*[0-9]+' | grep -oE '[0-9]+' | head -n 1 || true)"
+          sha256="$(printf '%s' "$body_text" | grep -oE '[0-9a-f]{64}' | head -n 1 || true)"
           apk_name="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].name // empty' <<< "$release_json")"
           apk_url="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].browser_download_url // empty' <<< "$release_json")"
           apk_bytes="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].size // 0' <<< "$release_json")"
           test -n "$version" && test -n "$apk_name" && test -n "$apk_url"
           apk_mib="$(awk -v n="$apk_bytes" 'BEGIN {printf "%.1f MiB", n/1048576}')"
-          jq -n --arg version "$version" --arg apkName "$apk_name" --arg apkUrl "$apk_url" --arg apkSize "($apk_mib)" '{version:$version,apkName:$apkName,apkUrl:$apkUrl,apkSize:$apkSize}' > _site/nexa-site/release.json
+          jq -n \
+            --arg version "$version" \
+            --arg releaseName "$release_name" \
+            --arg versionCode "$version_code" \
+            --arg publishedAt "$published_at" \
+            --arg releaseUrl "$release_url" \
+            --arg apkName "$apk_name" \
+            --arg apkUrl "$apk_url" \
+            --argjson apkSizeBytes "$apk_bytes" \
+            --arg apkSize "$apk_mib" \
+            --arg sha256 "$sha256" \
+            '{version:$version,releaseName:$releaseName,versionCode:$versionCode,publishedAt:$publishedAt,releaseUrl:$releaseUrl,apkName:$apkName,apkUrl:$apkUrl,apkSizeBytes:$apkSizeBytes,apkSize:$apkSize,sha256:$sha256}' \
+            > _site/nexa-site/release.json
           touch _site/.nojekyll
           cat > _site/index.html <<'EOF'
           <!doctype html>
