@@ -17,6 +17,11 @@ on:
         required: false
         type: boolean
         default: true
+      configure_master_key:
+        description: "Create NEXA_DATA_MASTER_KEY secret if absent (never overwrites existing; DEPLOY mode only)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,6 +43,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: "3cc2a37439a83174231f9d3f617db711"
       CANONICAL_BRANCH_REF: "refs/heads/feat/sqlcipher-room3-keystore-20261224"
       APPROVED_V115_BRANCH_REF: "refs/heads/feat/nexa-v1.1.5-reminders-plugins-persistence"
+      APPROVED_V115_FIX_BRANCH_REF: "refs/heads/fix/v1.1.5-complete-account-persistence"
       EXPECTED_WORKER_NAME: "nexa-push-reminder"
       EXPECTED_VERSION: "1.1.5"
       EXPECTED_COMPAT_DATE: "2026-04-01"
@@ -70,8 +76,8 @@ jobs:
           echo "Dispatched SHA: $GITHUB_SHA_CHECK"
           echo "Checked-out SHA: $ACTUAL_SHA"
 
-          if [ "$GITHUB_REF_NAME_CHECK" != "$CANONICAL_BRANCH_REF" ] && [ "$GITHUB_REF_NAME_CHECK" != "$APPROVED_V115_BRANCH_REF" ]; then
-            echo "::error::Refusing to run against '$GITHUB_REF_NAME_CHECK'. Only '$CANONICAL_BRANCH_REF' or '$APPROVED_V115_BRANCH_REF' is allowed for production."
+          if [ "$GITHUB_REF_NAME_CHECK" != "$CANONICAL_BRANCH_REF" ] && [ "$GITHUB_REF_NAME_CHECK" != "$APPROVED_V115_BRANCH_REF" ] && [ "$GITHUB_REF_NAME_CHECK" != "$APPROVED_V115_FIX_BRANCH_REF" ]; then
+            echo "::error::Refusing to run against '$GITHUB_REF_NAME_CHECK'. Only '$CANONICAL_BRANCH_REF', '$APPROVED_V115_BRANCH_REF', or '$APPROVED_V115_FIX_BRANCH_REF' is allowed for production."
             exit 1
           fi
 
@@ -225,12 +231,12 @@ jobs:
           echo "=== Post-migration D1 migrations list ==="
           npx wrangler d1 migrations list "$EXPECTED_D1_NAME" --remote
 
-      - name: Verify 0003, 0004, and 0005 schema, constraints, and indexes
+      - name: Verify 0003, 0004, 0005, and 0006 schema, constraints, and indexes
         env:
           INPUT_MODE: ${{ inputs.confirm_production }}
         run: |
           set -euo pipefail
-          REQUIRED_TABLES="fcm_delivery_claims account_state user_avatars user_avatar_chunks encrypted_memories user_notes encrypted_api_keys plugin_states reminder_backups account_sync_audit account_workspace_items"
+          REQUIRED_TABLES="fcm_delivery_claims account_state user_avatars user_avatar_chunks encrypted_memories user_notes encrypted_api_keys plugin_states reminder_backups account_sync_audit account_workspace_items account_encryption_keys"
           MISSING=""
           for TBL in $REQUIRED_TABLES; do
             HAS="$(npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --json --command "SELECT name FROM sqlite_master WHERE type='table' AND name='${TBL}';" | node -e '
@@ -254,12 +260,69 @@ jobs:
             npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(account_workspace_items);"
             npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(user_avatars);"
             npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(user_avatar_chunks);"
-            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA table_info(account_workspace_items);"
+            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(account_encryption_keys);"
+            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA table_info(account_encryption_keys);"
             npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA quick_check;"
           fi
 
           echo "=== Post-migration safe row counts (existing data intact) ==="
-          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM devices) AS devices, (SELECT COUNT(*) FROM device_tokens) AS device_tokens, (SELECT COUNT(*) FROM reminders) AS reminders, (SELECT COUNT(*) FROM notification_history) AS notification_history, (SELECT COUNT(*) FROM fcm_delivery_claims) AS fcm_delivery_claims, (SELECT COUNT(*) FROM account_state) AS account_state, (SELECT COUNT(*) FROM account_workspace_items) AS account_workspace_items;" || true
+          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM devices) AS devices, (SELECT COUNT(*) FROM device_tokens) AS device_tokens, (SELECT COUNT(*) FROM reminders) AS reminders, (SELECT COUNT(*) FROM notification_history) AS notification_history, (SELECT COUNT(*) FROM fcm_delivery_claims) AS fcm_delivery_claims, (SELECT COUNT(*) FROM account_state) AS account_state, (SELECT COUNT(*) FROM account_workspace_items) AS account_workspace_items, (SELECT COUNT(*) FROM account_encryption_keys) AS account_encryption_keys;" || true
+
+      - name: Inspect and configure NEXA_DATA_MASTER_KEY secret if absent (never exposes or overwrites)
+        id: master_key
+        run: |
+          set +x
+          set -euo pipefail
+          npx wrangler secret list --format json > "$RUNNER_TEMP/secrets-before.json"
+          echo "Existing secret names (before):"
+          node -e '
+            const fs = require("fs");
+            const arr = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            console.log(arr.map(s => s.name).sort().join(", ") || "(none)");
+          ' "$RUNNER_TEMP/secrets-before.json"
+
+          HAS_KEY="$(node -e '
+            const fs = require("fs");
+            const arr = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            console.log(arr.some(s => s.name === "NEXA_DATA_MASTER_KEY") ? "yes" : "no");
+          ' "$RUNNER_TEMP/secrets-before.json")"
+          HAS_KEY_ID="$(node -e '
+            const fs = require("fs");
+            const arr = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            console.log(arr.some(s => s.name === "NEXA_DATA_MASTER_KEY_ID") ? "yes" : "no");
+          ' "$RUNNER_TEMP/secrets-before.json")"
+
+          STATUS="already_present"
+          if [ "${{ inputs.confirm_production }}" = "DEPLOY" ] && [ "${{ inputs.configure_master_key }}" = "true" ]; then
+            if [ "$HAS_KEY" != "yes" ]; then
+              node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))' | npx wrangler secret put NEXA_DATA_MASTER_KEY >/dev/null
+              STATUS="configured_new"
+              echo "NEXA_DATA_MASTER_KEY generated (32-byte CSPRNG base64) and stored securely via Wrangler secret put (value never logged)."
+            else
+              echo "NEXA_DATA_MASTER_KEY already exists — preserving existing secret without rotation."
+            fi
+            if [ "$HAS_KEY_ID" != "yes" ]; then
+              printf 'v1' | npx wrangler secret put NEXA_DATA_MASTER_KEY_ID >/dev/null
+              echo "NEXA_DATA_MASTER_KEY_ID set to 'v1'."
+            else
+              echo "NEXA_DATA_MASTER_KEY_ID already exists — preserving existing secret."
+            fi
+            npx wrangler secret list --format json > "$RUNNER_TEMP/secrets-after.json"
+            echo "Existing secret names (after):"
+            node -e '
+              const fs = require("fs");
+              const arr = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              console.log(arr.map(s => s.name).sort().join(", ") || "(none)");
+            ' "$RUNNER_TEMP/secrets-after.json"
+            rm -f "$RUNNER_TEMP/secrets-after.json"
+          else
+            if [ "$HAS_KEY" != "yes" ]; then
+              STATUS="missing"
+            fi
+            echo "NEXA_DATA_MASTER_KEY present: ${HAS_KEY}, NEXA_DATA_MASTER_KEY_ID present: ${HAS_KEY_ID}"
+          fi
+          rm -f "$RUNNER_TEMP/secrets-before.json"
+          echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
 
       - name: Deploy canonical single Worker (v1.1.5)
         if: ${{ inputs.confirm_production == 'DEPLOY' }}
@@ -303,9 +366,9 @@ jobs:
           REG_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$PROD_BASE_URL/api/v1/assistant/notifications/register-token" -H 'Content-Type: application/json' -d '{}')"
           test "$REG_STATUS" = "401"
 
-          # All v1.1.5 account persistence auth gates (unauth + malformed token + expired-shape JWT)
+          # All v1.1.5 account persistence + envelope recovery auth gates (unauth + malformed token + expired-shape JWT)
           EXPIRED_JWT="eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL3NlY3VyZXRva2VuLmdvb2dsZS5jb20vbmV4YS1haS1jMDk1NCIsImF1ZCI6Im5leGEtYWktYzA5NTQiLCJzdWIiOiJleHBpcmVkLXRlc3QiLCJleHAiOjF9.invalid"
-          for SPEC in "GET:/api/v1/account/profile" "GET:/api/v1/account/plugins" "GET:/api/v1/account/reminders" "POST:/api/v1/account/memories/sync" "GET:/api/v1/account/api-keys" "GET:/api/v1/account/workspace"; do
+          for SPEC in "GET:/api/v1/account/profile" "GET:/api/v1/account/plugins" "GET:/api/v1/account/reminders" "POST:/api/v1/account/memories/sync" "GET:/api/v1/account/api-keys" "DELETE:/api/v1/account/api-keys/provider/gemini" "GET:/api/v1/account/workspace" "GET:/api/v1/account/manifest" "GET:/api/v1/account/recovery-key"; do
             METHOD="${SPEC%%:*}"
             EP="${SPEC#*:}"
             UNAUTH="$(curl --silent --output /dev/null --write-out '%{http_code}' -X "$METHOD" "$PROD_BASE_URL$EP" -H 'Content-Type: application/json' -d '{}')"
@@ -317,16 +380,20 @@ jobs:
             test "$EXPTOK" = "401"
           done
 
-          # CORS preflight verifying PUT is permitted
+          # CORS preflight verifying PUT & DELETE are permitted
           CORS_HEADERS_OUT="$(curl --silent -D - --output /dev/null -X OPTIONS "$PROD_BASE_URL/api/v1/account/profile" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: PUT' -H 'Access-Control-Request-Headers: authorization,content-type')"
           CORS_CODE="$(printf '%s\n' "$CORS_HEADERS_OUT" | awk 'NR==1{print $2}')"
           echo "CORS OPTIONS /api/v1/account/profile -> HTTP $CORS_CODE"
           test "$CORS_CODE" = "204"
           printf '%s\n' "$CORS_HEADERS_OUT" | grep -iqE '^access-control-allow-methods:.*PUT'
 
+          CORS_REC="$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS "$PROD_BASE_URL/api/v1/account/recovery-key" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization,content-type')"
+          echo "CORS OPTIONS /api/v1/account/recovery-key -> HTTP $CORS_REC"
+          test "$CORS_REC" = "204"
+
           CORS_REM="$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS "$PROD_BASE_URL/api/v1/assistant/reminders" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type')"
           test "$CORS_REM" = "204"
-          echo "ALL live health, auth, account-gate, and CORS checks passed!"
+          echo "ALL live health, auth, account-gate, recovery-key-gate, and CORS checks passed!"
 
       - name: Write deployment summary
         if: always()
@@ -341,6 +408,7 @@ jobs:
           EXPORT_OK: ${{ steps.backup.outputs.export_ok }}
           EXPORT_BYTES: ${{ steps.backup.outputs.export_bytes }}
           EXPORT_SHA256: ${{ steps.backup.outputs.export_sha256 }}
+          MASTER_KEY_STATUS: ${{ steps.master_key.outputs.status }}
         run: |
           {
             echo "## NEXA Cloudflare Worker ($INPUT_MODE)"
@@ -352,6 +420,7 @@ jobs:
             echo "- **Backup Timestamp:** \`${BACKUP_TS:-unavailable}\`"
             echo "- **D1 Time Travel Bookmark:** \`${BOOKMARK:-unavailable}\`"
             echo "- **D1 Logical Export Check:** \`${EXPORT_OK:-no}\` (${EXPORT_BYTES:-0} bytes, sha256: \`${EXPORT_SHA256:-none}\`)"
+            echo "- **NEXA_DATA_MASTER_KEY Status:** \`${MASTER_KEY_STATUS:-unknown}\`"
             echo "- **Previous Version (Rollback):** \`${PREV_VER:-unavailable}\`"
             if [ "$INPUT_MODE" = "DEPLOY" ]; then
               echo "- **New Version ID:** \`${NEW_VER:-unknown}\`"
