@@ -107,7 +107,8 @@ object NexaPromptManager {
      */
     fun composePrompt(
         taskModuleKey: String? = null,
-        userContext: String = ""
+        userContext: String = "",
+        remoteAddendum: String? = null
     ): String = buildString {
         appendLine(activeModule("privacy_security_prompt"))
         appendLine(activeModule("core_system_prompt"))
@@ -119,7 +120,7 @@ object NexaPromptManager {
             if (taskBlock.isNotBlank()) appendLine(taskBlock)
         }
         appendLine(activeModule("response_style_prompt"))
-        val remote = NexaPrefs.remotePrompt.trim()
+        val remote = (remoteAddendum ?: runCatching { NexaPrefs.remotePrompt }.getOrDefault("")).trim()
         if (remote.isNotBlank()) {
             appendLine("[REMOTE ADDENDUM]")
             appendLine(remote)
