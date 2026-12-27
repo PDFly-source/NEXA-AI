@@ -423,6 +423,15 @@ object NexaPrefs {
         get() = p().getString("active_avatar_local_hash", "") ?: ""
         set(value) = p().edit().putString("active_avatar_local_hash", value).apply()
 
+    // Stable built-in AI avatar ID (v1.1.6); blank resolves safely to NexaAvatarCatalog.DEFAULT_AVATAR_ID.
+    var selectedAvatarId: String
+        get() = p().getString("selected_avatar_id", "") ?: ""
+        set(value) = p().edit().putString("selected_avatar_id", value.trim().lowercase()).apply()
+
+    var avatarSyncState: String
+        get() = p().getString("avatar_sync_state", "Saved locally") ?: "Saved locally"
+        set(value) = p().edit().putString("avatar_sync_state", value).apply()
+
     var cloudDirtyCategoriesJson: String
         get() = p().getString("cloud_dirty_categories_json", "") ?: ""
         set(value) = p().edit().putString("cloud_dirty_categories_json", value).apply()

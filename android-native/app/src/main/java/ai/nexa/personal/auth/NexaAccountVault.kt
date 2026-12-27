@@ -28,6 +28,7 @@ data class AccountProfileSnapshot(
     val voiceGender: String = "female",
     val voicePreset: String = "female_classic",
     val themeId: String = "",
+    val selectedAvatarId: String = "",
     val memoryText: String = "",
     val pluginStatesJson: String = "",
     val todosJson: String = "",
@@ -49,6 +50,13 @@ object NexaAccountMergePolicy {
         require(local.uid == remote.uid) { "Cross-account merge forbidden (${local.uid} != ${remote.uid})." }
         val remoteNewer = remote.syncVersion > local.syncVersion ||
             (remote.syncVersion == local.syncVersion && remote.updatedAtMs > local.updatedAtMs)
+        val validRemoteAvatar = ai.nexa.personal.core.NexaAvatarCatalog.isValidId(remote.selectedAvatarId)
+        val validLocalAvatar = ai.nexa.personal.core.NexaAvatarCatalog.isValidId(local.selectedAvatarId)
+        val mergedAvatar = when {
+            validRemoteAvatar && (remoteNewer || !validLocalAvatar) -> ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(remote.selectedAvatarId).id
+            validLocalAvatar -> ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(local.selectedAvatarId).id
+            else -> ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID
+        }
         return AccountProfileSnapshot(
             uid = local.uid,
             firstName = if (remote.firstName.isNotBlank() && (remoteNewer || local.firstName.isBlank())) remote.firstName else local.firstName,
@@ -57,6 +65,7 @@ object NexaAccountMergePolicy {
             voiceGender = if (remote.voiceGender.isNotBlank() && remoteNewer) remote.voiceGender else local.voiceGender,
             voicePreset = if (remote.voicePreset.isNotBlank() && remoteNewer) remote.voicePreset else local.voicePreset,
             themeId = if (remote.themeId.isNotBlank() && (remoteNewer || local.themeId.isBlank())) remote.themeId else local.themeId,
+            selectedAvatarId = mergedAvatar,
             memoryText = if (remote.memoryText.isNotBlank() && (remoteNewer || local.memoryText.isBlank())) remote.memoryText else local.memoryText,
             pluginStatesJson = if (isNonEmptyJsonObj(remote.pluginStatesJson) && (remoteNewer || !isNonEmptyJsonObj(local.pluginStatesJson))) remote.pluginStatesJson else local.pluginStatesJson,
             todosJson = if (isNonEmptyJsonArr(remote.todosJson) && (remoteNewer || !isNonEmptyJsonArr(local.todosJson))) remote.todosJson else local.todosJson,
@@ -129,6 +138,8 @@ object NexaAccountVault {
             .put("activeAvatarId", NexaPrefs.activeAvatarId)
             .put("activeAvatarSha256", NexaPrefs.activeAvatarSha256)
             .put("activeAvatarLocalHash", NexaPrefs.activeAvatarLocalHash)
+            .put("selectedAvatarId", NexaPrefs.selectedAvatarId)
+            .put("avatarSyncState", NexaPrefs.avatarSyncState)
             .put("language", NexaPrefs.language)
             .put("enabledLanguages", JSONArray(NexaPrefs.enabledLanguages.toList().sorted()))
             .put("voiceGender", NexaPrefs.voiceGender)
@@ -218,6 +229,9 @@ object NexaAccountVault {
         NexaPrefs.activeAvatarId = obj.optString("activeAvatarId")
         NexaPrefs.activeAvatarSha256 = obj.optString("activeAvatarSha256")
         NexaPrefs.activeAvatarLocalHash = obj.optString("activeAvatarLocalHash")
+        val rawSavedAvatar = obj.optString("selectedAvatarId")
+        NexaPrefs.selectedAvatarId = if (rawSavedAvatar.isBlank()) "" else ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(rawSavedAvatar).id
+        NexaPrefs.avatarSyncState = obj.optString("avatarSyncState", "Saved locally").ifBlank { "Saved locally" }
         obj.optString("language").takeIf { it in NexaPrefs.SUPPORTED_LANGUAGES }?.let { NexaPrefs.language = it }
         obj.optJSONArray("enabledLanguages")?.let { arr ->
             val set = buildSet {
@@ -329,6 +343,8 @@ object NexaAccountVault {
         NexaPrefs.activeAvatarId = ""
         NexaPrefs.activeAvatarSha256 = ""
         NexaPrefs.activeAvatarLocalHash = ""
+        NexaPrefs.selectedAvatarId = ""
+        NexaPrefs.avatarSyncState = "Saved locally"
         NexaPrefs.geminiKey = ""
         NexaPrefs.sessionKey = ""
         NexaPrefs.memoryText = ""

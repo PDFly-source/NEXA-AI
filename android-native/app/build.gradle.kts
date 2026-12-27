@@ -21,8 +21,8 @@ android {
         applicationId = "ai.nexa.personal"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10105
-        versionName = "1.1.5"
+        versionCode = 10106
+        versionName = "1.1.6"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

@@ -277,4 +277,61 @@ class NexaAccountPersistenceInstrumentedTest {
         // Legacy ciphertext stays readable if migration hasn't completed
         assertEquals(legacySecret, NexaCloudCrypto.decrypt(legacyKey, legacyEnv))
     }
+
+    @Test
+    fun builtInAiAvatarsResolveAllDrawablesIsolateAccountsAndHandleLegacyOrCorruptIds(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
+
+        // Fresh state defaults cleanly to flagship default avatar.
+        assertEquals("", NexaPrefs.selectedAvatarId)
+        assertEquals(
+            ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID,
+            ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
+        )
+
+        // All 11 built-in avatars (1 default + 10 selectable) map to real bundled drawable resources.
+        ai.nexa.personal.core.NexaAvatarCatalog.ALL_AVATARS.forEach { spec ->
+            val resId = ai.nexa.personal.core.NexaAvatarDrawables.resFor(spec.id)
+            assertTrue("Missing drawable for ${spec.id}", resId != 0)
+            val chosen = ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, spec.id)
+            assertEquals(spec.id, chosen.id)
+            assertEquals(spec.id, NexaPrefs.selectedAvatarId)
+        }
+
+        // Account A selects NEXA Aurora; Account B selects NEXA Royal -> zero leakage.
+        NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
+        NexaPrefs.lastAuthenticatedUid = uidA
+        NexaPrefs.firstName = "Aarav"
+        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, "nexa_aurora")
+        NexaAccountVault.saveAccountSnapshot(uidA, ctx)
+
+        NexaAccountVault.switchActiveAccount(uidA, uidB, ctx)
+        assertEquals("", NexaPrefs.selectedAvatarId)
+        assertEquals(
+            ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID,
+            ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
+        )
+        NexaPrefs.firstName = "Bhavna"
+        ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(ctx, "nexa_royal")
+        NexaAccountVault.saveAccountSnapshot(uidB, ctx)
+
+        // Switch back to A -> restores Aurora + Aarav
+        NexaAccountVault.switchActiveAccount(uidB, uidA, ctx)
+        assertEquals("nexa_aurora", NexaPrefs.selectedAvatarId)
+        assertEquals("Aarav", NexaPrefs.firstName)
+
+        // Switch back to B -> restores Royal + Bhavna
+        NexaAccountVault.switchActiveAccount(uidA, uidB, ctx)
+        assertEquals("nexa_royal", NexaPrefs.selectedAvatarId)
+        assertEquals("Bhavna", NexaPrefs.firstName)
+
+        // Legacy custom DP user & corrupted avatar ID safely fall back to default without wiping profile name.
+        NexaPrefs.profilePhotoUri = "file:///legacy/custom_avatar.jpg"
+        NexaPrefs.selectedAvatarId = "corrupted_unknown_avatar_id"
+        NexaAccountVault.saveAccountSnapshot(uidB, ctx)
+        NexaAccountVault.restoreAccountSnapshot(uidB, ctx)
+        assertEquals(ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID, NexaPrefs.selectedAvatarId)
+        assertEquals("Bhavna", NexaPrefs.firstName)
+    }
 }

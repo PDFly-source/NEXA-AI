@@ -422,12 +422,12 @@ internal fun SettingsPopover(
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    Modifier.size(40.dp).clip(CircleShape).background(accent.copy(alpha = .25f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(NexaPrefs.firstName.firstOrNull()?.uppercase() ?: "N", color = NexaText, fontWeight = FontWeight.Bold)
-                                }
+                                val menuSyncUi by ai.nexa.personal.auth.NexaCloudAccountSync.uiState.collectAsState()
+                                NexaAvatarImage(
+                                    avatarId = menuSyncUi.selectedAvatarId.ifBlank { NexaPrefs.selectedAvatarId },
+                                    size = 42.dp,
+                                    ringWidth = 1.5.dp
+                                )
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(NexaPrefs.firstName.ifBlank { NexaPrefs.userName.ifBlank { "Your profile" } }, color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1030,36 +1030,12 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
     var offlineSpeechOnly by remember { mutableStateOf(NexaPrefs.offlineSpeechOnly) }
     var voicePreviewStatus by remember { mutableStateOf("") }
     var voicePreviewRunning by remember { mutableStateOf(false) }
-    var profilePhotoUri by remember { mutableStateOf(NexaPrefs.profilePhotoUri) }
-    var profilePhoto by remember { mutableStateOf<ImageBitmap?>(null) }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            scope.launch {
-                val res = ai.nexa.personal.auth.NexaCloudAccountSync.persistAndQueueAvatar(context, uri)
-                profilePhotoUri = res.getOrDefault(uri.toString())
-            }
-        }
-    }
-    LaunchedEffect(profilePhotoUri) {
-        profilePhoto = withContext(Dispatchers.IO) {
-            if (profilePhotoUri.isBlank()) null else runCatching {
-                val openStream: () -> java.io.InputStream? = {
-                    when {
-                        profilePhotoUri.startsWith("content://") -> context.contentResolver.openInputStream(Uri.parse(profilePhotoUri))
-                        profilePhotoUri.startsWith("file://") -> Uri.parse(profilePhotoUri).path?.let { java.io.File(it).takeIf { f -> f.isFile }?.inputStream() }
-                        else -> java.io.File(profilePhotoUri).takeIf { it.isFile }?.inputStream()
-                    }
-                }
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1) / 512)
-                val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                openStream()?.use { BitmapFactory.decodeStream(it, null, options)?.asImageBitmap() }
-            }.getOrNull()
-        }
+    var selectedAvatarId by remember(syncUi.selectedAvatarId, syncUi.restoreRevision) {
+        mutableStateOf(
+            ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(
+                syncUi.selectedAvatarId.ifBlank { NexaPrefs.selectedAvatarId }
+            ).id
+        )
     }
     DisposableEffect(Unit) { onDispose { NexaGeminiTtsPreview.stop() } }
     var key by remember { mutableStateOf(NexaPrefs.geminiKey.ifBlank { NexaPrefs.sessionKey }) }
@@ -1086,7 +1062,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             voicePreset = NexaPrefs.voicePreset
             headsetAutoRoute = NexaPrefs.headsetAutoRoute
             offlineSpeechOnly = NexaPrefs.offlineSpeechOnly
-            profilePhotoUri = NexaPrefs.profilePhotoUri
+            selectedAvatarId = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
             key = NexaPrefs.geminiKey.ifBlank { NexaPrefs.sessionKey }
             ollamaEnabled = NexaPrefs.ollamaEnabled
             ollamaUrl = NexaPrefs.ollamaBaseUrl
@@ -1121,45 +1097,14 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             SheetHeader("Profile & Memory", LocalNexaAccent.current, onClose)
             Spacer(Modifier.height(12.dp))
 
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(88.dp).clip(CircleShape)
-                        .background(Color(0xFF26383A))
-                        .border(1.dp, Color(0xFF36C9B0).copy(alpha = 0.55f), CircleShape)
-                        .clickable { photoPicker.launch(arrayOf("image/*")) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (profilePhoto != null) {
-                        Image(
-                            bitmap = profilePhoto!!,
-                            contentDescription = "Profile photo",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                        )
-                    } else {
-                        Text("＋", color = NexaText, fontSize = 30.sp)
-                    }
+            NexaAvatarSelectorSection(
+                selectedAvatarId = selectedAvatarId,
+                syncStateLabel = syncUi.avatarSyncState.ifBlank { NexaPrefs.avatarSyncState },
+                onSelectAvatar = { spec ->
+                    selectedAvatarId = spec.id
+                    ai.nexa.personal.auth.NexaCloudAccountSync.selectAvatar(context, spec.id)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("Profile photo", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Tap to choose or replace a photo. Automatically backed up to Cloudflare D1 (max 5 MB).", color = NexaMuted, fontSize = 11.sp)
-                    if (profilePhotoUri.isNotBlank()) {
-                        Text("Remove photo", color = NexaRed, fontSize = 11.sp,
-                            modifier = Modifier.clickable {
-                                profilePhotoUri = ""
-                                profilePhoto = null
-                                scope.launch {
-                                    ai.nexa.personal.auth.NexaCloudAccountSync.deleteAvatar(context)
-                                    ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.PROFILE_PHOTO)
-                                }
-                            }.padding(top = 5.dp))
-                    }
-                }
-            }
+            )
             Spacer(Modifier.height(16.dp))
             Label("Your name")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2909,17 +2854,24 @@ internal fun ProfileSettingsScreen(
         SettingsInfoCard {
             if (authState.isSignedIn) {
                 val providerLabel = if (authState.provider == ai.nexa.personal.auth.AuthProviderKind.GOOGLE) "Google" else "Email"
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                val settingsSyncUi by ai.nexa.personal.auth.NexaCloudAccountSync.uiState.collectAsState()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NexaAvatarImage(
+                        avatarId = settingsSyncUi.selectedAvatarId.ifBlank { NexaPrefs.selectedAvatarId },
+                        size = 46.dp,
+                        ringWidth = 1.5.dp
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("Account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            authState.email.ifBlank { authState.displayName.ifBlank { "Signed-in user" } },
+                            color = NexaText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                     Text(providerLabel, color = NexaMuted, fontSize = 12.sp)
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    authState.email.ifBlank { authState.displayName.ifBlank { "Signed-in user" } },
-                    color = NexaText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
                 Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
@@ -3004,8 +2956,13 @@ internal fun ProfileSettingsScreen(
                     )
                 }
             } else {
+                val localSyncUi by ai.nexa.personal.auth.NexaCloudAccountSync.uiState.collectAsState()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SettingsStatusIcon("◉")
+                    NexaAvatarImage(
+                        avatarId = localSyncUi.selectedAvatarId.ifBlank { NexaPrefs.selectedAvatarId },
+                        size = 46.dp,
+                        ringWidth = 1.5.dp
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Local account", color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

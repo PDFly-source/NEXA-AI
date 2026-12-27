@@ -234,13 +234,27 @@ internal fun NexaAccountSyncPanel() {
             )
         }
 
-        Text(
-            if (avatarId.isNotBlank()) "Profile photo in D1: ${avatarId.take(10)}… (SHA-256 ${avatarSha.take(12)}…)"
-            else if (NexaPrefs.profilePhotoUri.isNotBlank()) "Profile photo queued for Cloudflare D1 upload (max 5 MB)."
-            else "Profile photo in D1: None selected yet (max 5 MB chunked binary BLOBs).",
-            color = NexaMuted,
-            fontSize = 11.sp
-        )
+        val currentAvatarSpec = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(syncUi.selectedAvatarId)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            NexaAvatarImage(avatarId = currentAvatarSpec.id, size = 34.dp, ringWidth = 1.5.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "AI Avatar: ${currentAvatarSpec.displayName}",
+                    color = NexaText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "Status: ${syncUi.avatarSyncState.ifBlank { "Saved locally" }} · ID-only cloud sync (no binary upload)",
+                    color = NexaMuted,
+                    fontSize = 10.sp
+                )
+            }
+        }
 
         if (maskedKeys.isNotEmpty()) {
             Column(

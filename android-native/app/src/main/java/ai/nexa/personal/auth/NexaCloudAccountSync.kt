@@ -76,6 +76,8 @@ data class AccountSyncUiState(
     val missingPassphraseWarning: Boolean = false,
     val automaticRecoveryEnabled: Boolean = false,
     val legacyMigrationPending: Boolean = false,
+    val selectedAvatarId: String = ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID,
+    val avatarSyncState: String = "Saved locally",
     val restoreRevision: Int = 0,
     val categories: Map<SyncCategory, CategoryStatus> = emptyMap()
 )
@@ -128,11 +130,31 @@ object NexaCloudAccountSync {
     private fun isDekCachedFor(uid: String): Boolean =
         uid.isNotBlank() && NexaPrefs.accountDekUid == uid && NexaPrefs.accountDekB64.isNotBlank()
 
+    /**
+     * Immediately persists a built-in AI avatar selection locally, updates every reactive
+     * UI surface, saves the per-UID encrypted vault snapshot, and schedules automatic
+     * Cloudflare Worker sync via WorkManager (no manual Save or Sync button needed).
+     */
+    fun selectAvatar(context: Context, avatarId: String): ai.nexa.personal.core.NexaAvatarSpec {
+        val chosen = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(avatarId)
+        val signedIn = NexaAuthManager.currentUser(context)?.isAnonymous == false
+        val stateLabel = if (signedIn) "Sync pending" else "Saved locally"
+        NexaPrefs.selectedAvatarId = chosen.id
+        NexaPrefs.avatarSyncState = stateLabel
+        _uiState.value = _uiState.value.copy(
+            selectedAvatarId = chosen.id,
+            avatarSyncState = stateLabel
+        )
+        markDirtyAndSaveVault(context, SyncCategory.PROFILE_PHOTO)
+        return chosen
+    }
+
     fun refreshUiStateFromPrefs() {
         val prev = _uiState.value
         val parsedCats = loadManifestCategories()
         val uid = NexaPrefs.lastAuthenticatedUid
         val autoEnabled = isDekCachedFor(uid)
+        val resolvedAvatar = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
         _uiState.value = prev.copy(
             overallStatus = NexaPrefs.cloudSyncStatus.ifBlank { "Local only" },
             syncVersion = NexaPrefs.cloudSyncVersion,
@@ -141,6 +163,8 @@ object NexaCloudAccountSync {
             lastRestoredAtMs = NexaPrefs.cloudLastRestoreAt,
             automaticRecoveryEnabled = autoEnabled,
             legacyMigrationPending = NexaPrefs.legacyMigrationPending,
+            selectedAvatarId = resolvedAvatar,
+            avatarSyncState = NexaPrefs.avatarSyncState.ifBlank { "Saved locally" },
             missingPassphraseWarning = !autoEnabled && hasLocalEncryptedDataWithoutPassphrase() || NexaPrefs.legacyMigrationPending,
             categories = parsedCats.ifEmpty { prev.categories }
         )
@@ -507,6 +531,7 @@ object NexaCloudAccountSync {
                     .put("speakRemindersAloud", NexaPrefs.speakRemindersAloud)
                     .put("continuousLearningEnabled", NexaPrefs.continuousLearningEnabled)
                     .put("silentTypeMode", NexaPrefs.silentTypeMode)
+                    .put("selectedAvatarId", ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id)
             )
             .put(
                 "automationSettings",
@@ -536,6 +561,8 @@ object NexaCloudAccountSync {
         if (profCode !in 200..299 || profResp?.optBoolean("ok") != true) {
             catStatus[SyncCategory.PROFILE] = CategoryStatus.FAILED
             catStatus[SyncCategory.ASSISTANT_PREFS] = CategoryStatus.FAILED
+            catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.FAILED
+            NexaPrefs.avatarSyncState = "Sync failed"
             NexaPrefs.cloudSyncStatus = "Sync failed"
             saveManifest(catStatus, NexaPrefs.cloudSyncVersion, NexaPrefs.lastCloudSyncAt, NexaPrefs.cloudLastRestoreAt)
             NexaAccountVault.saveAccountSnapshot(user.uid, context)
@@ -543,6 +570,7 @@ object NexaCloudAccountSync {
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
                 overallStatus = "Sync failed",
+                avatarSyncState = "Sync failed",
                 lastError = reason,
                 categories = catStatus
             )
@@ -550,6 +578,12 @@ object NexaCloudAccountSync {
         }
         catStatus[SyncCategory.PROFILE] = CategoryStatus.SYNCED
         catStatus[SyncCategory.ASSISTANT_PREFS] = CategoryStatus.SYNCED
+        catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
+        NexaPrefs.avatarSyncState = "Synced to cloud"
+        _uiState.value = _uiState.value.copy(
+            selectedAvatarId = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id,
+            avatarSyncState = "Synced to cloud"
+        )
         var latestVersion = profResp.optInt("syncVersion", NexaPrefs.cloudSyncVersion)
         val failures = mutableListOf<String>()
         var lockedWarning = false
@@ -632,36 +666,8 @@ object NexaCloudAccountSync {
             ).forEach { catStatus[it] = CategoryStatus.SYNCED }
         }
 
-        // 4. Avatar chunked D1 BLOB upload (re-uploads whenever bytes hash differs!)
-        val localPhotoRaw = NexaPrefs.profilePhotoUri
-        if (localPhotoRaw.isNotBlank()) {
-            val photoBytes = readLocalAvatarFile(localPhotoRaw, context)
-            val localHash = photoBytes?.let(::sha256Hex).orEmpty()
-            val needsUpload = NexaPrefs.activeAvatarId.isBlank() ||
-                (localHash.isNotBlank() && localHash != NexaPrefs.activeAvatarSha256)
-            if (needsUpload && photoBytes != null) {
-                val temp = File.createTempFile("nexa_av_sync_", ".bin", context.cacheDir)
-                val avRes = try {
-                    temp.writeBytes(photoBytes)
-                    uploadAvatarFileChunked(context, temp)
-                } finally {
-                    runCatching { temp.delete() }
-                }
-                if (avRes.isSuccess) {
-                    NexaPrefs.activeAvatarLocalHash = NexaPrefs.activeAvatarSha256
-                    catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
-                } else {
-                    catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.FAILED
-                    failures += "avatar"
-                }
-            } else if (NexaPrefs.activeAvatarId.isNotBlank()) {
-                catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
-            } else {
-                catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.LOCAL_ONLY
-            }
-        } else {
-            catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
-        }
+        // 4. Built-in AI avatar ID is synced above inside profile.preferences (no image binaries uploaded in v1.1.6;
+        //    any legacy D1 user_avatars rows remain untouched for backward compatibility).
 
         // 5. Client-side encrypted memories (up to 200 Room facts + memoryText), API keys & deletion tombstones
         // Drain pending deletion tombstones first so deleted data never resurrects on next restore!
@@ -837,9 +843,11 @@ object NexaCloudAccountSync {
             return@withLock SyncResult.OfflineOrDisabled("Sign in to restore your Cloudflare account data.")
         }
 
+        NexaPrefs.avatarSyncState = "Restore in progress"
         _uiState.value = _uiState.value.copy(
             isRestoring = true,
             overallStatus = "Restoring your account securely…",
+            avatarSyncState = "Restore in progress",
             lastError = ""
         )
 
@@ -853,7 +861,13 @@ object NexaCloudAccountSync {
 
         val token = getFreshToken() ?: run {
             NexaPrefs.cloudSyncStatus = "Restore pending"
-            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Restore pending", lastError = "Firebase ID token unavailable.")
+            NexaPrefs.avatarSyncState = "Sync pending"
+            _uiState.value = _uiState.value.copy(
+                isRestoring = false,
+                overallStatus = "Restore pending",
+                avatarSyncState = "Sync pending",
+                lastError = "Firebase ID token unavailable."
+            )
             return@withLock SyncResult.Error("Firebase ID token unavailable; local vault kept.")
         }
 
@@ -861,19 +875,23 @@ object NexaCloudAccountSync {
         val (code, resp) = apiJson("GET", "/api/v1/account/profile", null, token)
         if (code !in 200..299 || resp?.optBoolean("ok") != true) {
             NexaPrefs.cloudSyncStatus = "Restore pending"
+            NexaPrefs.avatarSyncState = "Sync failed"
             _uiState.value = _uiState.value.copy(
                 isRestoring = false,
                 overallStatus = "Restore pending",
+                avatarSyncState = "Sync failed",
                 lastError = "HTTP $code while loading Cloudflare profile."
             )
             return@withLock SyncResult.Error("Could not fetch Cloudflare profile (HTTP $code). Local encrypted vault preserved.")
         }
         val profile = resp.optJSONObject("profile") ?: run {
-            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Local only")
+            NexaPrefs.avatarSyncState = "Saved locally"
+            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Local only", avatarSyncState = "Saved locally")
             return@withLock SyncResult.OfflineOrDisabled("No Cloudflare profile found yet; local vault preserved.")
         }
         if (profile.optString("uid") != uid) {
-            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Sync failed", lastError = "Account ownership mismatch rejected.")
+            NexaPrefs.avatarSyncState = "Sync failed"
+            _uiState.value = _uiState.value.copy(isRestoring = false, overallStatus = "Sync failed", avatarSyncState = "Sync failed", lastError = "Account ownership mismatch rejected.")
             return@withLock SyncResult.Error("Account ownership mismatch rejected.")
         }
 
@@ -889,6 +907,7 @@ object NexaCloudAccountSync {
         NexaPrefs.cloudSyncVersion = profile.optInt("syncVersion", 1)
         catStatus[SyncCategory.PROFILE] = CategoryStatus.RESTORED
 
+        var avatarRestoredFromCloud = false
         profile.optJSONObject("preferences")?.let { prefs ->
             prefs.optString("themeId").takeIf { it.isNotBlank() }?.let { NexaPrefs.themeId = it }
             if (prefs.has("orbColor")) NexaPrefs.orbColor = prefs.optLong("orbColor", NexaPrefs.orbColor)
@@ -901,6 +920,14 @@ object NexaCloudAccountSync {
             if (prefs.has("speakRemindersAloud")) NexaPrefs.speakRemindersAloud = prefs.optBoolean("speakRemindersAloud", true)
             if (prefs.has("continuousLearningEnabled")) NexaPrefs.continuousLearningEnabled = prefs.optBoolean("continuousLearningEnabled", true)
             if (prefs.has("silentTypeMode")) NexaPrefs.silentTypeMode = prefs.optBoolean("silentTypeMode", false)
+            if (prefs.has("selectedAvatarId")) {
+                val remoteAvatarId = prefs.optString("selectedAvatarId").trim()
+                if (remoteAvatarId.isNotBlank()) {
+                    // Valid IDs restore directly; unknown/corrupted IDs safely fall back to flagship default.
+                    NexaPrefs.selectedAvatarId = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(remoteAvatarId).id
+                    avatarRestoredFromCloud = true
+                }
+            }
             prefs.optJSONArray("enabledLanguages")?.let { arr ->
                 val set = buildSet {
                     for (i in 0 until arr.length()) {
@@ -942,27 +969,12 @@ object NexaCloudAccountSync {
 
         val failures = mutableListOf<String>()
 
-        // Restore avatar from chunked D1 BLOB storage (ALWAYS writes file:// URI so ProfileScreen renders it!)
-        val avatarMeta = profile.optJSONObject("avatar")
-        if (avatarMeta != null) {
-            val avId = avatarMeta.optString("id")
-            val avSha = avatarMeta.optString("sha256")
-            val existingLocalBytes = readLocalAvatarFile(NexaPrefs.profilePhotoUri, context)
-            val alreadyMatches = avId.isNotBlank() &&
-                NexaPrefs.activeAvatarId == avId &&
-                existingLocalBytes != null &&
-                (avSha.isBlank() || sha256Hex(existingLocalBytes) == avSha)
-            if (avId.isNotBlank() && !alreadyMatches) {
-                val ok = downloadActiveAvatar(context, token, avId)
-                catStatus[SyncCategory.PROFILE_PHOTO] = if (ok) CategoryStatus.RESTORED else {
-                    failures += "avatar"; CategoryStatus.FAILED
-                }
-            } else {
-                catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.RESTORED
-            }
-        } else {
-            catStatus[SyncCategory.PROFILE_PHOTO] = if (NexaPrefs.profilePhotoUri.isNotBlank()) CategoryStatus.LOCAL_ONLY else CategoryStatus.RESTORED
-        }
+        // v1.1.6 Built-in AI Avatar restore (no binary download; legacy D1 user_avatars rows remain untouched).
+        // If remote has no selectedAvatarId yet (new user or legacy custom DP user), keep valid local choice or flagship default.
+        val resolvedAvatar = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(NexaPrefs.selectedAvatarId).id
+        NexaPrefs.selectedAvatarId = if (avatarRestoredFromCloud || NexaPrefs.selectedAvatarId.isNotBlank()) resolvedAvatar else ai.nexa.personal.core.NexaAvatarCatalog.DEFAULT_AVATAR_ID
+        NexaPrefs.avatarSyncState = if (avatarRestoredFromCloud) "Synced to cloud" else "Saved locally"
+        catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.RESTORED
 
         // Restore plugin states (56 plugins)
         val (plCode, plResp) = apiJson("GET", "/api/v1/account/plugins", null, token)
@@ -1308,6 +1320,8 @@ object NexaCloudAccountSync {
             lastRestoredAtMs = now,
             automaticRecoveryEnabled = dekKey != null,
             legacyMigrationPending = legacyPending,
+            selectedAvatarId = NexaPrefs.selectedAvatarId,
+            avatarSyncState = NexaPrefs.avatarSyncState,
             missingPassphraseWarning = legacyPending || totalNeedsDek > 0,
             restoreRevision = nextRev,
             lastError = if (failures.isNotEmpty()) "Failed: ${failures.joinToString(", ")}" else "",
