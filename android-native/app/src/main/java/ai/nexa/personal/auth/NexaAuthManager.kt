@@ -327,8 +327,14 @@ object NexaAuthManager {
             FirebaseAuth.getInstance().signInWithCredential(credential)
                 .addOnSuccessListener { res ->
                     val user = res.user
+                    val appCtx = context.applicationContext
+                    val prevUid = NexaPrefs.lastAuthenticatedUid
+                    val newUid = user?.uid.orEmpty()
                     refreshAuthState(user)
-                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext, forceOnSignIn = true) }
+                    scope.launch {
+                        NexaAccountVault.switchActiveAccount(prevUid, newUid, appCtx)
+                        NexaFirestoreSync.restoreFromCloud(appCtx, forceOnSignIn = true)
+                    }
                     val email = user?.email.orEmpty()
                     if (cont.isActive) cont.resume(AuthResult.Success(email, user?.isEmailVerified == true))
                 }
@@ -346,8 +352,14 @@ object NexaAuthManager {
             FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password)
                 .addOnSuccessListener { res ->
                     val user = res.user
+                    val appCtx = context.applicationContext
+                    val prevUid = NexaPrefs.lastAuthenticatedUid
+                    val newUid = user?.uid.orEmpty()
                     refreshAuthState(user)
-                    scope.launch { NexaFirestoreSync.restoreFromCloud(context.applicationContext, forceOnSignIn = true) }
+                    scope.launch {
+                        NexaAccountVault.switchActiveAccount(prevUid, newUid, appCtx)
+                        NexaFirestoreSync.restoreFromCloud(appCtx, forceOnSignIn = true)
+                    }
                     val resolvedEmail = user?.email ?: email.trim()
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }
@@ -366,8 +378,14 @@ object NexaAuthManager {
             FirebaseAuth.getInstance().createUserWithEmailAndPassword(email.trim(), password)
                 .addOnSuccessListener { res ->
                     val user = res.user
+                    val appCtx = context.applicationContext
+                    val prevUid = NexaPrefs.lastAuthenticatedUid
+                    val newUid = user?.uid.orEmpty()
                     user?.sendEmailVerification()
                     refreshAuthState(user)
+                    scope.launch {
+                        NexaAccountVault.switchActiveAccount(prevUid, newUid, appCtx)
+                    }
                     val resolvedEmail = user?.email ?: email.trim()
                     if (cont.isActive) cont.resume(AuthResult.Success(resolvedEmail, user?.isEmailVerified == true))
                 }
@@ -406,12 +424,19 @@ object NexaAuthManager {
     }
 
     /**
-     * Signs out from Firebase Auth and awaits Credential Manager session cleanup while preserving
-     * local encrypted Room memory and onboarding completion state.
-     * Never reports success if Firebase sign-out or credential cleanup fails.
+     * Signs out from Firebase Auth after preserving the current account's encrypted per-UID vault
+     * snapshot and attempting a bounded cloud flush. Active working state is then cleared so the
+     * next signed-in account sees zero data from the previous user.
      */
     suspend fun signOutAndClearSession(context: Context): AuthResult {
         val appCtx = context.applicationContext
+        val activeUid = currentUser(appCtx)?.uid ?: NexaPrefs.lastAuthenticatedUid
+        if (activeUid.isNotBlank()) {
+            NexaAccountVault.saveAccountSnapshot(activeUid, appCtx)
+            kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                runCatching { NexaCloudAccountSync.syncNow(appCtx) }
+            }
+        }
         if (isFirebaseConfigured(appCtx)) {
             val fbErr = runCatching { FirebaseAuth.getInstance().signOut() }.exceptionOrNull()
             if (fbErr != null) {
@@ -428,8 +453,8 @@ object NexaAuthManager {
             return AuthResult.Error("Failed to clear Google credential session: ${credErr.localizedMessage ?: "unknown error"}")
         }
         testAuthStateOverride = false
-        NexaPrefs.authEmail = ""
-        NexaPrefs.lastCloudSyncAt = 0L
+        NexaCloudAccountSync.lockRecoveryInMemory()
+        NexaAccountVault.wipeActiveWorkingState(appCtx, cancelAlarms = true)
         refreshAuthState(null)
         return AuthResult.Success(email = "", emailVerified = false)
     }
@@ -437,6 +462,10 @@ object NexaAuthManager {
     /** Synchronous wrapper for non-UI session invalidation paths. */
     fun signOut(context: Context) {
         val appCtx = context.applicationContext
+        val activeUid = currentUser(appCtx)?.uid ?: NexaPrefs.lastAuthenticatedUid
+        if (activeUid.isNotBlank()) {
+            NexaAccountVault.saveAccountSnapshot(activeUid, appCtx)
+        }
         if (isFirebaseConfigured(appCtx)) {
             runCatching { FirebaseAuth.getInstance().signOut() }
         }
@@ -445,6 +474,8 @@ object NexaAuthManager {
                 CredentialManager.create(appCtx)
                     .clearCredentialState(ClearCredentialStateRequest())
             }
+            NexaCloudAccountSync.lockRecoveryInMemory()
+            NexaAccountVault.wipeActiveWorkingState(appCtx, cancelAlarms = true)
         }
         NexaPrefs.authEmail = ""
         NexaPrefs.lastCloudSyncAt = 0L

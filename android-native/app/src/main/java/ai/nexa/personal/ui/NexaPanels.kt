@@ -345,9 +345,46 @@ internal fun SettingsPopover(
                                     Text("NEXA is ready", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     Text("Appearance · Voice · Device controls", color = NexaMuted, fontSize = 10.sp)
                                 }
-                                Box(Modifier.size(9.dp).clip(CircleShape).background(accent))
+                                Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF10B981)))
                             }
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(10.dp))
+                            // Top primary Plugin Control Center entry (immediately discoverable without scrolling)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF10B981).copy(alpha = 0.16f), accent.copy(alpha = 0.14f))
+                                        )
+                                    )
+                                    .border(
+                                        1.dp,
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF10B981).copy(alpha = 0.55f), accent.copy(alpha = 0.4f))
+                                        ),
+                                        RoundedCornerShape(18.dp)
+                                    )
+                                    .clickable { onOpenPlugins() }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF10B981).copy(alpha = 0.2f))
+                                        .border(1.dp, Color(0xFF10B981).copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("❖", color = Color(0xFF34D399), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Plugin Control Center", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("56 plugins · Live status, permissions & test", color = Color(0xFFA7F3D0).copy(alpha = 0.85f), fontSize = 11.sp)
+                                }
+                                Text("›", color = Color(0xFF34D399), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(10.dp))
                             // Top Appearance Colour entry per NEXA_Colour_Appearance.md
                             Row(
                                 modifier = Modifier
@@ -496,19 +533,6 @@ internal fun SettingsPopover(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .nexaGlassRow(accent, selected = true)
-                                    .clickable { onOpenPlugins() }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Plugin Control Center", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("56 plugins • dynamic permissions & test runner", color = NexaMuted, fontSize = 10.sp)
-                                }
-                                Text("›", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            }
                             Text("Accessibility help", color = NexaMuted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clickable { NexaPerms.openAccessibility(context) }.padding(8.dp))
                         }
                     }
@@ -1115,7 +1139,12 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         firstName = it
                         NexaPrefs.firstName = it
                         NexaPrefs.userName = listOf(it.trim(), lastName.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
-                        if (NexaPrefs.userName.isNotBlank()) runCatching { scope.launch { withContext(Dispatchers.IO) { roomMemory.rememberFact("preferred_name", NexaPrefs.userName) } } }.onFailure { memoryStatus = "Name memory save failed: ${it.message ?: "unknown error"}" }
+                        runCatching {
+                            scope.launch(Dispatchers.IO) {
+                                if (NexaPrefs.userName.isNotBlank()) roomMemory.rememberFact("preferred_name", NexaPrefs.userName)
+                                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context)
+                            }
+                        }.onFailure { memoryStatus = "Name memory save failed: ${it.message ?: "unknown error"}" }
                     },
                     placeholder = "First Name",
                     modifier = Modifier.weight(1f)
@@ -1126,7 +1155,12 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         lastName = it
                         NexaPrefs.lastName = it
                         NexaPrefs.userName = listOf(firstName.trim(), it.trim()).filter { part -> part.isNotBlank() }.joinToString(" ")
-                        if (NexaPrefs.userName.isNotBlank()) runCatching { scope.launch { withContext(Dispatchers.IO) { roomMemory.rememberFact("preferred_name", NexaPrefs.userName) } } }.onFailure { memoryStatus = "Name memory save failed: ${it.message ?: "unknown error"}" }
+                        runCatching {
+                            scope.launch(Dispatchers.IO) {
+                                if (NexaPrefs.userName.isNotBlank()) roomMemory.rememberFact("preferred_name", NexaPrefs.userName)
+                                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context)
+                            }
+                        }.onFailure { memoryStatus = "Name memory save failed: ${it.message ?: "unknown error"}" }
                     },
                     placeholder = "Last Name",
                     modifier = Modifier.weight(1f)
@@ -1653,6 +1687,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         val res: Result<List<Pair<String, String>>> = withContext(Dispatchers.IO) {
                             runCatching {
                                 roomMemory.rememberFact("personal_memory", clean)
+                                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context)
                                 val facts = roomMemory.factsList()
                                 if (NexaPrefs.cloudSyncEnabled) {
                                     ai.nexa.personal.auth.NexaFirestoreSync.syncNow(context)
@@ -3524,7 +3559,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     facts.any { it.first == key } -> status = "A memory with that title already exists."
                     facts.size >= 100 -> status = "Memory limit reached. Delete an item first."
                     else -> scope.launch {
-                        try { withContext(Dispatchers.IO) { memory.rememberFact(key, value) }; newFactKey = ""; newFactValue = ""; refreshMemory(); status = "Memory added." }
+                        try { withContext(Dispatchers.IO) { memory.rememberFact(key, value); ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context) }; newFactKey = ""; newFactValue = ""; refreshMemory(); status = "Memory added." }
                         catch (error: Exception) { status = "Memory could not be saved: ${error.message ?: "unknown error"}" }
                     }
                 }
@@ -3538,7 +3573,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(key.replace('_', ' '), color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Choice("Delete", false) { scope.launch {
-                        try { val deleted = withContext(Dispatchers.IO) { memory.deleteFact(key) }; refreshMemory(); status = if (deleted) "Memory deleted." else "Could not delete memory." }
+                        try { val deleted = withContext(Dispatchers.IO) { val ok = memory.deleteFact(key); if (ok) ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context); ok }; refreshMemory(); status = if (deleted) "Memory deleted." else "Could not delete memory." }
                         catch (error: Exception) { status = "Delete failed: ${error.message ?: "unknown error"}" }
                     } }
                 }

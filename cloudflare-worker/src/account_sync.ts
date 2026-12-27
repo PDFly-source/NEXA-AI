@@ -209,11 +209,15 @@ export async function handleAccountSyncRequest(
         );
       }
 
-      const firstName = body.firstName !== undefined ? String(body.firstName).trim().slice(0, 60) : String(current?.first_name ?? "");
-      const lastName = body.lastName !== undefined ? String(body.lastName).trim().slice(0, 60) : String(current?.last_name ?? "");
-      const displayName = body.displayName !== undefined
-        ? String(body.displayName).trim().slice(0, 120)
-        : [firstName, lastName].filter(Boolean).join(" ").trim() || String(current?.display_name ?? "");
+      const clearName = body.clearName === true;
+      const incomingFirst = body.firstName !== undefined ? String(body.firstName).trim().slice(0, 60) : "";
+      const incomingLast = body.lastName !== undefined ? String(body.lastName).trim().slice(0, 60) : "";
+      const incomingDisplay = body.displayName !== undefined ? String(body.displayName).trim().slice(0, 120) : "";
+      const firstName = clearName ? "" : (incomingFirst || String(current?.first_name ?? ""));
+      const lastName = clearName ? "" : (incomingLast || String(current?.last_name ?? ""));
+      const displayName = clearName
+        ? ""
+        : (incomingDisplay || [firstName, lastName].filter(Boolean).join(" ").trim() || String(current?.display_name ?? ""));
       const language = body.language !== undefined ? String(body.language).trim().slice(0, 16) : String(current?.language ?? "en-IN");
       const voiceGender = body.voiceGender !== undefined ? (body.voiceGender === "male" ? "male" : "female") : String(current?.voice_gender ?? "female");
       const voicePreset = body.voicePreset !== undefined ? String(body.voicePreset).trim().slice(0, 32) : String(current?.voice_preset ?? "female_classic");
@@ -748,6 +752,84 @@ export async function handleAccountSyncRequest(
     }
   }
 
+  // ---------------------------------------------------------------- Workspace Collections (Todos, Notes, Expenses, Shopping, Learning, Automations)
+  const ALLOWED_COLLECTIONS = new Set([
+    "todo", "note", "expense", "shopping", "learning", "automation_rule", "plugin_config"
+  ]);
+  if (path === "/api/v1/account/workspace") {
+    if (request.method === "GET") {
+      const col = url.searchParams.get("collection")?.trim() ?? "";
+      const since = Number(url.searchParams.get("since") ?? 0);
+      const includeDeleted = url.searchParams.get("includeDeleted") === "true";
+      const rows = col && ALLOWED_COLLECTIONS.has(col)
+        ? await db.prepare(
+            includeDeleted
+              ? "SELECT collection, item_id, payload_json, revision, deleted_at, updated_at FROM account_workspace_items WHERE uid = ? AND collection = ? AND updated_at > ? ORDER BY updated_at ASC LIMIT 500"
+              : "SELECT collection, item_id, payload_json, revision, deleted_at, updated_at FROM account_workspace_items WHERE uid = ? AND collection = ? AND deleted_at IS NULL AND updated_at > ? ORDER BY updated_at ASC LIMIT 500"
+          ).bind(uid, col, since).all<Record<string, unknown>>()
+        : await db.prepare(
+            includeDeleted
+              ? "SELECT collection, item_id, payload_json, revision, deleted_at, updated_at FROM account_workspace_items WHERE uid = ? AND updated_at > ? ORDER BY updated_at ASC LIMIT 500"
+              : "SELECT collection, item_id, payload_json, revision, deleted_at, updated_at FROM account_workspace_items WHERE uid = ? AND deleted_at IS NULL AND updated_at > ? ORDER BY updated_at ASC LIMIT 500"
+          ).bind(uid, since).all<Record<string, unknown>>();
+      return jsonResponse({
+        ok: true,
+        uid,
+        items: (rows.results ?? []).map((r) => ({
+          collection: r.collection,
+          itemId: r.item_id,
+          payload: safeJsonParse<Record<string, unknown>>(r.payload_json, {}),
+          revision: r.revision,
+          deletedAt: r.deleted_at,
+          updatedAt: r.updated_at,
+        })),
+      });
+    }
+    if (request.method === "PUT" || request.method === "POST") {
+      const body = await readBoundedJson(request, 262_144);
+      if (!body || !Array.isArray(body.items)) {
+        return jsonResponse({ error: "items array required", code: "INVALID_PAYLOAD" }, 400);
+      }
+      const acc = await ensureAccountRow(env, uid, user.email ?? "");
+      if (body.items.length === 0) {
+        return jsonResponse({ ok: true, uid, applied: 0, conflicts: 0, syncVersion: Number(acc?.sync_version ?? 1), updatedAt: now });
+      }
+      let applied = 0;
+      let conflicts = 0;
+      for (const raw of body.items.slice(0, 200)) {
+        const it = raw as Record<string, unknown>;
+        const collection = String(it.collection ?? "").trim();
+        const itemId = String(it.itemId ?? it.id ?? "").trim().slice(0, 120);
+        if (!ALLOWED_COLLECTIONS.has(collection) || !itemId) continue;
+        const incomingRev = Number(it.revision ?? 1);
+        const existing = await db.prepare(
+          "SELECT revision, updated_at FROM account_workspace_items WHERE uid = ? AND collection = ? AND item_id = ? LIMIT 1"
+        ).bind(uid, collection, itemId).first<{ revision: number; updated_at: number }>();
+        if (existing && incomingRev < existing.revision) {
+          conflicts++;
+          continue;
+        }
+        const nextRev = Math.max(incomingRev, (existing?.revision ?? 0) + 1);
+        const deletedAt = it.deletedAt ? Number(it.deletedAt) : null;
+        const payloadJson = JSON.stringify(it.payload ?? {}).slice(0, 8192);
+        await db.prepare(
+          `INSERT INTO account_workspace_items (uid, collection, item_id, payload_json, revision, deleted_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(uid, collection, item_id) DO UPDATE SET
+             payload_json = excluded.payload_json,
+             revision = excluded.revision,
+             deleted_at = excluded.deleted_at,
+             updated_at = excluded.updated_at`
+        ).bind(uid, collection, itemId, payloadJson, nextRev, deletedAt, now).run();
+        applied++;
+      }
+      const nextVer = Number(acc?.sync_version ?? 1) + 1;
+      await db.prepare("UPDATE account_state SET sync_version = ?, updated_at = ? WHERE uid = ?").bind(nextVer, now, uid).run();
+      await recordSyncAudit(env, uid, "workspace", "sync", nextVer);
+      return jsonResponse({ ok: true, uid, applied, conflicts, syncVersion: nextVer, updatedAt: now });
+    }
+  }
+
   // ---------------------------------------------------------------- Export & Explicit Delete
   if (path === "/api/v1/account/export" && request.method === "GET") {
     const acc = await ensureAccountRow(env, uid, user.email ?? "");
@@ -755,6 +837,7 @@ export async function handleAccountSyncRequest(
     const keys = await db.prepare("SELECT id, provider, key_label, masked_hint, selected_model, status, updated_at FROM encrypted_api_keys WHERE uid = ? AND deleted_at IS NULL").bind(uid).all();
     const plugins = await db.prepare("SELECT plugin_id, enabled, config_json, last_status, updated_at FROM plugin_states WHERE uid = ?").bind(uid).all();
     const rems = await db.prepare("SELECT reminder_id, payload_json, status, updated_at FROM reminder_backups WHERE uid = ? AND deleted_at IS NULL").bind(uid).all();
+    const workspace = await db.prepare("SELECT collection, item_id, payload_json, revision, deleted_at, updated_at FROM account_workspace_items WHERE uid = ? AND deleted_at IS NULL").bind(uid).all();
     return jsonResponse(sanitizeUidBoundBody({
       ok: true,
       exportedAt: now,
@@ -764,6 +847,7 @@ export async function handleAccountSyncRequest(
       apiKeyMetadata: keys.results ?? [],
       plugins: plugins.results ?? [],
       reminders: rems.results ?? [],
+      workspace: workspace.results ?? [],
     }));
   }
 
@@ -782,6 +866,7 @@ export async function handleAccountSyncRequest(
     await db.prepare("DELETE FROM encrypted_api_keys WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM plugin_states WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM reminder_backups WHERE uid = ?").bind(uid).run();
+    await db.prepare("DELETE FROM account_workspace_items WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM account_sync_audit WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM account_state WHERE uid = ?").bind(uid).run();
     return jsonResponse({ ok: true, uid, deleted: true, deletedAt: now });

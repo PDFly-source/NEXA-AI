@@ -21,6 +21,7 @@ function createRealSqliteD1(): D1Database {
     "0002_cloud_intelligence.sql",
     "0003_fcm_delivery_claims.sql",
     "0004_account_persistence.sql",
+    "0005_account_workspace_persistence.sql",
   ]) {
     const sql = readFileSync(resolve("migrations", file), "utf8");
     sqlite.exec(sql);
@@ -313,3 +314,104 @@ test("registerDevice prevents active cross-account deviceId hijacking but allows
     globalThis.fetch = origFetch;
   }
 });
+
+test("workspace persistence, empty-overwrite guard, conflict detection, tombstones, and A->B->A isolation", async () => {
+  const d1 = createRealSqliteD1();
+  const { pubJwk, signJwt } = await makeAuthHarness();
+  const tokA = await signJwt("uid_ws_A", "shared-email@nexa.test");
+  // Same email address, DIFFERENT verified sub -> MUST remain strictly isolated!
+  const tokB = await signJwt("uid_ws_B", "shared-email@nexa.test");
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).includes("service_accounts/v1/jwk")) {
+      return new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const env: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: d1 };
+  const base = "https://nexa-push-reminder.sbn50088.workers.dev";
+  const req = (path: string, token: string, init: RequestInit = {}) =>
+    worker.fetch(new Request(`${base}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
+    }), env);
+
+  try {
+    // 1. Account A saves profile (attempts spoofing uid field -> server ignores client uid)
+    await req("/api/v1/account/profile", tokA, {
+      method: "PUT",
+      body: JSON.stringify({ uid: "uid_spoofed", firstName: "Prasanta", lastName: "Das" }),
+    });
+    // Blank update MUST NOT wipe existing Account A name
+    await req("/api/v1/account/profile", tokA, {
+      method: "PUT",
+      body: JSON.stringify({ firstName: "", lastName: "", displayName: "" }),
+    });
+    const profA = (await (await req("/api/v1/account/profile", tokA)).json()) as { uid: string; profile: { firstName: string; lastName: string } };
+    assert.equal(profA.uid, "uid_ws_A");
+    assert.equal(profA.profile.firstName, "Prasanta");
+    assert.equal(profA.profile.lastName, "Das");
+
+    // 2. Account A saves workspace items (todo, note, expense, shopping, learning, automation_rule)
+    const wsUpsert = (await (await req("/api/v1/account/workspace", tokA, {
+      method: "PUT",
+      body: JSON.stringify({
+        items: [
+          { collection: "todo", itemId: "t1", payload: { title: "Ship v1.1.5", done: false }, revision: 2 },
+          { collection: "note", itemId: "n1", payload: { text: "Important note" }, revision: 1 },
+          { collection: "expense", itemId: "e1", payload: { amount: 250, category: "Food" }, revision: 1 },
+          { collection: "shopping", itemId: "s1", payload: { item: "Tea", done: false }, revision: 1 },
+          { collection: "learning", itemId: "l1", payload: { topic: "Assamese Greetings" }, revision: 1 },
+          { collection: "automation_rule", itemId: "r1", payload: { encoded: "v1|rule" }, revision: 1 },
+        ],
+      }),
+    })).json()) as { ok: boolean; applied: number; conflicts: number };
+    assert.equal(wsUpsert.ok, true);
+    assert.equal(wsUpsert.applied, 6);
+    assert.equal(wsUpsert.conflicts, 0);
+
+    // 3. Stale revision update triggers conflict and preserves newer item
+    const stale = (await (await req("/api/v1/account/workspace", tokA, {
+      method: "PUT",
+      body: JSON.stringify({ items: [{ collection: "todo", itemId: "t1", payload: { title: "STALE" }, revision: 1 }] }),
+    })).json()) as { applied: number; conflicts: number };
+    assert.equal(stale.applied, 0);
+    assert.equal(stale.conflicts, 1);
+
+    // 4. Empty array sync MUST NOT destroy existing items
+    await req("/api/v1/account/workspace", tokA, { method: "PUT", body: JSON.stringify({ items: [] }) });
+    const wsA = (await (await req("/api/v1/account/workspace", tokA)).json()) as { items: Array<{ itemId: string; payload: { title?: string } }> };
+    assert.equal(wsA.items.length, 6);
+    assert.equal(wsA.items.find((x) => x.itemId === "t1")?.payload.title, "Ship v1.1.5");
+
+    // 5. Soft-delete tombstone hides item on default GET but retains it with includeDeleted=true
+    await req("/api/v1/account/workspace", tokA, {
+      method: "PUT",
+      body: JSON.stringify({ items: [{ collection: "note", itemId: "n1", payload: {}, revision: 5, deletedAt: Date.now() }] }),
+    });
+    const wsAAfterDel = (await (await req("/api/v1/account/workspace", tokA)).json()) as { items: Array<{ itemId: string }> };
+    assert.equal(wsAAfterDel.items.length, 5);
+    const wsAInclDel = (await (await req("/api/v1/account/workspace?includeDeleted=true", tokA)).json()) as { items: Array<{ itemId: string; deletedAt: number | null }> };
+    assert.equal(wsAInclDel.items.length, 6);
+    assert.ok(wsAInclDel.items.find((x) => x.itemId === "n1")?.deletedAt);
+
+    // 6. Account B (even with SAME email!) MUST see zero Account A data
+    const profB = (await (await req("/api/v1/account/profile", tokB)).json()) as { uid: string; profile: { firstName: string } };
+    assert.equal(profB.uid, "uid_ws_B");
+    assert.equal(profB.profile.firstName, "");
+    const wsB = (await (await req("/api/v1/account/workspace", tokB)).json()) as { items: unknown[] };
+    assert.equal(wsB.items.length, 0);
+
+    // 7. Re-authenticating as A restores all remaining Account A records intact
+    const wsARestore = (await (await req("/api/v1/account/workspace", tokA)).json()) as { items: Array<{ itemId: string }> };
+    assert.equal(wsARestore.items.length, 5);
+
+    // 8. Export includes workspace, invalid token denied
+    const expA = (await (await req("/api/v1/account/export", tokA)).json()) as { workspace: unknown[] };
+    assert.equal(expA.workspace.length, 5);
+    assert.equal((await req("/api/v1/account/workspace", "invalid.jwt.token")).status, 401);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+

@@ -419,6 +419,20 @@ object NexaPrefs {
         get() = p().getString("active_avatar_sha256", "") ?: ""
         set(value) = p().edit().putString("active_avatar_sha256", value).apply()
 
+    // Per-UID encrypted local account vault helpers (keyed by SHA-256 of verified UID).
+    fun getVaultJson(hashedUidKey: String): String =
+        if (secureStorageAvailable) p().getString("acct_vault_$hashedUidKey", "") ?: "" else ""
+
+    fun putVaultJson(hashedUidKey: String, json: String) {
+        if (secureStorageAvailable) {
+            p().edit().putString("acct_vault_$hashedUidKey", json).apply()
+        }
+    }
+
+    fun removeVaultJson(hashedUidKey: String) {
+        p().edit().remove("acct_vault_$hashedUidKey").apply()
+    }
+
     fun clearKey() {
         sessionKey = ""
         p().edit().remove("gemini_key").apply()
