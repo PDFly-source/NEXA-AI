@@ -5,7 +5,7 @@ compatibility_date = "2026-04-01"
 [vars]
 FIREBASE_PROJECT_ID = "nexa-ai-c0954"
 MIN_APP_VERSION = "1.1.0"
-CONFIGURATION_VERSION = "2026.12.26-v1.1.4"
+CONFIGURATION_VERSION = "2026.12.27-v1.1.5"
 
 [[durable_objects.bindings]]
 name = "REMINDER_DO"

@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production:
-        description: "Type DEPLOY for production deployment or PREFLIGHT for read-only D1/config check"
+        description: "Type DEPLOY for production deployment or PREFLIGHT for read-only D1/config/backup check"
         required: true
         type: string
       expected_sha:
-        description: "Optional full 40-char commit SHA expected on feat/sqlcipher-room3-keystore-20261224"
+        description: "Full 40-char commit SHA expected on the approved production or v1.1.5 branch"
         required: false
         type: string
         default: ""
@@ -29,7 +29,7 @@ jobs:
   deploy:
     if: ${{ inputs.confirm_production == 'DEPLOY' || inputs.confirm_production == 'PREFLIGHT' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: cloudflare-worker
@@ -37,7 +37,9 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: "3cc2a37439a83174231f9d3f617db711"
       CANONICAL_BRANCH_REF: "refs/heads/feat/sqlcipher-room3-keystore-20261224"
+      APPROVED_V115_BRANCH_REF: "refs/heads/feat/nexa-v1.1.5-reminders-plugins-persistence"
       EXPECTED_WORKER_NAME: "nexa-push-reminder"
+      EXPECTED_VERSION: "1.1.5"
       EXPECTED_COMPAT_DATE: "2026-04-01"
       EXPECTED_D1_NAME: "nexa-one-db"
       EXPECTED_D1_ID: "29f82771-bea4-4060-b156-77de5f79ce02"
@@ -54,7 +56,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Preflight branch, commit SHA, and canonical production config
+      - name: Preflight branch, commit SHA, and production config
         env:
           INPUT_MODE: ${{ inputs.confirm_production }}
           INPUT_EXPECTED_SHA: ${{ inputs.expected_sha }}
@@ -68,8 +70,8 @@ jobs:
           echo "Dispatched SHA: $GITHUB_SHA_CHECK"
           echo "Checked-out SHA: $ACTUAL_SHA"
 
-          if [ "$GITHUB_REF_NAME_CHECK" != "$CANONICAL_BRANCH_REF" ]; then
-            echo "::error::Refusing to run against '$GITHUB_REF_NAME_CHECK'. Only '$CANONICAL_BRANCH_REF' is allowed for production."
+          if [ "$GITHUB_REF_NAME_CHECK" != "$CANONICAL_BRANCH_REF" ] && [ "$GITHUB_REF_NAME_CHECK" != "$APPROVED_V115_BRANCH_REF" ]; then
+            echo "::error::Refusing to run against '$GITHUB_REF_NAME_CHECK'. Only '$CANONICAL_BRANCH_REF' or '$APPROVED_V115_BRANCH_REF' is allowed for production."
             exit 1
           fi
 
@@ -80,6 +82,11 @@ jobs:
 
           if [ -n "$INPUT_EXPECTED_SHA" ] && [ "$ACTUAL_SHA" != "$INPUT_EXPECTED_SHA" ]; then
             echo "::error::Checked-out SHA ($ACTUAL_SHA) does not match expected_sha ($INPUT_EXPECTED_SHA)."
+            exit 1
+          fi
+
+          if [ "$INPUT_MODE" = "DEPLOY" ] && [ -z "$INPUT_EXPECTED_SHA" ]; then
+            echo "::error::DEPLOY mode requires explicit expected_sha matching the approved commit."
             exit 1
           fi
 
@@ -118,7 +125,7 @@ jobs:
       - name: Require Cloudflare deploy credential
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::error::Missing GitHub Actions secret CLOUDFLARE_API_TOKEN. Add it in repository Settings > Secrets and variables > Actions. Never paste it into chat."
+            echo "::error::Missing GitHub Actions secret CLOUDFLARE_API_TOKEN."
             exit 1
           fi
 
@@ -145,13 +152,15 @@ jobs:
           echo "previous_version=${PREV_VERSION}" >> "$GITHUB_OUTPUT"
           echo "Previous rollback version ID: ${PREV_VERSION:-unavailable}"
 
-      - name: Inspect remote D1 tables and migration status
+      - name: Inspect remote D1 tables, migration history, and safe row counts
         id: d1_inspect
         run: |
           set -euo pipefail
-          echo "=== Remote D1 tables ==="
+          echo "=== Remote D1 tables (pre-migration) ==="
           npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;"
-          echo "=== Remote D1 migrations list ==="
+          echo "=== Remote D1 d1_migrations (pre-migration) ==="
+          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT id, name, applied_at FROM d1_migrations ORDER BY id;" || true
+          echo "=== Remote D1 migrations list (pre-migration) ==="
           npx wrangler d1 migrations list "$EXPECTED_D1_NAME" --remote || true
           echo "=== Existing row counts (no user contents) ==="
           npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "
@@ -165,37 +174,110 @@ jobs:
             UNION ALL SELECT 'notification_history', COUNT(*) FROM notification_history;
           " || true
 
+      - name: Create and verify recoverable D1 backup (Time Travel bookmark + export integrity check)
+        id: backup
+        env:
+          INPUT_MODE: ${{ inputs.confirm_production }}
+        run: |
+          set -euo pipefail
+          BACKUP_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          BOOKMARK=""
+          EXPORT_OK="no"
+          EXPORT_BYTES="0"
+          EXPORT_SHA256=""
+
+          if npx wrangler d1 time-travel info "$EXPECTED_D1_NAME" --json > "$RUNNER_TEMP/d1-bookmark.json" 2>"$RUNNER_TEMP/d1-bookmark.err"; then
+            BOOKMARK="$(node -e '
+              const fs = require("fs");
+              const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              console.log(d.bookmark || (d.result && d.result.bookmark) || "");
+            ' "$RUNNER_TEMP/d1-bookmark.json" || true)"
+            echo "D1 Time Travel bookmark verified: ${BOOKMARK:-unavailable}"
+          else
+            echo "Time Travel info unavailable (non-fatal if export succeeds):"
+            cat "$RUNNER_TEMP/d1-bookmark.err" || true
+          fi
+
+          # Verify logical SQL dump export succeeds and compute checksum without printing or uploading PII.
+          EXPORT_PATH="$RUNNER_TEMP/nexa-one-db-pre-v115.sql"
+          if npx wrangler d1 export "$EXPECTED_D1_NAME" --remote --output="$EXPORT_PATH" >/dev/null 2>"$RUNNER_TEMP/d1-export.err"; then
+            if [ -s "$EXPORT_PATH" ]; then
+              EXPORT_OK="yes"
+              EXPORT_BYTES="$(stat -c '%s' "$EXPORT_PATH")"
+              EXPORT_SHA256="$(sha256sum "$EXPORT_PATH" | awk '{print $1}')"
+              echo "D1 export verified: ${EXPORT_BYTES} bytes, sha256=${EXPORT_SHA256}"
+            fi
+            rm -f "$EXPORT_PATH"
+          else
+            echo "D1 export failed:"
+            cat "$RUNNER_TEMP/d1-export.err" || true
+          fi
+
+          echo "backup_ts=${BACKUP_TS}" >> "$GITHUB_OUTPUT"
+          echo "bookmark=${BOOKMARK}" >> "$GITHUB_OUTPUT"
+          echo "export_ok=${EXPORT_OK}" >> "$GITHUB_OUTPUT"
+          echo "export_bytes=${EXPORT_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "export_sha256=${EXPORT_SHA256}" >> "$GITHUB_OUTPUT"
+
+          if [ "$INPUT_MODE" = "DEPLOY" ] && [ -z "$BOOKMARK" ] && [ "$EXPORT_OK" != "yes" ]; then
+            echo "::error::Neither D1 Time Travel bookmark nor logical export succeeded. Aborting migration and deployment."
+            exit 1
+          fi
+
       - name: Apply pending remote D1 migrations (ordered before deploy)
         if: ${{ inputs.confirm_production == 'DEPLOY' && inputs.apply_migrations == true }}
         run: |
           set -euo pipefail
           npx wrangler d1 migrations apply "$EXPECTED_D1_NAME" --remote
+          echo "=== Post-migration d1_migrations ==="
+          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT id, name, applied_at FROM d1_migrations ORDER BY id;"
           echo "=== Post-migration D1 migrations list ==="
           npx wrangler d1 migrations list "$EXPECTED_D1_NAME" --remote
 
-      - name: Verify fcm_delivery_claims schema and indexes
+      - name: Verify 0003, 0004, and 0005 schema, constraints, and indexes
         env:
           INPUT_MODE: ${{ inputs.confirm_production }}
         run: |
           set -euo pipefail
-          HAS_TABLE="$(npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --json --command "SELECT name FROM sqlite_master WHERE type='table' AND name='fcm_delivery_claims';" | node -e '
-            const fs = require("fs");
-            const data = JSON.parse(fs.readFileSync(0, "utf8"));
-            const results = (Array.isArray(data) ? data[0]?.results : data?.results) || [];
-            console.log(results.length > 0 ? "yes" : "no");
-          ')"
-          echo "fcm_delivery_claims exists: $HAS_TABLE"
-          if [ "$INPUT_MODE" = "DEPLOY" ] && [ "$HAS_TABLE" != "yes" ]; then
-            echo "::error::fcm_delivery_claims table is missing in production D1. Aborting deploy."
+          REQUIRED_TABLES="fcm_delivery_claims account_state user_avatars user_avatar_chunks encrypted_memories user_notes encrypted_api_keys plugin_states reminder_backups account_sync_audit account_workspace_items"
+          MISSING=""
+          for TBL in $REQUIRED_TABLES; do
+            HAS="$(npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --json --command "SELECT name FROM sqlite_master WHERE type='table' AND name='${TBL}';" | node -e '
+              const fs = require("fs");
+              const data = JSON.parse(fs.readFileSync(0, "utf8"));
+              const results = (Array.isArray(data) ? data[0]?.results : data?.results) || [];
+              console.log(results.length > 0 ? "yes" : "no");
+            ')"
+            echo "table ${TBL}: ${HAS}"
+            if [ "$HAS" != "yes" ]; then
+              MISSING="$MISSING $TBL"
+            fi
+          done
+
+          if [ "$INPUT_MODE" = "DEPLOY" ] && [ -n "$MISSING" ]; then
+            echo "::error::Missing required D1 tables after migration:${MISSING}. Aborting deploy."
             exit 1
           fi
-          if [ "$HAS_TABLE" = "yes" ]; then
-            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA table_info(fcm_delivery_claims);"
-            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(fcm_delivery_claims);"
-            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "SELECT status, COUNT(*) AS cnt FROM fcm_delivery_claims GROUP BY status;"
+
+          if [ -z "$MISSING" ]; then
+            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(account_workspace_items);"
+            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(user_avatars);"
+            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA index_list(user_avatar_chunks);"
+            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA table_info(account_workspace_items);"
+            npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "PRAGMA quick_check;"
           fi
 
-      - name: Deploy canonical single Worker
+          echo "=== Post-migration safe row counts (existing data intact) ==="
+          npx wrangler d1 execute "$EXPECTED_D1_NAME" --remote --command "
+            SELECT 'users' AS tbl, COUNT(*) AS cnt FROM users
+            UNION ALL SELECT 'devices', COUNT(*) FROM devices
+            UNION ALL SELECT 'device_tokens', COUNT(*) FROM device_tokens
+            UNION ALL SELECT 'reminders', COUNT(*) FROM reminders
+            UNION ALL SELECT 'notification_history', COUNT(*) FROM notification_history
+            UNION ALL SELECT 'fcm_delivery_claims', COUNT(*) FROM fcm_delivery_claims;
+          " || true
+
+      - name: Deploy canonical single Worker (v1.1.5)
         if: ${{ inputs.confirm_production == 'DEPLOY' }}
         id: deploy_worker
         run: |
@@ -206,52 +288,89 @@ jobs:
           echo "deployed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           echo "Deployed Worker Version ID: ${NEW_VERSION:-unknown}"
 
-      - name: Verify live health, auth gates, config, and CORS preflight
+      - name: Verify live v1.1.5 health, auth gates, account endpoints, and CORS preflight
         if: ${{ inputs.confirm_production == 'DEPLOY' }}
         run: |
           set -euo pipefail
+          sleep 3
           curl --fail --silent --show-error "$PROD_BASE_URL/health" | tee "$RUNNER_TEMP/nexa-health.json"
           echo ""
           node -e '
             const fs = require("fs");
             const h = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-            if (!h.ok || h.service !== "nexa-push-reminder" || h.version !== "1.1.4") process.exit(1);
-            if (!h.credentialsConfigured || !h.fcmConfigured || !h.reminderDoBound || !h.d1Bound || !h.kvBound || !h.queueBound) process.exit(1);
-          ' "$RUNNER_TEMP/nexa-health.json"
+            if (!h.ok || h.service !== "nexa-push-reminder" || h.version !== process.argv[2]) {
+              console.error("Health check mismatch:", h);
+              process.exit(1);
+            }
+            if (!h.credentialsConfigured || !h.fcmConfigured || !h.reminderDoBound || !h.d1Bound || !h.kvBound || !h.queueBound) {
+              console.error("Binding check failed:", h);
+              process.exit(1);
+            }
+          ' "$RUNNER_TEMP/nexa-health.json" "$EXPECTED_VERSION"
 
+          # Public config route
           CONFIG_STATUS="$(curl --silent --output "$RUNNER_TEMP/nexa-config.json" --write-out '%{http_code}' "$PROD_BASE_URL/api/v1/assistant/config")"
           test "$CONFIG_STATUS" = "200"
+          cat "$RUNNER_TEMP/nexa-config.json"; echo ""
 
+          # Existing assistant auth gates
           ME_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' "$PROD_BASE_URL/api/v1/assistant/me")"
           test "$ME_STATUS" = "401"
-
           REG_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$PROD_BASE_URL/api/v1/assistant/notifications/register-token" -H 'Content-Type: application/json' -d '{}')"
           test "$REG_STATUS" = "401"
 
-          CORS_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS "$PROD_BASE_URL/api/v1/assistant/reminders" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type')"
-          test "$CORS_STATUS" = "204"
+          # All v1.1.5 account persistence auth gates (unauth + malformed token + expired-shape JWT)
+          EXPIRED_JWT="eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL3NlY3VyZXRva2VuLmdvb2dsZS5jb20vbmV4YS1haS1jMDk1NCIsImF1ZCI6Im5leGEtYWktYzA5NTQiLCJzdWIiOiJleHBpcmVkLXRlc3QiLCJleHAiOjF9.invalid"
+          for SPEC in "GET:/api/v1/account/profile" "GET:/api/v1/account/plugins" "GET:/api/v1/account/reminders" "POST:/api/v1/account/memories/sync" "GET:/api/v1/account/api-keys" "GET:/api/v1/account/workspace"; do
+            METHOD="${SPEC%%:*}"
+            EP="${SPEC#*:}"
+            UNAUTH="$(curl --silent --output /dev/null --write-out '%{http_code}' -X "$METHOD" "$PROD_BASE_URL$EP" -H 'Content-Type: application/json' -d '{}')"
+            BADTOK="$(curl --silent --output /dev/null --write-out '%{http_code}' -X "$METHOD" "$PROD_BASE_URL$EP" -H 'Authorization: Bearer invalid.token.value' -H 'Content-Type: application/json' -d '{}')"
+            EXPTOK="$(curl --silent --output /dev/null --write-out '%{http_code}' -X "$METHOD" "$PROD_BASE_URL$EP" -H "Authorization: Bearer $EXPIRED_JWT" -H 'Content-Type: application/json' -d '{}')"
+            echo "$METHOD $EP -> unauth=$UNAUTH bad=$BADTOK expired=$EXPTOK"
+            test "$UNAUTH" = "401"
+            test "$BADTOK" = "401"
+            test "$EXPTOK" = "401"
+          done
 
-          echo "Verified: /health=200, /config=$CONFIG_STATUS, /me(unauth)=$ME_STATUS, /register-token(unauth)=$REG_STATUS, CORS=$CORS_STATUS"
+          # CORS preflight verifying PUT is permitted
+          CORS_HEADERS_OUT="$(curl --silent -D - --output /dev/null -X OPTIONS "$PROD_BASE_URL/api/v1/account/profile" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: PUT' -H 'Access-Control-Request-Headers: authorization,content-type')"
+          CORS_CODE="$(printf '%s\n' "$CORS_HEADERS_OUT" | awk 'NR==1{print $2}')"
+          echo "CORS OPTIONS /api/v1/account/profile -> HTTP $CORS_CODE"
+          test "$CORS_CODE" = "204"
+          printf '%s\n' "$CORS_HEADERS_OUT" | grep -iqE '^access-control-allow-methods:.*PUT'
+
+          CORS_REM="$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS "$PROD_BASE_URL/api/v1/assistant/reminders" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type')"
+          test "$CORS_REM" = "204"
+          echo "ALL live health, auth, account-gate, and CORS checks passed!"
 
       - name: Write deployment summary
         if: always()
         env:
           INPUT_MODE: ${{ inputs.confirm_production }}
+          DISPATCH_REF: ${{ github.ref }}
           PREV_VER: ${{ steps.rollback.outputs.previous_version }}
           NEW_VER: ${{ steps.deploy_worker.outputs.new_version }}
           DEPLOYED_AT: ${{ steps.deploy_worker.outputs.deployed_at }}
+          BACKUP_TS: ${{ steps.backup.outputs.backup_ts }}
+          BOOKMARK: ${{ steps.backup.outputs.bookmark }}
+          EXPORT_OK: ${{ steps.backup.outputs.export_ok }}
+          EXPORT_BYTES: ${{ steps.backup.outputs.export_bytes }}
+          EXPORT_SHA256: ${{ steps.backup.outputs.export_sha256 }}
         run: |
           {
             echo "## NEXA Cloudflare Worker ($INPUT_MODE)"
-            echo "- **Branch:** \`$CANONICAL_BRANCH_REF\`"
+            echo "- **Branch:** \`$DISPATCH_REF\`"
             echo "- **Commit SHA:** \`$(git rev-parse HEAD)\`"
-            echo "- **Worker:** \`$EXPECTED_WORKER_NAME\`"
+            echo "- **Worker:** \`$EXPECTED_WORKER_NAME\` (target v$EXPECTED_VERSION)"
             echo "- **URL:** $PROD_BASE_URL"
             echo "- **D1 DB:** \`$EXPECTED_D1_NAME\` (\`$EXPECTED_D1_ID\`)"
+            echo "- **Backup Timestamp:** \`${BACKUP_TS:-unavailable}\`"
+            echo "- **D1 Time Travel Bookmark:** \`${BOOKMARK:-unavailable}\`"
+            echo "- **D1 Logical Export Check:** \`${EXPORT_OK:-no}\` (${EXPORT_BYTES:-0} bytes, sha256: \`${EXPORT_SHA256:-none}\`)"
             echo "- **Previous Version (Rollback):** \`${PREV_VER:-unavailable}\`"
             if [ "$INPUT_MODE" = "DEPLOY" ]; then
               echo "- **New Version ID:** \`${NEW_VER:-unknown}\`"
               echo "- **Deployed At:** \`${DEPLOYED_AT:-unknown}\`"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-

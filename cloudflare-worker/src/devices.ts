@@ -10,7 +10,7 @@ export async function registerDevice(
   const fcmToken = String(body.fcmToken ?? "").slice(0, 512);
   const deviceModel = String(body.deviceModel ?? "").slice(0, 120);
   const androidVersion = String(body.androidVersion ?? "").slice(0, 32);
-  const appVersion = String(body.appVersion ?? "1.1.4").slice(0, 32);
+  const appVersion = String(body.appVersion ?? "1.1.5").slice(0, 32);
   const timezone = String(body.timezone ?? "Asia/Kolkata").slice(0, 64);
 
   if (env.NEXA_D1) {
