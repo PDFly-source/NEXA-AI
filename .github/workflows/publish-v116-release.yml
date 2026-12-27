@@ -1,0 +1,78 @@
+name: Publish NEXA ONE v1.1.6 Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified APK artifact from CI run 52101081095
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p rel
+          gh run download 52101081095 -R "${{ github.repository }}" -n nexa-api36-debug-39b316eef18d4ca46c4cc56bef3bb3b86946bfbc -D rel
+          ls -lh rel
+          EXPECTED_SHA="1d5e16bf35654f9d3d90cff75f6e1fe318c4e8756cec8fc2df8c922701d9a8aa"
+          ACTUAL_SHA="$(sha256sum rel/app-debug.apk | awk '{print $1}')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          ACTUAL_SIZE="$(stat -c '%s' rel/app-debug.apk)"
+          test "$ACTUAL_SIZE" = "236258183"
+          cp rel/app-debug.apk rel/nexa-one-v1.1.6-debug.apk
+          sha256sum rel/nexa-one-v1.1.6-debug.apk | awk '{print $1 "  nexa-one-v1.1.6-debug.apk"}' > rel/nexa-one-v1.1.6-debug.apk.sha256
+          cat rel/nexa-one-v1.1.6-debug.apk.sha256
+
+      - name: Create or update v1.1.6 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > rel/NOTES.md << 'EOF'
+          # NEXA ONE v1.1.6 (`versionCode 10106`)
+
+          > **Signing note:** This release asset (`nexa-one-v1.1.6-debug.apk`) is **debug-signed using the stable NEXA debug certificate** (`ea75b7e464b72b2675c342f7381dc9562a900a371e1e139eb95001c9275b2f36`) verified across two independent CI runners. It is **not** a Play Store production keystore release APK.
+
+          ## Key Highlights
+          - **34-Character 3D Glassmorphism Avatar Studio:** Bundled offline WebP portraits (`500.9 KiB`), interactive 3D tilt spotlight card, horizontal swipe carousel + grid view, filters (`All`, `Female`, `Male`, `Glasses`, `Headwear`), and 6 glass tint presets (`Auto`, `Crystal`, `Aurora`, `Cyber`, `Sunset`, `Emerald`).
+          - **Native Terms of Service & Privacy Policy Screens:** Accessible beneath **Sign in to NEXA ONE** with fixed header/bottom navigation bars and Android 16 edge-to-edge inset fixes.
+          - **Dynamic A–Z Self-Knowledge Registry (`NexaKnowledgeRegistry`):** Pulls live metadata for all **56 plugins** and **34 avatars**, with multilingual retrieval (English, Hindi, Assamese).
+          - **Modular 12-Module Remote Prompt Backend (Live):** Production Worker `nexa-push-reminder` upgraded to **v1.1.6** with D1 migration `0007_remote_prompts.sql`, `ETag`/SHA-256 verification, and fail-closed admin controls.
+          - **Type to NEXA — Local Glass Chat:** Native Jetpack Compose glassmorphism interface dynamically tinted with your selected orb colors, 9 quick chips, animated 26-bar waveform pill, `Copy` & native `TextToSpeech` `Listen`, and the **Add to NEXA** bottom sheet. **Strictly zero Gemini/OpenAI/paid AI API calls.**
+          - **Rebuilt README:** Accurate source-verified documentation with explicit implementation status and security disclosures.
+
+          ## Verification & Checksum
+          - **Package ID:** `ai.nexa.personal`
+          - **Target SDK:** Android 16 (API 36)
+          - **Source Commit:** `39b316eef18d4ca46c4cc56bef3bb3b86946bfbc`
+          - **CI Run:** https://github.com/PDFly-source/NEXA-AI/actions/runs/52101081095 (5/5 jobs GREEN)
+          - **File:** `nexa-one-v1.1.6-debug.apk`
+          - **Size:** `236,258,183` bytes (`225.3 MiB`)
+          - **SHA-256:** `1d5e16bf35654f9d3d90cff75f6e1fe318c4e8756cec8fc2df8c922701d9a8aa`
+          - **Production Worker:** `https://nexa-push-reminder.sbn50088.workers.dev` (Version ID `78d90e06-a1ee-4c36-8536-8ec0f9fb45ba`)
+
+          ## Installation
+          1. Download `nexa-one-v1.1.6-debug.apk` below.
+          2. Open the downloaded file on Android and allow installs from your browser or Files app if prompted.
+          3. Verify the SHA-256 checksum matches above if desired.
+          4. Install over your existing NEXA ONE debug-signed build to preserve local data, or sign in with Google to restore your synced account from Cloudflare D1.
+
+          ---
+          *Created by PKD • NEXA Developer*
+          EOF
+          if gh release view v1.1.6 -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.1.6 rel/nexa-one-v1.1.6-debug.apk rel/nexa-one-v1.1.6-debug.apk.sha256 --clobber -R "${{ github.repository }}"
+            gh release edit v1.1.6 --title "NEXA ONE v1.1.6 (Debug-Signed Stable Cert)" --notes-file rel/NOTES.md --latest -R "${{ github.repository }}"
+          else
+            gh release create v1.1.6 rel/nexa-one-v1.1.6-debug.apk rel/nexa-one-v1.1.6-debug.apk.sha256 \
+              --target feat/v1.1.6-ai-avatars \
+              --title "NEXA ONE v1.1.6 (Debug-Signed Stable Cert)" \
+              --notes-file rel/NOTES.md \
+              --latest \
+              -R "${{ github.repository }}"
+          fi
