@@ -1,11 +1,21 @@
 import { CORS_HEADERS, jsonResponse, readBoundedJson } from "./auth.ts";
+import {
+  ENVELOPE_ALGO_V2,
+  LEGACY_ALGO_V1,
+  encodeDekB64,
+  generateRandomDekBytes,
+  isMasterKeyConfigured,
+  unwrapAccountDek,
+  wrapAccountDek,
+} from "./envelope_crypto.ts";
 import type { Env, FirebaseJwtPayload } from "./types.ts";
 
 export const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MiB
 export const DEFAULT_AVATAR_CHUNK_SIZE = 512 * 1024; // 512 KiB (safely under D1 2 MB BLOB limit)
 export const MAX_CHUNK_BYTES = 1024 * 1024; // 1 MiB hard cap per chunk
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const SCHEMA_VERSION = 5;
+const ALLOWED_CIPHER_ALGOS = new Set([LEGACY_ALGO_V1, ENVELOPE_ALGO_V2]);
+const SCHEMA_VERSION = 6;
 
 export async function sha256BytesHex(data: ArrayBuffer | Uint8Array): Promise<string> {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
@@ -173,6 +183,7 @@ export async function handleAccountSyncRequest(
       schemaVersion: Number(acc?.schema_version ?? SCHEMA_VERSION),
       serverRevision: Number(acc?.sync_version ?? 1),
       recoveryConfigured: Boolean(acc?.recovery_salt && acc?.recovery_verifier),
+      automaticRecoveryAvailable: isMasterKeyConfigured(env.NEXA_DATA_MASTER_KEY),
       categories: {
         profile: { present: Boolean(acc?.first_name || acc?.last_name || acc?.display_name), updatedAt: Number(acc?.updated_at ?? 0) },
         avatar: { present: Boolean(avatar), byteSize: Number(avatar?.byte_size ?? 0), sha256: String(avatar?.sha256_hex ?? ""), updatedAt: Number(avatar?.updated_at ?? 0) },
@@ -185,6 +196,88 @@ export async function handleAccountSyncRequest(
     };
     const checksum = await sha256BytesHex(new TextEncoder().encode(JSON.stringify(manifestPayload)));
     return jsonResponse({ ok: true, uid, checksum, ...manifestPayload });
+  }
+
+  // ---------------------------------------------------------------- Zero-Manual-Passphrase Account DEK (Envelope Encryption)
+  if (path === "/api/v1/account/recovery-key" && request.method === "GET") {
+    const rawMaster = env.NEXA_DATA_MASTER_KEY;
+    if (!isMasterKeyConfigured(rawMaster)) {
+      return jsonResponse(
+        { error: "Automatic recovery master key not configured on Worker", code: "MASTER_KEY_UNAVAILABLE" },
+        503
+      );
+    }
+    await ensureAccountRow(env, uid, user.email ?? "");
+    const existing = await db.prepare(
+      "SELECT uid, wrapped_dek_b64, wrap_iv_b64, key_version, algo, master_key_id FROM account_encryption_keys WHERE uid = ? LIMIT 1"
+    ).bind(uid).first<{
+      uid: string;
+      wrapped_dek_b64: string;
+      wrap_iv_b64: string;
+      key_version: number;
+      algo: string;
+      master_key_id: string;
+    }>();
+
+    if (existing) {
+      try {
+        const dekBytes = await unwrapAccountDek(rawMaster!, uid, existing.wrapped_dek_b64, existing.wrap_iv_b64);
+        return jsonResponse(
+          {
+            ok: true,
+            uid,
+            algo: existing.algo || ENVELOPE_ALGO_V2,
+            keyVersion: Number(existing.key_version ?? 1),
+            masterKeyId: existing.master_key_id || "v1",
+            dekB64: encodeDekB64(dekBytes),
+          },
+          200,
+          { "Cache-Control": "no-store, private", Pragma: "no-cache" }
+        );
+      } catch {
+        return jsonResponse(
+          { error: "Account encryption key integrity check failed", code: "DEK_UNWRAP_FAILED" },
+          500
+        );
+      }
+    }
+
+    // Create a fresh cryptographically random 256-bit per-account DEK and wrap it with AAD = uid.
+    const dekBytes = generateRandomDekBytes();
+    const { wrappedDekB64, wrapIvB64 } = await wrapAccountDek(rawMaster!, uid, dekBytes);
+    const masterKeyId = String(env.NEXA_DATA_MASTER_KEY_ID ?? "v1").slice(0, 32);
+    await db.prepare(
+      `INSERT OR IGNORE INTO account_encryption_keys (uid, wrapped_dek_b64, wrap_iv_b64, key_version, algo, master_key_id, created_at, updated_at)
+       VALUES (?, ?, ?, 1, ?, ?, ?, ?)`
+    ).bind(uid, wrappedDekB64, wrapIvB64, ENVELOPE_ALGO_V2, masterKeyId, now, now).run();
+
+    // Re-read winning row in case two concurrent logins initialized simultaneously.
+    const row = await db.prepare(
+      "SELECT wrapped_dek_b64, wrap_iv_b64, key_version, algo, master_key_id FROM account_encryption_keys WHERE uid = ? LIMIT 1"
+    ).bind(uid).first<{
+      wrapped_dek_b64: string;
+      wrap_iv_b64: string;
+      key_version: number;
+      algo: string;
+      master_key_id: string;
+    }>();
+    if (!row) {
+      return jsonResponse({ error: "Failed to persist account encryption key", code: "DEK_STORE_FAILED" }, 500);
+    }
+    const finalDek = await unwrapAccountDek(rawMaster!, uid, row.wrapped_dek_b64, row.wrap_iv_b64);
+    await recordSyncAudit(env, uid, "encryption_key", "init", 1);
+    return jsonResponse(
+      {
+        ok: true,
+        uid,
+        algo: row.algo || ENVELOPE_ALGO_V2,
+        keyVersion: Number(row.key_version ?? 1),
+        masterKeyId: row.master_key_id || masterKeyId,
+        dekB64: encodeDekB64(finalDek),
+      },
+      200,
+      { "Cache-Control": "no-store, private", Pragma: "no-cache" }
+    );
   }
 
   // ---------------------------------------------------------------- Profile
@@ -568,19 +661,22 @@ export async function handleAccountSyncRequest(
       }
       const nextRev = Math.max(incomingRev, (existing?.revision ?? 0) + 1);
       const deletedAt = item.deletedAt ? Number(item.deletedAt) : null;
+      const rawAlgo = String(item.algo ?? LEGACY_ALGO_V1).trim();
+      const algo = ALLOWED_CIPHER_ALGOS.has(rawAlgo) ? rawAlgo : LEGACY_ALGO_V1;
       await db.prepare(
         `INSERT INTO encrypted_memories (uid, source_key, kind, ciphertext_b64, iv_b64, algo, tags_json, revision, deleted_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'AES-256-GCM', ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(uid, source_key) DO UPDATE SET
            kind = excluded.kind,
            ciphertext_b64 = excluded.ciphertext_b64,
            iv_b64 = excluded.iv_b64,
+           algo = excluded.algo,
            tags_json = excluded.tags_json,
            revision = excluded.revision,
            deleted_at = excluded.deleted_at,
            updated_at = excluded.updated_at`
       ).bind(
-        uid, sourceKey, String(item.kind ?? "fact").slice(0, 32), cipher.slice(0, 16_384), iv.slice(0, 128),
+        uid, sourceKey, String(item.kind ?? "fact").slice(0, 32), cipher.slice(0, 16_384), iv.slice(0, 128), algo,
         JSON.stringify(Array.isArray(item.tags) ? item.tags.slice(0, 16) : []), nextRev, deletedAt, now
       ).run();
       applied++;
@@ -638,25 +734,40 @@ export async function handleAccountSyncRequest(
         return jsonResponse({ error: "provider, ciphertextB64, and ivB64 are required", code: "MISSING_FIELDS" }, 400);
       }
       const id = String(body.id ?? crypto.randomUUID()).slice(0, 80);
+      const rawAlgo = String(body.algo ?? LEGACY_ALGO_V1).trim();
+      const algo = ALLOWED_CIPHER_ALGOS.has(rawAlgo) ? rawAlgo : LEGACY_ALGO_V1;
       await db.prepare(
         `INSERT INTO encrypted_api_keys (id, uid, provider, key_label, masked_hint, ciphertext_b64, iv_b64, algo, selected_model, status, revision, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'AES-256-GCM', ?, 'active', 1, ?, ?, NULL)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, NULL)
          ON CONFLICT(uid, provider, key_label) DO UPDATE SET
            masked_hint = excluded.masked_hint,
            ciphertext_b64 = excluded.ciphertext_b64,
            iv_b64 = excluded.iv_b64,
+           algo = excluded.algo,
            selected_model = excluded.selected_model,
            status = 'active',
            revision = encrypted_api_keys.revision + 1,
            updated_at = excluded.updated_at,
            deleted_at = NULL`
-      ).bind(id, uid, provider, keyLabel, maskedHint, ciphertextB64, ivB64, selectedModel, now, now).run();
+      ).bind(id, uid, provider, keyLabel, maskedHint, ciphertextB64, ivB64, algo, selectedModel, now, now).run();
       const acc = await ensureAccountRow(env, uid, user.email ?? "");
       const nextVer = Number(acc?.sync_version ?? 1) + 1;
       await db.prepare("UPDATE account_state SET sync_version = ?, updated_at = ? WHERE uid = ?").bind(nextVer, now, uid).run();
       await recordSyncAudit(env, uid, "api_keys", "upsert", nextVer);
-      return jsonResponse({ ok: true, uid, provider, keyLabel, maskedHint, syncVersion: nextVer, updatedAt: now });
+      return jsonResponse({ ok: true, uid, provider, keyLabel, maskedHint, algo, syncVersion: nextVer, updatedAt: now });
     }
+  }
+
+  const keyProvDelMatch = path.match(/^\/api\/v1\/account\/api-keys\/provider\/([^/]+)$/);
+  if (keyProvDelMatch && request.method === "DELETE") {
+    const provider = decodeURIComponent(keyProvDelMatch[1]).trim().toLowerCase().slice(0, 40);
+    await db.prepare("UPDATE encrypted_api_keys SET status = 'revoked', deleted_at = ?, updated_at = ? WHERE uid = ? AND provider = ? AND deleted_at IS NULL")
+      .bind(now, now, uid, provider).run();
+    const acc = await ensureAccountRow(env, uid, user.email ?? "");
+    const nextVer = Number(acc?.sync_version ?? 1) + 1;
+    await db.prepare("UPDATE account_state SET sync_version = ?, updated_at = ? WHERE uid = ?").bind(nextVer, now, uid).run();
+    await recordSyncAudit(env, uid, "api_keys", "revoke_provider", nextVer);
+    return jsonResponse({ ok: true, uid, provider, deleted: true, syncVersion: nextVer });
   }
 
   const keyDelMatch = path.match(/^\/api\/v1\/account\/api-keys\/([^/]+)$/);
@@ -907,6 +1018,7 @@ export async function handleAccountSyncRequest(
     await db.prepare("DELETE FROM plugin_states WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM reminder_backups WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM account_workspace_items WHERE uid = ?").bind(uid).run();
+    await db.prepare("DELETE FROM account_encryption_keys WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM account_sync_audit WHERE uid = ?").bind(uid).run();
     await db.prepare("DELETE FROM account_state WHERE uid = ?").bind(uid).run();
     return jsonResponse({ ok: true, uid, deleted: true, deletedAt: now });

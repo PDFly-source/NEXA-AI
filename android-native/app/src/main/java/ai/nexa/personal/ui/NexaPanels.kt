@@ -1595,7 +1595,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     keyPill = ""
                     NexaPrefs.clearKey()
                     scope.launch(Dispatchers.IO) {
-                        ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.API_KEYS)
+                        ai.nexa.personal.auth.NexaCloudAccountSync.recordApiKeyCleared(context, "gemini")
                     }
                 }
             }
@@ -1723,7 +1723,7 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                         val res: Result<List<Pair<String, String>>> = withContext(Dispatchers.IO) {
                             runCatching {
                                 roomMemory.rememberFact("personal_memory", clean)
-                                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context)
+                                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.MEMORIES)
                                 val facts = roomMemory.factsList()
                                 if (NexaPrefs.cloudSyncEnabled) {
                                     ai.nexa.personal.auth.NexaFirestoreSync.syncNow(context)
@@ -3595,7 +3595,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     facts.any { it.first == key } -> status = "A memory with that title already exists."
                     facts.size >= 100 -> status = "Memory limit reached. Delete an item first."
                     else -> scope.launch {
-                        try { withContext(Dispatchers.IO) { memory.rememberFact(key, value); ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context) }; newFactKey = ""; newFactValue = ""; refreshMemory(); status = "Memory added." }
+                        try { withContext(Dispatchers.IO) { memory.rememberFact(key, value); ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.MEMORIES) }; newFactKey = ""; newFactValue = ""; refreshMemory(); status = "Memory added." }
                         catch (error: Exception) { status = "Memory could not be saved: ${error.message ?: "unknown error"}" }
                     }
                 }
@@ -3609,7 +3609,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(key.replace('_', ' '), color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Choice("Delete", false) { scope.launch {
-                        try { val deleted = withContext(Dispatchers.IO) { val ok = memory.deleteFact(key); if (ok) ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context); ok }; refreshMemory(); status = if (deleted) "Memory deleted." else "Could not delete memory." }
+                        try { val deleted = withContext(Dispatchers.IO) { val ok = memory.deleteFact(key); if (ok) ai.nexa.personal.auth.NexaCloudAccountSync.recordMemoryDeleted(context, key); ok }; refreshMemory(); status = if (deleted) "Memory deleted." else "Could not delete memory." }
                         catch (error: Exception) { status = "Delete failed: ${error.message ?: "unknown error"}" }
                     } }
                 }

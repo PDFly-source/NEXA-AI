@@ -42,12 +42,14 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 
 /**
- * Glassmorphism Account Sync & Recovery panel backed strictly by Cloudflare Worker + D1.
+ * Glassmorphism Account Sync & Automatic Recovery panel backed strictly by Cloudflare Worker + D1.
  *
- * - Observes NexaCloudAccountSync.uiState reactively so automatic login restore & WorkManager
- *   background sync update every badge and count immediately without reopening the screen.
- * - Shows honest category-level status across all 13 user-owned categories.
- * - Never displays "Saved in Cloudflare" when memories/API keys are locked or any upload failed.
+ * - Zero mandatory manual passphrase for normal backup & restore: uses per-account random
+ *   256-bit DEK envelope encryption (`AES-256-GCM-ENV-V2`, AAD-bound to verified JWT `sub`).
+ * - Honest security disclosure: encryption at rest in D1 (ciphertext only), NOT end-to-end
+ *   encryption against the Cloudflare Worker operator.
+ * - Legacy passphrase-encrypted records (`AES-256-GCM`) remain preserved and can be unlocked
+ *   and migrated seamlessly to automatic recovery without data loss.
  */
 @Composable
 internal fun NexaAccountSyncPanel() {
@@ -62,6 +64,7 @@ internal fun NexaAccountSyncPanel() {
     var recoveryConfigured by remember(syncUi.restoreRevision, syncUi.lastUploadedAtMs) { mutableStateOf(NexaPrefs.recoveryVerifierB64.isNotBlank()) }
     var recoveryUnlocked by remember(syncUi.restoreRevision, syncUi.lastUploadedAtMs) { mutableStateOf(NexaCloudAccountSync.isRecoveryUnlocked()) }
     var apiKeysMeta by remember(syncUi.restoreRevision, syncUi.lastUploadedAtMs) { mutableStateOf(NexaPrefs.cloudApiKeysMetaJson) }
+    var showLegacySection by remember { mutableStateOf(false) }
     var passphraseInput by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
     var showExportPreview by remember { mutableStateOf("") }
@@ -84,12 +87,16 @@ internal fun NexaAccountSyncPanel() {
     val statusText = syncUi.overallStatus.ifBlank { "Local only" }
     val statusColor = when (statusText) {
         "Saved in Cloudflare", "Restored successfully" -> Color(0xFF34D399)
-        "Sync failed" -> Color(0xFFF87171)
-        "Partially saved", "Conflict detected" -> Color(0xFFFB923C)
-        "Recovery passphrase required", "Sync queued", "Restore pending" -> Color(0xFFFBBF24)
+        "Sync failed", "Restore failed" -> Color(0xFFF87171)
+        "Partially saved", "Conflict detected", "Corrupted ciphertext detected" -> Color(0xFFFB923C)
+        "Legacy recovery required", "Recovery passphrase required", "Sync queued", "Restore pending" -> Color(0xFFFBBF24)
         "Syncing", "Restoring your account securely…" -> Color(0xFF38BDF8)
         else -> Color(0xFF93C5FD)
     }
+
+    val autoRecoveryEnabled = syncUi.automaticRecoveryEnabled
+    val autoBadgeColor = if (autoRecoveryEnabled) Color(0xFF34D399) else Color(0xFFFBBF24)
+    val autoBadgeText = if (autoRecoveryEnabled) "Automatic Secure Recovery: Enabled" else "Automatic Secure Recovery: Pending"
 
     val maskedKeys = remember(apiKeysMeta) {
         runCatching {
@@ -97,11 +104,15 @@ internal fun NexaAccountSyncPanel() {
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
-                    add("${o.optString("provider").uppercase()} · ${o.optString("maskedHint", "••••")} · ${o.optString("selectedModel")}")
+                    val mode = if (o.optString("algo") == NexaCloudCrypto.ALGO_ENVELOPE_V2) "Auto" else "Legacy"
+                    add("${o.optString("provider").uppercase()} · ${o.optString("maskedHint", "••••")} · ${o.optString("selectedModel")} ($mode)")
                 }
             }
         }.getOrDefault(emptyList())
     }
+
+    val memoriesStatus = syncUi.categories[SyncCategory.MEMORIES] ?: CategoryStatus.LOCAL_ONLY
+    val apiKeysStatus = syncUi.categories[SyncCategory.API_KEYS] ?: CategoryStatus.LOCAL_ONLY
 
     Column(
         modifier = Modifier
@@ -137,11 +148,32 @@ internal fun NexaAccountSyncPanel() {
             }
         }
 
-        Text(
-            "Automatic sync & login restore via Cloudflare D1 (zero Firestore user data, zero Firebase Storage, zero R2). Firebase is identity & FCM only.",
-            color = NexaMuted,
-            fontSize = 10.sp
-        )
+        // Honest Automatic Secure Recovery status pill (zero manual passphrase needed when enabled)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(autoBadgeColor.copy(alpha = 0.12f))
+                .border(1.dp, autoBadgeColor.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(autoBadgeText, color = autoBadgeColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (autoRecoveryEnabled) {
+                    "Memories and API keys sync and restore automatically on Google sign-in — no manual passphrase required."
+                } else {
+                    "Automatic recovery key is not active yet (pending Worker key setup or sign-in). Local data remains safe."
+                },
+                color = NexaText,
+                fontSize = 10.sp
+            )
+            Text(
+                "Security: AES-256-GCM encryption at rest with a per-account random DEK in Cloudflare D1 (ciphertext only). Not end-to-end encrypted against the Worker operator.",
+                color = NexaMuted,
+                fontSize = 9.sp
+            )
+        }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SyncMetricChip("Version", "v${syncUi.syncVersion}", Modifier.weight(1f))
@@ -151,6 +183,12 @@ internal fun NexaAccountSyncPanel() {
                 if (syncUi.lastUploadedAtMs > 0L) NexaAuthManager.formatSyncTime(syncUi.lastUploadedAtMs) else "Never",
                 Modifier.weight(1f)
             )
+        }
+
+        // Dedicated Memories & API Keys recovery highlights
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CategoryHighlightCard("Memories", memoriesStatus, Modifier.weight(1f))
+            CategoryHighlightCard("API Keys", apiKeysStatus, Modifier.weight(1f))
         }
 
         // Category-by-category truthful breakdown
@@ -188,21 +226,12 @@ internal fun NexaAccountSyncPanel() {
             }
         }
 
-        if (syncUi.missingPassphraseWarning) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFFBBF24).copy(alpha = 0.14f))
-                    .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                    .padding(10.dp)
-            ) {
-                Text(
-                    "Encrypted cloud backup requires your recovery passphrase: private memories and API keys are NOT synced/decrypted until you set or unlock it below.",
-                    color = Color(0xFFFDE68A),
-                    fontSize = 10.sp
-                )
-            }
+        if (syncUi.lastRestoredAtMs > 0L) {
+            Text(
+                "Last verified restore: ${NexaAuthManager.formatSyncTime(syncUi.lastRestoredAtMs)} · Automatic background sync via Cloudflare D1.",
+                color = NexaMuted,
+                fontSize = 10.sp
+            )
         }
 
         Text(
@@ -227,90 +256,115 @@ internal fun NexaAccountSyncPanel() {
             }
         }
 
-        // Recovery passphrase box (PBKDF2-SHA256 -> AES-256-GCM)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.04f))
-                .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                when {
-                    recoveryUnlocked -> "Encryption unlocked for this session (AES-256-GCM)"
-                    recoveryConfigured -> "Recovery passphrase configured — enter to unlock & auto-restore memories/keys"
-                    else -> "Set recovery passphrase to encrypt & back up private memories & API keys"
-                },
-                color = NexaText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                "Your passphrase is never sent to or stored on Cloudflare or Firebase. Clearing app data requires this passphrase to decrypt synced memories/keys.",
-                color = NexaMuted,
-                fontSize = 10.sp
-            )
-            NexaField(
-                value = passphraseInput,
-                onValueChange = { passphraseInput = it },
-                placeholder = if (recoveryConfigured) "Enter recovery passphrase to unlock" else "Create passphrase (min 6 chars)",
-                accent = accent,
-                visual = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!recoveryConfigured) {
-                    Choice("Set & Back Up", passphraseInput.length >= 6 && !busy) {
-                        if (passphraseInput.length < 6) {
-                            feedback = "Passphrase must be at least 6 characters."
-                            return@Choice
-                        }
-                        val entered = passphraseInput
-                        scope.launch {
-                            val res = NexaCloudAccountSync.setupRecoveryPassphrase(entered, context)
-                            feedback = res.getOrElse { it.localizedMessage ?: "Failed to set recovery passphrase." }
-                            if (res.isSuccess) passphraseInput = ""
-                            refreshLocalSnapshot()
-                        }
-                    }
-                } else {
-                    Choice(if (recoveryUnlocked) "Unlocked" else "Unlock & Restore", !busy) {
-                        val entered = passphraseInput
-                        if (entered.length < 6) {
-                            feedback = "Enter your recovery passphrase (min 6 chars)."
-                            return@Choice
-                        }
-                        val bundle = RecoveryBundle(
-                            saltB64 = NexaPrefs.recoverySaltB64,
-                            verifierB64 = NexaPrefs.recoveryVerifierB64,
-                            ivB64 = NexaPrefs.recoveryIvB64,
-                            kdfIterations = NexaCloudCrypto.DEFAULT_ITERATIONS
-                        )
-                        if (NexaCloudCrypto.verifyRecoveryPassphrase(entered, bundle)) {
-                            NexaCloudAccountSync.unlockRecoveryInMemory(entered)
-                            passphraseInput = ""
-                            feedback = "Passphrase verified — decrypting & restoring memories/API keys…"
-                            scope.launch {
-                                val res = NexaCloudAccountSync.restoreFromCloud(context, forceOnSignIn = true, passphraseOverride = entered)
-                                feedback = when (res) {
-                                    is SyncResult.Success -> res.message
-                                    is SyncResult.OfflineOrDisabled -> res.message
-                                    is SyncResult.Error -> res.message
+        // Legacy passphrase backup: shown automatically ONLY when legacy ciphertext needs migration,
+        // otherwise collapsed as an optional utility so normal users never see a mandatory prompt.
+        val legacyAlert = syncUi.legacyMigrationPending
+        if (legacyAlert || recoveryConfigured || showLegacySection) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (legacyAlert) Color(0xFFFBBF24).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.04f))
+                    .border(
+                        1.dp,
+                        if (legacyAlert) Color(0xFFFBBF24).copy(alpha = 0.45f) else accent.copy(alpha = 0.22f),
+                        RoundedCornerShape(14.dp)
+                    )
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showLegacySection = !showLegacySection },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (legacyAlert) "Legacy passphrase backup detected — unlock to migrate"
+                        else "Legacy passphrase backup (optional)",
+                        color = if (legacyAlert) Color(0xFFFDE68A) else NexaText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        if (legacyAlert || showLegacySection) "Hide" else "Show",
+                        color = accent,
+                        fontSize = 10.sp
+                    )
+                }
+                if (legacyAlert || showLegacySection) {
+                    Text(
+                        when {
+                            legacyAlert -> "Older records encrypted with a manual passphrase are preserved safely. Enter your old passphrase once to verify and migrate them into Automatic Secure Recovery."
+                            recoveryUnlocked -> "Legacy passphrase unlocked for this session."
+                            recoveryConfigured -> "A legacy passphrase verifier exists on this account. Only needed if restoring older pre-v2 ciphertext."
+                            else -> "Optional: automatic recovery handles new backups without a passphrase."
+                        },
+                        color = NexaMuted,
+                        fontSize = 10.sp
+                    )
+                    NexaField(
+                        value = passphraseInput,
+                        onValueChange = { passphraseInput = it },
+                        placeholder = if (recoveryConfigured) "Enter legacy passphrase to unlock & migrate" else "Optional legacy passphrase (min 6 chars)",
+                        accent = accent,
+                        visual = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!recoveryConfigured) {
+                            Choice("Save Optional", passphraseInput.length >= 6 && !busy) {
+                                if (passphraseInput.length < 6) {
+                                    feedback = "Passphrase must be at least 6 characters."
+                                    return@Choice
+                                }
+                                val entered = passphraseInput
+                                scope.launch {
+                                    val res = NexaCloudAccountSync.setupRecoveryPassphrase(entered, context)
+                                    feedback = res.getOrElse { it.localizedMessage ?: "Failed to save legacy passphrase." }
+                                    if (res.isSuccess) passphraseInput = ""
+                                    refreshLocalSnapshot()
+                                }
+                            }
+                        } else {
+                            Choice(if (recoveryUnlocked) "Re-run Migration" else "Unlock & Migrate", !busy) {
+                                val entered = passphraseInput
+                                if (entered.length < 6) {
+                                    feedback = "Enter your legacy recovery passphrase (min 6 chars)."
+                                    return@Choice
+                                }
+                                val bundle = RecoveryBundle(
+                                    saltB64 = NexaPrefs.recoverySaltB64,
+                                    verifierB64 = NexaPrefs.recoveryVerifierB64,
+                                    ivB64 = NexaPrefs.recoveryIvB64,
+                                    kdfIterations = NexaCloudCrypto.DEFAULT_ITERATIONS
+                                )
+                                if (NexaCloudCrypto.verifyRecoveryPassphrase(entered, bundle)) {
+                                    NexaCloudAccountSync.unlockRecoveryInMemory(entered)
+                                    passphraseInput = ""
+                                    feedback = "Legacy passphrase verified — decrypting & migrating to automatic recovery…"
+                                    scope.launch {
+                                        val res = NexaCloudAccountSync.restoreFromCloud(context, forceOnSignIn = true, passphraseOverride = entered)
+                                        feedback = when (res) {
+                                            is SyncResult.Success -> res.message
+                                            is SyncResult.OfflineOrDisabled -> res.message
+                                            is SyncResult.Error -> res.message
+                                        }
+                                        refreshLocalSnapshot()
+                                    }
+                                } else {
+                                    feedback = "Incorrect legacy passphrase. Existing ciphertext preserved untouched."
                                 }
                                 refreshLocalSnapshot()
                             }
-                        } else {
-                            feedback = "Incorrect recovery passphrase. Encrypted ciphertext preserved."
-                        }
-                        refreshLocalSnapshot()
-                    }
-                    if (recoveryUnlocked) {
-                        Choice("Lock", false) {
-                            NexaCloudAccountSync.lockRecoveryInMemory()
-                            feedback = "Encryption locked in memory."
-                            refreshLocalSnapshot()
+                            if (recoveryUnlocked) {
+                                Choice("Lock", false) {
+                                    NexaCloudAccountSync.lockRecoveryInMemory()
+                                    feedback = "Legacy passphrase cleared from memory."
+                                    refreshLocalSnapshot()
+                                }
+                            }
                         }
                     }
                 }
@@ -332,7 +386,7 @@ internal fun NexaAccountSyncPanel() {
                 }
             }
             ActionPill(if (syncUi.isRestoring) "Restoring…" else "Re-check Backup", accent, false, Modifier.weight(1f), !busy) {
-                feedback = "Restoring account from Cloudflare D1…"
+                feedback = "Verifying & restoring account from Cloudflare D1…"
                 scope.launch {
                     val res = NexaCloudAccountSync.restoreFromCloud(context, forceOnSignIn = true)
                     feedback = when (res) {
@@ -412,6 +466,36 @@ internal fun NexaAccountSyncPanel() {
         if (feedback.isNotBlank() || syncUi.lastError.isNotBlank()) {
             Text(feedback.ifBlank { syncUi.lastError }, color = NexaMuted, fontSize = 11.sp)
         }
+    }
+}
+
+@Composable
+private fun CategoryHighlightCard(title: String, status: CategoryStatus, modifier: Modifier = Modifier) {
+    val color = when (status) {
+        CategoryStatus.SYNCED, CategoryStatus.RESTORED -> Color(0xFF34D399)
+        CategoryStatus.LOCKED, CategoryStatus.PENDING -> Color(0xFFFBBF24)
+        CategoryStatus.FAILED -> Color(0xFFF87171)
+        CategoryStatus.LOCAL_ONLY -> NexaMuted
+    }
+    val label = when (status) {
+        CategoryStatus.SYNCED -> "Synced"
+        CategoryStatus.RESTORED -> "Restored"
+        CategoryStatus.PENDING -> "Pending"
+        CategoryStatus.LOCKED -> "Legacy Locked"
+        CategoryStatus.FAILED -> "Error"
+        CategoryStatus.LOCAL_ONLY -> "Local"
+    }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 

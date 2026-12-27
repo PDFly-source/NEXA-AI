@@ -4,12 +4,13 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { detectImageMimeSignature, sha256BytesHex } from "./account_sync.ts";
+import { ENVELOPE_ALGO_V2, LEGACY_ALGO_V1, unwrapAccountDek, wrapAccountDek } from "./envelope_crypto.ts";
 import worker from "./index.ts";
 import type { Env } from "./types.ts";
 
 /**
  * Real SQLite-backed D1 adapter using Node 22 built-in `node:sqlite`!
- * Executes the ACTUAL production migration SQL files (0001..0004) so every
+ * Executes the ACTUAL production migration SQL files (0001..0006) so every
  * foreign key, UNIQUE constraint, CHECK constraint, BLOB chunk, and SQL query is
  * verified against real SQLite semantics.
  */
@@ -22,6 +23,7 @@ function createRealSqliteD1(): D1Database {
     "0003_fcm_delivery_claims.sql",
     "0004_account_persistence.sql",
     "0005_account_workspace_persistence.sql",
+    "0006_account_envelope_keys.sql",
   ]) {
     const sql = readFileSync(resolve("migrations", file), "utf8");
     sqlite.exec(sql);
@@ -423,6 +425,123 @@ test("workspace persistence, empty-overwrite guard, conflict detection, tombston
     assert.equal(Object.keys(manB.categories.workspace).length, 0);
     assert.equal((await req("/api/v1/account/workspace", "invalid.jwt.token")).status, 401);
     assert.equal((await req("/api/v1/account/manifest", "invalid.jwt.token")).status, 401);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("envelope DEK recovery: fail-closed 503, per-account AAD binding, algo coexistence, corrupted DEK rejection, and provider tombstones", async () => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "env-k1", alg: "RS256", use: "sig" };
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr.includes("jwk")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    return new Response("not mocked", { status: 500 });
+  };
+  const b64u = (v: string | Uint8Array) =>
+    Buffer.from(typeof v === "string" ? v : v).toString("base64url");
+  const signJwt = async (sub: string) => {
+    const now = Math.floor(Date.now() / 1000);
+    const h = b64u(JSON.stringify({ alg: "RS256", kid: "env-k1", typ: "JWT" }));
+    const p = b64u(JSON.stringify({ iss: "https://securetoken.google.com/nexa-ai-c0954", aud: "nexa-ai-c0954", sub, email: "shared@example.com", iat: now - 5, exp: now + 3600 }));
+    const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(`${h}.${p}`)));
+    return `${h}.${p}.${b64u(sig)}`;
+  };
+
+  try {
+    const d1 = createRealSqliteD1();
+    // Test 1: Fail-closed 503 when NEXA_DATA_MASTER_KEY is missing
+    const envNoKey: Env = { FIREBASE_PROJECT_ID: "nexa-ai-c0954", MIN_APP_VERSION: "1.1.0", CONFIGURATION_VERSION: "1", NEXA_D1: d1 };
+    const tokA = await signJwt("uid_env_A");
+    const tokB = await signJwt("uid_env_B");
+    const noKeyRes = await worker.fetch(new Request("https://worker.test/api/v1/account/recovery-key", { headers: { Authorization: `Bearer ${tokA}` } }), envNoKey);
+    assert.equal(noKeyRes.status, 503);
+
+    // Test 2: Generate a random 32-byte master key for this test only (never hardcoded in prod)
+    const masterKeyHex = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+    const env: Env = { ...envNoKey, NEXA_DATA_MASTER_KEY: masterKeyHex, NEXA_DATA_MASTER_KEY_ID: "test-v1" };
+    const req = (path: string, tok: string, init: RequestInit = {}) =>
+      worker.fetch(
+        new Request(`https://worker.test${path}`, {
+          ...init,
+          headers: { Authorization: `Bearer ${tok}`, ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers || {}) },
+        }),
+        env
+      );
+
+    // Idempotent 0006 re-apply check + unauth/spoof rejected
+    assert.equal((await worker.fetch(new Request("https://worker.test/api/v1/account/recovery-key"), env)).status, 401);
+    const dekA1 = (await (await req("/api/v1/account/recovery-key?uid=uid_env_B", tokA)).json()) as { ok: boolean; uid: string; algo: string; dekB64: string };
+    assert.equal(dekA1.ok, true);
+    assert.equal(dekA1.uid, "uid_env_A"); // server ignores spoofed ?uid=uid_env_B
+    assert.equal(dekA1.algo, ENVELOPE_ALGO_V2);
+    assert.equal(Buffer.from(dekA1.dekB64, "base64").byteLength, 32);
+
+    // Same account gets identical DEK after simulated Clear Data / reinstall
+    const dekA2 = (await (await req("/api/v1/account/recovery-key", tokA)).json()) as { dekB64: string };
+    assert.equal(dekA2.dekB64, dekA1.dekB64);
+
+    // Account B (same email, different sub) gets a DIFFERENT DEK
+    const dekB = (await (await req("/api/v1/account/recovery-key", tokB)).json()) as { uid: string; dekB64: string };
+    assert.equal(dekB.uid, "uid_env_B");
+    assert.notEqual(dekB.dekB64, dekA1.dekB64);
+
+    // Direct crypto test: AAD prevents unwrapping A's wrapped DEK under B's UID
+    const wrapped = await wrapAccountDek(masterKeyHex, "uid_env_A", Buffer.from(dekA1.dekB64, "base64"));
+    await assert.rejects(() => unwrapAccountDek(masterKeyHex, "uid_env_B", wrapped.wrappedDekB64, wrapped.wrapIvB64));
+    const unwrappedA = await unwrapAccountDek(masterKeyHex, "uid_env_A", wrapped.wrappedDekB64, wrapped.wrapIvB64);
+    assert.equal(Buffer.from(unwrappedA).toString("base64"), dekA1.dekB64);
+
+    // Legacy v1 + Envelope v2 memories coexist cleanly
+    await req("/api/v1/account/memories/sync", tokA, {
+      method: "POST",
+      body: JSON.stringify({
+        items: [
+          { sourceKey: "legacy:1", kind: "fact", algo: LEGACY_ALGO_V1, ciphertextB64: "bGVnYWN5", ivB64: "aXYx", revision: 1 },
+          { sourceKey: "env:1", kind: "fact", algo: ENVELOPE_ALGO_V2, ciphertextB64: "ZW52djI=", ivB64: "aXYy", revision: 1 },
+        ],
+      }),
+    });
+    const memA = (await (await req("/api/v1/account/memories", tokA)).json()) as { memories: Array<{ sourceKey: string; algo: string }> };
+    assert.equal(memA.memories.find((m) => m.sourceKey === "legacy:1")?.algo, LEGACY_ALGO_V1);
+    assert.equal(memA.memories.find((m) => m.sourceKey === "env:1")?.algo, ENVELOPE_ALGO_V2);
+
+    // Account B sees zero Account A memories
+    const memB = (await (await req("/api/v1/account/memories", tokB)).json()) as { memories: unknown[] };
+    assert.equal(memB.memories.length, 0);
+
+    // API key upsert with algo + provider tombstone deletion (never leaks to B, never resurrects)
+    await req("/api/v1/account/api-keys", tokA, {
+      method: "PUT",
+      body: JSON.stringify({ provider: "gemini", keyLabel: "default", maskedHint: "••••9999", ciphertextB64: "Y2lwaGVy", ivB64: "aXY=", algo: ENVELOPE_ALGO_V2 }),
+    });
+    const keysA = (await (await req("/api/v1/account/api-keys", tokA)).json()) as { keys: Array<{ provider: string; algo: string }> };
+    assert.equal(keysA.keys.length, 1);
+    assert.equal(keysA.keys[0].algo, ENVELOPE_ALGO_V2);
+    assert.equal((await req("/api/v1/account/api-keys/provider/gemini", tokB, { method: "DELETE" })).status, 200);
+    assert.equal(((await (await req("/api/v1/account/api-keys", tokA)).json()) as { keys: unknown[] }).keys.length, 1); // B cannot delete A's key
+    assert.equal((await req("/api/v1/account/api-keys/provider/gemini", tokA, { method: "DELETE" })).status, 200);
+    assert.equal(((await (await req("/api/v1/account/api-keys", tokA)).json()) as { keys: unknown[] }).keys.length, 0);
+
+    // Manifest reports automaticRecoveryAvailable: true
+    const man = (await (await req("/api/v1/account/manifest", tokA)).json()) as { automaticRecoveryAvailable: boolean };
+    assert.equal(man.automaticRecoveryAvailable, true);
+
+    // Corrupted wrapped DEK fails honestly with 500 without overwriting row
+    await d1.prepare("UPDATE account_encryption_keys SET wrapped_dek_b64 = ? WHERE uid = ?").bind("AAAA", "uid_env_A").run();
+    const corruptRes = await req("/api/v1/account/recovery-key", tokA);
+    assert.equal(corruptRes.status, 500);
+    const corruptRow = await d1.prepare("SELECT wrapped_dek_b64 FROM account_encryption_keys WHERE uid = ?").bind("uid_env_A").first<{ wrapped_dek_b64: string }>();
+    assert.equal(corruptRow?.wrapped_dek_b64, "AAAA"); // preserved, never wiped!
+
+    // DELETE_MY_DATA removes account_encryption_keys row
+    assert.equal((await req("/api/v1/account/data", tokA, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE_MY_DATA" }) })).status, 200);
+    assert.equal(await d1.prepare("SELECT uid FROM account_encryption_keys WHERE uid = ?").bind("uid_env_A").first(), null);
   } finally {
     globalThis.fetch = origFetch;
   }

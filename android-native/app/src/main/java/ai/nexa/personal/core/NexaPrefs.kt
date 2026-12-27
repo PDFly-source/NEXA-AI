@@ -439,6 +439,31 @@ object NexaPrefs {
         get() = p().getString("cloud_last_restored_uid", "") ?: ""
         set(value) = p().edit().putString("cloud_last_restored_uid", value).apply()
 
+    // Per-account session DEK (AES-256) strictly stored in EncryptedSharedPreferences; wiped on sign-out/switch.
+    var accountDekB64: String
+        get() = if (secureStorageAvailable) p().getString("account_dek_b64", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("account_dek_b64", value).apply() }
+
+    var accountDekUid: String
+        get() = p().getString("account_dek_uid", "") ?: ""
+        set(value) = p().edit().putString("account_dek_uid", value).apply()
+
+    var accountDekVersion: Int
+        get() = p().getInt("account_dek_version", 0)
+        set(value) = p().edit().putInt("account_dek_version", value).apply()
+
+    var cloudDeletedMemoriesJson: String
+        get() = if (secureStorageAvailable) p().getString("cloud_deleted_memories_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("cloud_deleted_memories_json", value).apply() }
+
+    var cloudDeletedApiKeysJson: String
+        get() = if (secureStorageAvailable) p().getString("cloud_deleted_api_keys_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("cloud_deleted_api_keys_json", value).apply() }
+
+    var legacyMigrationPending: Boolean
+        get() = p().getBoolean("legacy_migration_pending", false)
+        set(value) = p().edit().putBoolean("legacy_migration_pending", value).apply()
+
     // Per-UID encrypted local account vault helpers (keyed by SHA-256 of verified UID).
     fun getVaultJson(hashedUidKey: String): String =
         if (secureStorageAvailable) p().getString("acct_vault_$hashedUidKey", "") ?: "" else ""

@@ -193,4 +193,88 @@ class NexaAccountPersistenceInstrumentedTest {
         assertEquals(secretApiKey, NexaCloudCrypto.decrypt(key, envKey))
         assertEquals(secretMemory, NexaCloudCrypto.decrypt(key, envMem))
     }
+
+    @Test
+    fun envelopeDekAutoRestoresTenFactsAndApiKeyAndIsolatesAccounts(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val roomMem = RoomBackedNexaMemory(ctx)
+        NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
+
+        // Account A receives a per-account random DEK and encrypts 10 memory facts + Gemini API key
+        val dekA = NexaCloudCrypto.generateRandomDek()
+        val dekAB64 = NexaCloudCrypto.dekToB64(dekA)
+        val fakeApiKey = "unit-test-gemini-placeholder-9999"
+
+        NexaPrefs.lastAuthenticatedUid = uidA
+        NexaPrefs.accountDekUid = uidA
+        NexaPrefs.accountDekB64 = dekAB64
+        NexaPrefs.accountDekVersion = 1
+        NexaPrefs.geminiKey = fakeApiKey
+        val factPairs = (1..10).map { idx -> "fact_$idx" to "Guwahati memory value #$idx" }
+        val encryptedFacts = factPairs.map { (k, v) ->
+            roomMem.rememberFact(k, v)
+            k to NexaCloudCrypto.encryptEnvelopeV2(dekA, """{"title":"$k","body":"$v"}""", uidA)
+        }
+        val encryptedKey = NexaCloudCrypto.encryptEnvelopeV2(dekA, fakeApiKey, uidA)
+
+        // Record deletion tombstones and legacy migration flag
+        ai.nexa.personal.auth.NexaCloudAccountSync.recordMemoryDeleted(ctx, "obsolete_fact")
+        ai.nexa.personal.auth.NexaCloudAccountSync.recordApiKeyCleared(ctx, "openai")
+        NexaPrefs.legacyMigrationPending = true
+        assertTrue(NexaPrefs.cloudDeletedMemoriesJson.contains("fact:obsolete_fact"))
+        assertTrue(NexaPrefs.cloudDeletedApiKeysJson.contains("openai"))
+
+        // Sign out / clear active working state (simulates Clear Data before DEK re-fetch)
+        NexaAccountVault.wipeActiveWorkingState(ctx, cancelAlarms = false)
+        assertEquals("", NexaPrefs.accountDekB64)
+        assertEquals("", NexaPrefs.accountDekUid)
+        assertEquals(0, NexaPrefs.accountDekVersion)
+        assertEquals("", NexaPrefs.geminiKey)
+        assertEquals("", NexaPrefs.cloudDeletedMemoriesJson)
+        assertEquals("", NexaPrefs.cloudDeletedApiKeysJson)
+        assertFalse(NexaPrefs.legacyMigrationPending)
+        assertTrue(roomMem.factsList().isEmpty())
+
+        // Cross-account isolation: Account B's DEK cannot decrypt Account A's ciphertext (and A's DEK cannot decrypt with uidB AAD)
+        val dekB = NexaCloudCrypto.generateRandomDek()
+        assertTrue(runCatching { NexaCloudCrypto.decryptEnvelopeV2(dekB, encryptedKey, uidB) }.isFailure)
+        assertTrue(runCatching { NexaCloudCrypto.decryptEnvelopeV2(dekA, encryptedKey, uidB) }.isFailure)
+
+        // Re-login Account A: re-hydrated DEK restores all 10 memory facts + API key with zero passphrase!
+        val restoredDekA = NexaCloudCrypto.dekFromB64(dekAB64)
+        assertEquals(fakeApiKey, NexaCloudCrypto.decryptEnvelopeV2(restoredDekA, encryptedKey, uidA))
+        encryptedFacts.forEach { (expectedKey, env) ->
+            val plain = NexaCloudCrypto.decryptEnvelopeV2(restoredDekA, env, uidA)
+            val obj = org.json.JSONObject(plain)
+            assertEquals(expectedKey, obj.optString("title"))
+            roomMem.rememberFact(obj.optString("title"), obj.optString("body"))
+        }
+        val restoredFacts = roomMem.factsList()
+        assertEquals(10, restoredFacts.size)
+        assertTrue(restoredFacts.any { it.first == "fact_10" && it.second == "Guwahati memory value #10" })
+
+        // Corrupted ciphertext must fail cleanly without losing restored local data
+        val flipped = if (encryptedKey.ciphertextB64.first() == 'A') 'B' else 'A'
+        val corruptEnv = encryptedKey.copy(ciphertextB64 = flipped + encryptedKey.ciphertextB64.drop(1))
+        assertTrue(runCatching { NexaCloudCrypto.decryptEnvelopeV2(restoredDekA, corruptEnv, uidA) }.isFailure)
+        assertEquals(10, roomMem.factsList().size)
+    }
+
+    @Test
+    fun legacyPassphraseMigratesToEnvelopeV2WithoutLoss(): Unit = runBlocking {
+        val pass = "OldManualPass#115"
+        val bundle = NexaCloudCrypto.createRecoveryBundle(pass)
+        val legacyKey = NexaCloudCrypto.deriveKey(pass, bundle.saltB64)
+        val legacySecret = "legacy-secret-memory-persisted"
+        val legacyEnv = NexaCloudCrypto.encrypt(legacyKey, legacySecret, NexaCloudCrypto.ALGO_LEGACY_PASSPHRASE)
+
+        val dek = NexaCloudCrypto.generateRandomDek()
+        val plain = NexaCloudCrypto.decrypt(legacyKey, legacyEnv)
+        val v2Env = NexaCloudCrypto.encryptEnvelopeV2(dek, plain, uidA)
+
+        assertEquals(NexaCloudCrypto.ALGO_ENVELOPE_V2, v2Env.algo)
+        assertEquals(legacySecret, NexaCloudCrypto.decryptEnvelopeV2(dek, v2Env, uidA))
+        // Legacy ciphertext stays readable if migration hasn't completed
+        assertEquals(legacySecret, NexaCloudCrypto.decrypt(legacyKey, legacyEnv))
+    }
 }

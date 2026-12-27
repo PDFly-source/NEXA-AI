@@ -7,6 +7,8 @@ export interface Env {
   NEXA_KV?: KVNamespace;
   NEXA_TASK_QUEUE?: Queue<QueuedTaskMessage>;
   FIREBASE_SERVICE_ACCOUNT_JSON?: string;
+  NEXA_DATA_MASTER_KEY?: string;
+  NEXA_DATA_MASTER_KEY_ID?: string;
 }
 
 export interface FirebaseJwtPayload {

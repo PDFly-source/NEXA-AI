@@ -74,6 +74,8 @@ data class AccountSyncUiState(
     val lastRestoredAtMs: Long = 0L,
     val lastError: String = "",
     val missingPassphraseWarning: Boolean = false,
+    val automaticRecoveryEnabled: Boolean = false,
+    val legacyMigrationPending: Boolean = false,
     val restoreRevision: Int = 0,
     val categories: Map<SyncCategory, CategoryStatus> = emptyMap()
 )
@@ -81,16 +83,15 @@ data class AccountSyncUiState(
 /**
  * Cloudflare Worker + D1 Account-Wise Persistence Engine (v1.1.5).
  *
- * Strict architecture invariants:
+ * Security invariants:
  * - Firebase Auth is identity ONLY (verified JWT sub = owner uid).
  * - ZERO Firestore user-data storage, ZERO Firebase Storage, ZERO Cloudflare R2.
- * - Avatars up to 5 MiB are stored as 512 KiB binary D1 BLOB chunks with SHA-256 verification
- *   and persisted locally using file:// URIs so Android ContentResolver can always render them.
- * - Private memories and API keys are encrypted client-side via NexaCloudCrypto using a
- *   user-controlled recovery passphrase (never uploaded plaintext, never hardcoded key).
+ * - Automatic zero-manual-passphrase recovery uses a Cloudflare Worker-managed per-account
+ *   random 256-bit DEK (`AES-256-GCM-ENV-V2`, AAD-bound to `uid`). Provides encryption at rest
+ *   in D1 (ciphertext only); NOT end-to-end encryption against the Cloudflare Worker operator.
+ * - Legacy passphrase-encrypted records (`AES-256-GCM`) are NEVER deleted or overwritten;
+ *   they migrate seamlessly to `AES-256-GCM-ENV-V2` once unlocked and round-trip verified.
  * - Never displays "Saved in Cloudflare" when ANY required category was skipped, locked, or failed.
- * - Automatic background sync via WorkManager (NexaAccountBackupWorker) and automatic restore
- *   on login/app start with reactive StateFlow updates for all mounted UI screens.
  */
 object NexaCloudAccountSync {
     const val MAX_AVATAR_BYTES = 5 * 1024 * 1024
@@ -124,18 +125,70 @@ object NexaCloudAccountSync {
 
     fun isRecoveryUnlocked(): Boolean = activePassphrase.length >= 6
 
+    private fun isDekCachedFor(uid: String): Boolean =
+        uid.isNotBlank() && NexaPrefs.accountDekUid == uid && NexaPrefs.accountDekB64.isNotBlank()
+
     fun refreshUiStateFromPrefs() {
         val prev = _uiState.value
         val parsedCats = loadManifestCategories()
+        val uid = NexaPrefs.lastAuthenticatedUid
+        val autoEnabled = isDekCachedFor(uid)
         _uiState.value = prev.copy(
             overallStatus = NexaPrefs.cloudSyncStatus.ifBlank { "Local only" },
             syncVersion = NexaPrefs.cloudSyncVersion,
             pendingChanges = NexaPrefs.cloudPendingChanges,
             lastUploadedAtMs = NexaPrefs.lastCloudSyncAt,
             lastRestoredAtMs = NexaPrefs.cloudLastRestoreAt,
-            missingPassphraseWarning = hasLocalEncryptedDataWithoutPassphrase(),
+            automaticRecoveryEnabled = autoEnabled,
+            legacyMigrationPending = NexaPrefs.legacyMigrationPending,
+            missingPassphraseWarning = !autoEnabled && hasLocalEncryptedDataWithoutPassphrase() || NexaPrefs.legacyMigrationPending,
             categories = parsedCats.ifEmpty { prev.categories }
         )
+    }
+
+    private fun loadStringSetPref(raw: String): MutableSet<String> {
+        val out = mutableSetOf<String>()
+        runCatching {
+            val arr = JSONArray(raw.ifBlank { "[]" })
+            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(out::add)
+        }
+        return out
+    }
+
+    fun recordMemoryDeleted(context: Context, factName: String) {
+        val clean = factName.trim()
+        if (clean.isBlank()) return
+        val sourceKey = if (clean.startsWith("fact:") || clean.startsWith("memory:")) clean else "fact:$clean"
+        val set = loadStringSetPref(NexaPrefs.cloudDeletedMemoriesJson)
+        set.add(sourceKey)
+        NexaPrefs.cloudDeletedMemoriesJson = JSONArray(set.toList().sorted()).toString()
+        markDirtyAndSaveVault(context, SyncCategory.MEMORIES)
+    }
+
+    fun recordApiKeyCleared(context: Context, provider: String = "gemini") {
+        val clean = provider.trim().lowercase()
+        if (clean.isBlank()) return
+        val set = loadStringSetPref(NexaPrefs.cloudDeletedApiKeysJson)
+        set.add(clean)
+        NexaPrefs.cloudDeletedApiKeysJson = JSONArray(set.toList().sorted()).toString()
+        markDirtyAndSaveVault(context, SyncCategory.API_KEYS)
+    }
+
+    private suspend fun ensureAccountDek(token: String, uid: String): javax.crypto.SecretKey? {
+        if (uid.isBlank()) return null
+        if (isDekCachedFor(uid)) {
+            runCatching { return NexaCloudCrypto.dekFromB64(NexaPrefs.accountDekB64) }
+        }
+        val (code, resp) = apiJson("GET", "/api/v1/account/recovery-key", null, token)
+        if (code !in 200..299 || resp?.optBoolean("ok") != true) return null
+        if (resp.optString("uid") != uid) return null
+        val dekB64 = resp.optString("dekB64").trim()
+        if (dekB64.isBlank()) return null
+        val key = runCatching { NexaCloudCrypto.dekFromB64(dekB64) }.getOrNull() ?: return null
+        NexaPrefs.accountDekB64 = dekB64
+        NexaPrefs.accountDekUid = uid
+        NexaPrefs.accountDekVersion = resp.optInt("keyVersion", 1)
+        return key
     }
 
     fun notifyRestoringStarted() {
@@ -251,10 +304,13 @@ object NexaCloudAccountSync {
             NexaAccountVault.saveAccountSnapshot(uid, context)
             val cats = loadManifestCategories().toMutableMap()
             if (category != null) cats[category] = CategoryStatus.PENDING
+            val autoEnabled = isDekCachedFor(uid)
             _uiState.value = _uiState.value.copy(
                 overallStatus = NexaPrefs.cloudSyncStatus,
                 pendingChanges = NexaPrefs.cloudPendingChanges,
-                missingPassphraseWarning = hasLocalEncryptedDataWithoutPassphrase(),
+                automaticRecoveryEnabled = autoEnabled,
+                legacyMigrationPending = NexaPrefs.legacyMigrationPending,
+                missingPassphraseWarning = (!autoEnabled && hasLocalEncryptedDataWithoutPassphrase()) || NexaPrefs.legacyMigrationPending,
                 categories = cats
             )
             if (NexaAuthManager.currentUser(context)?.isAnonymous == false) {
@@ -607,35 +663,74 @@ object NexaCloudAccountSync {
             catStatus[SyncCategory.PROFILE_PHOTO] = CategoryStatus.SYNCED
         }
 
-        // 5. Client-side encrypted memories (up to 200 Room facts + memoryText) & API keys
+        // 5. Client-side encrypted memories (up to 200 Room facts + memoryText), API keys & deletion tombstones
+        // Drain pending deletion tombstones first so deleted data never resurrects on next restore!
+        val pendingDelMems = loadStringSetPref(NexaPrefs.cloudDeletedMemoriesJson)
+        if (pendingDelMems.isNotEmpty()) {
+            val remaining = mutableSetOf<String>()
+            for (srcKey in pendingDelMems) {
+                val enc = java.net.URLEncoder.encode(srcKey, "UTF-8")
+                val (dc, _) = apiJson("DELETE", "/api/v1/account/memories/$enc", null, token)
+                if (dc !in 200..299 && dc != 404) remaining.add(srcKey)
+            }
+            NexaPrefs.cloudDeletedMemoriesJson = JSONArray(remaining.toList().sorted()).toString()
+        }
+        val pendingDelKeys = loadStringSetPref(NexaPrefs.cloudDeletedApiKeysJson)
+        if (pendingDelKeys.isNotEmpty()) {
+            val remaining = mutableSetOf<String>()
+            for (prov in pendingDelKeys) {
+                val (dc, _) = apiJson("DELETE", "/api/v1/account/api-keys/provider/$prov", null, token)
+                if (dc !in 200..299 && dc != 404) remaining.add(prov)
+            }
+            NexaPrefs.cloudDeletedApiKeysJson = JSONArray(remaining.toList().sorted()).toString()
+        }
+
         val roomFacts = runCatching {
             MemoryRoomDatabase.get(context).memoryDao().recentDocuments(200).filter { it.kind == "fact" }
         }.getOrDefault(emptyList())
         val hasLocalMemories = NexaPrefs.memoryText.isNotBlank() || roomFacts.isNotEmpty()
         val hasLocalApiKey = NexaPrefs.geminiKey.isNotBlank()
 
+        // Prefer zero-manual-passphrase per-account DEK (AES-256-GCM-ENV-V2)
+        val dekKey = ensureAccountDek(token, user.uid)
         val pass = (passphraseOverride ?: activePassphrase).takeIf { it.length >= 6 }
         var memSyncedNote = ""
-        if (pass != null && NexaPrefs.recoverySaltB64.isNotBlank()) {
-            val key = NexaCloudCrypto.deriveKey(pass, NexaPrefs.recoverySaltB64)
+        val activeAlgo: String?
+        val encryptFn: ((String) -> EncryptedEnvelope)?
+
+        if (dekKey != null) {
+            activeAlgo = NexaCloudCrypto.ALGO_ENVELOPE_V2
+            encryptFn = { plain -> NexaCloudCrypto.encryptEnvelopeV2(dekKey, plain, user.uid) }
+        } else if (pass != null && NexaPrefs.recoverySaltB64.isNotBlank()) {
+            val legacyKey = NexaCloudCrypto.deriveKey(pass, NexaPrefs.recoverySaltB64)
+            activeAlgo = NexaCloudCrypto.ALGO_LEGACY_PASSPHRASE
+            encryptFn = { plain -> NexaCloudCrypto.encrypt(legacyKey, plain, NexaCloudCrypto.ALGO_LEGACY_PASSPHRASE) }
+        } else {
+            activeAlgo = null
+            encryptFn = null
+        }
+
+        if (activeAlgo != null && encryptFn != null) {
             val memItems = JSONArray()
             if (NexaPrefs.memoryText.isNotBlank()) {
-                val env = NexaCloudCrypto.encrypt(key, NexaPrefs.memoryText.take(4000))
+                val env = encryptFn(NexaPrefs.memoryText.take(4000))
                 memItems.put(
                     JSONObject()
                         .put("sourceKey", "memory:text")
                         .put("kind", "text")
+                        .put("algo", activeAlgo)
                         .put("ciphertextB64", env.ciphertextB64)
                         .put("ivB64", env.ivB64)
                         .put("revision", latestVersion + 1)
                 )
             }
             roomFacts.forEach { doc ->
-                val env = NexaCloudCrypto.encrypt(key, JSONObject().put("title", doc.title).put("body", doc.body).toString())
+                val env = encryptFn(JSONObject().put("title", doc.title).put("body", doc.body).toString())
                 memItems.put(
                     JSONObject()
                         .put("sourceKey", doc.sourceKey)
                         .put("kind", "fact")
+                        .put("algo", activeAlgo)
                         .put("ciphertextB64", env.ciphertextB64)
                         .put("ivB64", env.ivB64)
                         .put("revision", latestVersion + 1)
@@ -655,10 +750,11 @@ object NexaCloudAccountSync {
                 catStatus[SyncCategory.MEMORIES] = CategoryStatus.SYNCED
             }
             if (hasLocalApiKey) {
-                val env = NexaCloudCrypto.encrypt(key, NexaPrefs.geminiKey)
+                val env = encryptFn(NexaPrefs.geminiKey)
                 val body = JSONObject()
                     .put("provider", "gemini")
                     .put("keyLabel", "default")
+                    .put("algo", activeAlgo)
                     .put("maskedHint", NexaCloudCrypto.maskSecret(NexaPrefs.geminiKey))
                     .put("ciphertextB64", env.ciphertextB64)
                     .put("ivB64", env.ivB64)
@@ -710,7 +806,9 @@ object NexaCloudAccountSync {
             syncVersion = latestVersion,
             pendingChanges = NexaPrefs.cloudPendingChanges,
             lastUploadedAtMs = NexaPrefs.lastCloudSyncAt,
-            missingPassphraseWarning = lockedWarning,
+            automaticRecoveryEnabled = dekKey != null,
+            legacyMigrationPending = NexaPrefs.legacyMigrationPending,
+            missingPassphraseWarning = lockedWarning || NexaPrefs.legacyMigrationPending,
             lastError = if (failures.isNotEmpty()) "Failed: ${failures.joinToString(", ")}" else "",
             categories = catStatus
         )
@@ -720,7 +818,7 @@ object NexaCloudAccountSync {
         }
         if (lockedWarning) {
             return@withLock SyncResult.Success(
-                "Profile, photo, plugins, reminders & workspace saved to Cloudflare D1. Set/unlock your recovery passphrase to back up private memories & API keys.",
+                "Profile, photo, plugins, reminders & workspace saved. Memories/API keys require Automatic Recovery setup on Worker or legacy passphrase.",
                 now
             )
         }
@@ -967,8 +1065,13 @@ object NexaCloudAccountSync {
             failures += "workspace (HTTP $wsCode)"
         }
 
-        // Restore encrypted API key masked metadata + decrypt memories/keys ONLY if passphrase is verified
-        val (_, keyResp) = apiJson("GET", "/api/v1/account/api-keys", null, token)
+        // Restore encrypted API key masked metadata + auto-decrypt memories/keys via per-account DEK (AES-256-GCM-ENV-V2)
+        // Legacy passphrase-encrypted records (`AES-256-GCM`) are preserved untouched and migrate seamlessly once unlocked.
+        val pendingDelMems = loadStringSetPref(NexaPrefs.cloudDeletedMemoriesJson)
+        val pendingDelKeys = loadStringSetPref(NexaPrefs.cloudDeletedApiKeysJson)
+        val dekKey = ensureAccountDek(token, uid)
+
+        val (kc, keyResp) = apiJson("GET", "/api/v1/account/api-keys", null, token)
         val keysArr = keyResp?.optJSONArray("keys") ?: JSONArray()
         val metaArr = JSONArray()
         for (i in 0 until keysArr.length()) {
@@ -979,6 +1082,7 @@ object NexaCloudAccountSync {
                     .put("provider", k.optString("provider"))
                     .put("keyLabel", k.optString("keyLabel"))
                     .put("maskedHint", k.optString("maskedHint"))
+                    .put("algo", k.optString("algo", NexaCloudCrypto.ALGO_LEGACY_PASSPHRASE))
                     .put("selectedModel", k.optString("selectedModel"))
                     .put("status", k.optString("status"))
             )
@@ -987,78 +1091,208 @@ object NexaCloudAccountSync {
 
         val pass = (passphraseOverride ?: activePassphrase).takeIf { it.length >= 6 }
         val recoveryConfigured = NexaPrefs.recoverySaltB64.isNotBlank() && NexaPrefs.recoveryVerifierB64.isNotBlank()
-        var decryptedNote = ""
-        var needsPassphrase = false
-
-        if (pass != null && recoveryConfigured) {
+        val legacyKey: javax.crypto.SecretKey? = if (pass != null && recoveryConfigured) {
             val bundle = RecoveryBundle(NexaPrefs.recoverySaltB64, NexaPrefs.recoveryVerifierB64, NexaPrefs.recoveryIvB64, NexaCloudCrypto.DEFAULT_ITERATIONS)
             if (NexaCloudCrypto.verifyRecoveryPassphrase(pass, bundle)) {
-                val key = NexaCloudCrypto.deriveKey(pass, NexaPrefs.recoverySaltB64)
-                val (mc, mResp) = apiJson("GET", "/api/v1/account/memories?limit=200", null, token)
-                if (mc in 200..299 && mResp != null) {
-                    val roomMem = RoomBackedNexaMemory(context)
-                    var count = 0
-                    mResp.optJSONArray("memories")?.let { arr ->
-                        for (i in 0 until arr.length()) {
-                            val m = arr.optJSONObject(i) ?: continue
-                            val plain = runCatching {
-                                NexaCloudCrypto.decrypt(key, EncryptedEnvelope(m.optString("ciphertextB64"), m.optString("ivB64")))
-                            }.getOrNull() ?: continue
-                            if (m.optString("sourceKey") == "memory:text") {
-                                NexaPrefs.memoryText = plain
-                            } else if (m.optString("kind") == "fact") {
-                                runCatching {
-                                    val obj = JSONObject(plain)
-                                    roomMem.rememberFact(obj.optString("title"), obj.optString("body"))
+                activePassphrase = pass
+                NexaCloudCrypto.deriveKey(pass, NexaPrefs.recoverySaltB64)
+            } else null
+        } else null
+        val wrongPassphrase = pass != null && recoveryConfigured && legacyKey == null
+
+        var memDecryptedCount = 0
+        var memLegacyLocked = 0
+        var memNeedsDek = 0
+        var memCorrupt = 0
+        var memMigratedCount = 0
+        var keysRestoredCount = 0
+        var keyLegacyLocked = 0
+        var keyNeedsDek = 0
+        var keyCorrupt = 0
+        var keyMigratedCount = 0
+        var migrationUploadFailed = false
+
+        // Always fetch encrypted memories so we can distinguish empty account vs v2 vs legacy ciphertext.
+        val (mc, mResp) = apiJson("GET", "/api/v1/account/memories?limit=200", null, token)
+        if (mc in 200..299 && mResp != null) {
+            val roomMem = RoomBackedNexaMemory(context)
+            val migratedMemories = JSONArray()
+            mResp.optJSONArray("memories")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    val sourceKey = m.optString("sourceKey")
+                    if (sourceKey.isBlank() || sourceKey in pendingDelMems) continue
+                    val algo = m.optString("algo", NexaCloudCrypto.ALGO_LEGACY_PASSPHRASE)
+                    val env = EncryptedEnvelope(m.optString("ciphertextB64"), m.optString("ivB64"), algo)
+                    var plain: String? = null
+                    if (algo == NexaCloudCrypto.ALGO_ENVELOPE_V2) {
+                        if (dekKey == null) {
+                            memNeedsDek++
+                        } else {
+                            plain = runCatching { NexaCloudCrypto.decryptEnvelopeV2(dekKey, env, uid) }.getOrNull()
+                            if (plain == null) memCorrupt++
+                        }
+                    } else {
+                        if (legacyKey == null) {
+                            memLegacyLocked++
+                        } else {
+                            plain = runCatching { NexaCloudCrypto.decrypt(legacyKey, env) }.getOrNull()
+                            if (plain == null) {
+                                memCorrupt++
+                            } else if (dekKey != null) {
+                                // Verified round-trip re-encryption before migrating legacy -> v2
+                                val v2Env = NexaCloudCrypto.encryptEnvelopeV2(dekKey, plain, uid)
+                                val roundTripOk = runCatching {
+                                    NexaCloudCrypto.decryptEnvelopeV2(dekKey, v2Env, uid) == plain
+                                }.getOrDefault(false)
+                                if (roundTripOk) {
+                                    migratedMemories.put(
+                                        JSONObject()
+                                            .put("sourceKey", sourceKey)
+                                            .put("kind", m.optString("kind", "fact"))
+                                            .put("algo", NexaCloudCrypto.ALGO_ENVELOPE_V2)
+                                            .put("ciphertextB64", v2Env.ciphertextB64)
+                                            .put("ivB64", v2Env.ivB64)
+                                            .put("revision", m.optInt("revision", 1) + 1)
+                                    )
                                 }
                             }
-                            count++
                         }
                     }
-                    decryptedNote = " + $count decrypted memory item(s)"
-                    catStatus[SyncCategory.MEMORIES] = CategoryStatus.RESTORED
-                } else {
-                    catStatus[SyncCategory.MEMORIES] = CategoryStatus.FAILED
-                    failures += "memories (HTTP $mc)"
-                }
-                var keysRestored = 0
-                for (i in 0 until keysArr.length()) {
-                    val k = keysArr.optJSONObject(i) ?: continue
-                    if (k.optString("provider") == "gemini") {
-                        runCatching {
-                            NexaCloudCrypto.decrypt(key, EncryptedEnvelope(k.optString("ciphertextB64"), k.optString("ivB64")))
-                        }.getOrNull()?.let { plainKey ->
-                            NexaPrefs.geminiKey = plainKey
-                            keysRestored++
+                    if (plain != null) {
+                        if (sourceKey == "memory:text") {
+                            NexaPrefs.memoryText = plain
+                        } else if (m.optString("kind") == "fact") {
+                            runCatching {
+                                val obj = JSONObject(plain)
+                                roomMem.rememberFact(obj.optString("title"), obj.optString("body"))
+                            }
                         }
+                        memDecryptedCount++
                     }
                 }
-                catStatus[SyncCategory.API_KEYS] = CategoryStatus.RESTORED
-                if (keysRestored > 0) decryptedNote += " + API key restored"
-                activePassphrase = pass
-            } else {
-                catStatus[SyncCategory.MEMORIES] = CategoryStatus.LOCKED
-                catStatus[SyncCategory.API_KEYS] = CategoryStatus.LOCKED
-                needsPassphrase = true
-                decryptedNote = " (wrong recovery passphrase: ciphertext preserved)"
             }
-        } else if (recoveryConfigured || keysArr.length() > 0) {
-            catStatus[SyncCategory.MEMORIES] = CategoryStatus.LOCKED
-            catStatus[SyncCategory.API_KEYS] = CategoryStatus.LOCKED
-            needsPassphrase = true
-            decryptedNote = " (enter recovery passphrase to decrypt memories & API keys)"
+            if (migratedMemories.length() > 0) {
+                val (migCode, migResp) = apiJson("POST", "/api/v1/account/memories/sync", JSONObject().put("items", migratedMemories), token)
+                if (migCode in 200..299 && migResp?.optBoolean("ok") == true) {
+                    memMigratedCount = migratedMemories.length()
+                    NexaPrefs.cloudSyncVersion = migResp.optInt("syncVersion", NexaPrefs.cloudSyncVersion)
+                } else {
+                    migrationUploadFailed = true
+                    failures += "memory-migration (HTTP $migCode)"
+                }
+            }
+            catStatus[SyncCategory.MEMORIES] = when {
+                memCorrupt > 0 -> {
+                    failures += "memories (corrupted ciphertext: $memCorrupt)"
+                    CategoryStatus.FAILED
+                }
+                memLegacyLocked > 0 || memNeedsDek > 0 -> CategoryStatus.LOCKED
+                migrationUploadFailed -> CategoryStatus.FAILED
+                else -> CategoryStatus.RESTORED
+            }
         } else {
-            catStatus[SyncCategory.MEMORIES] = CategoryStatus.RESTORED
-            catStatus[SyncCategory.API_KEYS] = CategoryStatus.RESTORED
+            catStatus[SyncCategory.MEMORIES] = CategoryStatus.FAILED
+            failures += "memories (HTTP $mc)"
         }
+
+        if (kc in 200..299 && keyResp != null) {
+            for (i in 0 until keysArr.length()) {
+                val k = keysArr.optJSONObject(i) ?: continue
+                val provider = k.optString("provider").trim().lowercase()
+                if (provider.isBlank() || provider in pendingDelKeys) continue
+                val algo = k.optString("algo", NexaCloudCrypto.ALGO_LEGACY_PASSPHRASE)
+                val env = EncryptedEnvelope(k.optString("ciphertextB64"), k.optString("ivB64"), algo)
+                var plainKey: String? = null
+                var shouldMigrateToV2 = false
+                if (algo == NexaCloudCrypto.ALGO_ENVELOPE_V2) {
+                    if (dekKey == null) {
+                        keyNeedsDek++
+                    } else {
+                        plainKey = runCatching { NexaCloudCrypto.decryptEnvelopeV2(dekKey, env, uid) }.getOrNull()
+                        if (plainKey == null) keyCorrupt++
+                    }
+                } else {
+                    if (legacyKey == null) {
+                        keyLegacyLocked++
+                    } else {
+                        plainKey = runCatching { NexaCloudCrypto.decrypt(legacyKey, env) }.getOrNull()
+                        if (plainKey == null) keyCorrupt++
+                        else if (dekKey != null) shouldMigrateToV2 = true
+                    }
+                }
+                if (plainKey != null) {
+                    if (provider == "gemini") {
+                        NexaPrefs.geminiKey = plainKey
+                        k.optString("selectedModel").takeIf { it.isNotBlank() }?.let { NexaPrefs.remoteLiveModel = it }
+                        keysRestoredCount++
+                    }
+                    if (shouldMigrateToV2 && dekKey != null) {
+                        val v2Env = NexaCloudCrypto.encryptEnvelopeV2(dekKey, plainKey, uid)
+                        val roundTripOk = runCatching {
+                            NexaCloudCrypto.decryptEnvelopeV2(dekKey, v2Env, uid) == plainKey
+                        }.getOrDefault(false)
+                        if (roundTripOk) {
+                            val body = JSONObject()
+                                .put("provider", provider)
+                                .put("keyLabel", k.optString("keyLabel", "default"))
+                                .put("algo", NexaCloudCrypto.ALGO_ENVELOPE_V2)
+                                .put("maskedHint", NexaCloudCrypto.maskSecret(plainKey))
+                                .put("ciphertextB64", v2Env.ciphertextB64)
+                                .put("ivB64", v2Env.ivB64)
+                                .put("selectedModel", k.optString("selectedModel", NexaPrefs.remoteLiveModel))
+                            val (migKc, migKResp) = apiJson("PUT", "/api/v1/account/api-keys", body, token)
+                            if (migKc in 200..299 && migKResp?.optBoolean("ok") == true) {
+                                keyMigratedCount++
+                                NexaPrefs.cloudSyncVersion = migKResp.optInt("syncVersion", NexaPrefs.cloudSyncVersion)
+                            } else {
+                                migrationUploadFailed = true
+                                failures += "api-key-migration (HTTP $migKc)"
+                            }
+                        }
+                    }
+                }
+            }
+            catStatus[SyncCategory.API_KEYS] = when {
+                keyCorrupt > 0 -> {
+                    failures += "api-keys (corrupted ciphertext: $keyCorrupt)"
+                    CategoryStatus.FAILED
+                }
+                keyLegacyLocked > 0 || keyNeedsDek > 0 -> CategoryStatus.LOCKED
+                migrationUploadFailed -> CategoryStatus.FAILED
+                else -> CategoryStatus.RESTORED
+            }
+        } else {
+            catStatus[SyncCategory.API_KEYS] = CategoryStatus.FAILED
+            failures += "api-keys (HTTP $kc)"
+        }
+
+        val totalLegacyLocked = memLegacyLocked + keyLegacyLocked
+        val totalNeedsDek = memNeedsDek + keyNeedsDek
+        val totalCorrupt = memCorrupt + keyCorrupt
+        val legacyPending = totalLegacyLocked > 0 || migrationUploadFailed
+        NexaPrefs.legacyMigrationPending = legacyPending
+
+        val details = buildList {
+            if (memDecryptedCount > 0) add("$memDecryptedCount memory item(s)")
+            if (keysRestoredCount > 0) add("API key restored")
+            if (memMigratedCount + keyMigratedCount > 0) add("migrated ${memMigratedCount + keyMigratedCount} legacy item(s)")
+            if (totalLegacyLocked > 0) add("$totalLegacyLocked legacy item(s) awaiting passphrase")
+            if (totalNeedsDek > 0) add("$totalNeedsDek item(s) awaiting Worker automatic recovery key")
+            if (totalCorrupt > 0) add("$totalCorrupt corrupted ciphertext item(s) preserved")
+            if (wrongPassphrase) add("incorrect legacy passphrase")
+        }
+        val decryptedNote = if (details.isNotEmpty()) " (${details.joinToString(", ")})" else ""
 
         val now = System.currentTimeMillis()
         NexaPrefs.cloudSyncEnabled = true
         NexaPrefs.cloudLastRestoreAt = now
         NexaPrefs.cloudLastRestoredUid = uid
         val finalStatus = when {
+            totalCorrupt > 0 -> "Corrupted ciphertext detected"
             failures.isNotEmpty() -> "Partially saved"
-            needsPassphrase -> "Recovery passphrase required"
+            totalLegacyLocked > 0 || wrongPassphrase -> "Legacy recovery required"
+            totalNeedsDek > 0 -> "Restore pending"
             else -> "Restored successfully"
         }
         NexaPrefs.cloudSyncStatus = finalStatus
@@ -1072,13 +1306,19 @@ object NexaCloudAccountSync {
             pendingChanges = NexaPrefs.cloudPendingChanges,
             lastUploadedAtMs = NexaPrefs.lastCloudSyncAt,
             lastRestoredAtMs = now,
-            missingPassphraseWarning = needsPassphrase,
+            automaticRecoveryEnabled = dekKey != null,
+            legacyMigrationPending = legacyPending,
+            missingPassphraseWarning = legacyPending || totalNeedsDek > 0,
             restoreRevision = nextRev,
             lastError = if (failures.isNotEmpty()) "Failed: ${failures.joinToString(", ")}" else "",
             categories = catStatus
         )
         NexaAuthManager.notifySyncSuccess(now, "$finalStatus at ${NexaAuthManager.formatSyncTime(now)}")
-        SyncResult.Success("Restored profile, photo, plugins, reminders & workspace from Cloudflare D1$decryptedNote.", now)
+        if (totalCorrupt > 0 || failures.isNotEmpty()) {
+            SyncResult.Error("Restore completed with issues$decryptedNote: ${failures.joinToString(", ")}. Existing data preserved.")
+        } else {
+            SyncResult.Success("Restored profile, photo, plugins, reminders & workspace from Cloudflare D1$decryptedNote.", now)
+        }
     }
 
     /** Uploads an image (max 5 MiB) as 512 KiB binary chunks to Cloudflare D1 with SHA-256 verification. */

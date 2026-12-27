@@ -135,7 +135,24 @@ object NexaCloudCrypto {
         decrypt(key, EncryptedEnvelope(bundle.verifierB64, bundle.ivB64)) == VERIFIER_PLAINTEXT
     }.getOrDefault(false)
 
-    fun encrypt(key: SecretKey, plaintext: String): EncryptedEnvelope {
+    const val ALGO_LEGACY_PASSPHRASE = "AES-256-GCM"
+    const val ALGO_ENVELOPE_V2 = "AES-256-GCM-ENV-V2"
+
+    fun generateRandomDek(): SecretKey {
+        val raw = ByteArray(32)
+        SecureRandom().nextBytes(raw)
+        return SecretKeySpec(raw, "AES")
+    }
+
+    fun dekToB64(key: SecretKey): String = encoder.encodeToString(key.encoded)
+
+    fun dekFromB64(b64: String): SecretKey {
+        val raw = decoder.decode(b64)
+        require(raw.size == 32) { "Account DEK must be exactly 32 bytes (AES-256)." }
+        return SecretKeySpec(raw, "AES")
+    }
+
+    fun encrypt(key: SecretKey, plaintext: String, algo: String = ALGO_LEGACY_PASSPHRASE): EncryptedEnvelope {
         val iv = ByteArray(IV_BYTES)
         SecureRandom().nextBytes(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -143,7 +160,8 @@ object NexaCloudCrypto {
         val ct = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
         return EncryptedEnvelope(
             ciphertextB64 = encoder.encodeToString(ct),
-            ivB64 = encoder.encodeToString(iv)
+            ivB64 = encoder.encodeToString(iv),
+            algo = algo
         )
     }
 
@@ -152,6 +170,31 @@ object NexaCloudCrypto {
         val ct = decoder.decode(envelope.ciphertextB64)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
+        return String(cipher.doFinal(ct), Charsets.UTF_8)
+    }
+
+    fun encryptEnvelopeV2(dek: SecretKey, plaintext: String, uid: String): EncryptedEnvelope {
+        require(uid.isNotBlank()) { "UID required for AAD binding." }
+        val iv = ByteArray(IV_BYTES)
+        SecureRandom().nextBytes(iv)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, dek, GCMParameterSpec(TAG_BITS, iv))
+        cipher.updateAAD("nexa-mem-v2:$uid".toByteArray(Charsets.UTF_8))
+        val ct = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+        return EncryptedEnvelope(
+            ciphertextB64 = encoder.encodeToString(ct),
+            ivB64 = encoder.encodeToString(iv),
+            algo = ALGO_ENVELOPE_V2
+        )
+    }
+
+    fun decryptEnvelopeV2(dek: SecretKey, envelope: EncryptedEnvelope, uid: String): String {
+        require(uid.isNotBlank()) { "UID required for AAD binding." }
+        val iv = decoder.decode(envelope.ivB64)
+        val ct = decoder.decode(envelope.ciphertextB64)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, dek, GCMParameterSpec(TAG_BITS, iv))
+        cipher.updateAAD("nexa-mem-v2:$uid".toByteArray(Charsets.UTF_8))
         return String(cipher.doFinal(ct), Charsets.UTF_8)
     }
 

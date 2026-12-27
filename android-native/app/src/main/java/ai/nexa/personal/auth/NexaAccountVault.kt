@@ -356,6 +356,12 @@ object NexaAccountVault {
         NexaPrefs.cloudLastRestoreAt = 0L
         NexaPrefs.cloudLastRestoredUid = ""
         NexaPrefs.cloudApiKeysMetaJson = ""
+        NexaPrefs.accountDekB64 = ""
+        NexaPrefs.accountDekUid = ""
+        NexaPrefs.accountDekVersion = 0
+        NexaPrefs.cloudDeletedMemoriesJson = ""
+        NexaPrefs.cloudDeletedApiKeysJson = ""
+        NexaPrefs.legacyMigrationPending = false
         NexaPrefs.recoverySaltB64 = ""
         NexaPrefs.recoveryVerifierB64 = ""
         NexaPrefs.recoveryIvB64 = ""
