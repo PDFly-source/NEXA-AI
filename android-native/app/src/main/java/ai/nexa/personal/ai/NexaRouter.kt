@@ -323,17 +323,65 @@ object NexaRouter {
         return JSONObject().put("hour", hour).put("minute", minute)
     }
 
-    private fun timer(text: String): JSONObject? {
-        if (!text.contains("timer")) return null
-        val match = Regex("(\\d{1,3})\\s*(second|sec|minute|min|hour|ghanta|minute)").find(text) ?: return null
-        val value = match.groupValues[1].toIntOrNull() ?: return null
+    private fun handleTimer(ctx: Context, rawText: String): String? {
+        val text = ai.nexa.personal.service.NexaAlarmVoiceParser.normalizeMultilingual(rawText)
+        val isCheck = text.contains("time is left") || text.contains("time left") || text.contains("how much time")
+        val hasTimer = text.contains("timer") || isCheck
+        if (!hasTimer) return null
+
+        val allTimers = ai.nexa.personal.service.NexaAlarmStore.listAll()
+            .filter { it.enabled && it.title.startsWith("Timer", ignoreCase = true) }
+
+        if (text.contains("stop") || text.contains("cancel") || text.contains("delete") || text.contains("band")) {
+            val target = allTimers.minByOrNull { it.triggerAtMillis }
+                ?: return "No active timer is running."
+            return if (ai.nexa.personal.service.NexaAlarmEngine.cancel(ctx, target.id)) {
+                "Timer stopped: ${target.title}."
+            } else {
+                "Could not stop the active timer."
+            }
+        }
+
+        if (isCheck || text.contains("status") || text.contains("remaining")) {
+            val target = allTimers.minByOrNull { it.triggerAtMillis }
+                ?: return "No active timer is running."
+            val remMs = (target.triggerAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+            val mins = remMs / 60_000L
+            val secs = (remMs % 60_000L) / 1_000L
+            return if (mins > 0L) "About $mins min $secs sec left on ${target.title}."
+            else "$secs seconds left on ${target.title}."
+        }
+
+        val match = Regex("(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?|ghanta)").find(text)
+            ?: return "For how long should I set the timer? For example, say 'timer 2 minute' or '5 minutes'."
+        val value = match.groupValues[1].toLongOrNull() ?: return "Please tell me a valid timer duration."
         val unit = match.groupValues[2]
         val seconds = when {
-            unit.startsWith("hour") || unit == "ghanta" -> value * 3600
-            unit.startsWith("min") -> value * 60
+            unit.startsWith("hour") || unit == "ghanta" -> value * 3_600L
+            unit.startsWith("min") -> value * 60L
             else -> value
         }
-        return JSONObject().put("seconds", seconds)
+        if (seconds <= 0L || seconds > 86_400L) return "Please choose a timer duration between 1 second and 24 hours."
+        val triggerAt = System.currentTimeMillis() + seconds * 1_000L
+        val cal = Calendar.getInstance().apply { timeInMillis = triggerAt }
+        val label = when {
+            unit.startsWith("hour") || unit == "ghanta" -> "$value hr"
+            unit.startsWith("min") -> "$value min"
+            else -> "$value sec"
+        }
+        val item = ai.nexa.personal.service.NexaScheduledItem(
+            id = java.util.UUID.randomUUID().toString(),
+            kind = ai.nexa.personal.service.NexaScheduleKind.ALARM,
+            title = "Timer ($label)",
+            hour = cal.get(Calendar.HOUR_OF_DAY),
+            minute = cal.get(Calendar.MINUTE),
+            triggerAtMillis = triggerAt
+        )
+        return when (val res = ai.nexa.personal.service.NexaAlarmEngine.schedule(ctx, item)) {
+            is ai.nexa.personal.service.ScheduleResult.Scheduled -> "Timer started for $label. ${res.message}"
+            is ai.nexa.personal.service.ScheduleResult.PermissionRequired -> res.message
+            is ai.nexa.personal.service.ScheduleResult.Failed -> res.message
+        }
     }
 
     private fun settingsPanel(text: String): String? {
