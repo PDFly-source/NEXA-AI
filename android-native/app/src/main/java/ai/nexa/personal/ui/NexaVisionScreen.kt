@@ -3,6 +3,9 @@ package ai.nexa.personal.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
 import ai.nexa.personal.audio.NexaTts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -90,6 +93,7 @@ import ai.nexa.personal.vision.EfficientDetMediaPipeDetector
 import ai.nexa.personal.vision.NexaCameraSessionCoordinator
 import ai.nexa.personal.vision.NexaVisionModelStore
 import ai.nexa.personal.vision.NexaVisionSession
+import ai.nexa.personal.service.NexaWakeService
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.objects.ObjectDetection
@@ -183,10 +187,6 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         )
     }
 
-    // Camera speech uses the same owner-selected seven-preset voice system as NEXA chat.
-    // Hindi is intentional for the Explain scene and Speak camera actions.
-    val tts = remember(context) { NexaTts(context).also { it.prepare() } }
-
     fun captureCurrentFrame() {
         val ic = imageCaptureRef
         if (cameraEnabled && granted && ic != null) {
@@ -194,38 +194,69 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                 ContextCompat.getMainExecutor(context),
                 object : ImageCapture.OnImageCapturedCallback() {
                     override fun onCaptureSuccess(image: ImageProxy) {
-                        runCatching {
+                        val rotated = runCatching {
                             val raw = image.toBitmap()
-                            val rot = image.imageInfo.rotationDegrees
-                            val rotated = if (rot != 0) {
-                                val m = Matrix().apply { postRotate(rot.toFloat()) }
-                                Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also {
-                                    if (it !== raw && !raw.isRecycled) raw.recycle()
-                                }
-                            } else raw
-                            capturedPhoto = rotated
-                            photoFromGallery = false
-                            photoBoxes = liveBoxes
-                            NexaVisionSession.updateState { it.copy(frozen = true) }
-                            statusText = "Tap switch camera to go live again."
-                        }.onFailure {
-                            capturedPhoto = previewViewRef?.bitmap
-                            photoFromGallery = false
-                            statusText = "Tap switch camera to go live again."
-                        }
+                            val degrees = image.imageInfo.rotationDegrees
+                            if (degrees == 0) raw else {
+                                val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+                                Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+                                    .also { if (it !== raw && !raw.isRecycled) raw.recycle() }
+                            }
+                        }.getOrNull()
                         image.close()
+                        if (rotated == null) {
+                            statusText = "Capture failed: could not decode the camera image."
+                            return
+                        }
+                        statusText = "Saving photo to Gallery…"
+                        scope.launch(Dispatchers.IO) {
+                            var savedUri: android.net.Uri? = null
+                            val name = "NEXA_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date())}.jpg"
+                            try {
+                                val values = ContentValues().apply {
+                                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NEXA")
+                                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                                    }
+                                }
+                                savedUri = context.contentResolver.insert(
+                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+                                ) ?: error("Gallery did not create a media entry")
+                                context.contentResolver.openOutputStream(savedUri!!, "w")?.use { output ->
+                                    check(rotated.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+                                        "JPEG encoding failed"
+                                    }
+                                    output.flush()
+                                } ?: error("Could not open Gallery output")
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    context.contentResolver.update(
+                                        savedUri!!,
+                                        ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                                        null,
+                                        null
+                                    )
+                                }
+                                withContext(Dispatchers.Main) {
+                                    capturedPhoto = rotated
+                                    photoFromGallery = false
+                                    photoBoxes = liveBoxes
+                                    NexaVisionSession.updateState { it.copy(frozen = true) }
+                                    statusText = "Photo saved to Gallery · Pictures/NEXA"
+                                }
+                            } catch (error: Exception) {
+                                savedUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+                                rotated.recycle()
+                                withContext(Dispatchers.Main) {
+                                    statusText = "Photo not saved: ${error.localizedMessage ?: "Gallery error"}"
+                                }
+                            }
+                        }
                     }
 
                     override fun onError(exception: ImageCaptureException) {
-                        val fallback = previewViewRef?.bitmap
-                        if (fallback != null) {
-                            capturedPhoto = fallback
-                            photoFromGallery = false
-                            photoBoxes = liveBoxes
-                            statusText = "Tap switch camera to go live again."
-                        } else {
-                            statusText = "Capture failed: ${exception.localizedMessage ?: "camera error"}"
-                        }
+                        statusText = "Capture failed: ${exception.localizedMessage ?: "camera error"}"
                     }
                 }
             )
@@ -260,7 +291,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                 withContext(Dispatchers.Main) {
                     statusText = reply
                     if (speakOut) {
-                        runCatching { tts.speak(reply, "hi-IN", NexaPrefs.voiceGender) }
+                        runCatching { NexaWakeService.speakText(context, reply, "hi-IN") }
                     }
                 }
             }
@@ -268,7 +299,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
             val desc = NexaVisionSession.describeCurrentSceneHindi()
             statusText = desc
             if (speakOut) {
-                runCatching { tts.speak(desc, "hi-IN", NexaPrefs.voiceGender) }
+                runCatching { NexaWakeService.speakText(context, desc, "hi-IN") }
             }
         }
     }
@@ -647,7 +678,6 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
             NexaCameraSessionCoordinator.markSessionStopped()
             MultimodalSessionManager.onCameraStopped()
             NexaVisionSession.clearSession()
-            runCatching { tts.shutdown() }
         }
     }
 
