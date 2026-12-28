@@ -192,6 +192,60 @@ object NexaVisionSession {
     }
 
     /**
+     * Hindi camera summary for the dedicated Explain scene / Speak actions.
+     * Uses only current, fresh on-device detections; never invents scene content.
+     */
+    fun describeCurrentSceneHindi(): String {
+        val snap = _snapshot.value
+        val ageMs = System.currentTimeMillis() - snap.updatedAt
+        val fresh = snap.updatedAt > 0L && (snap.frozen || ageMs <= 15_000L)
+        if (snap.updatedAt == 0L || (!snap.cameraOpen && !fresh)) {
+            return "कैमरा अभी तैयार नहीं है। कृपया कैमरा खोलकर सामने की चीज़ दिखाएँ।"
+        }
+        if (!fresh) {
+            return "कैमरे की तस्वीर पुरानी हो गई है। कृपया वस्तु को कैमरे के सामने स्थिर रखें ताकि मैं दोबारा देख सकूँ।"
+        }
+        val labels = mapOf(
+            "person" to "एक व्यक्ति", "laptop" to "एक लैपटॉप", "computer" to "एक कंप्यूटर",
+            "keyboard" to "एक कीबोर्ड", "mouse" to "एक माउस", "cell phone" to "एक मोबाइल फोन",
+            "mobile phone" to "एक मोबाइल फोन", "phone" to "एक फोन", "cup" to "एक कप",
+            "mug" to "एक मग", "bottle" to "एक बोतल", "glass" to "एक गिलास",
+            "book" to "एक किताब", "notebook" to "एक नोटबुक", "chair" to "एक कुर्सी",
+            "couch" to "एक सोफ़ा", "sofa" to "एक सोफ़ा", "bed" to "एक बिस्तर",
+            "dining table" to "एक डाइनिंग टेबल", "table" to "एक मेज़", "desk" to "एक डेस्क",
+            "clock" to "एक घड़ी", "watch" to "एक घड़ी", "car" to "एक कार",
+            "motorcycle" to "एक मोटरसाइकिल", "bicycle" to "एक साइकिल",
+            "bus" to "एक बस", "truck" to "एक ट्रक"
+        )
+        val parts = mutableListOf<String>()
+        if (snap.objects.isNotEmpty()) {
+            val objects = snap.objectCounts.entries.joinToString("، ") { (label, count) ->
+                val hindi = labels[label.lowercase()] ?: label
+                if (count > 1) "$count $hindi" else hindi
+            }
+            parts += "मुझे सामने $objects दिखाई दे रहे हैं।"
+        }
+        if (snap.dominantColor.isNotBlank()) {
+            val color = mapOf("red" to "लाल", "blue" to "नीला", "green" to "हरा",
+                "yellow" to "पीला", "black" to "काला", "white" to "सफ़ेद",
+                "orange" to "नारंगी", "purple" to "बैंगनी")
+                [snap.dominantColor.lowercase()] ?: snap.dominantColor
+            parts += "बीच में मुख्य रंग $color दिखाई दे रहा है।"
+        }
+        if (snap.ocrText.isNotBlank()) {
+            parts += "तस्वीर में यह लिखा हुआ दिखाई दे रहा है: ${snap.ocrText.take(240)}।"
+        }
+        if (snap.barcodes.isNotEmpty()) {
+            parts += "मुझे ${snap.barcodes.size} क्यूआर या बारकोड दिखाई दे रहे हैं।"
+        }
+        return if (parts.isEmpty()) {
+            "कैमरा चालू है, लेकिन अभी कोई साफ़ वस्तु या पढ़ने योग्य जानकारी नहीं मिली। कृपया कैमरे को थोड़ा पास और स्थिर रखें।"
+        } else {
+            parts.joinToString(" ") + " क्या आप किसी एक चीज़ के बारे में और जानना चाहेंगे?"
+        }
+    }
+
+    /**
      * Answers voice questions like "What can you see?", "Hey NEXA, moi ki dekhi asu?",
      * "Table uporot ki ase?", "Ei bostuto ki kaam hoi?", "Read this text", "Count objects"
      * strictly from real frame inference results and short-lived session context.
