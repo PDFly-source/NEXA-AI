@@ -239,11 +239,14 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                                         null
                                     )
                                 }
+                                // The saved JPEG is now safely in MediaStore. Release the
+                                // temporary frame and immediately return the live CameraX preview.
+                                rotated.recycle()
                                 withContext(Dispatchers.Main) {
-                                    capturedPhoto = rotated
+                                    capturedPhoto = null
                                     photoFromGallery = false
-                                    photoBoxes = liveBoxes
-                                    NexaVisionSession.updateState { it.copy(frozen = true) }
+                                    photoBoxes = emptyList()
+                                    NexaVisionSession.updateState { it.copy(frozen = false) }
                                     statusText = "Photo saved to Gallery · Pictures/NEXA"
                                 }
                             } catch (error: Exception) {
