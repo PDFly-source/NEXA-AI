@@ -6,7 +6,6 @@ import android.graphics.Matrix
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
-import ai.nexa.personal.audio.NexaTts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,12 +40,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -862,12 +863,13 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
-                .shadow(24.dp, RoundedCornerShape(36.dp), ambientColor = CamViolet.copy(alpha = 0.25f))
-                .clip(RoundedCornerShape(36.dp))
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .heightIn(max = 430.dp)
+                .shadow(28.dp, RoundedCornerShape(30.dp), ambientColor = CamViolet.copy(alpha = 0.30f))
+                .clip(RoundedCornerShape(30.dp))
                 .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xB81B1B34), Color(0xE60C0C18))
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xE61B2944), Color(0xF00D1020), Color(0xEC171329))
                     )
                 )
                 .border(
@@ -875,9 +877,10 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                     brush = Brush.linearGradient(
                         listOf(CamCyan.copy(alpha = 0.66f), Color(0x1FFFFFFF), CamViolet.copy(alpha = 0.73f))
                     ),
-                    shape = RoundedCornerShape(36.dp)
+                    shape = RoundedCornerShape(30.dp)
                 )
-                .padding(top = 10.dp, bottom = 16.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(top = 12.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
