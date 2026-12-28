@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/long-term-memory-room-objectbox-20261223, feat/sqlcipher-room3-keystore-20261224]
   push:
-    branches: [main, feat/sqlcipher-room3-keystore-20261224, fix/fcm-durable-idempotency-20261226, fix/v1.1.8-gemini-vision-404, feat/v1.1.9-camera-hindi-natural-voice-20261228]
+    branches: [main, feat/sqlcipher-room3-keystore-20261224, fix/fcm-durable-idempotency-20261226, fix/v1.1.8-gemini-vision-404, feat/v1.1.9-camera-hindi-natural-voice-20261228, fix/v1.1.9-single-nexa-camera-voice-20261228]
   workflow_dispatch:
     inputs:
       build_debug_apk:
@@ -204,11 +204,11 @@ jobs:
           sha256sum "$APK" | tee "$APK.sha256"
           stat -c 'APK size: %s bytes' "$APK"
       - name: Compile Android instrumented tests
-        if: (github.event_name == 'push' && (github.ref == 'refs/heads/feat/sqlcipher-room3-keystore-20261224' || github.ref == 'refs/heads/fix/v1.1.8-gemini-vision-404' || github.ref == 'refs/heads/feat/v1.1.9-camera-hindi-natural-voice-20261228')) || (github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true)
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/feat/sqlcipher-room3-keystore-20261224' || github.ref == 'refs/heads/fix/v1.1.8-gemini-vision-404' || github.ref == 'refs/heads/feat/v1.1.9-camera-hindi-natural-voice-20261228' || github.ref == 'refs/heads/fix/v1.1.9-single-nexa-camera-voice-20261228')) || (github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true)
         working-directory: android-native
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
       - name: Grant KVM access for the emulator
-        if: (github.event_name == 'push' && (github.ref == 'refs/heads/feat/sqlcipher-room3-keystore-20261224' || github.ref == 'refs/heads/fix/v1.1.8-gemini-vision-404' || github.ref == 'refs/heads/feat/v1.1.9-camera-hindi-natural-voice-20261228')) || (github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true)
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/feat/sqlcipher-room3-keystore-20261224' || github.ref == 'refs/heads/fix/v1.1.8-gemini-vision-404' || github.ref == 'refs/heads/feat/v1.1.9-camera-hindi-natural-voice-20261228' || github.ref == 'refs/heads/fix/v1.1.9-single-nexa-camera-voice-20261228')) || (github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true)
         # The hosted runner has /dev/kvm but the user is not in the kvm group, so the
         # emulator fell back to QEMU TCG, never finished booting and every test run ended
         # with "device offline". This is the documented recipe for that permission.
