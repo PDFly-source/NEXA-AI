@@ -928,7 +928,8 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                         onClick = {
                             visionMode = id
                             if (id == "explain") {
-                                explainSceneNow(speakOut = false)
+                                // Explicit Explain Scene action speaks through the NEXA voice.
+                                explainSceneNow(speakOut = true)
                             } else {
                                 statusText = "$label mode"
                             }
