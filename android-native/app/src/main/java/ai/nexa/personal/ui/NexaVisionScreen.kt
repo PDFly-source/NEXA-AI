@@ -905,7 +905,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                     .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
-                CamActionChip("✨ Explain scene") { explainSceneNow(speakOut = false) }
+                CamActionChip("✨ Explain scene") { explainSceneNow(speakOut = true) }
                 CamActionChip("📸 Capture") { captureCurrentFrame() }
                 CamActionChip("🔊 Speak") { explainSceneNow(speakOut = true) }
             }
