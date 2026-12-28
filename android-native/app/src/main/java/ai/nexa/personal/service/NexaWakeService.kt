@@ -122,6 +122,14 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
                 if (text.isNotBlank()) handleTyped(text)
             }
+            ACTION_SPEAK -> {
+                val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
+                val language = intent.getStringExtra(EXTRA_LANGUAGE).orEmpty().ifBlank { "en-IN" }
+                if (text.isNotBlank()) {
+                    // Camera speech is routed through the one service-owned NEXA voice engine.
+                    tts?.speak(text, language, NexaPrefs.voiceGender)
+                }
+            }
             else -> {
                 if (paused) {
                     NexaBus.setStatus("Paused — microphone off")
@@ -1205,10 +1213,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
         const val ACTION_STOP = "ai.nexa.action.STOP"
         const val ACTION_TALK = "ai.nexa.action.TALK"
         const val ACTION_TEXT = "ai.nexa.action.TEXT"
+        const val ACTION_SPEAK = "ai.nexa.action.SPEAK"
         const val ACTION_TOGGLE_MUTE = "ai.nexa.action.TOGGLE_MUTE"
         const val ACTION_TOGGLE_PAUSE = "ai.nexa.action.TOGGLE_PAUSE"
         const val ACTION_HANGUP = "ai.nexa.action.HANGUP"
         const val EXTRA_TEXT = "extra_text"
+        const val EXTRA_LANGUAGE = "extra_language"
 
         const val NOTIF_WAKE = 4101
         const val NOTIF_CALL = 4102
@@ -1253,6 +1263,18 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 Intent(context, NexaWakeService::class.java)
                     .setAction(ACTION_TEXT)
                     .putExtra(EXTRA_TEXT, text)
+            )
+        }
+
+        /** Speak camera/vision output through the single NEXA service voice instance. */
+        fun speakText(context: Context, text: String, language: String = "en-IN") {
+            if (text.isBlank()) return
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, NexaWakeService::class.java)
+                    .setAction(ACTION_SPEAK)
+                    .putExtra(EXTRA_TEXT, text)
+                    .putExtra(EXTRA_LANGUAGE, language)
             )
         }
 
