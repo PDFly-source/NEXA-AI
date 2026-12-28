@@ -3,7 +3,7 @@ package ai.nexa.personal.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.speech.tts.TextToSpeech
+import ai.nexa.personal.audio.NexaTts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -183,15 +183,9 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         )
     }
 
-    val tts = remember(context) {
-        var instance: TextToSpeech? = null
-        instance = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                runCatching { instance?.setLanguage(Locale.US) }
-            }
-        }
-        instance
-    }
+    // Camera speech uses the same owner-selected seven-preset voice system as NEXA chat.
+    // Hindi is intentional for the Explain scene and Speak camera actions.
+    val tts = remember(context) { NexaTts(context).also { it.prepare() } }
 
     fun captureCurrentFrame() {
         val ic = imageCaptureRef
@@ -256,25 +250,25 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                 val reply = when (
                     val res = ai.nexa.personal.ai.GeminiVisionClient.analyzeFrame(
                         jpegBytes = freshJpeg,
-                        question = "Describe concisely what is visible in this live camera frame: objects, scene, text, and colors."
+                        question = "इस कैमरा फ़्रेम में दिखाई दे रहे दृश्य, वस्तुओं, रंगों और पढ़े जा सकने वाले पाठ का संक्षिप्त, स्वाभाविक हिंदी (देवनागरी) में वर्णन करें। सीधे NEXA की तरह बातचीत करें; पहले सबसे महत्वपूर्ण बात बताएं, अनिश्चित चीज़ों का अनुमान न लगाएं।"
                     )
                 ) {
                     is ai.nexa.personal.ai.GeminiVisionResult.Success -> res.text
                     is ai.nexa.personal.ai.GeminiVisionResult.FallbackOffline ->
-                        "${NexaVisionSession.describeCurrentScene("explain the scene")} (${res.reason})"
+                        NexaVisionSession.describeCurrentSceneHindi()
                 }
                 withContext(Dispatchers.Main) {
                     statusText = reply
                     if (speakOut) {
-                        runCatching { tts.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "nexa-explain-scene") }
+                        runCatching { tts.speak(reply, "hi-IN", NexaPrefs.voiceGender) }
                     }
                 }
             }
         } else {
-            val desc = NexaVisionSession.describeCurrentScene("explain the scene")
+            val desc = NexaVisionSession.describeCurrentSceneHindi()
             statusText = desc
             if (speakOut) {
-                runCatching { tts.speak(desc, TextToSpeech.QUEUE_FLUSH, null, "nexa-explain-scene") }
+                runCatching { tts.speak(desc, "hi-IN", NexaPrefs.voiceGender) }
             }
         }
     }
@@ -317,17 +311,9 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
     LaunchedEffect(cameraEnabled, granted) {
         NexaCameraSessionCoordinator.updatePermission(granted)
         if (cameraEnabled && granted) {
-            val shouldAnnounce = MultimodalSessionManager.onCameraStarted(useFrontCamera)
-            if (shouldAnnounce) {
-                runCatching {
-                    tts.speak(
-                        MultimodalSessionManager.CAMERA_ANNOUNCEMENT_HI_EN,
-                        TextToSpeech.QUEUE_FLUSH,
-                        null,
-                        "nexa-camera-ready"
-                    )
-                }
-            }
+            // Opening CameraX is silent. Voice output is user-initiated only:
+            // Explain scene and Speak both use this single NEXA TTS instance.
+            MultimodalSessionManager.onCameraStarted(useFrontCamera)
         } else {
             MultimodalSessionManager.onCameraStopped()
             NexaCameraSessionCoordinator.markSessionStopped()
@@ -515,7 +501,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                             if (it !== rawBmp && !rawBmp.isRecycled) rawBmp.recycle()
                         }
                     } else rawBmp
-                    val maxDim = 768
+                    val maxDim = 640
                     val scaledForVlm = if (oriented.width > maxDim || oriented.height > maxDim) {
                         val scale = maxDim.toFloat() / maxOf(oriented.width, oriented.height).toFloat()
                         val nw = (oriented.width * scale).toInt().coerceAtLeast(1)
@@ -525,7 +511,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                         }
                     } else oriented
                     val out = java.io.ByteArrayOutputStream()
-                    scaledForVlm.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                    scaledForVlm.compress(Bitmap.CompressFormat.JPEG, 65, out)
                     if (!scaledForVlm.isRecycled) scaledForVlm.recycle()
                     val bytes = out.toByteArray()
                     if (bytes.isNotEmpty() && bytes.size <= ai.nexa.personal.ai.GeminiVisionClient.MAX_JPEG_BYTES) {
@@ -661,7 +647,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
             NexaCameraSessionCoordinator.markSessionStopped()
             MultimodalSessionManager.onCameraStopped()
             NexaVisionSession.clearSession()
-            runCatching { tts.stop(); tts.shutdown() }
+            runCatching { tts.shutdown() }
         }
     }
 
@@ -915,7 +901,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                     .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
-                CamActionChip("✨ Explain scene") { explainSceneNow(speakOut = false) }
+                CamActionChip("✨ Explain scene") { explainSceneNow(speakOut = true) }
                 CamActionChip("📸 Capture") { captureCurrentFrame() }
                 CamActionChip("🔊 Speak") { explainSceneNow(speakOut = true) }
             }
@@ -942,7 +928,8 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                         onClick = {
                             visionMode = id
                             if (id == "explain") {
-                                explainSceneNow(speakOut = false)
+                                // Explicit Explain Scene action speaks through the NEXA voice.
+                                explainSceneNow(speakOut = true)
                             } else {
                                 statusText = "$label mode"
                             }

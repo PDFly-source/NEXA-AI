@@ -27,14 +27,14 @@ sealed class GeminiVisionResult {
  */
 object GeminiVisionClient {
     const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
-    const val MIN_FRAME_INTERVAL_MS = 1_500L
+    const val MIN_FRAME_INTERVAL_MS = 900L
     const val MAX_JPEG_BYTES = 1_500_000
 
     private val client by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
             .build()
     }
 

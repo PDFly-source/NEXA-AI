@@ -84,6 +84,22 @@ class NexaVisionPipelineTest {
     }
 
     @Test
+    fun hindiCameraSummaryUsesOnlyFreshObservedDetections() {
+        NexaVisionSession.clearSession()
+        NexaVisionSession.updateState {
+            it.copy(cameraOpen = true, cameraEnabled = true, updatedAt = System.currentTimeMillis())
+        }
+        NexaVisionSession.updateDetections(
+            listOf(DetectedObjectBox("person", 0.94f, 0.1f, 0.1f, 0.8f, 0.9f)),
+            "test-detector"
+        )
+        val hindi = NexaVisionSession.describeCurrentSceneHindi()
+        assertTrue(hindi.contains("एक व्यक्ति"))
+        assertTrue(hindi.contains("दिखाई"))
+        NexaVisionSession.clearSession()
+    }
+
+    @Test
     fun offlineCacheValidatesSha256AndRejectsCorruptFiles() {
         val tempDir = java.nio.file.Files.createTempDirectory("nexa-vision-test").toFile()
         try {
