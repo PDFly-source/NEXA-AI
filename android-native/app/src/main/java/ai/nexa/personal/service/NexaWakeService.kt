@@ -100,7 +100,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         val action = intent?.action
         // A sticky foreground service must re-enter foreground promptly even when paused.
         ensureForeground()
-        if (!BubblePauseState.allowsMicrophoneAction(paused) && action != ACTION_TOGGLE_PAUSE && action != ACTION_STOP) {
+        if (!BubblePauseState.allowsMicrophoneAction(paused) && action != ACTION_TOGGLE_PAUSE && action != ACTION_STOP && action != ACTION_SPEAK) {
             NexaBus.setStatus("Paused — microphone off")
             refreshNotification()
             return START_STICKY
@@ -127,7 +127,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 val language = intent.getStringExtra(EXTRA_LANGUAGE).orEmpty().ifBlank { "en-IN" }
                 if (text.isNotBlank()) {
                     // Camera speech is routed through the one service-owned NEXA voice engine.
-                    tts?.speak(text, language, NexaPrefs.voiceGender)
+                    speakAnswer(text)
                 }
             }
             else -> {
