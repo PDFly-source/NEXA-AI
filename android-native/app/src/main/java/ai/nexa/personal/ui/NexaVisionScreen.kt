@@ -311,13 +311,9 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
     LaunchedEffect(cameraEnabled, granted) {
         NexaCameraSessionCoordinator.updatePermission(granted)
         if (cameraEnabled && granted) {
-            val shouldAnnounce = MultimodalSessionManager.onCameraStarted(useFrontCamera)
-            if (shouldAnnounce) {
-                runCatching {
-                    val cameraVerb = if (NexaPrefs.voiceGender.equals("male", true)) "देख रहा हूँ" else "देख रही हूँ"
-                    tts.speak("कैमरा खुल गया है। मैं अब $cameraVerb। आप क्या देखना चाहेंगे?", "hi-IN", NexaPrefs.voiceGender)
-                }
-            }
+            // Opening CameraX is silent. Voice output is user-initiated only:
+            // Explain scene and Speak both use this single NEXA TTS instance.
+            MultimodalSessionManager.onCameraStarted(useFrontCamera)
         } else {
             MultimodalSessionManager.onCameraStopped()
             NexaCameraSessionCoordinator.markSessionStopped()
@@ -932,7 +928,8 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                         onClick = {
                             visionMode = id
                             if (id == "explain") {
-                                explainSceneNow(speakOut = false)
+                                // Explicit Explain Scene action speaks through the NEXA voice.
+                                explainSceneNow(speakOut = true)
                             } else {
                                 statusText = "$label mode"
                             }
