@@ -26,7 +26,7 @@ sealed class GeminiVisionResult {
  * - Gracefully returns [GeminiVisionResult.FallbackOffline] when offline, unkeyed, or timed out.
  */
 object GeminiVisionClient {
-    const val DEFAULT_MODEL = "gemini-2.5-flash"
+    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     const val MIN_FRAME_INTERVAL_MS = 1_500L
     const val MAX_JPEG_BYTES = 1_500_000
 
@@ -49,7 +49,7 @@ object GeminiVisionClient {
         localOnlyMode: Boolean = false,
         nowMs: Long = System.currentTimeMillis()
     ): GeminiVisionResult {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+        val url = buildGenerateContentUrl(model)
         if (localOnlyMode || LocalOnlyExecutionPolicy.isHostBlocked(url, localOnlyMode)) {
             return GeminiVisionResult.FallbackOffline("Strict Local-Only mode blocked cloud Gemini Vision request.")
         }
@@ -82,7 +82,8 @@ object GeminiVisionClient {
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     MultimodalSessionManager.onGeminiStatusChanged(false)
-                    return GeminiVisionResult.FallbackOffline("Gemini Vision HTTP ${response.code}; using offline detection.")
+                    val detail = formatHttpError(response.code, raw, model)
+                    return GeminiVisionResult.FallbackOffline("$detail Offline detection remains available.")
                 }
                 val parsed = parseResponseText(raw)
                 if (parsed.isBlank()) {
@@ -99,6 +100,36 @@ object GeminiVisionClient {
             MultimodalSessionManager.onGeminiStatusChanged(false)
             GeminiVisionResult.FallbackOffline("Gemini Vision unavailable (${err.javaClass.simpleName}); using offline detection.")
         }
+    }
+
+
+    /** Build a canonical Gemini Developer API endpoint; model IDs must not include a path prefix. */
+    internal fun buildGenerateContentUrl(model: String): String {
+        val normalized = model.trim().removePrefix("models/")
+        require(normalized.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}"))) {
+            "Invalid Gemini model identifier"
+        }
+        return "https://generativelanguage.googleapis.com/v1beta/models/$normalized:generateContent"
+    }
+
+    /** Keep useful provider diagnostics without exposing request headers or API credentials. */
+    internal fun formatHttpError(code: Int, rawBody: String, model: String): String {
+        val providerMessage = runCatching {
+            JSONObject(rawBody).optJSONObject("error")?.optString("message").orEmpty()
+        }.getOrDefault("")
+        val safeMessage = providerMessage.take(240)
+        val category = when (code) {
+            400 -> "invalid request"
+            401 -> "authentication failed"
+            403 -> "API/model access denied"
+            404 -> "model or endpoint not found"
+            408 -> "request timed out"
+            429 -> "rate limit or quota exceeded"
+            in 500..599 -> "Google service unavailable"
+            else -> "HTTP failure"
+        }
+        val detail = if (safeMessage.isBlank()) "" else " Provider: $safeMessage"
+        return "Gemini Vision HTTP $code ($category), model=$model.$detail"
     }
 
     internal fun encodeBase64(bytes: ByteArray): String = try {
