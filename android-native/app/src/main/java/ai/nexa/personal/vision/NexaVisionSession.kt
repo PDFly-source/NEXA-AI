@@ -226,10 +226,12 @@ object NexaVisionSession {
             parts += "मुझे सामने $objects दिखाई दे रहे हैं।"
         }
         if (snap.dominantColor.isNotBlank()) {
-            val color = mapOf("red" to "लाल", "blue" to "नीला", "green" to "हरा",
+            val colorNames = mapOf(
+                "red" to "लाल", "blue" to "नीला", "green" to "हरा",
                 "yellow" to "पीला", "black" to "काला", "white" to "सफ़ेद",
-                "orange" to "नारंगी", "purple" to "बैंगनी")
-                [snap.dominantColor.lowercase()] ?: snap.dominantColor
+                "orange" to "नारंगी", "purple" to "बैंगनी"
+            )
+            val color = colorNames[snap.dominantColor.lowercase()] ?: snap.dominantColor
             parts += "बीच में मुख्य रंग $color दिखाई दे रहा है।"
         }
         if (snap.ocrText.isNotBlank()) {
