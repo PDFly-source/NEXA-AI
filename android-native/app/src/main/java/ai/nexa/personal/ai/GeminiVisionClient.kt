@@ -71,11 +71,11 @@ object GeminiVisionClient {
         val startMs = System.currentTimeMillis()
         return runCatching {
             val safeQuestion = question.trim().ifBlank { "Describe concisely what is visible in this camera frame." }
-            val body = buildRequestPayloadJson(jpegBytes, safeQuestion)
+            val bodyString = buildRequestPayloadString(jpegBytes, safeQuestion)
             val request = Request.Builder()
                 .url(url)
                 .addHeader("x-goog-api-key", apiKey)
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .post(bodyString.toRequestBody("application/json".toMediaType()))
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -107,33 +107,27 @@ object GeminiVisionClient {
         Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
-    internal fun buildRequestPayloadJson(jpegBytes: ByteArray, question: String): JSONObject =
-        JSONObject().apply {
-            put(
-                "contents",
-                JSONArray().put(
-                    JSONObject().apply {
-                        put("role", "user")
-                        put(
-                            "parts",
-                            JSONArray()
-                                .put(JSONObject().put("text", question))
-                                .put(
-                                    JSONObject().put(
-                                        "inlineData",
-                                        JSONObject()
-                                            .put("mimeType", "image/jpeg")
-                                            .put("data", encodeBase64(jpegBytes))
-                                    )
-                                )
-                        )
-                    }
-                )
-            )
+    internal fun jsonEscape(value: String): String = buildString(value.length + 16) {
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
         }
+    }
 
-    internal fun parseResponseText(rawJson: String): String =
-        runCatching {
+    internal fun buildRequestPayloadString(jpegBytes: ByteArray, question: String): String {
+        val b64 = encodeBase64(jpegBytes)
+        val escapedQ = jsonEscape(question)
+        return """{"contents":[{"role":"user","parts":[{"text":"$escapedQ"},{"inlineData":{"mimeType":"image/jpeg","data":"$b64"}}]}]}"""
+    }
+
+    internal fun parseResponseText(rawJson: String): String {
+        val parsed = runCatching {
             JSONObject(rawJson)
                 .optJSONArray("candidates")
                 ?.optJSONObject(0)
@@ -143,5 +137,16 @@ object GeminiVisionClient {
                 ?.optString("text")
                 .orEmpty()
                 .trim()
-        }.getOrDefault("")
+        }.getOrNull()
+        if (!parsed.isNullOrBlank()) return parsed
+        // Pure-JVM fallback when android.jar stubs org.json.JSONObject in unit tests.
+        val m = Regex(""""text"\s*:\s*"((?:\\.|[^"\\])*)"""").find(rawJson) ?: return ""
+        return m.groupValues[1]
+            .replace("\\\"", "\"")
+            .replace("\\n", "\n")
+            .replace("\\r", "\r")
+            .replace("\\t", "\t")
+            .replace("\\\\", "\\")
+            .trim()
+    }
 }

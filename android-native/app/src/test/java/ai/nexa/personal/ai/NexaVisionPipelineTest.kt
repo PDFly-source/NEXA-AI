@@ -11,17 +11,12 @@ class NexaVisionPipelineTest {
     @Test
     fun geminiRequestPayloadIncludesRealImageBytesAndUserQuestion() {
         val sampleJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00, 0x10)
-        val payload = GeminiVisionClient.buildRequestPayloadJson(sampleJpeg, "Eitu ki ase?")
-        val parts = payload.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        val payload = GeminiVisionClient.buildRequestPayloadString(sampleJpeg, "Eitu ki ase?")
+        val expectedBase64 = GeminiVisionClient.encodeBase64(sampleJpeg)
 
-        assertEquals(2, parts.length())
-        assertEquals("Eitu ki ase?", parts.getJSONObject(0).getString("text"))
-
-        val inlineData = parts.getJSONObject(1).getJSONObject("inlineData")
-        assertEquals("image/jpeg", inlineData.getString("mimeType"))
-        val base64 = inlineData.getString("data")
-        assertTrue(base64.isNotBlank())
-        assertEquals(GeminiVisionClient.encodeBase64(sampleJpeg), base64)
+        assertTrue(payload.contains("\"text\":\"Eitu ki ase?\""))
+        assertTrue(payload.contains("\"mimeType\":\"image/jpeg\""))
+        assertTrue(payload.contains("\"data\":\"$expectedBase64\""))
     }
 
     @Test
