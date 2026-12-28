@@ -49,7 +49,7 @@ object GeminiVisionClient {
         localOnlyMode: Boolean = false,
         nowMs: Long = System.currentTimeMillis()
     ): GeminiVisionResult {
-        val url = buildGenerateContentUrl(model)
+        val url = runCatching { buildGenerateContentUrl(model) }.getOrElse { return GeminiVisionResult.FallbackOffline("Invalid Gemini Vision model configuration.") }
         if (localOnlyMode || LocalOnlyExecutionPolicy.isHostBlocked(url, localOnlyMode)) {
             return GeminiVisionResult.FallbackOffline("Strict Local-Only mode blocked cloud Gemini Vision request.")
         }
@@ -117,7 +117,7 @@ object GeminiVisionClient {
         val providerMessage = runCatching {
             JSONObject(rawBody).optJSONObject("error")?.optString("message").orEmpty()
         }.getOrDefault("")
-        val safeMessage = providerMessage.take(240)
+        val safeMessage = providerMessage.replace(Regex("(?i)(key|token|authorization)\\s*[:=]\\s*[^,; ]+"), "[REDACTED]").take(240)
         val category = when (code) {
             400 -> "invalid request"
             401 -> "authentication failed"
