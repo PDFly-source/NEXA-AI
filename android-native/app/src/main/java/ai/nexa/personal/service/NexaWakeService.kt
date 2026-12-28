@@ -363,7 +363,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         if (live?.isReady == true) {
             NexaBus.add(NexaMessage("owner", text))
             persistMemoryTurn("owner", text)
-            live?.sendText(text)
+            live?.sendText("Read the following text aloud verbatim in your primary NEXA voice. Do not summarize, translate, explain, or add any words. Text: ${text}")
             setState(NexaState.THINKING_OR_EXECUTING)
             NexaBus.setStatus("NEXA is speaking with primary voice")
             return
@@ -1138,7 +1138,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 pendingPrimarySpeech = null
                 NexaBus.add(NexaMessage("owner", text))
                 persistMemoryTurn("owner", text)
-                live?.sendText(text)
+                live?.sendText("Read the following text aloud verbatim in your primary NEXA voice. Do not summarize, translate, explain, or add any words. Text: ${text}")
                 setState(NexaState.THINKING_OR_EXECUTING)
                 NexaBus.setStatus("NEXA is speaking with primary voice")
             }
