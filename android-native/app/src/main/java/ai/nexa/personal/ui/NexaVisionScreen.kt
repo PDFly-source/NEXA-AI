@@ -102,6 +102,8 @@ import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -161,6 +163,8 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
     var photoFromGallery by remember { mutableStateOf(false) }
     var photoBoxes by remember { mutableStateOf<List<DetectedObjectBox>>(emptyList()) }
     var historyConsent by remember { mutableStateOf(NexaPrefs.visionHistoryConsent) }
+    var lastAutomaticNarration by remember { mutableStateOf("") }
+    var automaticNarrationBusy by remember { mutableStateOf(false) }
 
     val coordState by NexaCameraSessionCoordinator.state.collectAsState()
     val pendingCameraCommand by NexaBus.cameraCommand.collectAsState()
@@ -277,6 +281,29 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         }
     }
 
+    suspend fun narrateCurrentViewAutomatically(isOpening: Boolean): String {
+        val frame = MultimodalSessionManager.getFreshFrameOrNull()
+        val reply = if (frame != null && frame.isNotEmpty()) {
+            when (val result = withContext(Dispatchers.IO) {
+                ai.nexa.personal.ai.GeminiVisionClient.analyzeFrame(
+                    jpegBytes = frame,
+                    question = if (isOpening) {
+                        "You are NEXA, a natural friendly voice assistant. The camera has just opened. Briefly say the camera is ready, then proactively describe the actual visible scene and important objects in concise natural Hindi. Do not ask the user what they want to see. Do not invent details."
+                    } else {
+                        "You are NEXA, continuously observing the live camera. Describe only meaningful visible scene changes and important objects in concise natural Hindi. Speak naturally as a helpful companion. Do not ask what the user wants to see and do not invent details."
+                    }
+                )
+            }) {
+                is ai.nexa.personal.ai.GeminiVisionResult.Success -> result.text.trim()
+                is ai.nexa.personal.ai.GeminiVisionResult.FallbackOffline ->
+                    NexaVisionSession.describeCurrentSceneHindi()
+            }
+        } else {
+            NexaVisionSession.describeCurrentSceneHindi()
+        }
+        return reply
+    }
+
     fun explainSceneNow(speakOut: Boolean = false) {
         val freshJpeg = MultimodalSessionManager.getFreshFrameOrNull()
         if (freshJpeg != null && freshJpeg.isNotEmpty()) {
@@ -352,6 +379,55 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         } else {
             MultimodalSessionManager.onCameraStopped()
             NexaCameraSessionCoordinator.markSessionStopped()
+        }
+    }
+
+    // Automatic live narration: announce the first usable view, then speak only
+    // when the observed scene meaningfully changes. No user prompt is required.
+    LaunchedEffect(cameraEnabled, granted, capturedPhoto, useFrontCamera) {
+        if (!cameraEnabled || !granted || capturedPhoto != null) return@LaunchedEffect
+        automaticNarrationBusy = false
+        var firstView = lastAutomaticNarration.isBlank()
+        var lastSpokenAt = 0L
+        while (cameraEnabled && granted && capturedPhoto == null) {
+            val frameReady = withTimeoutOrNull(12_000L) {
+                while (MultimodalSessionManager.getFreshFrameOrNull() == null) delay(250L)
+                true
+            } ?: false
+            if (!frameReady) {
+                delay(2_000L)
+                continue
+            }
+            if (!automaticNarrationBusy) {
+                automaticNarrationBusy = true
+                try {
+                    val narration = narrateCurrentViewAutomatically(firstView)
+                    val normalized = narration.lowercase()
+                        .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    val changed = normalized.isNotBlank() &&
+                        (lastAutomaticNarration.isBlank() ||
+                         normalized != lastAutomaticNarration ||
+                         System.currentTimeMillis() - lastSpokenAt >= 45_000L)
+                    if (changed) {
+                        statusText = narration
+                        NexaWakeService.speakText(
+                            context,
+                            if (firstView) "Camera khul gaya. Main dekh rahi hoon. $narration" else narration,
+                            "hi-IN"
+                        )
+                        lastAutomaticNarration = normalized
+                        lastSpokenAt = System.currentTimeMillis()
+                    }
+                    firstView = false
+                } finally {
+                    automaticNarrationBusy = false
+                }
+            }
+            // Keep observing at a battery-conscious cadence; repeated identical descriptions
+            // are suppressed so NEXA does not continuously repeat the same sentence.
+            delay(12_000L)
         }
     }
 
