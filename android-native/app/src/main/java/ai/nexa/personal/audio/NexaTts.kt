@@ -86,7 +86,9 @@ class NexaTts(context: Context) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                main.post { if (turn == generation) speakNext(turn) }
+                // Preserve a short natural breath between TTS chunks. Immediate
+                // QUEUE_FLUSH on the next chunk can sound clipped on slower Android engines.
+                main.postDelayed({ if (turn == generation) speakNext(turn) }, pauseAfter(line))
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
@@ -98,6 +100,10 @@ class NexaTts(context: Context) {
         }
     }
 
+    fun lastVoiceNotice(): String = lastAvailabilityNote
+
+    @Volatile private var lastAvailabilityNote: String = ""
+
     private fun applyVoice(lang: String, gender: String) {
         val engine = tts ?: return
         val locale = localeOf(lang)
@@ -107,18 +113,29 @@ class NexaTts(context: Context) {
         }
         try {
             val wantFemale = gender != "male"
-            val voices = engine.voices?.filter { it.locale.language == locale.language }?.sortedBy { it.name.lowercase(Locale.US) }
-                ?: return
-            if (voices.isEmpty()) return
+            val voices = engine.voices?.filter { it.locale.language == locale.language }
+                ?.sortedBy { it.name.lowercase(Locale.US) } ?: return
+            if (voices.isEmpty()) {
+                lastAvailabilityNote = "No TTS voice installed for ${locale.displayLanguage}."
+                return
+            }
             val preset = NexaPrefs.voicePreset.lowercase(Locale.US)
             val genderMatches = voices.filter { voice ->
                 val name = voice.name.lowercase(Locale.US)
-                if (wantFemale) name.contains("female") || name.contains("woman") || name.contains("fem")
-                else name.contains("male") || name.contains("man")
+                val features = voice.features?.map { it.lowercase(Locale.US) }.orEmpty()
+                val explicitFemale = isFemaleVoice(name, features)
+                val explicitMale = isMaleVoice(name, features)
+                if (wantFemale) explicitFemale || !explicitMale else explicitMale
             }
+
+            if (!wantFemale && genderMatches.isEmpty()) {
+                // Device TTS engine has no labelled male voice; never pretend a female voice is male.
+                lastAvailabilityNote = "No dedicated male ${locale.displayLanguage} voice installed on this phone; using pitch-adjusted voice."
+            } else {
+                lastAvailabilityNote = ""
+            }
+
             val candidates = genderMatches.ifEmpty { voices }
-            // Prefer a voice whose engine name advertises the selected character. Android
-            // engines expose different names, so use a deterministic per-preset fallback.
             val keywords = when (preset) {
                 "male_classic", "female_classic" -> listOf("classic", "standard", "default", "natural")
                 "male_deep" -> listOf("deep", "low", "bass", "rich")
@@ -139,10 +156,36 @@ class NexaTts(context: Context) {
                 else -> 0
             }
             engine.voice = matched ?: candidates[fallbackIndex.coerceAtMost(candidates.lastIndex)]
+            val (pitch, rate) = presetProsody(preset, wantFemale && genderMatches.isNotEmpty() || !wantFemale && genderMatches.isNotEmpty())
+            engine.setPitch(pitch)
+            engine.setSpeechRate(rate)
         } catch (e: Exception) {
             Log.w(TAG, "voice selection failed", e)
         }
     }
+
+    private fun isFemaleVoice(name: String, features: List<String>): Boolean =
+        name.contains("female") || name.contains("woman") || name.contains("fem") ||
+            features.any { it == "female" || it.contains("gender=female") } ||
+            GOOGLE_FEMALE_SUFFIXES.any { name.contains(it) }
+
+    private fun isMaleVoice(name: String, features: List<String>): Boolean =
+        !isFemaleVoice(name, features) && (
+            name.contains("male") || name.contains("man") ||
+                features.any { it == "male" || it.contains("gender=male") } ||
+                GOOGLE_MALE_SUFFIXES.any { name.contains(it) }
+            )
+
+    private fun presetProsody(preset: String, hasNativeGenderVoice: Boolean): Pair<Float, Float> =
+        when (preset) {
+            "male_deep" -> (if (hasNativeGenderVoice) 0.78f else 0.70f) to 0.92f
+            "male_classic" -> (if (hasNativeGenderVoice) 0.90f else 0.78f) to 0.98f
+            "male_fun" -> (if (hasNativeGenderVoice) 0.98f else 0.86f) to 1.07f
+            "female_sweet" -> 1.12f to 0.96f
+            "female_playful" -> 1.16f to 1.06f
+            "female_bold" -> 0.98f to 1.00f
+            else -> 1.04f to 0.98f // female_classic
+        }
 
     private fun finish(turn: Int, spoken: Boolean) {
         if (turn != generation) return
@@ -189,6 +232,18 @@ class NexaTts(context: Context) {
     companion object {
         private const val TAG = "NexaTts"
         private const val MAX_CHUNK = 160
+        private val GOOGLE_FEMALE_SUFFIXES = listOf("-ena-", "-enc-", "-hia-", "-hic-", "-sfg-", "-tpf-")
+        private val GOOGLE_MALE_SUFFIXES = listOf("-end-", "-ene-", "-hid-", "-hie-", "-iom-", "-iol-", "-gbd-", "-tpd-")
+
+        /** Conversational gap after a speech chunk; terminal punctuation gets a longer breath. */
+        fun pauseAfter(chunk: String): Long {
+            val last = chunk.trimEnd().lastOrNull() ?: return 70L
+            return when (last) {
+                '?', '!', '.', '\u0964', '\u0965' -> 230L
+                ',', ';', ':' -> 100L
+                else -> 70L
+            }
+        }
 
         fun localeOf(lang: String): Locale {
             if (lang.isBlank()) return Locale.getDefault()
@@ -206,7 +261,7 @@ class NexaTts(context: Context) {
             for (i in clean.indices) {
                 val c = clean[i]
                 current.append(c)
-                val end = c == '.' || c == '!' || c == '?' || c == '\u0964' || c == '\u0965'
+                val end = c == '.' || c == '!' || c == '?' || c == ',' || c == '\u0964' || c == '\u0965'
                 if (!end) continue
                 if (c == '.' && i + 1 < clean.length && clean[i + 1] != ' ') continue
                 val sentence = current.toString().trim()

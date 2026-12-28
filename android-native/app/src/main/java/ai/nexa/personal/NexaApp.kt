@@ -14,6 +14,26 @@ class NexaApp : Application() {
         NexaPrefs.init(this)
         installCrashGuard()
         createChannels()
+        ai.nexa.personal.service.NexaNotificationCenter.ensureChannels(this)
+        ai.nexa.personal.service.NexaAlarmEngine.ensureChannels(this)
+        // Only the primary app process owns WorkManager scheduling. Debug instrumentation
+        // starts an isolated SQLCipher helper process; initializing WorkManager there would
+        // crash the helper before it can bind.
+        if (isPrimaryProcess()) {
+            ai.nexa.personal.memory.work.MemoryStartup.schedule(this)
+            ai.nexa.personal.service.NexaNotificationCenter.refreshFcmToken()
+        }
+    }
+
+
+    private fun isPrimaryProcess(): Boolean {
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            val manager = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager
+            manager?.runningAppProcesses?.firstOrNull { it.pid == android.os.Process.myPid() }?.processName
+        }
+        return processName == packageName
     }
 
     /** A background failure must never take the phone's assistant down with it. */
