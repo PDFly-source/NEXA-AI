@@ -118,11 +118,11 @@ object GeminiVisionClient {
             JSONObject(rawBody).optJSONObject("error")?.optString("message").orEmpty()
         }.getOrDefault("").ifBlank {
             // android.jar JSON stubs can return empty values in local JVM unit tests.
-            Regex("\\"message\\"\\s*:\\s*\\"((?:\\\\.|[^\\"\\\\])*)\\"")
+            Regex("\"message\"\\s*:\\s*\"([^\"]*)\"")
                 .find(rawBody)
                 ?.groupValues
                 ?.getOrNull(1)
-                ?.replace("\\"", """)
+                ?.replace("\\\"", "\"")
                 ?.replace("\\n", "\n")
                 ?.replace("\\r", "\r")
                 ?.replace("\\t", "\t")
