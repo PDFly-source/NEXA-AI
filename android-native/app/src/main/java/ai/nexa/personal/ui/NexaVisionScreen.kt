@@ -12,6 +12,7 @@ import androidx.annotation.OptIn
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -28,12 +29,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -97,12 +101,11 @@ import java.util.concurrent.atomic.AtomicLong
 
 @Composable
 internal fun NexaVisionModal(initialMode: String = "auto", onClose: () -> Unit) {
-    val accent = LocalNexaAccent.current
-    GlassCard(modifier = Modifier.fillMaxWidth(.96f)) {
+    GlassCard(modifier = Modifier.fillMaxWidth(.98f).navigationBarsPadding()) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 760.dp)
+                .heightIn(max = 880.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             NexaNativeCamera(initialMode = initialMode, onClose = onClose)
@@ -110,7 +113,7 @@ internal fun NexaVisionModal(initialMode: String = "auto", onClose: () -> Unit) 
     }
 }
 
-@OptIn(ExperimentalGetImage::class)
+@OptIn(ExperimentalGetImage::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit) {
     val context = LocalContext.current
@@ -216,6 +219,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            ai.nexa.personal.vision.NexaCameraSessionCoordinator.markSessionStopped()
             ai.nexa.personal.ai.MultimodalSessionManager.onCameraStopped()
             NexaVisionSession.clearSession()
             runCatching { tts.stop(); tts.shutdown() }
@@ -353,14 +357,105 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
             }
         }
 
-        // Camera Hardware Controls: ON/OFF, Front/Rear, Flash, Capture, Clear Session
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // Execute structured commands emitted by NexaToolRegistry / NexaRouter via NexaCameraSessionCoordinator
+        val pendingCoordCmd by ai.nexa.personal.vision.NexaCameraSessionCoordinator.pendingCommand.collectAsState()
+        val coordState by ai.nexa.personal.vision.NexaCameraSessionCoordinator.state.collectAsState()
+        LaunchedEffect(pendingCoordCmd) {
+            val c = pendingCoordCmd ?: return@LaunchedEffect
+            ai.nexa.personal.vision.NexaCameraSessionCoordinator.consumeCommand()
+            when (c) {
+                is ai.nexa.personal.vision.CameraControlCommand.Start -> {
+                    cameraEnabled = true
+                    visionMode = c.mode
+                }
+                ai.nexa.personal.vision.CameraControlCommand.Stop -> onClose()
+                ai.nexa.personal.vision.CameraControlCommand.SwitchFront -> {
+                    useFrontCamera = true
+                    torchEnabled = false
+                    runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+                }
+                ai.nexa.personal.vision.CameraControlCommand.SwitchRear -> {
+                    useFrontCamera = false
+                }
+                is ai.nexa.personal.vision.CameraControlCommand.SetFlash -> {
+                    if (hasFlash && !useFrontCamera && cameraEnabled) {
+                        torchEnabled = c.enabled
+                        runCatching { boundCamera?.cameraControl?.enableTorch(c.enabled) }
+                    }
+                }
+                ai.nexa.personal.vision.CameraControlCommand.ToggleFlash -> {
+                    if (hasFlash && !useFrontCamera && cameraEnabled) {
+                        val next = !torchEnabled
+                        torchEnabled = next
+                        runCatching { boundCamera?.cameraControl?.enableTorch(next) }
+                    }
+                }
+                is ai.nexa.personal.vision.CameraControlCommand.SetZoom -> {
+                    val zs = boundCamera?.cameraInfo?.zoomState?.value
+                    if (zs != null) {
+                        val clamped = c.ratio.coerceIn(zs.minZoomRatio, zs.maxZoomRatio)
+                        runCatching { boundCamera?.cameraControl?.setZoomRatio(clamped) }
+                        visionStatus = "Zoom set to ${"%.1f".format(clamped)}x."
+                    }
+                }
+                ai.nexa.personal.vision.CameraControlCommand.ZoomIn -> {
+                    val zs = boundCamera?.cameraInfo?.zoomState?.value
+                    if (zs != null) {
+                        val clamped = (zs.zoomRatio * 1.5f).coerceIn(zs.minZoomRatio, zs.maxZoomRatio)
+                        runCatching { boundCamera?.cameraControl?.setZoomRatio(clamped) }
+                        visionStatus = "Zoomed in (${"%.1f".format(clamped)}x)."
+                    }
+                }
+                ai.nexa.personal.vision.CameraControlCommand.ZoomOut -> {
+                    val zs = boundCamera?.cameraInfo?.zoomState?.value
+                    if (zs != null) {
+                        val clamped = (zs.zoomRatio / 1.5f).coerceIn(zs.minZoomRatio, zs.maxZoomRatio)
+                        runCatching { boundCamera?.cameraControl?.setZoomRatio(clamped) }
+                        visionStatus = "Zoomed out (${"%.1f".format(clamped)}x)."
+                    }
+                }
+                ai.nexa.personal.vision.CameraControlCommand.FocusCenter -> {
+                    val pv = previewViewRef
+                    val cam = boundCamera
+                    if (pv != null && cam != null) {
+                        val point = pv.meteringPointFactory.createPoint(pv.width / 2f, pv.height / 2f)
+                        runCatching { cam.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build()) }
+                        ai.nexa.personal.vision.NexaCameraSessionCoordinator.updateFocusState("focused")
+                        visionStatus = "Autofocus triggered at center."
+                    }
+                }
+                is ai.nexa.personal.vision.CameraControlCommand.SetExposure -> {
+                    val cam = boundCamera
+                    if (cam != null) {
+                        val range = cam.cameraInfo.exposureState.exposureCompensationRange
+                        val clamped = c.index.coerceIn(range.lower, range.upper)
+                        runCatching { cam.cameraControl.setExposureCompensationIndex(clamped) }
+                        visionStatus = "Exposure set to $clamped."
+                    }
+                }
+                ai.nexa.personal.vision.CameraControlCommand.CapturePhoto -> {
+                    ai.nexa.personal.core.NexaBus.requestCameraCommand(ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE)
+                }
+                ai.nexa.personal.vision.CameraControlCommand.ExplainScene -> {
+                    visionStatus = NexaVisionSession.describeCurrentScene("explain the scene")
+                }
+            }
+        }
+
+        // CAMERA Section (responsive FlowRow — zero horizontal clipping)
+        Text("CAMERA", color = NexaDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(3.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Choice(if (cameraEnabled) "Camera: ON" else "Camera: OFF", cameraEnabled) {
                 cameraEnabled = !cameraEnabled
-                if (!cameraEnabled) torchEnabled = false
+                if (!cameraEnabled) {
+                    torchEnabled = false
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.markSessionStopped()
+                }
                 NexaVisionSession.updateState { it.copy(cameraEnabled = cameraEnabled, torchEnabled = torchEnabled) }
             }
             Choice(if (useFrontCamera) "Front Cam" else "Rear Cam", useFrontCamera) {
@@ -373,11 +468,12 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                     val next = !torchEnabled
                     torchEnabled = next
                     runCatching { boundCamera?.cameraControl?.enableTorch(next) }
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.validateFlash(next)
                     NexaVisionSession.updateState { it.copy(torchEnabled = next) }
                 }
             }
             if (cameraEnabled && granted) {
-                Choice("Capture Frame", capturedPhoto != null) {
+                Choice("Capture", capturedPhoto != null) {
                     val ic = imageCaptureRef
                     if (ic != null) {
                         ic.takePicture(
@@ -427,7 +523,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                     }
                 }
             }
-            Choice("Clear Session", false) {
+            Choice("Clear", false) {
                 capturedPhoto = null
                 photoBoxes = emptyList()
                 ocrResult = null
@@ -443,15 +539,58 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         }
         Spacer(Modifier.height(6.dp))
 
-        // Analysis Modes
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // VISION Section
+        Text("VISION", color = NexaDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(3.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Choice("Auto", visionMode == "auto") { visionMode = "auto" }
-            Choice("Objects (EfficientDet)", visionMode == "yolo") { visionMode = "yolo" }
-            Choice("Receipt / OCR", visionMode == "ocr") { visionMode = "ocr" }
+            Choice("Objects", visionMode == "yolo") { visionMode = "yolo" }
+            Choice("OCR / Receipt", visionMode == "ocr") { visionMode = "ocr" }
             Choice("QR / Barcode", visionMode == "qr") { visionMode = "qr" }
+            Choice("Explain Scene", false) {
+                val desc = NexaVisionSession.describeCurrentScene("explain the scene")
+                visionStatus = desc
+                runCatching { tts.speak(desc, TextToSpeech.QUEUE_FLUSH, null, "nexa-explain-scene") }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        // ADVANCED Section (Zoom, Focus, Exposure, Engine Status)
+        if (cameraEnabled && granted) {
+            Text(
+                "ADVANCED · ${coordState.lifecycleState.label} · ${"%.1f".format(coordState.zoomRatio)}x · Exp ${coordState.exposureIndex}",
+                color = NexaDim,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(3.dp))
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Choice("Zoom −", false) {
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.validateAndSetZoom(coordState.zoomRatio / 1.5f)
+                }
+                Choice("Zoom +", false) {
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.validateAndSetZoom(coordState.zoomRatio * 1.5f)
+                }
+                Choice("Focus", false) {
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.dispatch(ai.nexa.personal.vision.CameraControlCommand.FocusCenter)
+                }
+                if (coordState.exposureSupported) {
+                    Choice("Exp −", false) {
+                        ai.nexa.personal.vision.NexaCameraSessionCoordinator.validateAndSetExposure(coordState.exposureIndex - 1)
+                    }
+                    Choice("Exp +", false) {
+                        ai.nexa.personal.vision.NexaCameraSessionCoordinator.validateAndSetExposure(coordState.exposureIndex + 1)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
 
@@ -731,18 +870,34 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                     val cam = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, imageCapture)
                     boundCamera = cam
                     hasFlash = cam.cameraInfo.hasFlashUnit()
+                    val zs = cam.cameraInfo.zoomState.value
+                    val expState = cam.cameraInfo.exposureState
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.updatePermission(true)
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.updateHardwareCapabilities(
+                        useFrontCamera = useFrontCamera,
+                        flashSupported = hasFlash,
+                        minZoom = zs?.minZoomRatio ?: 1.0f,
+                        maxZoom = zs?.maxZoomRatio ?: 1.0f,
+                        zoomRatio = zs?.zoomRatio ?: 1.0f,
+                        minExposure = expState.exposureCompensationRange.lower,
+                        maxExposure = expState.exposureCompensationRange.upper,
+                        exposureIndex = expState.exposureCompensationIndex,
+                        visionEngine = if (yoloReady) "EfficientDet-Lite0 + ML Kit" else "ML Kit Offline"
+                    )
                     if (torchEnabled && hasFlash && !useFrontCamera) {
                         cam.cameraControl.enableTorch(true)
                     }
                 }.onFailure { error ->
-                    visionStatus = "Camera could not start: ${error.localizedMessage ?: "unknown error"}"
+                    val msg = "Camera could not start: ${error.localizedMessage ?: "unknown error"}"
+                    visionStatus = msg
+                    ai.nexa.personal.vision.NexaCameraSessionCoordinator.markError(msg)
                 }
             }
 
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
+                    .height(370.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black)
             ) {

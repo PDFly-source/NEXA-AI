@@ -54,26 +54,33 @@ object NexaVisionSession {
         backend: String? = null
     ) {
         val counts = objects.groupingBy { it.label }.eachCount()
+        val now = System.currentTimeMillis()
+        val engine = backend ?: _snapshot.value.backend
         _snapshot.value = _snapshot.value.copy(
             objects = objects,
             objectCounts = counts,
-            backend = backend ?: _snapshot.value.backend,
-            updatedAt = System.currentTimeMillis()
+            backend = engine,
+            updatedAt = now
         )
+        NexaCameraSessionCoordinator.markFrameAnalyzed(engine, now)
     }
 
     fun updateOcr(text: String) {
+        val now = System.currentTimeMillis()
         _snapshot.value = _snapshot.value.copy(
             ocrText = text.trim().take(4000),
-            updatedAt = System.currentTimeMillis()
+            updatedAt = now
         )
+        NexaCameraSessionCoordinator.markFrameAnalyzed("ML Kit OCR", now)
     }
 
     fun updateBarcodes(codes: List<String>) {
+        val now = System.currentTimeMillis()
         _snapshot.value = _snapshot.value.copy(
             barcodes = codes.distinct().take(10),
-            updatedAt = System.currentTimeMillis()
+            updatedAt = now
         )
+        NexaCameraSessionCoordinator.markFrameAnalyzed("ML Kit Barcode", now)
     }
 
     fun updateColor(colorLabel: String) {

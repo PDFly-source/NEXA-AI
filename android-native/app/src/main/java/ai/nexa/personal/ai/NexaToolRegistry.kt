@@ -4,6 +4,8 @@ import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmStore
 import ai.nexa.personal.service.NexaAlarmVoiceParser
+import ai.nexa.personal.vision.CameraControlCommand
+import ai.nexa.personal.vision.NexaCameraSessionCoordinator
 import ai.nexa.personal.vision.NexaVisionSession
 import android.content.Context
 import org.json.JSONObject
@@ -30,6 +32,26 @@ data class NexaToolExecutionResult(
 object NexaToolRegistry {
 
     val tools: List<NexaToolDescriptor> = listOf(
+        // Unified CameraX + Live Vision tools (Phase 3)
+        NexaToolDescriptor("camera_get_status", "Get authoritative CameraX session status and hardware capabilities."),
+        NexaToolDescriptor("camera_start", "Start NEXA Live Camera Vision with permission check.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_stop", "Stop CameraX preview/analysis and release frame buffers."),
+        NexaToolDescriptor("camera_switch_front", "Switch active CameraX session to the front lens.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_switch_rear", "Switch active CameraX session to the rear lens.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_toggle_flash", "Toggle rear camera flash/torch if hardware supports it.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_set_flash", "Set rear camera flash/torch explicitly (on/off).", listOf("enabled"), requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_zoom_in", "Zoom in within hardware-supported zoom range.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_zoom_out", "Zoom out within hardware-supported zoom range.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_set_zoom", "Set exact zoom ratio clamped to hardware limits.", listOf("ratio"), requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_focus", "Trigger center autofocus/metering on active CameraX session.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_set_exposure", "Set exposure compensation index within supported hardware range.", listOf("index"), requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_capture_photo", "Capture a real photo frame via CameraX ImageCapture.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_analyze_current_frame", "Analyze the freshest valid camera frame.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_explain_scene", "Explain the current scene using fresh frame detections/OCR or Gemini Vision (when authorized).", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_read_text", "Read visible text via offline ML Kit OCR from the current frame.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_detect_objects", "List objects detected in the active camera frame.", requiresPermission = "CAMERA"),
+        NexaToolDescriptor("camera_get_latest_frame_status", "Inspect latest frame timestamp and freshness status."),
+        // Legacy / shared assistant tool aliases
         NexaToolDescriptor("open_camera", "Open NEXA Live Camera Vision.", requiresPermission = "CAMERA"),
         NexaToolDescriptor("close_camera", "Close active camera session."),
         NexaToolDescriptor("switch_camera", "Switch between front and back camera.", listOf("lens"), requiresPermission = "CAMERA"),
@@ -67,33 +89,115 @@ object NexaToolRegistry {
             return NexaToolExecutionResult(ok = false, tool = toolName, message = error, verified = false)
         }
         return when (toolName) {
-            "open_camera" -> {
-                NexaBus.requestOpenCamera(args["mode"] ?: "auto")
-                NexaToolExecutionResult(true, toolName, "Opening NEXA Live Camera Vision.", verified = true)
+            "camera_get_status" -> {
+                NexaToolExecutionResult(true, toolName, NexaCameraSessionCoordinator.state.value.summary(), verified = true)
             }
-            "close_camera" -> {
+            "camera_start", "open_camera" -> {
+                val mode = args["mode"] ?: "auto"
+                if (!NexaCameraSessionCoordinator.state.value.cameraActive) {
+                    NexaCameraSessionCoordinator.markSessionStarting(mode)
+                    NexaBus.requestOpenCamera(mode)
+                    NexaToolExecutionResult(true, toolName, "Opening NEXA Live Camera Vision ($mode).", verified = true)
+                } else {
+                    NexaToolExecutionResult(true, toolName, "Camera is already active. ${NexaCameraSessionCoordinator.state.value.summary()}", verified = true)
+                }
+            }
+            "camera_stop", "close_camera" -> {
+                NexaCameraSessionCoordinator.dispatch(CameraControlCommand.Stop)
                 NexaBus.requestCameraCommand(NexaBus.CameraVoiceCommand.CLOSE)
-                NexaToolExecutionResult(true, toolName, "Closing the camera.", verified = true)
+                NexaToolExecutionResult(true, toolName, "Closing the camera and releasing resources.", verified = true)
+            }
+            "camera_switch_front" -> {
+                NexaCameraSessionCoordinator.dispatch(CameraControlCommand.SwitchFront)
+                NexaBus.requestCameraCommand(NexaBus.CameraVoiceCommand.SWITCH_FRONT)
+                NexaToolExecutionResult(true, toolName, "Switching to the front camera.", verified = true)
+            }
+            "camera_switch_rear" -> {
+                NexaCameraSessionCoordinator.dispatch(CameraControlCommand.SwitchRear)
+                NexaBus.requestCameraCommand(NexaBus.CameraVoiceCommand.SWITCH_BACK)
+                NexaToolExecutionResult(true, toolName, "Switching to the rear camera.", verified = true)
             }
             "switch_camera" -> {
                 val lens = args["lens"].orEmpty().lowercase()
-                val cmd = if (lens.contains("front") || lens.contains("selfie")) {
-                    NexaBus.CameraVoiceCommand.SWITCH_FRONT
-                } else {
-                    NexaBus.CameraVoiceCommand.SWITCH_BACK
+                val front = lens.contains("front") || lens.contains("selfie")
+                NexaCameraSessionCoordinator.dispatch(if (front) CameraControlCommand.SwitchFront else CameraControlCommand.SwitchRear)
+                NexaBus.requestCameraCommand(if (front) NexaBus.CameraVoiceCommand.SWITCH_FRONT else NexaBus.CameraVoiceCommand.SWITCH_BACK)
+                NexaToolExecutionResult(true, toolName, "Switching camera to ${if (front) "front" else "rear"}.", verified = true)
+            }
+            "camera_toggle_flash" -> {
+                val next = !NexaCameraSessionCoordinator.state.value.flashEnabled
+                val res = NexaCameraSessionCoordinator.validateFlash(next)
+                if (res.ok) NexaBus.requestCameraCommand(if (next) NexaBus.CameraVoiceCommand.TORCH_ON else NexaBus.CameraVoiceCommand.TORCH_OFF)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.ok)
+            }
+            "camera_set_flash" -> {
+                val enabled = args["enabled"].equals("true", true) || args["enabled"].equals("on", true)
+                val res = NexaCameraSessionCoordinator.validateFlash(enabled)
+                if (res.ok) NexaBus.requestCameraCommand(if (enabled) NexaBus.CameraVoiceCommand.TORCH_ON else NexaBus.CameraVoiceCommand.TORCH_OFF)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.ok)
+            }
+            "camera_zoom_in" -> {
+                val cur = NexaCameraSessionCoordinator.state.value.zoomRatio
+                val res = NexaCameraSessionCoordinator.validateAndSetZoom(cur * 1.5f)
+                if (res.ok) NexaBus.requestCameraCommand(NexaBus.CameraVoiceCommand.ZOOM_IN)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.ok)
+            }
+            "camera_zoom_out" -> {
+                val cur = NexaCameraSessionCoordinator.state.value.zoomRatio
+                val res = NexaCameraSessionCoordinator.validateAndSetZoom(cur / 1.5f)
+                if (res.ok) NexaBus.requestCameraCommand(NexaBus.CameraVoiceCommand.ZOOM_OUT)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.ok)
+            }
+            "camera_set_zoom" -> {
+                val ratio = args["ratio"]?.toFloatOrNull()
+                    ?: return NexaToolExecutionResult(false, toolName, "Invalid zoom ratio '${args["ratio"]}'.", verified = false)
+                val res = NexaCameraSessionCoordinator.validateAndSetZoom(ratio)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.ok)
+            }
+            "camera_focus" -> {
+                if (!NexaCameraSessionCoordinator.state.value.cameraActive) {
+                    return NexaToolExecutionResult(false, toolName, "Camera is not active.", verified = false)
                 }
-                NexaBus.requestCameraCommand(cmd)
-                NexaToolExecutionResult(true, toolName, "Switching camera to $lens.", verified = true)
+                NexaCameraSessionCoordinator.updateFocusState("focusing")
+                NexaCameraSessionCoordinator.dispatch(CameraControlCommand.FocusCenter)
+                NexaToolExecutionResult(true, toolName, "Focusing camera on center.", verified = true)
+            }
+            "camera_set_exposure" -> {
+                val index = args["index"]?.toIntOrNull()
+                    ?: return NexaToolExecutionResult(false, toolName, "Invalid exposure index '${args["index"]}'.", verified = false)
+                val res = NexaCameraSessionCoordinator.validateAndSetExposure(index)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.ok)
+            }
+            "camera_capture_photo" -> {
+                if (!NexaCameraSessionCoordinator.state.value.cameraActive) {
+                    return NexaToolExecutionResult(false, toolName, "Camera is not active. Turn on the camera first.", verified = false)
+                }
+                NexaCameraSessionCoordinator.dispatch(CameraControlCommand.CapturePhoto)
+                NexaBus.requestCameraCommand(NexaBus.CameraVoiceCommand.CAPTURE)
+                NexaToolExecutionResult(true, toolName, "Capturing a photo via CameraX ImageCapture.", verified = true)
+            }
+            "camera_get_latest_frame_status" -> {
+                val res = NexaCameraSessionCoordinator.getLatestFrameStatus()
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = true)
+            }
+            "camera_analyze_current_frame", "camera_explain_scene" -> {
+                val fresh = NexaCameraSessionCoordinator.getLatestFrameStatus()
+                if (!fresh.ok) {
+                    return NexaToolExecutionResult(false, toolName, fresh.message, verified = false)
+                }
+                NexaCameraSessionCoordinator.dispatch(CameraControlCommand.ExplainScene)
+                val msg = NexaVisionSession.describeCurrentScene(args["question"] ?: "explain the scene")
+                NexaToolExecutionResult(true, toolName, msg, verified = true)
             }
             "check_camera_vision" -> {
                 val msg = NexaVisionSession.describeCurrentScene(args["question"])
                 NexaToolExecutionResult(true, toolName, msg, verified = true)
             }
-            "detect_objects" -> {
+            "camera_detect_objects", "detect_objects" -> {
                 val msg = NexaVisionSession.describeCurrentScene("count objects")
                 NexaToolExecutionResult(true, toolName, msg, verified = true)
             }
-            "read_screen_text" -> {
+            "camera_read_text", "read_screen_text" -> {
                 val msg = NexaVisionSession.describeCurrentScene("read text")
                 NexaToolExecutionResult(true, toolName, msg, verified = true)
             }

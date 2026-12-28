@@ -71,23 +71,23 @@ object NexaRouter {
         val snap = ai.nexa.personal.vision.NexaVisionSession.snapshot.value
         val hasActiveVisionSession = snap.cameraOpen && snap.updatedAt > 0L
 
-        // Direct voice camera control actions (work in English, Hindi, and Assamese)
+        // Direct voice camera control actions (work in English, Hindi, Hinglish, and Assamese)
         val cmd = when {
-            text.contains("close camera") || text.contains("camera band") || text.contains("কেমেৰা বন্ধ") || text.contains("ক্যামেরা বন্ধ") || text.contains("कैमरा बंद") ->
+            text.contains("close camera") || text.contains("camera off") || text.contains("camera band") || text.contains("কেমেৰা বন্ধ") || text.contains("ক্যামেরা বন্ধ") || text.contains("कैमरा बंद") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE
             text.contains("switch to front") || text.contains("front camera") || text.contains("selfie camera") || text.contains("ফ্ৰণ্ট কেমেৰা") || text.contains("ফ্রন্ট ক্যামেরা") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT
             text.contains("switch to back") || text.contains("back camera") || text.contains("rear camera") || text.contains("বেক কেমেৰা") || text.contains("ব্যাক ক্যামেরা") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK
-            text.contains("take a photo") || text.contains("capture this") || text.contains("take photo") || text.contains("click photo") || text.contains("ফটো তোলা") ->
+            text.contains("take a photo") || text.contains("capture this") || text.contains("capture a photo") || text.contains("take photo") || text.contains("click photo") || text.contains("ফটো তোলা") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE
             text.contains("turn on flash") || text.contains("flash on") || text.contains("ফ্লেছ অন") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON
             text.contains("turn off flash") || text.contains("flash off") || text.contains("ফ্লেছ বন্ধ") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF
-            text.contains("zoom in") ->
+            text.contains("zoom in") || text.contains("zoom olop barha") || text.contains("zoom barha") || text.contains("zoom badhao") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN
-            text.contains("zoom out") ->
+            text.contains("zoom out") || text.contains("zoom kom") || text.contains("zoom kam") ->
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT
             else -> null
         }
@@ -102,6 +102,17 @@ object NexaRouter {
                     ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
                 }
             }
+            val coordCmd = when (cmd) {
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE -> ai.nexa.personal.vision.CameraControlCommand.Stop
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT -> ai.nexa.personal.vision.CameraControlCommand.SwitchFront
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK -> ai.nexa.personal.vision.CameraControlCommand.SwitchRear
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE -> ai.nexa.personal.vision.CameraControlCommand.CapturePhoto
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON -> ai.nexa.personal.vision.CameraControlCommand.SetFlash(true)
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF -> ai.nexa.personal.vision.CameraControlCommand.SetFlash(false)
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN -> ai.nexa.personal.vision.CameraControlCommand.ZoomIn
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT -> ai.nexa.personal.vision.CameraControlCommand.ZoomOut
+            }
+            ai.nexa.personal.vision.NexaCameraSessionCoordinator.dispatch(coordCmd)
             ai.nexa.personal.core.NexaBus.requestCameraCommand(cmd)
             return when (cmd) {
                 ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE -> "Closing the camera."
@@ -117,6 +128,7 @@ object NexaRouter {
 
         val wantsVision = text == "open camera" ||
             text == "camera on" ||
+            text.contains("camera on kora") ||
             text.endsWith("camera on") ||
             text.contains("camera খোলা") ||
             text.contains("কেমেৰা খোলা") ||
@@ -138,6 +150,12 @@ object NexaRouter {
             text.contains("মোৰ সন্মুখত কি আছে") ||
             text.contains("এই বস্তুটো কি") ||
             text.contains("কি লিখা আছে") ||
+            text.contains("eitu ki ase") ||
+            text.contains("ei document khon porhi diya") ||
+            text.contains("camera ki dekhise") ||
+            text.contains("explain the scene") ||
+            text.contains("explain scene") ||
+            text.contains("read the text") ||
             text.contains("what can you see") ||
             text.contains("what do you see") ||
             text.contains("what are you seeing") ||
