@@ -219,7 +219,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || true
       - name: Execute Android 16 x86_64 emulator instrumentation tests
-        if: (github.event_name == 'push' && (github.ref == 'refs/heads/feat/sqlcipher-room3-keystore-20261224' || github.ref == 'refs/heads/fix/v1.1.8-gemini-vision-404' || github.ref == 'refs/heads/feat/v1.1.9-camera-hindi-natural-voice-20261228')) || (github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true)
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/feat/sqlcipher-room3-keystore-20261224' || github.ref == 'refs/heads/fix/v1.1.8-gemini-vision-404' || github.ref == 'refs/heads/feat/v1.1.9-camera-hindi-natural-voice-20261228' || github.ref == 'refs/heads/fix/v1.1.9-single-nexa-camera-voice-20261228')) || (github.event_name == 'workflow_dispatch' && inputs.run_device_tests == true)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
