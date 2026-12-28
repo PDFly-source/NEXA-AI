@@ -70,6 +70,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var bargeAudio: NexaAudio? = null
     private var recognizer: SpeechRecognizer? = null
     private var live: NexaLiveSession? = null
+    private var pendingPrimarySpeech: String? = null
     private var playback: NexaPlayback? = null
     private var audioRoute: NexaAudioRoute? = null
     private var liveAudio: NexaAudio? = null
@@ -124,10 +125,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
             }
             ACTION_SPEAK -> {
                 val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
-                val language = intent.getStringExtra(EXTRA_LANGUAGE).orEmpty().ifBlank { "en-IN" }
                 if (text.isNotBlank()) {
-                    // Camera speech is routed through the one service-owned NEXA voice engine.
-                    speakAnswer(text)
+                    // Vision output must use NEXA's natural Gemini Live call voice.
+                    // Never fall back to the secondary Android TTS voice for camera actions.
+                    speakWithPrimaryVoice(text)
                 }
             }
             else -> {
@@ -348,6 +349,32 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
         NexaBus.setMuted(muted)
         startListening()
+    }
+
+    /**
+     * Camera Explain/Speak is deliberately pinned to the same Gemini Live speech-to-speech
+     * voice used by the primary NEXA call. It must never invoke the local Android TTS fallback.
+     */
+    private fun speakWithPrimaryVoice(text: String) {
+        if (!NexaBus.sessionActive) {
+            callSession?.begin()
+            startedAt = System.currentTimeMillis()
+        }
+        if (live?.isReady == true) {
+            NexaBus.add(NexaMessage("owner", text))
+            persistMemoryTurn("owner", text)
+            live?.sendText(text)
+            setState(NexaState.THINKING_OR_EXECUTING)
+            NexaBus.setStatus("NEXA is speaking with primary voice")
+            return
+        }
+        pendingPrimarySpeech = text
+        if (!startLive()) {
+            pendingPrimarySpeech = null
+            NexaBus.setStatus("Primary NEXA voice unavailable — connect the Live voice to speak")
+        } else {
+            NexaBus.setStatus("Connecting primary NEXA voice…")
+        }
     }
 
     private fun handleTyped(text: String) {
@@ -1107,6 +1134,14 @@ class NexaWakeService : Service(), NexaBubble.Host {
         override fun onReady() {
             main.removeCallbacks(liveWatchdog)
             startLiveMic()
+            pendingPrimarySpeech?.let { text ->
+                pendingPrimarySpeech = null
+                NexaBus.add(NexaMessage("owner", text))
+                persistMemoryTurn("owner", text)
+                live?.sendText(text)
+                setState(NexaState.THINKING_OR_EXECUTING)
+                NexaBus.setStatus("NEXA is speaking with primary voice")
+            }
         }
 
         override fun onAudio(pcm: ByteArray) {
