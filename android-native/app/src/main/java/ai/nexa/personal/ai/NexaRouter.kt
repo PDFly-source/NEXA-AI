@@ -60,6 +60,10 @@ object NexaRouter {
         }
         if (isOpenVerb(text)) {
             val target = NexaTools.cleanAppName(text)
+            if (target.contains("camera") && !text.contains("system camera") && !text.contains("default camera") && !text.contains("phone camera")) {
+                ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+                return "Opening NEXA Live Camera Vision."
+            }
             if (target.isNotEmpty() && target.split(" ").size <= 3) {
                 return run(ctx, NexaTools.OPEN_APP, JSONObject().put("app_name", target))
             }
@@ -129,6 +133,8 @@ object NexaRouter {
         val wantsVision = text == "open camera" ||
             text == "camera on" ||
             text.contains("camera on kora") ||
+            text.contains("camera open kora") ||
+            text.contains("start live vision") ||
             text.endsWith("camera on") ||
             text.contains("camera খোলা") ||
             text.contains("কেমেৰা খোলা") ||
@@ -147,6 +153,10 @@ object NexaRouter {
             text.contains("স্কেন") ||
             text.contains("स्कैन") ||
             text.contains("কি দেখিছা") ||
+            text.contains("ki dekhisa") ||
+            text.contains("ki dekhise") ||
+            text.contains("mur agote ki ase") ||
+            text.contains("ei room khon describe kora") ||
             text.contains("মোৰ সন্মুখত কি আছে") ||
             text.contains("এই বস্তুটো কি") ||
             text.contains("কি লিখা আছে") ||
@@ -212,7 +222,7 @@ object NexaRouter {
             (snap.cameraOpen && (
                 text.contains("see") || text.contains("seeing") || text.contains("look") ||
                     text.contains("hand") || text.contains("color") || text.contains("colour") ||
-                    text.contains("ki ase") || text.contains("left") || text.contains("right") ||
+                    text.contains("ki ase") || text.contains("dekh") || text.contains("left") || text.contains("right") ||
                     text.contains("center") || text.contains("কি") || text.contains("দেখি") ||
                     text.contains("হাত") || text.contains("ৰং") || text.contains("क्या") ||
                     text.contains("हाथ") || text.contains("रंग") || text.contains("दिख")
@@ -230,12 +240,33 @@ object NexaRouter {
 
         val mode = when {
             text.contains("receipt") || text.contains("document") || text.contains("paper") || text.contains("text") || text.contains("read") ||
-                text.contains("কাগজ") || text.contains("পড়ো") || text.contains("পঢ়া") || text.contains("পঢ়ি") || text.contains("पढ़ो") || text.contains("লিখা") -> "ocr"
+                text.contains("কাগজ") || text.contains("পড়ো") || text.contains("পঢ়া") || text.contains("পঢ়ি") || text.contains("porhi") || text.contains("पढ़ो") || text.contains("লিখা") -> "ocr"
             text.contains("qr") || text.contains("barcode") || text.contains("scan") || text.contains("স্কেন") || text.contains("स्कैन") -> "qr"
             text.contains("object") || text.contains("count") || text.contains("বস্তু") || text.contains("গিনো") || text.contains("गिनो") || text.contains("পহচান") -> "yolo"
             else -> "auto"
         }
         ai.nexa.personal.core.NexaBus.requestOpenCamera(mode)
+
+        // Pure camera-open request: don't call Gemini yet — let CameraX start first.
+        val isOpenOnly = text == "open camera" || text == "camera on" || text == "camera on kora" ||
+            text == "camera open kora" || text == "camera open karo" || text == "camera kholo" ||
+            text == "camera khulo" || text == "start live vision" || text == "open vision"
+        if (isOpenOnly) {
+            return "Opening NEXA Live Camera Vision."
+        }
+
+        // Visual question: send REAL fresh JPEG frame bytes to Gemini Vision when authorized & keyed.
+        val freshJpeg = MultimodalSessionManager.getFreshFrameOrNull()
+        if (freshJpeg != null && freshJpeg.isNotEmpty()) {
+            val prompt = "Answer the user's question concisely from this live camera image in the same language as the question (Assamese, Hindi, Hinglish, or English). Describe visible objects, scene, text, and colors honestly: $text"
+            return when (val vlm = GeminiVisionClient.analyzeFrame(jpegBytes = freshJpeg, question = prompt)) {
+                is GeminiVisionResult.Success -> vlm.text
+                is GeminiVisionResult.FallbackOffline -> {
+                    val local = ai.nexa.personal.vision.NexaVisionSession.describeCurrentScene(text)
+                    "$local (${vlm.reason})"
+                }
+            }
+        }
         return ai.nexa.personal.vision.NexaVisionSession.describeCurrentScene(text)
     }
 

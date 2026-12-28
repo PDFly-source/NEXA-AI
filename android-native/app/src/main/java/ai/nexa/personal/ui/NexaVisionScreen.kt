@@ -249,10 +249,33 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
     }
 
     fun explainSceneNow(speakOut: Boolean = false) {
-        val desc = NexaVisionSession.describeCurrentScene("explain the scene")
-        statusText = desc
-        if (speakOut) {
-            runCatching { tts.speak(desc, TextToSpeech.QUEUE_FLUSH, null, "nexa-explain-scene") }
+        val freshJpeg = MultimodalSessionManager.getFreshFrameOrNull()
+        if (freshJpeg != null && freshJpeg.isNotEmpty()) {
+            statusText = "NEXA vision analyzing…"
+            scope.launch(Dispatchers.IO) {
+                val reply = when (
+                    val res = ai.nexa.personal.ai.GeminiVisionClient.analyzeFrame(
+                        jpegBytes = freshJpeg,
+                        question = "Describe concisely what is visible in this live camera frame: objects, scene, text, and colors."
+                    )
+                ) {
+                    is ai.nexa.personal.ai.GeminiVisionResult.Success -> res.text
+                    is ai.nexa.personal.ai.GeminiVisionResult.FallbackOffline ->
+                        "${NexaVisionSession.describeCurrentScene("explain the scene")} (${res.reason})"
+                }
+                withContext(Dispatchers.Main) {
+                    statusText = reply
+                    if (speakOut) {
+                        runCatching { tts.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "nexa-explain-scene") }
+                    }
+                }
+            }
+        } else {
+            val desc = NexaVisionSession.describeCurrentScene("explain the scene")
+            statusText = desc
+            if (speakOut) {
+                runCatching { tts.speak(desc, TextToSpeech.QUEUE_FLUSH, null, "nexa-explain-scene") }
+            }
         }
     }
 
@@ -482,6 +505,34 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                     return@setAnalyzer
                 }
                 val rot = imageProxy.imageInfo.rotationDegrees
+                // Push a lightweight rotated JPEG snapshot into MultimodalSessionManager so voice
+                // questions ("Ki dekhisa?", "Eitu ki ase?", "What can you see?") send REAL image bytes to Gemini Vision.
+                runCatching {
+                    val rawBmp = imageProxy.toBitmap()
+                    val oriented = if (rot != 0) {
+                        val m = Matrix().apply { postRotate(rot.toFloat()) }
+                        Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true).also {
+                            if (it !== rawBmp && !rawBmp.isRecycled) rawBmp.recycle()
+                        }
+                    } else rawBmp
+                    val maxDim = 768
+                    val scaledForVlm = if (oriented.width > maxDim || oriented.height > maxDim) {
+                        val scale = maxDim.toFloat() / maxOf(oriented.width, oriented.height).toFloat()
+                        val nw = (oriented.width * scale).toInt().coerceAtLeast(1)
+                        val nh = (oriented.height * scale).toInt().coerceAtLeast(1)
+                        Bitmap.createScaledBitmap(oriented, nw, nh, true).also {
+                            if (it !== oriented && !oriented.isRecycled) oriented.recycle()
+                        }
+                    } else oriented
+                    val out = java.io.ByteArrayOutputStream()
+                    scaledForVlm.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                    if (!scaledForVlm.isRecycled) scaledForVlm.recycle()
+                    val bytes = out.toByteArray()
+                    if (bytes.isNotEmpty() && bytes.size <= ai.nexa.personal.ai.GeminiVisionClient.MAX_JPEG_BYTES) {
+                        MultimodalSessionManager.onFrameUpdated(bytes)
+                        NexaCameraSessionCoordinator.markFrameAnalyzed(yoloDetector?.backendName ?: "CameraX Live")
+                    }
+                }
                 when (visionMode) {
                     "ocr" -> {
                         val input = InputImage.fromMediaImage(mediaImg, rot)

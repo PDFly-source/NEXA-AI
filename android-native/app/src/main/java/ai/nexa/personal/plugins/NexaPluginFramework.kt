@@ -768,9 +768,8 @@ object NexaPluginRunner {
                 NexaPluginResult(ok, message = if (ok) "Opened YouTube search for '$q'." else "No browser/YouTube app available.")
             }
             "camera" -> {
-                val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val ok = runCatching { context.startActivity(intent); true }.getOrDefault(false)
-                NexaPluginResult(ok, message = if (ok) "Opened camera." else "No camera app available.")
+                ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+                NexaPluginResult(true, message = "Opened NEXA Live Camera Vision.")
             }
             "sms" -> {
                 val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).apply {

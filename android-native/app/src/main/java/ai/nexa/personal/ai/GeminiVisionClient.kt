@@ -71,29 +71,7 @@ object GeminiVisionClient {
         val startMs = System.currentTimeMillis()
         return runCatching {
             val safeQuestion = question.trim().ifBlank { "Describe concisely what is visible in this camera frame." }
-            val body = JSONObject().apply {
-                put(
-                    "contents",
-                    JSONArray().put(
-                        JSONObject().apply {
-                            put("role", "user")
-                            put(
-                                "parts",
-                                JSONArray()
-                                    .put(JSONObject().put("text", safeQuestion))
-                                    .put(
-                                        JSONObject().put(
-                                            "inlineData",
-                                            JSONObject()
-                                                .put("mimeType", "image/jpeg")
-                                                .put("data", Base64.encodeToString(jpegBytes, Base64.NO_WRAP))
-                                        )
-                                    )
-                            )
-                        }
-                    )
-                )
-            }
+            val body = buildRequestPayloadJson(jpegBytes, safeQuestion)
             val request = Request.Builder()
                 .url(url)
                 .addHeader("x-goog-api-key", apiKey)
@@ -106,15 +84,7 @@ object GeminiVisionClient {
                     MultimodalSessionManager.onGeminiStatusChanged(false)
                     return GeminiVisionResult.FallbackOffline("Gemini Vision HTTP ${response.code}; using offline detection.")
                 }
-                val parsed = JSONObject(raw)
-                    .optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    .orEmpty()
-                    .trim()
+                val parsed = parseResponseText(raw)
                 if (parsed.isBlank()) {
                     return GeminiVisionResult.FallbackOffline("Gemini Vision returned an empty response.")
                 }
@@ -130,4 +100,48 @@ object GeminiVisionClient {
             GeminiVisionResult.FallbackOffline("Gemini Vision unavailable (${err.javaClass.simpleName}); using offline detection.")
         }
     }
+
+    internal fun encodeBase64(bytes: ByteArray): String = try {
+        java.util.Base64.getEncoder().encodeToString(bytes)
+    } catch (_: Throwable) {
+        Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    internal fun buildRequestPayloadJson(jpegBytes: ByteArray, question: String): JSONObject =
+        JSONObject().apply {
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().apply {
+                        put("role", "user")
+                        put(
+                            "parts",
+                            JSONArray()
+                                .put(JSONObject().put("text", question))
+                                .put(
+                                    JSONObject().put(
+                                        "inlineData",
+                                        JSONObject()
+                                            .put("mimeType", "image/jpeg")
+                                            .put("data", encodeBase64(jpegBytes))
+                                    )
+                                )
+                        )
+                    }
+                )
+            )
+        }
+
+    internal fun parseResponseText(rawJson: String): String =
+        runCatching {
+            JSONObject(rawJson)
+                .optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text")
+                .orEmpty()
+                .trim()
+        }.getOrDefault("")
 }
