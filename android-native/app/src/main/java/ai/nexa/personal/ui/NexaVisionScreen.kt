@@ -113,7 +113,8 @@ internal fun NexaVisionModal(initialMode: String = "auto", onClose: () -> Unit) 
     }
 }
 
-@OptIn(ExperimentalGetImage::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalGetImage::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit) {
     val context = LocalContext.current
@@ -443,7 +444,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         }
 
         // CAMERA Section (responsive FlowRow — zero horizontal clipping)
-        Text("CAMERA", color = NexaDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("CAMERA", color = NexaText.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(3.dp))
         FlowRow(
             Modifier.fillMaxWidth(),
@@ -540,7 +541,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         Spacer(Modifier.height(6.dp))
 
         // VISION Section
-        Text("VISION", color = NexaDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("VISION", color = NexaText.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(3.dp))
         FlowRow(
             Modifier.fillMaxWidth(),
@@ -563,7 +564,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
         if (cameraEnabled && granted) {
             Text(
                 "ADVANCED · ${coordState.lifecycleState.label} · ${"%.1f".format(coordState.zoomRatio)}x · Exp ${coordState.exposureIndex}",
-                color = NexaDim,
+                color = NexaText.copy(alpha = 0.65f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
