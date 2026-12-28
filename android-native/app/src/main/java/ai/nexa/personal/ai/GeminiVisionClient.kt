@@ -116,7 +116,18 @@ object GeminiVisionClient {
     internal fun formatHttpError(code: Int, rawBody: String, model: String): String {
         val providerMessage = runCatching {
             JSONObject(rawBody).optJSONObject("error")?.optString("message").orEmpty()
-        }.getOrDefault("")
+        }.getOrDefault("").ifBlank {
+            // android.jar JSON stubs can return empty values in local JVM unit tests.
+            Regex(""""message"\s*:\s*"((?:\\.|[^"\\])*)"""")
+                .find(rawBody)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.replace("\\"", """)
+                ?.replace("\\n", "\n")
+                ?.replace("\\r", "\r")
+                ?.replace("\\t", "\t")
+                .orEmpty()
+        }
         val safeMessage = providerMessage.replace(Regex("(?i)(key|token|authorization)\\s*[:=]\\s*[^,; ]+"), "[REDACTED]").take(240)
         val category = when (code) {
             400 -> "invalid request"
