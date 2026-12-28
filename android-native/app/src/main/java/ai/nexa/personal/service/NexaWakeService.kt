@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
@@ -25,17 +26,24 @@ import ai.nexa.personal.ai.NexaAiClient
 import ai.nexa.personal.ai.NexaLiveSession
 import ai.nexa.personal.ai.NexaRouter
 import ai.nexa.personal.ai.NexaTools
+import ai.nexa.personal.ai.NexaCommunicationGate
 import ai.nexa.personal.audio.NexaAudio
 import ai.nexa.personal.audio.NexaAudioRoute
 import ai.nexa.personal.audio.NexaPlayback
 import ai.nexa.personal.audio.NexaTts
 import ai.nexa.personal.audio.NexaVad
-import ai.nexa.personal.audio.NexaWakeWord
+import ai.nexa.personal.audio.NexaVoiceModelStore
+import ai.nexa.personal.audio.NexaWhisperOfflineSession
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaMessage
 import ai.nexa.personal.core.NexaPerms
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaState
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * The single owner of the microphone and of the session state machine.
@@ -43,7 +51,7 @@ import ai.nexa.personal.core.NexaState
  * PASSIVE_WAKE -> WAKE_DETECTED -> HANDOFF_150MS -> ACTIVE_LISTENING ->
  * THINKING_OR_EXECUTING -> SPEAKING_WITH_BARGE_IN -> FOLLOWUP_4S -> TEARDOWN_TO_WAKE
  *
- * Exactly one stage holds the mic at a time: the Vosk wake listener while passive, the
+ * Exactly one stage holds the mic at a time: a verified wake/KWS listener while passive, the
  * recogniser while listening, and a fresh AEC-protected capture while NEXA speaks so the owner
  * can talk over it. Nothing here needs the app to be open.
  */
@@ -52,8 +60,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private val main = Handler(Looper.getMainLooper())
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
-    private var wakeEngine: NexaWakeWord? = null
     private var wakeAudio: NexaAudio? = null
+    private var kwsController: NexaKwsController? = null
+    private var kwsEngine: ai.nexa.personal.audio.NexaSherpaKwsEngine? = null
+    private var whisperSession: NexaWhisperOfflineSession? = null
+    private var whisperAudio: NexaAudio? = null
+    private var whisperGeneration = 0L
+    private var whisperTranscriptRouted = false
     private var bargeAudio: NexaAudio? = null
     private var recognizer: SpeechRecognizer? = null
     private var live: NexaLiveSession? = null
@@ -65,8 +78,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     private var state: NexaState = NexaState.PASSIVE_WAKE
     private var muted = false
+    private var paused = false
     private var passiveRunning = false
-    private var bargeFrames = 0
+    private val bargeGate = NexaBargeInGate()
+    private val liveBargeGate = NexaBargeInGate()
     private var speechStartedAt = 0L
     private var startedAt = 0L
 
@@ -76,13 +91,20 @@ class NexaWakeService : Service(), NexaBubble.Host {
         super.onCreate()
         NexaPrefs.init(this)
         callSession = NexaCallSession(this)
+        paused = BubblePauseState.initial(NexaPrefs.bubblePaused)
         tts = NexaTts(this).also { it.prepare() }
         running = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        // A sticky foreground service must re-enter foreground promptly even when paused.
         ensureForeground()
+        if (!BubblePauseState.allowsMicrophoneAction(paused) && action != ACTION_TOGGLE_PAUSE && action != ACTION_STOP) {
+            NexaBus.setStatus("Paused — microphone off")
+            refreshNotification()
+            return START_STICKY
+        }
         when (action) {
             ACTION_STOP -> {
                 teardown("stop")
@@ -94,20 +116,24 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 return START_STICKY
             }
             ACTION_TOGGLE_MUTE -> toggleMute()
+            ACTION_TOGGLE_PAUSE -> togglePause()
             ACTION_TALK -> beginSession(fromWake = false)
             ACTION_TEXT -> {
                 val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
                 if (text.isNotBlank()) handleTyped(text)
             }
             else -> {
-                if (NexaPrefs.heyNexa) startPassive() else NexaBus.setStatus("Tap the mic to start")
+                if (paused) {
+                    NexaBus.setStatus("Paused — microphone off")
+                    if (NexaPrefs.bubbleOnHey && NexaPerms.overlay(this)) NexaBubble.show(this, this)
+                } else if (NexaPrefs.heyNexa) startPassive() else NexaBus.setStatus("Tap the mic to start")
             }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
-        teardown("destroy")
+        teardown("destroy", preservePause = true)
         tts?.shutdown()
         tts = null
         running = false
@@ -164,45 +190,110 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     // ------------------------------------------------------------------ passive wake
 
+    /**
+     * Passive wake runs offline Sherpa-ONNX Zipformer KWS when a verified model is installed,
+     * and fails closed otherwise. Never starts a legacy Vosk listener here.
+     */
     private fun startPassive() {
-        if (passiveRunning) return
-        if (!NexaPerms.mic(this)) {
-            NexaBus.setStatus("Microphone permission needed")
-            return
-        }
-        val engine = NexaWakeWord(this)
-        if (!engine.load()) {
+        stopPassive()
+        if (!NexaPrefs.heyNexa) {
             NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Wake model missing")
+            NexaBus.setStatus("Hey NEXA is off")
+            refreshNotification()
             return
         }
-        val audio = NexaAudio(
-            onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level * 0.2f) },
-            onPcm = { buffer, read ->
-                if (state == NexaState.PASSIVE_WAKE && engine.accept(buffer, read)) {
-                    main.post { onWakeDetected() }
+        if (!NexaPerms.mic(this)) {
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Microphone permission needed for Hey NEXA")
+            refreshNotification()
+            return
+        }
+        val modelDir = ai.nexa.personal.audio.NexaKwsModelStore(this).verifiedModelDir()
+        if (modelDir == null) {
+            passiveRunning = false
+            NexaBus.setWakeRunning(false)
+            NexaBus.setStatus("Hey NEXA wake-word engine is not installed; tap the mic to talk")
+            refreshNotification()
+            return
+        }
+        if (passiveRunning || kwsController?.isActive() == true) return
+        NexaBus.setStatus("Starting Hey NEXA offline wake…")
+        refreshNotification()
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+            try {
+                val engine = ai.nexa.personal.audio.NexaSherpaKwsEngine(
+                    modelDir = modelDir,
+                    sensitivity = NexaPrefs.wakeSensitivity
+                )
+                val controller = NexaKwsController(
+                    factory = NexaKwsEngineFactory { engine },
+                    onWake = { main.post { onWakeDetected() } },
+                    onFailure = { err ->
+                        main.post {
+                            stopPassive()
+                            NexaBus.setStatus("Hey NEXA paused: ${err.message ?: "KWS error"}")
+                            refreshNotification()
+                        }
+                    }
+                )
+                if (!controller.start()) {
+                    controller.close()
+                    main.post {
+                        passiveRunning = false
+                        NexaBus.setWakeRunning(false)
+                        NexaBus.setStatus("Hey NEXA could not initialize wake model")
+                        refreshNotification()
+                    }
+                    return@execute
+                }
+                val audio = NexaAudio(
+                    onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level) },
+                    onPcm = { frame, read -> engine.acceptPcmFrame(frame, read) },
+                    source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    frameSamples = 1600
+                )
+                if (!audio.start()) {
+                    controller.close()
+                    main.post {
+                        passiveRunning = false
+                        NexaBus.setWakeRunning(false)
+                        NexaBus.setStatus("Microphone unavailable for Hey NEXA")
+                        refreshNotification()
+                    }
+                    return@execute
+                }
+                main.post {
+                    if (!NexaPrefs.heyNexa || paused) {
+                        audio.stop()
+                        controller.close()
+                        return@post
+                    }
+                    kwsEngine = engine
+                    kwsController = controller
+                    wakeAudio = audio
+                    passiveRunning = true
+                    NexaBus.setWakeRunning(true)
+                    NexaBus.setStatus("Hey NEXA is listening offline")
+                    refreshNotification()
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Hey NEXA startup failure", t)
+                main.post {
+                    passiveRunning = false
+                    NexaBus.setWakeRunning(false)
+                    NexaBus.setStatus("Hey NEXA unavailable: ${t.localizedMessage ?: t.javaClass.simpleName}")
+                    refreshNotification()
                 }
             }
-        )
-        if (!audio.start()) {
-            engine.close()
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Microphone busy")
-            return
         }
-        wakeEngine = engine
-        wakeAudio = audio
-        passiveRunning = true
-        NexaBus.setWakeRunning(true)
-        NexaBus.setStatus("Listening for \"Hey NEXA\"")
-        refreshNotification()
     }
 
     private fun stopPassive() {
         wakeAudio?.stop()
         wakeAudio = null
-        wakeEngine?.close()
-        wakeEngine = null
+        try { kwsController?.close() } catch (_: Exception) {}
+        kwsController = null
+        kwsEngine = null
         passiveRunning = false
         NexaBus.setWakeRunning(false)
     }
@@ -235,6 +326,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             return
         }
         stopPassive()
+        requestVoiceFocus()
         startedAt = System.currentTimeMillis()
         callSession?.begin()
         if (NexaPrefs.bubbleOnHey) {
@@ -259,6 +351,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             /* The live socket answers straight from the typed text, so this branch is the only
                place that appends the owner turn on that path. */
             NexaBus.add(NexaMessage("owner", text))
+            persistMemoryTurn("owner", text)
             live?.sendText(text)
             setState(NexaState.THINKING_OR_EXECUTING)
             NexaBus.setStatus("Working on it")
@@ -271,6 +364,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     /** Live speech-to-speech first; the recogniser is the silent fallback. */
     private fun startListening() {
+        // A pending confirmation must use the explicit recogniser path; never let the
+        // general Live model reinterpret "yes/no" as a new unrelated tool request.
+        if (NexaCommunicationGate.peek() != null) {
+            startRecogniser()
+            return
+        }
         if (startLive()) return
         startRecogniser()
     }
@@ -284,7 +383,131 @@ class NexaWakeService : Service(), NexaBubble.Host {
             return
         }
         stopRecognizer()
+        if (startWhisperListening()) return
+        if (NexaPrefs.offlineSpeechOnly) {
+            teardown("offline speech model unavailable")
+            NexaBus.setStatus("Offline speech model is not installed. Download a verified voice pack or turn off Offline-only mode.")
+            return
+        }
+        startSystemRecogniser()
+    }
+
+    /**
+     * Use the verified, app-private Whisper GGML file before Android's speech service.
+     * NexaAudio remains the only microphone owner; its 16 kHz mono PCM16 frames are
+     * copied/segmented by NexaWhisperOfflineSession and never captured a second time.
+     */
+    @SuppressLint("MissingPermission")
+    private fun startWhisperListening(): Boolean {
+        val generation = ++whisperGeneration
+        whisperTranscriptRouted = false
+        // Never trust a filename-only model: the store rechecks the persisted pinned
+        // manifest, exact byte count, and SHA-256 before native inference is allowed.
+        val modelFile = try {
+            NexaVoiceModelStore(this).verifiedInstalledModel()
+        } catch (error: Exception) {
+            Log.w(TAG, "offline model verification failed", error)
+            null
+        } ?: return false
+        if (!modelFile.canRead()) return false
+
         setState(NexaState.ACTIVE_LISTENING)
+        NexaBus.setStatus("Loading offline Whisper model")
+        Thread({
+            val session = NexaWhisperOfflineSession(
+                modelFile = modelFile,
+                language = "auto",
+                onTranscript = { transcript ->
+                    main.post {
+                        if (generation == whisperGeneration && !whisperTranscriptRouted &&
+                            state == NexaState.ACTIVE_LISTENING && transcript.isNotBlank()
+                        ) {
+                            whisperTranscriptRouted = true
+                            stopWhisperListening()
+                            handleCommand(transcript.trim(), speak = true, typed = false)
+                        }
+                    }
+                },
+                onError = { error ->
+                    main.post {
+                        if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
+                            Log.w(TAG, "offline Whisper inference failed", error)
+                            stopWhisperListening()
+                            if (NexaPrefs.offlineSpeechOnly) {
+                                teardown("offline speech inference failed")
+                                NexaBus.setStatus("Offline speech failed. Check the verified model pack and try again.")
+                            } else {
+                                NexaBus.setStatus("Offline speech failed; switching to system speech")
+                                startSystemRecogniser()
+                            }
+                        }
+                    }
+                }
+            )
+            try {
+                session.start()
+                main.post {
+                    if (generation != whisperGeneration || state != NexaState.ACTIVE_LISTENING || muted) {
+                        session.close()
+                        return@post
+                    }
+                    val mic = NexaAudio(
+                        onRms = { level ->
+                            if (state == NexaState.ACTIVE_LISTENING) {
+                                NexaBus.setAmplitude(level)
+                                NexaBubble.update(state, level, muted)
+                            }
+                        },
+                        onPcm = { frame, read -> session.acceptPcmFrame(frame, read) },
+                        source = android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                        frameSamples = LIVE_FRAME_SAMPLES
+                    )
+                    if (!mic.start()) {
+                        session.close()
+                        if (NexaPrefs.offlineSpeechOnly) {
+                            teardown("offline microphone unavailable")
+                            NexaBus.setStatus("Offline microphone unavailable. Check microphone permission and retry.")
+                        } else {
+                            NexaBus.setStatus("Offline microphone unavailable; trying system speech")
+                            startSystemRecogniser()
+                        }
+                    } else {
+                        whisperSession = session
+                        whisperAudio = mic
+                        NexaBus.setStatus("Listening offline (Whisper)")
+                        main.removeCallbacks(listenWatchdog)
+                        main.postDelayed(listenWatchdog, LISTEN_TIMEOUT_MS)
+                    }
+                }
+            } catch (error: Throwable) {
+                session.close()
+                main.post {
+                    if (generation == whisperGeneration && state == NexaState.ACTIVE_LISTENING) {
+                        Log.w(TAG, "offline Whisper model could not load", error)
+                        if (NexaPrefs.offlineSpeechOnly) {
+                            teardown("offline model load failed")
+                            NexaBus.setStatus("Offline model could not load. Check the verified voice pack and retry.")
+                        } else {
+                            NexaBus.setStatus("Offline model unavailable; trying system speech")
+                            startSystemRecogniser()
+                        }
+                    }
+                }
+            }
+        }, "nexa-whisper-start").start()
+        return true
+    }
+
+    private fun stopWhisperListening() {
+        whisperGeneration++
+        whisperAudio?.stop()
+        whisperAudio = null
+        whisperSession?.close()
+        whisperSession = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startSystemRecogniser() {
         val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             try { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) } catch (_: Exception) { false }
         NexaBus.setStatus(if (onDeviceAvailable) "Listening on-device" else "Listening (system speech service)")
@@ -302,9 +525,20 @@ class NexaWakeService : Service(), NexaBubble.Host {
         }
         recognizer = engine
         engine.setRecognitionListener(listener)
+        val activeLang = if (NexaPrefs.language in NexaPrefs.enabledLanguages) {
+            NexaPrefs.language
+        } else {
+            NexaPrefs.enabledLanguages.firstOrNull() ?: "en-IN"
+        }
+        val silenceMs = NexaPrefs.silenceTimeoutMs
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, NexaPrefs.language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, activeLang)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, activeLang)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, silenceMs)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, silenceMs)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1500L)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             // Do not force the Android fallback recogniser into offline mode: some devices
             // expose an on-device engine but have no downloaded language pack. Live API remains
@@ -325,6 +559,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     private fun stopRecognizer() {
         main.removeCallbacks(listenWatchdog)
+        stopWhisperListening()
         val engine = recognizer ?: return
         recognizer = null
         try {
@@ -365,7 +600,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             stopRecognizer()
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                    NexaBus.setStatus("Nothing heard")
+                    NexaBus.setStatus("Didn't catch that — tap mic or try again")
                     teardown("no speech")
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
@@ -382,14 +617,25 @@ class NexaWakeService : Service(), NexaBubble.Host {
         override fun onPartialResults(partialResults: android.os.Bundle?) {
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull().orEmpty()
-            if (text.isNotBlank()) NexaBus.setStatus(text)
+            if (text.isNotBlank() && ai.nexa.personal.audio.NexaSpeechFilter.evaluate(text, null, NexaPrefs.enabledLanguages).accepted) {
+                NexaBus.setStatus(text)
+            }
         }
 
         override fun onResults(results: android.os.Bundle?) {
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()?.trim().orEmpty()
-            if (text.isBlank()) {
-                if (state == NexaState.FOLLOWUP_4S) closeSession() else teardown("empty result")
+            val scores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+            val confidence = scores?.firstOrNull()
+            val decision = ai.nexa.personal.audio.NexaSpeechFilter.evaluate(text, confidence, NexaPrefs.enabledLanguages)
+            if (!decision.accepted) {
+                if (state == NexaState.FOLLOWUP_4S) {
+                    closeSession()
+                } else {
+                    NexaBus.setStatus("Didn't catch that clearly — please repeat.")
+                    stopRecognizer()
+                    startSystemRecogniser()
+                }
                 return
             }
             handleCommand(text, speak = true, typed = false)
@@ -399,9 +645,39 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun handleCommand(text: String, speak: Boolean, typed: Boolean) {
+        // A pending consequential action owns the next transcript. Never route that
+        // transcript to the general assistant/model, even if it is ambiguous.
+        val pendingConfirmation = NexaCommunicationGate.peek()
+        if (pendingConfirmation != null) {
+            main.removeCallbacks(listenWatchdog)
+            stopRecognizer()
+            NexaBus.add(NexaMessage("owner", text))
+            persistMemoryTurn("owner", text)
+            setState(NexaState.THINKING_OR_EXECUTING)
+            NexaBus.setExecuting(true)
+            Thread({
+                val (decision, action) = NexaCommunicationGate.decide(text)
+                val result = when (decision) {
+                    NexaCommunicationGate.Decision.CONFIRMED -> {
+                        if (action == null) "Confirmation expired. No action taken."
+                        else NexaTools.executeConfirmedCommunication(this, action)
+                    }
+                    NexaCommunicationGate.Decision.CANCELLED -> "Okay, cancelled. No message sent and no call placed."
+                    NexaCommunicationGate.Decision.EXPIRED -> "Confirmation expired. No action taken. Ask me again if you still want it."
+                    NexaCommunicationGate.Decision.REJECTED -> "I did not hear a clear yes or no. No action taken. Please ask again."
+                    NexaCommunicationGate.Decision.NO_PENDING -> "There is no pending action. Nothing was done."
+                }
+                main.post {
+                    NexaBus.setExecuting(false)
+                    finishTurn(result, speak, typed)
+                }
+            }, "nexa-confirmation").start()
+            return
+        }
         main.removeCallbacks(listenWatchdog)
         stopRecognizer()
         NexaBus.add(NexaMessage("owner", text))
+        persistMemoryTurn("owner", text)
         setState(NexaState.THINKING_OR_EXECUTING)
         NexaBus.setExecuting(true)
         NexaBus.setStatus("Working on it")
@@ -459,8 +735,21 @@ class NexaWakeService : Service(), NexaBubble.Host {
         else "Abhi jawab nahi mila: $why"
     }
 
+    /** Persist conversation turns to encrypted Room without blocking the audio/UI thread. */
+    private fun persistMemoryTurn(role: String, body: String) {
+        if (body.isBlank()) return
+        memoryPersistenceScope.launch {
+            try {
+                RoomBackedNexaMemory(applicationContext).addTurn(role, body)
+            } catch (error: Exception) {
+                Log.w(TAG, "Encrypted Room memory write failed; live conversation remains available", error)
+            }
+        }
+    }
+
     private fun finishTurn(answer: String, speak: Boolean, typed: Boolean) {
         NexaBus.add(NexaMessage("nexa", answer))
+        persistMemoryTurn("nexa", answer)
         NexaBus.setStatus(answer)
         if (!speak) {
             if (typed) teardown("typed") else scheduleFollowup()
@@ -490,25 +779,37 @@ class NexaWakeService : Service(), NexaBubble.Host {
     /** Barge-in: the owner talking over NEXA stops the answer and starts a new turn. */
     private fun startBargeMonitor() {
         stopBargeMonitor()
-        bargeFrames = 0
-        val audio = NexaAudio(onRms = { level ->
-            if (System.currentTimeMillis() - speechStartedAt < BARGE_GRACE_MS) return@NexaAudio
-            if (level >= BARGE_RMS) {
-                bargeFrames++
-                if (bargeFrames >= BARGE_FRAMES) {
-                    bargeFrames = 0
+        bargeGate.reset()
+        // Use the communication capture path while TTS is playing. VOICE_RECOGNITION
+        // does not consistently enable the device AEC path on Android/OEM builds, so
+        // the phone speaker can be mistaken for the owner's voice and repeatedly cut
+        // NEXA off. Keep this capture short-frame and AEC/NS-enabled.
+        ensureAudioRoute()
+        val audio = NexaAudio(
+            onRms = { level ->
+                if (state != NexaState.SPEAKING_WITH_BARGE_IN) {
+                    bargeGate.reset()
+                    return@NexaAudio
+                }
+                val elapsed = System.currentTimeMillis() - speechStartedAt
+                if (bargeGate.accept(level, elapsed)) {
                     main.post {
                         if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
+                            stopBargeMonitor()
                             tts?.stop()
                             startListening()
                         }
                     }
                 }
-            } else {
-                bargeFrames = 0
-            }
-        })
-        if (audio.start()) bargeAudio = audio
+            },
+            source = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            frameSamples = LIVE_FRAME_SAMPLES
+        )
+        if (audio.start()) {
+            bargeAudio = audio
+        } else {
+            NexaBus.setStatus("Voice playback active; hands-free interruption unavailable on this audio route")
+        }
     }
 
     private fun stopBargeMonitor() {
@@ -520,7 +821,46 @@ class NexaWakeService : Service(), NexaBubble.Host {
         setState(NexaState.FOLLOWUP_4S)
         NexaBus.setStatus("Listening")
         startListening()
-        main.postDelayed(followupTimeout, FOLLOWUP_MS)
+        main.postDelayed(followupTimeout, NexaPrefs.silenceTimeoutMs)
+    }
+
+    private var voiceFocusRequest: android.media.AudioFocusRequest? = null
+
+    private fun requestVoiceFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAcceptsDelayedFocusGain(false)
+                    .build()
+                voiceFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonVoiceFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                voiceFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                voiceFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private val followupTimeout = Runnable {
@@ -533,7 +873,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
         teardown("closed")
     }
 
-    private fun teardown(why: String) {
+    private fun teardown(why: String, preservePause: Boolean = false) {
+        abandonVoiceFocus()
+        if (!preservePause) {
+            paused = false
+            NexaPrefs.bubblePaused = false
+        }
+        NexaCommunicationGate.clear()
         setState(NexaState.TEARDOWN_TO_WAKE)
         main.removeCallbacksAndMessages(null)
         stopRecognizer()
@@ -551,8 +897,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
         NexaBus.setMuted(false)
         NexaBus.setAmplitude(0f)
         setState(NexaState.PASSIVE_WAKE)
-        NexaBus.setStatus(if (NexaPrefs.heyNexa) "Listening for \"Hey NEXA\"" else "Tap the mic to start")
-        if (NexaPrefs.heyNexa) startPassive() else refreshNotification()
+        if (preservePause && paused) {
+            NexaBus.setStatus("Paused — microphone off")
+            refreshNotification()
+        } else {
+            NexaBus.setStatus(if (NexaPrefs.heyNexa) "Listening for \"Hey NEXA\"" else "Tap the mic to start")
+            if (NexaPrefs.heyNexa) startPassive() else refreshNotification()
+        }
         Log.i(TAG, "session ended: $why")
     }
 
@@ -565,10 +916,46 @@ class NexaWakeService : Service(), NexaBubble.Host {
         NexaBubble.update(next, NexaBus.amplitude.value, muted)
     }
 
+    private fun togglePause() {
+        if (!paused) {
+            paused = BubblePauseState.next(paused)
+            NexaPrefs.bubblePaused = paused
+            main.removeCallbacksAndMessages(null)
+            stopRecognizer()
+            stopBargeMonitor()
+            stopLive()
+            stopPassive()
+            audioRoute?.stop()
+            audioRoute = null
+            try { tts?.stop() } catch (_: Exception) {}
+            callSession?.end()
+            muted = false
+            NexaBus.setMuted(false)
+            NexaBus.setAmplitude(0f)
+            setState(NexaState.TEARDOWN_TO_WAKE)
+            NexaBus.setStatus("Paused — microphone off")
+            refreshNotification()
+        } else {
+            paused = BubblePauseState.next(paused)
+            NexaPrefs.bubblePaused = paused
+            if (NexaPrefs.heyNexa) {
+                setState(NexaState.PASSIVE_WAKE)
+                startPassive()
+            } else {
+                setState(NexaState.ACTIVE_LISTENING)
+                NexaBus.setStatus("Resumed — listening")
+                refreshNotification()
+                beginSession(fromWake = false)
+            }
+        }
+    }
+
     private fun toggleMute() {
+        if (paused) return
         muted = !muted
         NexaBus.setMuted(muted)
         if (muted) {
+            NexaCommunicationGate.clear()
             stopRecognizer()
             stopBargeMonitor()
             stopLiveMic()
@@ -639,6 +1026,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         // initial path after setupComplete; ending an empty stream here can consume the turn.
         liveAudio?.let { stopLiveMic() }
         liveFrames = 0
+        liveBargeGate.reset()
         vad.reset()
         val mic = NexaAudio(
             onRms = { level ->
@@ -646,9 +1034,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
                     // Local barge-in: the server also sends interrupted, but the mic must stop
                     // the speaker the instant the owner talks over NEXA.
-                    if (level >= BARGE_RMS) liveFrames++ else liveFrames = 0
-                    if (liveFrames >= 3) {
-                        liveFrames = 0
+                    val elapsed = System.currentTimeMillis() - speechStartedAt
+                    if (liveBargeGate.accept(level, elapsed)) {
                         main.post {
                             playback?.flushNow()
                             setState(NexaState.ACTIVE_LISTENING)
@@ -724,6 +1111,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
         override fun onInputText(text: String) {
             NexaBus.add(NexaMessage("owner", text))
+            persistMemoryTurn("owner", text)
             cancelLiveFollowup()
         }
 
@@ -744,9 +1132,16 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 }
                 main.post {
                     NexaBus.setExecuting(false)
-                    live?.sendToolResponse(id, name, result)
-                    setState(NexaState.ACTIVE_LISTENING)
-                    NexaBus.setStatus("Listening")
+                    if (name == NexaTools.SEND_WHATSAPP || name == NexaTools.CALL_CONTACT) {
+                        // Switch out of duplex Live mode: the next utterance must be captured
+                        // by the confirmation gate, not interpreted as a fresh model request.
+                        stopLive()
+                        speakAnswer(result)
+                    } else {
+                        live?.sendToolResponse(id, name, result)
+                        setState(NexaState.ACTIVE_LISTENING)
+                        NexaBus.setStatus("Listening")
+                    }
                 }
             }, "nexa-live-tool").start()
         }
@@ -782,6 +1177,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     // ------------------------------------------------------------------ bubble host
 
+    override fun onBubblePause() = togglePause()
+
     override fun onBubbleMute() = toggleMute()
 
     override fun onBubbleStop() {
@@ -801,6 +1198,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     companion object {
+        private val memoryPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private const val TAG = "NexaWakeService"
 
         const val ACTION_START = "ai.nexa.action.START"
@@ -808,6 +1206,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         const val ACTION_TALK = "ai.nexa.action.TALK"
         const val ACTION_TEXT = "ai.nexa.action.TEXT"
         const val ACTION_TOGGLE_MUTE = "ai.nexa.action.TOGGLE_MUTE"
+        const val ACTION_TOGGLE_PAUSE = "ai.nexa.action.TOGGLE_PAUSE"
         const val ACTION_HANGUP = "ai.nexa.action.HANGUP"
         const val EXTRA_TEXT = "extra_text"
 
@@ -818,9 +1217,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
         const val HANDOFF_GAP_MS = 150L
         const val FOLLOWUP_MS = 4000L
         private const val LISTEN_TIMEOUT_MS = 12000L
-        private const val BARGE_GRACE_MS = 400L
-        private const val BARGE_RMS = 0.42f
-        private const val BARGE_FRAMES = 5
+        // Conservative barge-in gate: 20 ms frames, sustained owner speech required.
+        // A short loud speaker echo or transient must not cut off NEXA's own response.
+        private const val BARGE_GRACE_MS = 900L
+        private const val BARGE_RMS = 0.65f
+        private const val BARGE_FRAMES = 12
         private const val LIVE_SETUP_TIMEOUT_MS = 12000L
         /** Keep a call-style duplex session open between short pauses in natural conversation. */
         private const val LIVE_FOLLOWUP_MS = 30000L

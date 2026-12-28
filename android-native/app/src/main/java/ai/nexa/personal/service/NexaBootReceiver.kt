@@ -10,6 +10,10 @@ import ai.nexa.personal.core.NexaPrefs
 class NexaBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         NexaPrefs.init(context)
+        // Restore local smart-rule checks and alarms/reminders after reboot, app update, or timezone change.
+        NexaSmartRuleScheduler.sync(context)
+        NexaReminderScheduler.restore(context)
+        NexaAlarmEngine.restoreAll(context)
         if (!NexaPrefs.heyNexa) return
         try {
             NexaWakeService.start(context)

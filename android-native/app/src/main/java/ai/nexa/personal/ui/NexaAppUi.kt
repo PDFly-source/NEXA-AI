@@ -1,8 +1,10 @@
 package ai.nexa.personal.ui
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -29,13 +31,14 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,23 +59,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaBus
 import ai.nexa.personal.core.NexaPerms
-import ai.nexa.personal.audio.NexaWakeModel
 import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.core.NexaState
 import ai.nexa.personal.service.NexaWakeService
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.sin
-
-internal val NexaPalette = listOf(
-    0xFFA855F7L, 0xFF22D3EEL, 0xFF2563EBL, 0xFFEC4899L, 0xFF10B981L, 0xFFF59E0BL,
-    0xFFEF4444L, 0xFFFB7185L, 0xFF34D399L, 0xFF0EA5E9L, 0xFF6366F1L, 0xFFA3E635L,
-    0xFF14B8A6L, 0xFF06B6D4L, 0xFF8B5CF6L, 0xFFD946EEL, 0xFFF97316L, 0xFFEAB308L,
-    0xFF84CC16L, 0xFF22C55EL, 0xFF0D9488L, 0xFF3B82F6L, 0xFF4F46E5L, 0xFFBE123CL,
-    0xFFFB923CL, 0xFF2DD4BFL, 0xFFC084FCL, 0xFFF0ABFCL, 0xFF93C5FDL, 0xFFFDA4AEL
-)
 
 @Composable
 fun NexaApp() {
@@ -80,25 +76,249 @@ fun NexaApp() {
     val state by NexaBus.state.collectAsState()
     val amplitude by NexaBus.amplitude.collectAsState()
     val status by NexaBus.status.collectAsState()
+    val recognizedSpeech by NexaBus.recognizedSpeech.collectAsState()
     val messages by NexaBus.messages.collectAsState()
+
+    LaunchedEffect(recognizedSpeech, NexaPrefs.showWhatNexaHeard) {
+        val shown = recognizedSpeech
+        if (shown.isNotBlank() && NexaPrefs.showWhatNexaHeard) {
+            delay(4_000L)
+            if (NexaBus.recognizedSpeech.value == shown) NexaBus.clearRecognizedSpeech()
+        }
+    }
     val muted by NexaBus.muted.collectAsState()
     val wakeRunning by NexaBus.wakeRunning.collectAsState()
     val orbReaction by NexaBus.orbReaction.collectAsState()
 
-    var accentValue by remember { mutableLongStateOf(NexaPrefs.orbColor) }
+    var activeThemeId by remember { mutableStateOf(NexaPrefs.themeId) }
+    val activeTheme = remember(activeThemeId) { NexaColorThemes.byId(activeThemeId) }
+    val accent by animateColorAsState(
+        targetValue = activeTheme.primaryColor,
+        animationSpec = tween(350),
+        label = "nexaPrimaryAccent"
+    )
+    val secondaryAccent by animateColorAsState(
+        targetValue = activeTheme.secondaryColor,
+        animationSpec = tween(350),
+        label = "nexaSecondaryAccent"
+    )
+    val lowEndDevice = remember(context) { isLowEndBlurDevice(context) }
+
+    var onboardingInitialStep by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(
+            if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 4
+        )
+    }
+    var showOnboarding by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(ai.nexa.personal.auth.NexaAuthManager.shouldShowAuthGate(context))
+    }
+    LaunchedEffect(Unit) {
+        if (ai.nexa.personal.auth.NexaAuthManager.ensureInitialized(context) &&
+            !ai.nexa.personal.auth.NexaAuthManager.validateSession(context)
+        ) {
+            onboardingInitialStep = if (NexaPrefs.shouldShowOnboarding()) NexaPrefs.onboardingStep else 4
+            showOnboarding = true
+        } else {
+            val signedUser = ai.nexa.personal.auth.NexaAuthManager.currentUser(context)
+            if (signedUser != null && !signedUser.isAnonymous) {
+                ai.nexa.personal.auth.NexaCloudAccountSync.refreshUiStateFromPrefs()
+                if (NexaPrefs.cloudLastRestoredUid != signedUser.uid) {
+                    val res = ai.nexa.personal.auth.NexaCloudAccountSync.restoreFromCloud(context, forceOnSignIn = false)
+                    if (res is ai.nexa.personal.auth.SyncResult.Error) {
+                        ai.nexa.personal.auth.NexaAccountBackupWorker.enqueueRestore(context)
+                    }
+                }
+                if (NexaPrefs.cloudPendingChanges > 0) {
+                    ai.nexa.personal.auth.NexaAccountBackupWorker.enqueueSync(context)
+                }
+            }
+        }
+    }
     var showSettings by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showPermissions by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
+    var showProfileSettings by remember { mutableStateOf(false) }
+    var showSavedMemoryDetail by remember { mutableStateOf(false) }
+    var showReminderDetail by remember { mutableStateOf(false) }
+    var showPluginCenter by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
+    var showCallModal by remember { mutableStateOf(false) }
+    var showVisionModal by remember { mutableStateOf(false) }
+    var visionInitialMode by remember { mutableStateOf("auto") }
     var typed by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
     var reactionNote by remember { mutableStateOf("") }
+    val appScope = rememberCoroutineScope()
+    val centralAuthState by ai.nexa.personal.auth.NexaAuthManager.authState.collectAsState()
+    var wasSignedIn by remember { mutableStateOf(centralAuthState.isSignedIn) }
+
+    fun navigateToSignInAfterSignOut() {
+        showSettings = false
+        showType = false
+        showProfile = false
+        showSelfTest = false
+        showPermissions = false
+        showReport = false
+        showProfileSettings = false
+        showSavedMemoryDetail = false
+        showReminderDetail = false
+        showPluginCenter = false
+        showAutomations = false
+        showHeyModal = false
+        showCallModal = false
+        showVisionModal = false
+        showReactionTray = false
+        onboardingInitialStep = OnboardingFlowLogic.STEP_AUTH
+        showOnboarding = true
+    }
+
+    LaunchedEffect(centralAuthState.isSignedIn) {
+        if (wasSignedIn && !centralAuthState.isSignedIn &&
+            ai.nexa.personal.auth.NexaAuthManager.isFirebaseConfigured(context)
+        ) {
+            navigateToSignInAfterSignOut()
+        }
+        wasSignedIn = centralAuthState.isSignedIn
+    }
+
+    val cameraOpenRequest by NexaBus.cameraOpenRequest.collectAsState()
+    LaunchedEffect(cameraOpenRequest) {
+        val mode = cameraOpenRequest
+        if (mode != null) {
+            visionInitialMode = mode
+            showVisionModal = true
+            NexaBus.consumeCameraOpenRequest()
+        }
+    }
+
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val meta = runCatching {
+                var name = uri.lastPathSegment ?: "document"
+                var size = -1L
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        name = c.getString(0) ?: name
+                        if (!c.isNull(1)) size = c.getLong(1)
+                    }
+                }
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                val preview = if (mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) || name.endsWith(".json", true)) {
+                    context.contentResolver.openInputStream(uri)?.use { inp ->
+                        val buf = ByteArray(240)
+                        val n = inp.read(buf)
+                        if (n > 0) String(buf, 0, n, Charsets.UTF_8).replace("\n", " ").trim() else ""
+                    }.orEmpty()
+                } else ""
+                buildString {
+                    append("$name ($mime")
+                    if (size >= 0) append(", ${size}B")
+                    append(")")
+                    if (preview.isNotBlank()) append(" — $preview")
+                }
+            }.getOrDefault(uri.toString())
+            NexaPrefs.lastPickedDocumentSummary = meta
+            ai.nexa.personal.plugins.NexaPluginStateStore.recordResult(
+                "file_photo",
+                ai.nexa.personal.plugins.NexaPluginStatus.ACTIVE,
+                "Selected: $meta"
+            )
+            NexaBus.setStatus("Selected document: ${meta.take(90)}")
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "image" }
+            ai.nexa.personal.plugins.NexaPluginStateStore.recordResult(
+                "gallery",
+                ai.nexa.personal.plugins.NexaPluginStatus.ACTIVE,
+                "Selected photo ($mime): ${uri.lastPathSegment ?: uri}"
+            )
+            NexaBus.setStatus("Selected photo from Photo Picker.")
+        }
+    }
+
+    val pickerRequest by NexaBus.pickerRequest.collectAsState()
+    LaunchedEffect(pickerRequest) {
+        when (pickerRequest) {
+            "document" -> {
+                documentPickerLauncher.launch(arrayOf("*/*"))
+                NexaBus.consumePickerRequest()
+            }
+            "photo" -> {
+                photoPickerLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+                NexaBus.consumePickerRequest()
+            }
+        }
+    }
+
+    val deepLinkRequest by NexaBus.deepLinkRequest.collectAsState()
+    LaunchedEffect(deepLinkRequest) {
+        val link = deepLinkRequest?.lowercase()
+        if (link != null) {
+            when {
+                link.contains("ota") || link.contains("settings") || link.contains("notification") -> {
+                    showProfileSettings = true
+                }
+                link.contains("reminder") -> {
+                    showReminderDetail = true
+                }
+                link.contains("plugin") -> {
+                    showPluginCenter = true
+                }
+                link.contains("automation") -> {
+                    showAutomations = true
+                }
+                link.contains("vision") || link.contains("camera") -> {
+                    visionInitialMode = "auto"
+                    showVisionModal = true
+                }
+            }
+            NexaBus.consumeDeepLinkRequest()
+        }
+    }
+
+    // Keep Android system Back consistent with the visible in-app navigation.
+    val hasOverlay = !showOnboarding && (showSettings || showType || showProfile || showSelfTest ||
+        showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
+        showReminderDetail || showPluginCenter || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray)
+    BackHandler(enabled = hasOverlay) {
+        when {
+            showVisionModal -> showVisionModal = false
+            showPluginCenter -> { showPluginCenter = false; showSettings = false }
+            showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
+            showReminderDetail -> { showReminderDetail = false; showProfileSettings = true }
+            showProfileSettings -> { showProfileSettings = false; showProfile = true }
+            showSelfTest -> { showSelfTest = false; showProfile = true }
+            showPermissions -> { showPermissions = false; showProfile = true }
+            showReport -> { showReport = false; showProfile = true }
+            showProfile -> showProfile = false
+            showAutomations -> showAutomations = false
+            // Hey NEXA is rendered above Settings, so dismiss it first.
+            showHeyModal -> showHeyModal = false
+            showCallModal -> showCallModal = false
+            showSettings -> showSettings = false
+            showType -> showType = false
+            showReactionTray -> showReactionTray = false
+        }
+    }
     var reactionEmoji by remember { mutableStateOf("❤️") }
 
-    val accent = Color(accentValue.toInt())
     val micGranted = NexaPerms.mic(context)
     val live = state != NexaState.PASSIVE_WAKE
 
@@ -108,12 +328,14 @@ fun NexaApp() {
 
     LaunchedEffect(Unit) {
         while (true) {
+            delay(NexaColorThemes.AUTO_CYCLE_INTERVAL_MS)
             if (NexaPrefs.orbAutoCycle && !showSettings) {
-                val current = NexaPalette.indexOf(accentValue).let { if (it < 0) 0 else it }
-                accentValue = NexaPalette[(current + 1) % NexaPalette.size]
-                NexaPrefs.orbColor = accentValue
+                val next = NexaColorThemes.nextAfter(activeThemeId)
+                activeThemeId = next.id
+                NexaPrefs.themeId = next.id
+                NexaPrefs.orbColor = next.primaryHex
+                NexaPrefs.orbSecondaryColor = next.secondaryHex
             }
-            delay(2200)
         }
     }
 
@@ -144,8 +366,8 @@ fun NexaApp() {
     }
     LaunchedEffect(reactionNote) { if (reactionNote.isNotBlank()) { delay(5200); if (orbReaction.isBlank()) reactionNote = "" } }
 
-    LaunchedEffect(showSettings, showProfile, showSelfTest, showHeyModal, showAutomations) {
-        while (showSettings || showProfile || showSelfTest || showHeyModal || showAutomations) {
+    LaunchedEffect(showSettings, showProfile, showSelfTest, showPermissions, showReport, showHeyModal, showAutomations) {
+        while (showSettings || showProfile || showSelfTest || showPermissions || showReport || showHeyModal || showAutomations) {
             tick++
             delay(900)
         }
@@ -164,8 +386,23 @@ fun NexaApp() {
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(NexaBackground)) {
-        AmbientGlow(accent = accent, state = state)
+    CompositionLocalProvider(LocalNexaAccent provides accent, LocalNexaTheme provides activeTheme) {
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = secondaryAccent, tertiary = secondaryAccent)) {
+    if (showOnboarding) {
+        OnboardingScreen(
+            accent = accent,
+            secondaryAccent = secondaryAccent,
+            initialStep = onboardingInitialStep,
+            onFinished = {
+                NexaPrefs.markOnboardingCompleted()
+                showOnboarding = false
+            }
+        )
+        return@MaterialTheme
+    }
+    Box(modifier = Modifier.fillMaxSize().background(NexaGlassTokens.ScreenBg)) {
+        NexaBackdropGlow(primary = accent, secondary = secondaryAccent, lowEndDevice = lowEndDevice)
+        AmbientGlow(accent = accent, secondaryAccent = secondaryAccent, state = state)
 
         Column(
             modifier = Modifier
@@ -187,11 +424,12 @@ fun NexaApp() {
                 contentAlignment = Alignment.Center
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    OrbHalo(accent = accent, amplitude = amplitude, state = state)
+                    OrbHalo(accent = accent, secondaryAccent = secondaryAccent, amplitude = amplitude, state = state)
                     NexaOrb(
                         state = state,
                         amplitude = amplitude,
                         accent = accent,
+                        secondaryAccent = secondaryAccent,
                         muted = muted,
                         modifier = Modifier.size(258.dp),
                         onTap = { showReactionTray = !showReactionTray }
@@ -207,18 +445,14 @@ fun NexaApp() {
                                     color = NexaText,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clip(RoundedCornerShape(18.dp))
-                                        .background(Color(0xDD171323))
-                                        .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                                    modifier = Modifier.nexaGlassRow(accent, selected = true)
                                         .padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
                                 Spacer(Modifier.height(8.dp))
                             }
                             if (showReactionTray) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                        .background(Color(0xDD171323))
-                                        .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(18.dp))
+                                    modifier = Modifier.fillMaxWidth().nexaGlassRow(accent, selected = false)
                                         .padding(7.dp),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
                                 ) {
@@ -250,11 +484,23 @@ fun NexaApp() {
                 }
             }
 
+            if (NexaPrefs.showWhatNexaHeard && recognizedSpeech.isNotBlank()) {
+                Text(
+                    "Heard: $recognizedSpeech",
+                    color = NexaText,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .nexaGlassRow(accent, selected = false, radius = 14.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             StatusRow(status = status, accent = accent, state = state)
 
             Spacer(Modifier.height(12.dp))
 
-            WaveformPill(amplitude = amplitude, state = state, accent = accent)
+            WaveformPill(amplitude = amplitude, state = state, accent = accent, secondaryAccent = secondaryAccent)
 
             Spacer(Modifier.height(20.dp))
 
@@ -262,6 +508,7 @@ fun NexaApp() {
                 live = live,
                 muted = muted,
                 accent = accent,
+                secondaryAccent = secondaryAccent,
                 onMic = {
                     if (!micGranted) {
                         askPermissions()
@@ -272,7 +519,10 @@ fun NexaApp() {
                 },
                 onMute = { NexaWakeService.toggleMute(context) },
                 onHangUp = { NexaWakeService.hangUp(context) },
-                onCamera = { NexaWakeService.sendText(context, "open camera") }
+                onCamera = {
+                    visionInitialMode = "auto"
+                    showVisionModal = true
+                }
             )
 
             Spacer(Modifier.height(14.dp))
@@ -285,38 +535,33 @@ fun NexaApp() {
                     text = when {
                         !micGranted -> "Microphone permission needed"
                         wakeRunning -> "Hey NEXA is on"
-                        NexaPrefs.heyNexa && !NexaWakeModel.ready(context) -> "Tap the mic to start"
+                        NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Wake-word pack not installed"
                         NexaPrefs.heyNexa -> "Starting wake listener"
                         else -> "Hey NEXA is off"
                     },
-                    color = if (wakeRunning) NexaGreen else NexaMuted,
+                    color = if (wakeRunning) accent else NexaMuted,
                     fontSize = 12.sp
                 )
             }
-            if (NexaPrefs.heyNexa && !NexaWakeModel.ready(context)) {
-                Spacer(Modifier.height(10.dp))
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 34.dp)) {
-                    WakeModelDownload(context)
-                }
+            if (NexaPrefs.heyNexa && !wakeRunning) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (NexaPrefs.wakeModelReady) "Starting offline Hey NEXA listener…"
+                    else "Passive wake is unavailable until the verified KWS pack is installed. Tap the mic to start an active session.",
+                    color = NexaMuted,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                )
             }
             Spacer(Modifier.height(10.dp))
         }
 
         if (showType) {
-            TypeModePanel(
-                messages = messages,
-                typed = typed,
-                onTyped = { typed = it },
-                hasKey = NexaPrefs.geminiKey.isNotBlank(),
+            NexaChatGlassScreen(
+                onClose = { showType = false },
                 onOpenProfile = { showType = false; showProfile = true },
-                onSend = {
-                    val text = typed.trim()
-                    if (text.isNotEmpty()) {
-                        NexaWakeService.sendText(context, text)
-                        typed = ""
-                    }
-                },
-                onClose = { showType = false }
+                onOpenAutomations = { showType = false; showAutomations = true }
             )
         }
 
@@ -327,20 +572,29 @@ fun NexaApp() {
         if (showSettings) {
             SettingsPopover(
                 accent = accent,
-                accentValue = accentValue,
+                themeId = activeThemeId,
                 wakeRunning = wakeRunning,
-                onAccent = {
-                    accentValue = it
-                    NexaPrefs.orbColor = it
+                onSelectTheme = { selected ->
+                    activeThemeId = selected.id
+                    NexaPrefs.themeId = selected.id
+                    NexaPrefs.orbColor = selected.primaryHex
+                    NexaPrefs.orbSecondaryColor = selected.secondaryHex
                 },
                 onClose = { showSettings = false },
+                onOpenProfile = { showSettings = false; showProfile = true },
                 onHeyModal = { showHeyModal = true },
-                tick = tick
+                onCallModal = { showSettings = false; showCallModal = true },
+                tick = tick,
+                onOpenPlugins = { showSettings = false; showPluginCenter = true }
             )
         }
 
         if (showHeyModal) {
             HeyNexaModal(onClose = { showHeyModal = false }, tick = tick)
+        }
+
+        if (showCallModal) {
+            CallAssistantModal(onClose = { showCallModal = false }, tick = tick, onRefresh = { tick++ })
         }
 
         if (showProfile) {
@@ -349,23 +603,124 @@ fun NexaApp() {
                 onSelfTest = {
                     showProfile = false
                     showSelfTest = true
-                }
+                },
+                onPermissions = { showProfile = false; showPermissions = true },
+                onReport = { showProfile = false; showReport = true },
+                onSettings = { showProfile = false; showProfileSettings = true },
+                onSignOut = {
+                    appScope.launch {
+                        val res = ai.nexa.personal.auth.NexaAuthManager.signOutAndClearSession(context)
+                        if (res is ai.nexa.personal.auth.AuthResult.Success) {
+                            navigateToSignInAfterSignOut()
+                        }
+                    }
+                },
+                onOpenPlugins = { showProfile = false; showPluginCenter = true }
             )
         }
 
         if (showSelfTest) {
             SelfTestScreen(
+                onBack = { showSelfTest = false; showProfile = true },
                 onClose = { showSelfTest = false },
                 onRequestMic = { askPermissions() },
                 tick = tick
             )
         }
+
+        if (showPermissions) {
+            PermissionsScreen(
+                onBack = { showPermissions = false; showProfile = true },
+                onClose = { showPermissions = false },
+                tick = tick,
+                onRefresh = { tick++ }
+            )
+        }
+
+        if (showReport) {
+            ReportScreen(onBack = { showReport = false; showProfile = true }, onClose = { showReport = false })
+        }
+        if (showProfileSettings) {
+            ProfileSettingsScreen(
+                onBack = { showProfileSettings = false; showProfile = true },
+                onClose = { showProfileSettings = false },
+                onRunAgain = { showProfileSettings = false; showSelfTest = true; tick++ },
+                onFeedback = { showProfileSettings = false; showReport = true },
+                onSavedMemory = { showProfileSettings = false; showSavedMemoryDetail = true },
+                onReminders = { showProfileSettings = false; showReminderDetail = true },
+                onSignIn = {
+                    showProfileSettings = false
+                    onboardingInitialStep = OnboardingFlowLogic.STEP_AUTH
+                    showOnboarding = true
+                },
+                onSignOutSuccess = {
+                    navigateToSignInAfterSignOut()
+                },
+                onReplayOnboarding = {
+                    showProfileSettings = false
+                    onboardingInitialStep = 0
+                    NexaPrefs.onboardingStep = 0
+                    showOnboarding = true
+                }
+            )
+        }
+        if (showSavedMemoryDetail) {
+            SavedByNexaScreen(
+                onBack = { showSavedMemoryDetail = false; showProfileSettings = true },
+                onClose = { showSavedMemoryDetail = false; showProfileSettings = false; showProfile = false }
+            )
+        }
+        if (showReminderDetail) {
+            RemindersDetailScreen(
+                onBack = { showReminderDetail = false; showProfileSettings = true },
+                onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
+            )
+        }
+        if (showPluginCenter) {
+            NexaPluginCenterScreen(
+                onBack = { showPluginCenter = false },
+                onClose = { showPluginCenter = false }
+            )
+        }
+        if (showVisionModal) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(onClick = { showVisionModal = false }),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.clickable(enabled = false, onClick = {})) {
+                    NexaVisionModal(initialMode = visionInitialMode, onClose = { showVisionModal = false })
+                }
+            }
+        }
+        val syncUi by ai.nexa.personal.auth.NexaCloudAccountSync.uiState.collectAsState()
+        LaunchedEffect(syncUi.restoreRevision) {
+            if (syncUi.restoreRevision > 0) activeThemeId = NexaPrefs.themeId
+        }
+        if (syncUi.isRestoring && !showOnboarding) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .systemBarsPadding()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF0A1628).copy(alpha = 0.92f))
+                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text("Restoring your account securely…", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+    }
     }
 }
 
 /** The obsidian canvas with the accent bloom behind the orb, exactly where the orb sits. */
 @Composable
-private fun AmbientGlow(accent: Color, state: NexaState) {
+private fun AmbientGlow(accent: Color, secondaryAccent: Color, state: NexaState) {
     val transition = rememberInfiniteTransition(label = "ambient")
     val drift by transition.animateFloat(
         initialValue = 0f,
@@ -379,17 +734,12 @@ private fun AmbientGlow(accent: Color, state: NexaState) {
         drawRect(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accent.copy(alpha = 0.30f * boost),
-                    accent.copy(alpha = 0.10f * boost),
+                    accent.copy(alpha = 0.25f * boost),
+                    secondaryAccent.copy(alpha = 0.12f * boost),
                     Color.Transparent
                 ),
                 center = center,
                 radius = size.minDimension * 0.85f
-            )
-        )
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF0A0616).copy(alpha = 0.55f), Color.Transparent, Color(0xFF06060C))
             )
         )
     }
@@ -423,7 +773,7 @@ private fun NexaTopBar(
         NexaGlassButton(
             kind = NexaGlyphKind.DOTS,
             tint = NexaText,
-            badge = if (wakeRunning) NexaGreen else null,
+            badge = if (wakeRunning) accent else null,
             onClick = onSettings
         )
         Spacer(Modifier.width(10.dp))
@@ -431,9 +781,9 @@ private fun NexaTopBar(
     }
 }
 
-/** Inner tick ring plus the outer cyan dotted ring, both driven by real amplitude. */
+/** Inner tick ring plus the outer theme-coloured dotted ring, both driven by real amplitude. */
 @Composable
-private fun OrbHalo(accent: Color, amplitude: Float, state: NexaState) {
+private fun OrbHalo(accent: Color, secondaryAccent: Color, amplitude: Float, state: NexaState) {
     val transition = rememberInfiniteTransition(label = "halo")
     val spin by transition.animateFloat(
         initialValue = 0f,
@@ -455,7 +805,7 @@ private fun OrbHalo(accent: Color, amplitude: Float, state: NexaState) {
 
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.05f), Color.Transparent),
+                colors = listOf(accent.copy(alpha = 0.30f), secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
                 center = c,
                 radius = ring * 1.08f
             ),
@@ -494,7 +844,7 @@ private fun OrbHalo(accent: Color, amplitude: Float, state: NexaState) {
                 val angle = (i.toFloat() / dots) * 2f * Math.PI.toFloat()
                 val alpha = 0.18f + 0.55f * abs(sin((i.toFloat() / dots) * 3f * PI.toFloat()))
                 drawCircle(
-                    color = Color(0xFF67E8F9).copy(alpha = alpha),
+                    color = secondaryAccent.copy(alpha = alpha),
                     radius = size.minDimension * 0.006f,
                     center = Offset(c.x + cos(angle) * r, c.y + sin(angle) * r)
                 )
@@ -507,7 +857,7 @@ private fun OrbHalo(accent: Color, amplitude: Float, state: NexaState) {
 private fun StatusRow(status: String, accent: Color, state: NexaState) {
     val dot = when (state) {
         NexaState.SPEAKING_WITH_BARGE_IN -> accent
-        NexaState.THINKING_OR_EXECUTING -> NexaGreen
+        NexaState.THINKING_OR_EXECUTING -> LocalNexaTheme.current.secondaryColor
         NexaState.PASSIVE_WAKE -> NexaMuted
         else -> accent
     }
@@ -528,7 +878,7 @@ private fun StatusRow(status: String, accent: Color, state: NexaState) {
 }
 
 @Composable
-private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color) {
+private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color, secondaryAccent: Color) {
     val transition = rememberInfiniteTransition(label = "wave")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -541,9 +891,7 @@ private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color) {
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(26.dp))
+            .nexaGlassRow(accent = accent, selected = false, radius = 26.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -555,8 +903,9 @@ private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color) {
                 val wave = abs(sin(phase + i * 0.55f)) * 0.6f + 0.25f
                 val h = (size.height * wave * energy).coerceIn(3f, size.height)
                 val x = gap * i + gap / 2f
+                val barColor = if (i % 2 == 0) accent else secondaryAccent
                 drawLine(
-                    color = accent.copy(alpha = 0.35f + wave * 0.45f),
+                    color = barColor.copy(alpha = 0.38f + wave * 0.48f),
                     start = Offset(x, (size.height - h) / 2f),
                     end = Offset(x, (size.height + h) / 2f),
                     strokeWidth = gap * 0.42f,
@@ -572,6 +921,7 @@ private fun BottomControls(
     live: Boolean,
     muted: Boolean,
     accent: Color,
+    secondaryAccent: Color,
     onMic: () -> Unit,
     onMute: () -> Unit,
     onHangUp: () -> Unit,
@@ -586,6 +936,8 @@ private fun BottomControls(
             CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 52.dp, onMute)
             Spacer(Modifier.width(16.dp))
         }
+        val micFill = if (live) Color(0xFF10B981) else accent
+        val micTint = if (live) Color.White else nexaOnAccentColor(accent)
         Box(
             modifier = Modifier
                 .size(78.dp)
@@ -595,10 +947,10 @@ private fun BottomControls(
                         colors = if (live)
                             listOf(Color(0xFF34D399), Color(0xFF059669))
                         else
-                            listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.55f))
+                            listOf(accent.copy(alpha = 0.96f), secondaryAccent.copy(alpha = 0.72f))
                     )
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                 .clickable { if (live) onHangUp() else onMic() },
             contentAlignment = Alignment.Center
         ) {
@@ -608,7 +960,7 @@ private fun BottomControls(
                     muted -> NexaGlyphKind.MIC_OFF
                     else -> NexaGlyphKind.MIC
                 },
-                tint = Color.White,
+                tint = micTint,
                 size = 30.dp
             )
         }
@@ -625,8 +977,8 @@ private fun CircleAction(kind: NexaGlyphKind, tint: Color, size: androidx.compos
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, NexaGlassTokens.BorderWhite, CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -637,18 +989,13 @@ private fun CircleAction(kind: NexaGlyphKind, tint: Color, size: androidx.compos
 @Composable
 internal fun GlassCard(
     modifier: Modifier = Modifier,
-    accent: Color = Color(0xFFA855F7),
+    accent: Color = LocalNexaAccent.current,
     content: @Composable () -> Unit
 ) {
+    val secondary = LocalNexaTheme.current.secondaryColor
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(26.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xF21A1626), Color(0xF20C0A14))
-                )
-            )
-            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
+            .nexaGlassPanel(accent = accent, secondary = secondary, radius = NexaGlassTokens.PanelRadius)
             .padding(18.dp)
     ) {
         content()

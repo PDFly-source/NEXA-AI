@@ -53,6 +53,10 @@ object NexaBus {
     private val _status = MutableStateFlow("Tap the mic to start")
     val status: StateFlow<String> = _status.asStateFlow()
 
+    // Ephemeral transcript preview for the optional "Show what NEXA heard" setting.
+    private val _recognizedSpeech = MutableStateFlow("")
+    val recognizedSpeech: StateFlow<String> = _recognizedSpeech.asStateFlow()
+
     private val _messages = MutableStateFlow<List<NexaMessage>>(emptyList())
     val messages: StateFlow<List<NexaMessage>> = _messages.asStateFlow()
 
@@ -69,6 +73,25 @@ object NexaBus {
     private val _orbReaction = MutableStateFlow("")
     val orbReaction: StateFlow<String> = _orbReaction.asStateFlow()
 
+    // In-app live CameraX vision open trigger ("yolo" | "ocr" | "qr" | "auto").
+    private val _cameraOpenRequest = MutableStateFlow<String?>(null)
+    val cameraOpenRequest: StateFlow<String?> = _cameraOpenRequest.asStateFlow()
+
+    // Voice-driven live CameraX actions while camera is open.
+    enum class CameraVoiceCommand {
+        SWITCH_FRONT, SWITCH_BACK, CAPTURE, TORCH_ON, TORCH_OFF, ZOOM_IN, ZOOM_OUT, CLOSE
+    }
+    private val _cameraCommand = MutableStateFlow<CameraVoiceCommand?>(null)
+    val cameraCommand: StateFlow<CameraVoiceCommand?> = _cameraCommand.asStateFlow()
+
+    // Notification tap deep-link trigger (e.g. "nexa://ota", "nexa://settings", "nexa://reminders").
+    private val _deepLinkRequest = MutableStateFlow<String?>(null)
+    val deepLinkRequest: StateFlow<String?> = _deepLinkRequest.asStateFlow()
+
+    // In-app native SAF document picker & Photo Picker triggers ("document" | "photo").
+    private val _pickerRequest = MutableStateFlow<String?>(null)
+    val pickerRequest: StateFlow<String?> = _pickerRequest.asStateFlow()
+
     val sessionActive: Boolean
         get() = _state.value != NexaState.PASSIVE_WAKE
 
@@ -83,6 +106,14 @@ object NexaBus {
 
     fun setStatus(text: String) {
         _status.value = text
+    }
+
+    fun setRecognizedSpeech(text: String) {
+        _recognizedSpeech.value = text.take(240)
+    }
+
+    fun clearRecognizedSpeech() {
+        _recognizedSpeech.value = ""
     }
 
     fun setMuted(value: Boolean) {
@@ -103,6 +134,40 @@ object NexaBus {
 
     fun clearOrbReaction() {
         _orbReaction.value = ""
+    }
+
+    fun requestOpenCamera(mode: String = "auto") {
+        _cameraOpenRequest.value = mode
+    }
+
+    fun consumeCameraOpenRequest() {
+        _cameraOpenRequest.value = null
+    }
+
+    fun requestCameraCommand(command: CameraVoiceCommand) {
+        _cameraCommand.value = command
+    }
+
+    fun consumeCameraCommand() {
+        _cameraCommand.value = null
+    }
+
+    fun requestDeepLink(link: String?) {
+        if (!link.isNullOrBlank()) {
+            _deepLinkRequest.value = link.trim().take(200)
+        }
+    }
+
+    fun consumeDeepLinkRequest() {
+        _deepLinkRequest.value = null
+    }
+
+    fun requestPicker(kind: String) {
+        _pickerRequest.value = kind
+    }
+
+    fun consumePickerRequest() {
+        _pickerRequest.value = null
     }
 
     fun add(message: NexaMessage) {

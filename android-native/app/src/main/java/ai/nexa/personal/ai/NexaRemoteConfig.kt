@@ -31,16 +31,17 @@ object NexaRemoteConfig {
             val request = Request.Builder().url(clean).get().build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return "Remote config: HTTP ${response.code}"
-                val json = JSONObject(response.body?.string().orEmpty())
-                val prompt = json.optString("systemPrompt", "")
-                NexaPrefs.remotePrompt = prompt
+                val raw = response.body?.string().orEmpty()
+                val json = JSONObject(raw)
+                // Strict backend-only Admin Prompt policy: never persist raw backend prompts on device.
+                NexaPrefs.remotePrompt = ""
                 val model = json.optString("liveModel", "")
                 if (model.isNotBlank()) NexaPrefs.remoteLiveModel = model
-                if (prompt.isBlank()) "Remote config loaded (no prompt)" else "Remote prompt loaded"
+                "Remote config synced (backend-managed prompts)"
             }
         } catch (e: Exception) {
             Log.w(TAG, "remote config failed", e)
-            "Remote config unreachable; built-in prompt kept"
+            "Remote config unreachable; built-in defaults kept"
         }
     }
 }

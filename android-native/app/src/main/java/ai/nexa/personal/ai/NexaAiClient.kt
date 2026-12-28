@@ -2,7 +2,9 @@ package ai.nexa.personal.ai
 
 import android.content.Context
 import android.util.Log
-import ai.nexa.personal.core.NexaMemory
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import ai.nexa.personal.core.NexaPrefs
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -48,6 +50,65 @@ object NexaAiClient {
 
     fun ready(): Boolean = NexaPrefs.geminiKey.isNotBlank()
 
+    /**
+     * Explicit still-photo question. Images are sent only after the owner taps Capture & Ask,
+     * and only to the configured Gemini key. Local GGUF/Ollama modes never silently fall back
+     * to cloud vision because they may not support image input.
+     */
+    fun askWithImage(ctx: Context, prompt: String, jpegBytes: ByteArray, lang: String): String? {
+        val question = prompt.trim().ifBlank { "Describe this photo and answer what is important." }.take(1200)
+        if (jpegBytes.isEmpty() || jpegBytes.size > 2_500_000) {
+            lastError = "Photo is empty or too large. Retake it with a smaller image."
+            return null
+        }
+        if (NexaPrefs.localModelEnabled || NexaPrefs.ollamaEnabled) {
+            lastError = "The selected local brain does not currently support photo questions. Switch to the configured Gemini vision provider explicitly."
+            return null
+        }
+        val key = NexaPrefs.geminiKey.trim()
+        if (key.isBlank()) {
+            lastError = "Add an AI Studio API key in Profile & Settings to ask questions about photos."
+            return null
+        }
+
+        val memory = try { runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() } } catch (_: Exception) { "" }
+        val system = systemPrompt(lang, memory) +
+            "\nYou can inspect the attached user-provided photo. Describe only visible evidence, state uncertainty, and do not infer identity or sensitive traits."
+        val encoded = android.util.Base64.encodeToString(jpegBytes, android.util.Base64.NO_WRAP)
+        val parts = JSONArray()
+            .put(JSONObject().put("text", question))
+            .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", encoded)))
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", generationConfig(models.first()).put("maxOutputTokens", 600))
+
+        lastError = null
+        for (model in models) {
+            val (code, candidate) = post(key, model, body)
+            if (candidate == null) {
+                if (lastError.isNullOrBlank()) lastError = "Photo question failed (HTTP $code)."
+                continue
+            }
+            val responseParts = candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+            val answer = buildString {
+                for (i in 0 until responseParts.length()) {
+                    val text = responseParts.optJSONObject(i)?.optString("text").orEmpty().trim()
+                    if (text.isNotBlank()) {
+                        if (isNotEmpty()) append(' ')
+                        append(text)
+                    }
+                }
+            }.trim()
+            if (answer.isNotBlank()) {
+                remember(ctx, "[Photo question] $question", answer)
+                return answer
+            }
+            lastError = "The vision model returned an empty answer."
+        }
+        return null
+    }
+
     /** Returns the spoken-sized answer, or null when there is no key or no answer. */
     fun ask(ctx: Context, prompt: String, lang: String, onLocalToken: (String) -> Unit = {}): String? {
         val text = prompt.trim()
@@ -69,13 +130,17 @@ object NexaAiClient {
         // Ollama mode is a separate explicit local-server choice. Never silently send its prompt to
         // Gemini if the owner-managed Ollama server is unavailable.
         if (NexaPrefs.ollamaEnabled) {
-            val memory = try { NexaMemory.get(ctx).contextBlock() } catch (_: Exception) { "" }
+            if (!NexaOllamaClient.isReachable()) {
+                lastError = "Ollama server at ${NexaPrefs.ollamaBaseUrl} is unreachable. Start Ollama, disable Ollama in Settings, or import a GGUF model for offline AI."
+                return null
+            }
+            val memory = try { runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() } } catch (_: Exception) { "" }
             val answer = NexaOllamaClient.chat(systemPrompt(lang, memory), text) { token -> onLocalToken(token) }
             if (!answer.isNullOrBlank()) {
                 remember(ctx, text, answer)
                 return answer.trim()
             }
-            lastError = "Ollama is enabled but unavailable. Check the Ollama host, network, and selected model."
+            lastError = "Ollama did not return a response for model ${NexaPrefs.ollamaModel}."
             return null
         }
 
@@ -83,7 +148,7 @@ object NexaAiClient {
         if (key.isBlank()) return null
 
         val memory = try {
-            NexaMemory.get(ctx).contextBlock()
+            runBlocking(Dispatchers.IO) { RoomBackedNexaMemory(ctx).contextBlock() }
         } catch (e: Exception) {
             ""
         }
@@ -190,9 +255,11 @@ object NexaAiClient {
 
     private fun remember(ctx: Context, prompt: String, answer: String) {
         try {
-            val memory = NexaMemory.get(ctx)
-            memory.addTurn("owner", prompt)
-            memory.addTurn("nexa", answer)
+            val memory = RoomBackedNexaMemory(ctx)
+            runBlocking(Dispatchers.IO) {
+                memory.addTurn("owner", prompt)
+                memory.addTurn("nexa", answer)
+            }
         } catch (_: Exception) {
         }
     }
