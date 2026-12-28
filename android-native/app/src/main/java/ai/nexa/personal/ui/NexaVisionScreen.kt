@@ -166,9 +166,9 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
     val lastAnalysisMs = remember { AtomicLong(0L) }
     val yoloDetector = remember(yoloReady, context) {
         if (yoloReady) {
-            runCatching {
-                EfficientDetMediaPipeDetector(visionStore.objectDetectorFile(), context)
-            }.getOrNull()
+            visionStore.verifiedFile(NexaVisionModelStore.EFFICIENTDET_LITE0_INT8)?.let { file ->
+                runCatching { EfficientDetMediaPipeDetector(file, context) }.getOrNull()
+            }
         } else null
     }
     val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
