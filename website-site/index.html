@@ -457,7 +457,7 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
           <li><div><h3>Tap Download APK</h3><p>Use the highlighted Android card to download the verified APK directly from GitHub Releases.</p></div></li>
           <li><div><h3>Allow unknown apps if prompted</h3><p>Open the downloaded APK and allow your browser or Files app to install apps.</p></div></li>
           <li><div><h3>Verify SHA-256 (optional)</h3><p>Compare the downloaded file checksum with the SHA-256 hash shown on the card.</p></div></li>
-          <li><div><h3>Install &amp; Sign in</h3><p>Install over your existing debug-signed build to keep data, or sign in with Google to restore your synced account automatically.</p></div></li>
+          <li><div><h3>Install &amp; Sign in</h3><p>Install the production APK directly, or if upgrading from an older debug-signed build, sign in with Google first to sync your data, uninstall the debug app, and install this release.</p></div></li>
         </ol>
 
         <aside class="getcard" id="androidDownloadCard">
@@ -469,27 +469,28 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
             </div>
           </div>
           <dl>
-            <div><dt>Version</dt><dd data-version>v1.1.6</dd></div>
-            <div><dt>Version Code</dt><dd id="verCode">10106</dd></div>
-            <div><dt>Release Date</dt><dd id="relDate">2026-12-27</dd></div>
-            <div><dt>APK Size</dt><dd data-size="android">225.3 MiB</dd></div>
+            <div><dt>Version</dt><dd data-version>v1.1.9</dd></div>
+            <div><dt>Version Code</dt><dd id="verCode">10109</dd></div>
+            <div><dt>Release Date</dt><dd id="relDate">2026-12-29</dd></div>
+            <div><dt>APK Size</dt><dd data-size="android">198.8 MiB</dd></div>
             <div><dt>Compatibility</dt><dd>Android 16 (API 36)</dd></div>
             <div><dt>Price</dt><dd>Free · No Ads</dd></div>
           </dl>
           <div class="sha-box" title="SHA-256 checksum">
-            <code id="shaValue">sha256: 1d5e16bf35654f9d3d90cff75f6e1fe318c4e8756cec8fc2df8c922701d9a8aa</code>
+            <code id="shaValue">sha256: 9f0555c89bcf23d55db6aa054629b257bb085cc35ac11cfc30d59760bde9bb86</code>
             <button type="button" class="sha-copy" id="copyShaBtn">Copy</button>
           </div>
-          <a class="btn btn--solid" id="androidApkLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.6/nexa-one-v1.1.6-debug.apk" rel="noopener">
+          <a class="btn btn--solid" id="androidApkLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.9/nexa-one-v1.1.9-release.apk" rel="noopener">
             <svg class="i"><use href="#i-down"/></svg>
-            <span id="androidApkLabel">Download APK · v1.1.6</span>
+            <span id="androidApkLabel">Download APK · v1.1.9</span>
           </a>
           <div class="meta-links">
-            <a id="releaseNotesLink" href="https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.6" target="_blank" rel="noopener">Release notes ↗</a>
+            <a id="androidAabLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.9/nexa-one-v1.1.9-release.aab" rel="noopener">Download AAB (120.4 MiB) ↗</a>
+            <a id="releaseNotesLink" href="https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.9" target="_blank" rel="noopener">Release notes ↗</a>
             <a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">All releases ↗</a>
           </div>
           <p class="download-status" id="download-status" role="status" aria-live="polite">Synced with official GitHub Releases.</p>
-          <p class="signing-note" id="signingNote">Debug-signed using the stable NEXA debug certificate (not a Play Store release keystore build).</p>
+          <p class="signing-note" id="signingNote">Production-signed release build (APK v2/v3 verified · ai.nexa.personal).</p>
         </aside>
       </div>
 
@@ -555,17 +556,20 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
 (function(){
   'use strict';
   const REPO = 'PDFly-source/NEXA-AI';
-  const CACHE_KEY = 'nexa_latest_release_v2';
+  const CACHE_KEY = 'nexa_latest_release_v3';
   const FALLBACK_RELEASE = {
-    version: 'v1.1.6',
-    versionCode: '10106',
-    publishedAt: '2026-12-27',
-    apkName: 'nexa-one-v1.1.6-debug.apk',
-    apkUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.6/nexa-one-v1.1.6-debug.apk',
-    apkSize: '225.3 MiB',
-    sha256: '1d5e16bf35654f9d3d90cff75f6e1fe318c4e8756cec8fc2df8c922701d9a8aa',
-    releaseUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.6',
-    isDebugSigned: true
+    version: 'v1.1.9',
+    versionCode: '10109',
+    publishedAt: '2026-12-29',
+    apkName: 'nexa-one-v1.1.9-release.apk',
+    apkUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.9/nexa-one-v1.1.9-release.apk',
+    apkSize: '198.8 MiB',
+    sha256: '9f0555c89bcf23d55db6aa054629b257bb085cc35ac11cfc30d59760bde9bb86',
+    aabName: 'nexa-one-v1.1.9-release.aab',
+    aabUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.9/nexa-one-v1.1.9-release.aab',
+    aabSize: '120.4 MiB',
+    releaseUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.9',
+    isDebugSigned: false
   };
 
   const $ = (s, r) => (r || document).querySelector(s);
@@ -706,6 +710,16 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
     if(apkLink) apkLink.href = info.apkUrl;
     const apkLabel = $('#androidApkLabel');
     if(apkLabel) apkLabel.textContent = 'Download APK · ' + info.version;
+    const aabLink = $('#androidAabLink');
+    if(aabLink){
+      if(info.aabUrl){
+        aabLink.href = info.aabUrl;
+        aabLink.hidden = false;
+        aabLink.textContent = info.aabSize ? ('Download AAB (' + info.aabSize + ') ↗') : 'Download AAB ↗';
+      }else{
+        aabLink.hidden = true;
+      }
+    }
     const notesLink = $('#releaseNotesLink');
     if(notesLink && info.releaseUrl) notesLink.href = info.releaseUrl;
     const shaEl = $('#shaValue');
@@ -715,7 +729,11 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
     }
     const signNote = $('#signingNote');
     if(signNote){
-      signNote.hidden = !/debug/i.test(info.apkName || info.apkUrl || '');
+      const isDebug = /debug/i.test(info.apkName || info.apkUrl || '');
+      signNote.hidden = false;
+      signNote.textContent = isDebug
+        ? 'Debug-signed using the stable NEXA debug certificate (not a Play Store release keystore build).'
+        : 'Production-signed release build (APK v2/v3 verified · ai.nexa.personal).';
     }
     const status = $('#download-status');
     if(status && statusMsg) status.textContent = statusMsg;
@@ -751,6 +769,7 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
     if(!rel || rel.draft || rel.prerelease) return null;
     const apk = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
     if(!apk || !apk.browser_download_url) return null;
+    const aab = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.aab'));
     const body = String(rel.body || '');
     const codeMatch = body.match(/versionCode\s*`?(\d+)`?/i);
     const shaMatch = body.match(/([0-9a-f]{64})/i);
@@ -762,6 +781,9 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
       apkUrl: apk.browser_download_url,
       apkSize: formatSize(apk.size),
       sha256: shaMatch ? shaMatch[1] : '',
+      aabName: aab ? aab.name : '',
+      aabUrl: aab ? aab.browser_download_url : '',
+      aabSize: aab ? formatSize(aab.size) : '',
       releaseUrl: rel.html_url || ('https://github.com/' + REPO + '/releases/tag/' + rel.tag_name)
     };
   }

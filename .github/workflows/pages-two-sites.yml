@@ -45,7 +45,7 @@ jobs:
           release_url="$(jq -r '.html_url // ""' <<< "$release_json")"
           body_text="$(jq -r '.body // ""' <<< "$release_json")"
           version_code="$(printf '%s' "$body_text" | grep -oE 'versionCode[^0-9]*[0-9]+' | grep -oE '[0-9]+' | head -n 1 || true)"
-          sha_url="$(jq -r '[.assets[] | select(.name | endswith(".sha256"))][0].browser_download_url // empty' <<< "$release_json")"
+          sha_url="$(jq -r '[.assets[] | select(.name | endswith(".apk.sha256"))][0].browser_download_url // [.assets[] | select(.name | endswith(".sha256"))][0].browser_download_url // empty' <<< "$release_json")"
           sha256=""
           if [ -n "$sha_url" ]; then
             sha256="$(curl -fsSL "$sha_url" | grep -oE '[0-9a-f]{64}' | head -n 1 || true)"
@@ -56,8 +56,17 @@ jobs:
           apk_name="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].name // empty' <<< "$release_json")"
           apk_url="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].browser_download_url // empty' <<< "$release_json")"
           apk_bytes="$(jq -r '[.assets[] | select(.name | endswith(".apk"))][0].size // 0' <<< "$release_json")"
+          aab_name="$(jq -r '[.assets[] | select(.name | endswith(".aab"))][0].name // empty' <<< "$release_json")"
+          aab_url="$(jq -r '[.assets[] | select(.name | endswith(".aab"))][0].browser_download_url // empty' <<< "$release_json")"
+          aab_bytes="$(jq -r '[.assets[] | select(.name | endswith(".aab"))][0].size // 0' <<< "$release_json")"
+          aab_sha_url="$(jq -r '[.assets[] | select(.name | endswith(".aab.sha256"))][0].browser_download_url // empty' <<< "$release_json")"
+          aab_sha256=""
+          if [ -n "$aab_sha_url" ]; then
+            aab_sha256="$(curl -fsSL "$aab_sha_url" | grep -oE '[0-9a-f]{64}' | head -n 1 || true)"
+          fi
           test -n "$version" && test -n "$apk_name" && test -n "$apk_url"
           apk_mib="$(awk -v n="$apk_bytes" 'BEGIN {printf "%.1f MiB", n/1048576}')"
+          aab_mib="$(awk -v n="$aab_bytes" 'BEGIN {printf "%.1f MiB", n/1048576}')"
           jq -n \
             --arg version "$version" \
             --arg releaseName "$release_name" \
@@ -69,7 +78,12 @@ jobs:
             --argjson apkSizeBytes "$apk_bytes" \
             --arg apkSize "$apk_mib" \
             --arg sha256 "$sha256" \
-            '{version:$version,releaseName:$releaseName,versionCode:$versionCode,publishedAt:$publishedAt,releaseUrl:$releaseUrl,apkName:$apkName,apkUrl:$apkUrl,apkSizeBytes:$apkSizeBytes,apkSize:$apkSize,sha256:$sha256}' \
+            --arg aabName "$aab_name" \
+            --arg aabUrl "$aab_url" \
+            --argjson aabSizeBytes "$aab_bytes" \
+            --arg aabSize "$aab_mib" \
+            --arg aabSha256 "$aab_sha256" \
+            '{version:$version,releaseName:$releaseName,versionCode:$versionCode,publishedAt:$publishedAt,releaseUrl:$releaseUrl,apkName:$apkName,apkUrl:$apkUrl,apkSizeBytes:$apkSizeBytes,apkSize:$apkSize,sha256:$sha256,aabName:$aabName,aabUrl:$aabUrl,aabSizeBytes:$aabSizeBytes,aabSize:$aabSize,aabSha256:$aabSha256}' \
             > _site/nexa-site/release.json
           touch _site/.nojekyll
           cat > _site/index.html <<'EOF'
