@@ -75,35 +75,47 @@ fun NexaOrb(
     onTap: () -> Unit = {},
     onLongPress: () -> Unit = {}
 ) {
-    val transition = rememberInfiniteTransition(label = "living_orb")
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            tween(
-                durationMillis = when (livingState) {
-                    NexaOrbLivingState.THINKING, NexaOrbLivingState.EXECUTING -> 4200
-                    NexaOrbLivingState.LISTENING, NexaOrbLivingState.SPEAKING -> 6500
-                    else -> 12000
-                },
-                easing = LinearEasing
+    val effectiveSpin: Float
+    val effectivePhase: Float
+    val breathe: Float
+    if (reducedMotion) {
+        effectiveSpin = 0f
+        effectivePhase = 0f
+        breathe = 1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "living_orb")
+        val spin by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                tween(
+                    durationMillis = when (livingState) {
+                        NexaOrbLivingState.THINKING, NexaOrbLivingState.EXECUTING -> 4200
+                        NexaOrbLivingState.LISTENING, NexaOrbLivingState.SPEAKING -> 6500
+                        else -> 12000
+                    },
+                    easing = LinearEasing
+                ),
+                RepeatMode.Restart
             ),
-            RepeatMode.Restart
-        ),
-        label = "orbSpin"
-    )
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(6400, easing = LinearEasing), RepeatMode.Restart),
-        label = "orbPhase"
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 0.985f,
-        targetValue = 1.02f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Reverse),
-        label = "orbBreathe"
-    )
+            label = "orbSpin"
+        )
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(6400, easing = LinearEasing), RepeatMode.Restart),
+            label = "orbPhase"
+        )
+        val animBreathe by transition.animateFloat(
+            initialValue = 0.985f,
+            targetValue = 1.02f,
+            animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Reverse),
+            label = "orbBreathe"
+        )
+        effectiveSpin = spin
+        effectivePhase = phase
+        breathe = animBreathe
+    }
 
     var touchOffset by remember { mutableStateOf<Offset?>(null) }
 
@@ -116,8 +128,6 @@ fun NexaOrb(
         else -> accent
     }
 
-    val effectivePhase = if (reducedMotion) 0f else phase
-    val effectiveSpin = if (reducedMotion) 0f else spin
     val scale = when {
         reducedMotion -> 1f
         livingState == NexaOrbLivingState.LISTENING -> 1f + amplitude * 0.11f

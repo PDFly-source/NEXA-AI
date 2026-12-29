@@ -271,6 +271,14 @@ object NexaAlarmEngine {
                 "Android requires Alarms & Reminders permission. Please allow it in the opened settings, then repeat your command."
             )
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return ScheduleResult.PermissionRequired(
+                "Notifications permission is required so your alarm or reminder can alert you. Please grant Notifications in Permissions."
+            )
+        }
 
         val deduplicated = NexaAlarmStore.listAll().firstOrNull {
             it.id != normalized.id &&
@@ -833,6 +841,7 @@ object NexaAlarmVoiceParser {
             "আঠ" to "8", "আট" to "8", "आठ" to "8",
             "নয়" to "9", "নয়" to "9", "नौ" to "9",
             "এক" to "1", "एक" to "1",
+            "এঘণ্টাৰ" to "1 hour", "এঘণ্টা" to "1 hour", "এঘন্টাৰ" to "1 hour", "এঘন্টা" to "1 hour", "আধা ঘণ্টা" to "30 minute",
             "মিনিটৰ" to "minute", "মিনিট" to "minute", "मिनट" to "minute",
             "ঘণ্টাৰ" to "hour", "ঘণ্টা" to "hour", "ঘন্টা" to "hour", "घंटा" to "hour", "ঘণ্টে" to "hour", "घंटे" to "hour",
             "ছেকেণ্ড" to "second", "সেকেন্ড" to "second", "सेकंड" to "second",
@@ -894,8 +903,10 @@ object NexaAlarmVoiceParser {
     fun handle(context: Context, raw: String): String? {
         val text = normalizeMultilingual(raw)
         val hasTimerWord = text.contains("timer")
+        val hasRepeatAlarm = (text.contains("repeat") || text.contains("every day") || text.contains("daily")) &&
+            parseClockTime(text) != null
         val hasAlarmWord = text.contains("alarm") || text.contains("wake me up") ||
-            text.contains("baje") || text.contains("utha") || text.contains("jaga")
+            text.contains("baje") || text.contains("utha") || text.contains("jaga") || hasRepeatAlarm
         val hasReminderWord = text.contains("remind") || text.contains("yaad") ||
             text.contains("monot") || text.contains("monot rakhiba")
 

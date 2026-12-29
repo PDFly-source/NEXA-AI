@@ -1168,7 +1168,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
             NexaBus.setStatus("Working on it")
             Thread({
                 val result = try {
-                    NexaTools.execute(this@NexaWakeService, name, args)
+                    val sig = "live:$id:$name:${args.toString()}"
+                    if (ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.isDuplicateCommand(sig)) {
+                        "Already executed."
+                    } else {
+                        NexaTools.execute(this@NexaWakeService, name, args)
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "tool failed", e)
                     "That did not work on this phone."

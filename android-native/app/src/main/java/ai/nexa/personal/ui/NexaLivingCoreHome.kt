@@ -217,7 +217,20 @@ fun NexaLivingCoreCenterpiece(
     onSuggestionTap: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val telemetry = remember(state, executing) { NexaHomeTelemetry.readTelemetry(context) }
+    var telemetry by remember { mutableStateOf(NexaHomeTelemetry.readTelemetry(context)) }
+    androidx.compose.runtime.DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                telemetry = NexaHomeTelemetry.readTelemetry(context)
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        runCatching { context.registerReceiver(receiver, filter) }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    LaunchedEffect(state, executing) {
+        telemetry = NexaHomeTelemetry.readTelemetry(context)
+    }
     val reducedMotion = remember(context) { NexaHomeTelemetry.isReducedMotion(context) }
     val livingState = remember(state, executing, telemetry.isOnline) {
         mapNexaStateToLivingState(

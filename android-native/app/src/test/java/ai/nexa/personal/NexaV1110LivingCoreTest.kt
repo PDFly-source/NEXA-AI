@@ -50,6 +50,19 @@ class NexaV1110LivingCoreTest {
         assertTrue(asCancelNorm.contains("7"))
         assertTrue(asCancelNorm.contains("alarm"))
         assertTrue(asCancelNorm.contains("cancel"))
+
+        val asRelHourNorm = NexaAlarmVoiceParser.normalizeMultilingual("এঘণ্টাৰ পিছত ঔষধ খাবলৈ মনত পেলাবা")
+        assertTrue(asRelHourNorm.contains("1 hour"))
+        assertTrue(asRelHourNorm.contains("after"))
+        assertTrue(asRelHourNorm.contains("medicine"))
+
+        val hiRelMinNorm = NexaAlarmVoiceParser.normalizeMultilingual("Ek minute baad mujhe test reminder dena")
+        assertTrue(hiRelMinNorm.contains("1 minute after"))
+
+        val repeatParsed = NexaAlarmVoiceParser.parseClockTimeDetailed("Repeat every day at 6 AM")
+        assertNotNull(repeatParsed)
+        assertEquals(6, repeatParsed!!.hour24)
+        assertFalse(repeatParsed.isAmbiguousAmPm)
     }
 
     @Test

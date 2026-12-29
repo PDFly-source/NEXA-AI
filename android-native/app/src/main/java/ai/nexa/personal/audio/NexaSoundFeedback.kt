@@ -20,9 +20,28 @@ enum class NexaCueType {
 
 /**
  * Subtle, optional audio cues and haptic feedback for NEXA ONE Living Core.
- * Respects independent user settings in NexaPrefs.soundEffectsEnabled and NexaPrefs.hapticsEnabled.
+ * Reuses a single ToneGenerator instance to avoid native AudioTrack handle leaks.
  */
 object NexaSoundFeedback {
+    private val lock = Any()
+    private var sharedToneGen: ToneGenerator? = null
+
+    private fun getOrCreateToneGenerator(): ToneGenerator? = synchronized(lock) {
+        if (sharedToneGen == null) {
+            sharedToneGen = runCatching {
+                ToneGenerator(AudioManager.STREAM_NOTIFICATION, 18)
+            }.getOrNull()
+        }
+        sharedToneGen
+    }
+
+    fun release() {
+        synchronized(lock) {
+            runCatching { sharedToneGen?.release() }
+            sharedToneGen = null
+        }
+    }
+
     fun playCue(context: Context, cue: NexaCueType) {
         if (NexaPrefs.soundEffectsEnabled) {
             runCatching {
@@ -40,8 +59,7 @@ object NexaSoundFeedback {
                     NexaCueType.ERROR -> 140
                     else -> 65
                 }
-                val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 18) // Subtle low volume
-                tg.startTone(tone, durationMs)
+                getOrCreateToneGenerator()?.startTone(tone, durationMs)
             }
         }
         if (NexaPrefs.hapticsEnabled) {
