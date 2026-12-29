@@ -99,11 +99,15 @@ object NexaUniversalAppAgent {
         val lines = screenText.lines().map { it.trim() }.filter { it.isNotBlank() }
         val results = mutableListOf<AppCommerceOption>()
         for (i in lines.indices) {
+            val line = lines[i]
+            if (line.startsWith("₹") || line.startsWith("Rs", ignoreCase = true) || priceRegex.matches(line) || ratingRegex.matches(line)) {
+                continue
+            }
             val window = lines.subList(i, (i + 3).coerceAtMost(lines.size)).joinToString(" ")
             val priceMatch = priceRegex.find(window) ?: continue
             val price = priceMatch.groupValues[1].toDoubleOrNull() ?: continue
             val rating = ratingRegex.find(window)?.groupValues?.get(1)?.toDoubleOrNull() ?: 4.0
-            val title = lines[i].take(60)
+            val title = line.take(60)
             if (results.none { it.title == title && it.priceInr == price }) {
                 results.add(
                     AppCommerceOption(
