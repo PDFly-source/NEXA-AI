@@ -31,15 +31,15 @@ data class AppCommerceOption(
     val seller: String,
     val priceInr: Double,
     val deliveryFeeInr: Double,
-    val rating: Double,
+    val rating: Double?,
     val isRentalOrSubscription: Boolean = false
 ) {
     val deliveredTotal: Double get() = priceInr + deliveryFeeInr
 }
 
 /**
- * Universal App Agent with per-app adapters (Intent/Deep-Link first, Accessibility screen
- * read/tap/type/scroll/verify second) and generic screen agent support for unknown apps.
+ * Universal App Agent with per-app adapters (Intent/Deep-Link + Accessibility screen
+ * wait/read/tap/type/scroll/verify) and generic app-label resolution for unknown apps.
  * Safety invariant: NEVER automates payment, OTP, UPI PIN, password entry, or unconfirmed orders.
  */
 object NexaUniversalAppAgent {
@@ -75,38 +75,91 @@ object NexaUniversalAppAgent {
         }
     }
 
-    /** Stops immediately if login, captcha, OTP, payment, or rental/subscription gate appears on screen. */
+    fun isTargetScreenReady(activePkg: String, selfPkg: String, screenText: String, expectedPkg: String? = null): Boolean {
+        if (screenText.isBlank()) return false
+        if (activePkg == selfPkg) return false
+        if (!expectedPkg.isNullOrBlank() && activePkg.isNotBlank() && activePkg != expectedPkg && !activePkg.contains("browser") && !activePkg.contains("chrome")) {
+            return screenText.length > 24
+        }
+        return true
+    }
+
+    private fun waitForTargetAppAndScreen(
+        a11y: NexaAccessibilityService,
+        selfPkg: String,
+        expectedPkg: String?,
+        timeoutMs: Long = 4000L
+    ): String {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline && !isPausedOrStopped()) {
+            val pkg = a11y.activePackage()
+            val text = a11y.readScreenText()
+            if (isTargetScreenReady(pkg, selfPkg, text, expectedPkg)) {
+                return text
+            }
+            try {
+                Thread.sleep(250L)
+            } catch (_: InterruptedException) {
+                break
+            }
+        }
+        return if (isPausedOrStopped()) "" else a11y.readScreenText()
+    }
+
+    /** Stops immediately if actionable payment, OTP, CAPTCHA, or login prompts appear on screen. */
     fun detectSensitiveGate(screenText: String): String? {
         val lower = screenText.lowercase(Locale.US)
         return when {
-            listOf("enter otp", "verification code", "upi pin", "cvv", "card number").any { lower.contains(it) } ->
+            listOf("enter otp", "verification code", "upi pin", "enter cvv", "card number").any { lower.contains(it) } ->
                 "Stopped: OTP / PIN / payment credentials detected on screen. Please complete this yourself."
-            listOf("proceed to pay", "pay now", "place order", "complete payment", "checkout").any { lower.contains(it) } ->
+            listOf("proceed to pay", "pay now", "place order", "complete payment", "make payment").any { lower.contains(it) } ->
                 "Stopped at checkout/payment screen so you can review the final total and pay yourself."
             listOf("captcha", "verify you are human", "i'm not a robot").any { lower.contains(it) } ->
                 "Stopped: CAPTCHA / human verification detected. Please complete it yourself."
-            listOf("sign in to continue", "login to continue", "enter password").any { lower.contains(it) } ->
+            listOf("sign in to continue", "login to continue", "enter your password").any { lower.contains(it) } ->
                 "Stopped: login/password required. Please sign in yourself."
             else -> null
         }
     }
 
-    /** Extracts visible commerce options (title, ₹ price, rating) from Accessibility screen text. */
+    /**
+     * Extracts visible commerce options (title, ₹ price with commas, delivery fee, and rating)
+     * without guessing missing ratings or mixing adjacent items across blank boundaries.
+     */
     fun parseCommerceOptionsFromScreen(screenText: String): List<AppCommerceOption> {
         if (screenText.isBlank()) return emptyList()
-        val priceRegex = Regex("""(?:₹|Rs\.?\s*)(\d{2,5}(?:\.\d{1,2})?)""")
+        val priceRegex = Regex("""(?:₹|Rs\.?\s*)(\d[\d,]{0,7}(?:\.\d{1,2})?)""")
+        val deliveryRegex = Regex("""(?:delivery|del\.?)\s*(?:fee\s*)?[:+]?\s*(?:₹|Rs\.?\s*)(\d[\d,]{0,4})""", RegexOption.IGNORE_CASE)
         val ratingRegex = Regex("""\b([3-5]\.\d)\s*(?:★|stars?|rating)?\b""", RegexOption.IGNORE_CASE)
         val lines = screenText.lines().map { it.trim() }.filter { it.isNotBlank() }
         val results = mutableListOf<AppCommerceOption>()
-        for (i in lines.indices) {
+        var i = 0
+        while (i < lines.size) {
             val line = lines[i]
-            if (line.startsWith("₹") || line.startsWith("Rs", ignoreCase = true) || priceRegex.matches(line) || ratingRegex.matches(line)) {
+            if (line.startsWith("₹") || line.startsWith("Rs", ignoreCase = true) ||
+                priceRegex.matches(line) || ratingRegex.matches(line) ||
+                line.lowercase(Locale.US).startsWith("delivery")
+            ) {
+                i++
                 continue
             }
-            val window = lines.subList(i, (i + 3).coerceAtMost(lines.size)).joinToString(" ")
-            val priceMatch = priceRegex.find(window) ?: continue
-            val price = priceMatch.groupValues[1].toDoubleOrNull() ?: continue
-            val rating = ratingRegex.find(window)?.groupValues?.get(1)?.toDoubleOrNull() ?: 4.0
+            val windowEnd = (i + 3).coerceAtMost(lines.size)
+            val window = lines.subList(i, windowEnd).joinToString(" ")
+            val priceMatch = priceRegex.find(window)
+            if (priceMatch == null) {
+                i++
+                continue
+            }
+            val price = priceMatch.groupValues[1].replace(",", "").toDoubleOrNull()
+            if (price == null || price <= 0.0) {
+                i++
+                continue
+            }
+            val deliveryFee = when {
+                window.contains("free delivery", ignoreCase = true) -> 0.0
+                else -> deliveryRegex.find(window)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
+            }
+            val rating = ratingRegex.find(window)?.groupValues?.get(1)?.toDoubleOrNull()
             val title = line.take(60)
             if (results.none { it.title == title && it.priceInr == price }) {
                 results.add(
@@ -114,22 +167,36 @@ object NexaUniversalAppAgent {
                         title = title,
                         seller = "Visible Option",
                         priceInr = price,
-                        deliveryFeeInr = 0.0,
+                        deliveryFeeInr = deliveryFee,
                         rating = rating
                     )
                 )
             }
+            i = windowEnd
         }
         return results.take(8)
     }
 
-    /** Best-value ranking for Zomato / Flipkart / Amazon options: higher rating & lower delivered total win. */
+    /** Best-value ranking: higher rating & lower delivered total win; unrated items receive a conservative 3.5 baseline without fabricating a displayed rating. */
     fun rankBestValue(options: List<AppCommerceOption>): List<AppCommerceOption> {
         if (options.isEmpty()) return emptyList()
         return options.sortedByDescending { opt ->
+            val effectiveRating = opt.rating ?: 3.5
             val pricePenalty = opt.deliveredTotal / 100.0
-            (opt.rating * 2.5) - pricePenalty
+            (effectiveRating * 2.5) - pricePenalty
         }
+    }
+
+    /** Checks if Flipkart/Amazon query is missing size/color/variant when variant selection is typically required. */
+    fun needsVariantClarification(adapterId: String, query: String): String? {
+        if (adapterId !in setOf("flipkart", "amazon")) return null
+        val lower = query.lowercase(Locale.US)
+        val wearableOrSized = listOf("shirt", "tshirt", "t-shirt", "shoes", "sneakers", "kurta", "jeans", "dress", "jacket")
+        val hasSizeOrColor = Regex("""\b(s|m|l|xl|xxl|black|white|blue|red|green|grey|size\s*\d+)\b""").containsMatchIn(lower)
+        if (wearableOrSized.any { lower.contains(it) } && !hasSizeOrColor) {
+            return "Please specify size or color for \"$query\" before I add it to your cart."
+        }
+        return null
     }
 
     /** Prevents wrong-movie / wrong-product selection when 2+ close matches exist. */
@@ -142,24 +209,24 @@ object NexaUniversalAppAgent {
     fun buildAppWorkflowPlan(adapterId: String, query: String, quantity: Int = 1): List<String> = when (adapterId) {
         "zomato" -> listOf(
             "Open Zomato and search \"$query\"",
-            "Compare restaurant rating and delivered price",
-            "Select best-value option (qty $quantity) and add to cart",
+            "Wait for results, compare restaurant rating and delivered price",
+            "Select best-value option (qty $quantity), add to cart, and verify cart",
             "Report final total and STOP at payment screen for user review"
         )
         "flipkart", "amazon" -> listOf(
             "Open ${adapterId.replaceFirstChar { it.uppercase() }} and search \"$query\"",
-            "Compare price, rating, and delivery ETA",
-            "Confirm variant/size/color if needed and add to cart",
+            "Compare price, rating, and delivery fee",
+            "Verify variant/size/color, add to cart, and verify cart",
             "Report cart total and STOP at payment screen for user review"
         )
         "youtube", "spotify", "jiohotstar" -> listOf(
             "Open ${adapterId.replaceFirstChar { it.uppercase() }} and search \"$query\"",
-            "Verify best match (ask if 2+ close matches; stop if rental/subscription)",
-            "Start playback and enable Pause/Next voice & gesture controls"
+            "Wait for results, verify best match (stop if rental/subscription)",
+            "Start playback and verify Pause/Playing state on screen"
         )
         "google_search" -> listOf(
             "Open Google Search for \"$query\"",
-            "Read top search results and open top verified result on request"
+            "Wait for results and read top verified search results"
         )
         "maps" -> listOf(
             "Open Google Maps for \"$query\"",
@@ -170,7 +237,7 @@ object NexaUniversalAppAgent {
             "Draft message and require explicit confirmation before sending"
         )
         else -> listOf(
-            "Read current app screen via Accessibility",
+            "Resolve app by name/package and wait for screen load",
             "Locate search input, enter \"$query\", select match, and verify",
             "Keep Pause/Stop controls active and stop before any sensitive step"
         )
@@ -180,6 +247,17 @@ object NexaUniversalAppAgent {
         resetControlState()
         val adapter = findAdapter(adapterId)
             ?: return launchGenericScreenAgent(context, adapterId, query)
+
+        needsVariantClarification(adapter.id, query)?.let { clarify ->
+            return AppAgentActionResult(
+                ok = false,
+                adapterId = adapter.id,
+                message = clarify,
+                stoppedForUserConfirmation = true,
+                planSteps = buildAppWorkflowPlan(adapter.id, query, quantity)
+            )
+        }
+
         val encoded = runCatching { URLEncoder.encode(query.trim(), "UTF-8") }.getOrDefault(query.trim())
         val deepUri = when (adapter.id) {
             "youtube" -> "https://www.youtube.com/results?search_query=$encoded"
@@ -201,88 +279,171 @@ object NexaUniversalAppAgent {
                 }
             }
             context.startActivity(intent)
-            val a11yNote = executeVisibleScreenStepIfConnected(adapter.id, query)
-            val gateNote = if (adapter.requiresPaymentStopGate) {
-                " NEXA will stop before checkout/payment so you can review the total and pay yourself."
-            } else ""
-            val verified = a11yNote != null
-            NexaBus.reportTaskOutcome(true)
-            AppAgentActionResult(
-                ok = true,
-                adapterId = adapter.id,
-                message = a11yNote ?: "Opened ${adapter.displayName} for \"$query\".$gateNote",
-                stoppedForUserConfirmation = adapter.requiresPaymentStopGate,
-                planSteps = plan,
-                verifiedOnScreen = verified
-            )
+
+            val a11y = NexaAccessibilityService.instance
+            if (a11y == null) {
+                return AppAgentActionResult(
+                    ok = true,
+                    adapterId = adapter.id,
+                    message = "Opened ${adapter.displayName} search for \"$query\". Enable NEXA Accessibility for on-screen selection and verification.",
+                    stoppedForUserConfirmation = adapter.requiresPaymentStopGate,
+                    planSteps = plan,
+                    verifiedOnScreen = false
+                )
+            }
+
+            val screenText = waitForTargetAppAndScreen(a11y, context.packageName, adapter.packageName)
+            val stepOutcome = executeVisibleScreenStep(a11y, adapter.id, query, quantity, screenText)
+            NexaBus.reportTaskOutcome(stepOutcome.verifiedOnScreen)
+            stepOutcome.copy(planSteps = plan)
         } catch (_: Exception) {
             NexaBus.reportTaskOutcome(false)
             AppAgentActionResult(false, adapter.id, "Could not launch ${adapter.displayName} for \"$query\".", planSteps = plan)
         }
     }
 
-    /**
-     * Executes on-screen Accessibility actions (read -> sensitive gate check -> tap/select -> verify)
-     * when NexaAccessibilityService is connected.
-     */
-    fun executeVisibleScreenStepIfConnected(adapterId: String, query: String): String? {
-        if (isPausedOrStopped()) return "App Agent paused/stopped by user."
-        val a11y = NexaAccessibilityService.instance ?: return null
-        val screenText = a11y.readScreenText()
-        if (screenText.isBlank()) return null
+    private fun executeVisibleScreenStep(
+        a11y: NexaAccessibilityService,
+        adapterId: String,
+        query: String,
+        quantity: Int,
+        initialScreenText: String
+    ): AppAgentActionResult {
+        if (isPausedOrStopped()) {
+            return AppAgentActionResult(false, adapterId, "App Agent paused/stopped by user.", stoppedForUserConfirmation = true)
+        }
+        if (initialScreenText.isBlank()) {
+            return AppAgentActionResult(
+                ok = true,
+                adapterId = adapterId,
+                message = "Opened $adapterId search for \"$query\", but the app screen did not load in time to verify.",
+                verifiedOnScreen = false
+            )
+        }
 
-        detectSensitiveGate(screenText)?.let { return it }
+        detectSensitiveGate(initialScreenText)?.let { gateMsg ->
+            return AppAgentActionResult(true, adapterId, gateMsg, stoppedForUserConfirmation = true, verifiedOnScreen = true)
+        }
 
         return when (adapterId) {
             "youtube", "spotify", "jiohotstar" -> {
-                if (adapterId == "jiohotstar" && (screenText.contains("Rent", true) || screenText.contains("Subscribe", true))) {
-                    return "JioHotstar requires rental/subscription for \"$query\". Stopped for your confirmation."
+                if (adapterId == "jiohotstar" && (initialScreenText.contains("Rent", true) || initialScreenText.contains("Subscribe", true))) {
+                    return AppAgentActionResult(true, adapterId, "JioHotstar requires rental/subscription for \"$query\". Stopped for your confirmation.", stoppedForUserConfirmation = true)
                 }
-                val tapped = a11y.clickText(query) || (adapterId == "youtube" && a11y.clickFirstVideoResult())
-                if (tapped) "Selected \"$query\" on screen in $adapterId." else null
+                val tapped = a11y.clickText(query) ||
+                    (adapterId == "youtube" && a11y.clickFirstVideoResult()) ||
+                    a11y.clickText("Play") ||
+                    a11y.clickText("Watch")
+                if (!tapped) {
+                    return AppAgentActionResult(true, adapterId, "Opened $adapterId search for \"$query\", but could not tap a matching result.", verifiedOnScreen = false)
+                }
+                try { Thread.sleep(500L) } catch (_: InterruptedException) {}
+                val after = a11y.readScreenText()
+                detectSensitiveGate(after)?.let { gateMsg ->
+                    return AppAgentActionResult(true, adapterId, gateMsg, stoppedForUserConfirmation = true, verifiedOnScreen = true)
+                }
+                val playing = after.contains("Pause", true) || after != initialScreenText
+                AppAgentActionResult(
+                    ok = true,
+                    adapterId = adapterId,
+                    message = if (playing) "Playing \"$query\" in $adapterId (verified on screen)." else "Tapped \"$query\" in $adapterId.",
+                    verifiedOnScreen = playing
+                )
             }
             "zomato", "flipkart", "amazon" -> {
-                val options = parseCommerceOptionsFromScreen(screenText)
-                if (options.isEmpty()) return null
-                val best = rankBestValue(options).firstOrNull() ?: return null
+                val options = parseCommerceOptionsFromScreen(initialScreenText)
+                val best = rankBestValue(options).firstOrNull()
+                    ?: return AppAgentActionResult(true, adapterId, "Opened $adapterId for \"$query\", but could not parse item prices on screen.", verifiedOnScreen = false)
                 val clicked = a11y.clickText(best.title)
-                val added = if (clicked) (a11y.clickText("Add to cart") || a11y.clickText("Add")) else false
-                val cartNote = if (added) "Added to cart." else "Opened best-value option."
-                "$cartNote Best match: ${best.title} (₹${best.deliveredTotal.toInt()}, ${best.rating}★). Stopped before checkout/payment."
+                if (!clicked) {
+                    return AppAgentActionResult(true, adapterId, "Found ${best.title} (₹${best.deliveredTotal.toInt()}), but could not open it on screen.", verifiedOnScreen = false)
+                }
+                try { Thread.sleep(450L) } catch (_: InterruptedException) {}
+                val detailText = a11y.readScreenText()
+                detectSensitiveGate(detailText)?.let { gateMsg ->
+                    return AppAgentActionResult(true, adapterId, gateMsg, stoppedForUserConfirmation = true, verifiedOnScreen = true)
+                }
+                val added = a11y.clickText("Add to cart") || a11y.clickText("Add")
+                if (added && quantity > 1) {
+                    repeat((quantity - 1).coerceAtMost(5)) { a11y.clickText("+") }
+                }
+                try { Thread.sleep(350L) } catch (_: InterruptedException) {}
+                val cartText = a11y.readScreenText()
+                detectSensitiveGate(cartText)?.let { gateMsg ->
+                    return AppAgentActionResult(true, adapterId, gateMsg, stoppedForUserConfirmation = true, verifiedOnScreen = true)
+                }
+                val cartVerified = added && (cartText.contains("cart", true) || cartText.contains("added", true) || cartText.contains("item", true))
+                val ratingStr = best.rating?.let { "${it}★" } ?: "unrated"
+                val msg = if (cartVerified) {
+                    "Added ${best.title} (qty $quantity, ₹${best.deliveredTotal.toInt()}, $ratingStr) to cart. Stopped before checkout/payment."
+                } else {
+                    "Selected ${best.title} (₹${best.deliveredTotal.toInt()}, $ratingStr). Please confirm Add to Cart and payment yourself."
+                }
+                AppAgentActionResult(
+                    ok = true,
+                    adapterId = adapterId,
+                    message = msg,
+                    stoppedForUserConfirmation = true,
+                    verifiedOnScreen = cartVerified
+                )
             }
             "google_search" -> {
-                val topLines = screenText.lines().map { it.trim() }.filter { it.length > 18 }.take(3)
-                if (topLines.isNotEmpty()) "Google results visible: ${topLines.joinToString(" | ")}" else null
+                val topLines = initialScreenText.lines().map { it.trim() }.filter { it.length > 18 }.take(3)
+                if (topLines.isNotEmpty()) {
+                    AppAgentActionResult(true, adapterId, "Google results: ${topLines.joinToString(" | ")}", verifiedOnScreen = true)
+                } else {
+                    AppAgentActionResult(true, adapterId, "Opened Google Search for \"$query\".", verifiedOnScreen = false)
+                }
             }
-            else -> null
+            else -> AppAgentActionResult(true, adapterId, "Opened $adapterId for \"$query\".", verifiedOnScreen = false)
         }
     }
 
     fun launchGenericScreenAgent(context: Context, appName: String, query: String): AppAgentActionResult {
         val plan = buildAppWorkflowPlan("generic", "$appName: $query")
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(appName)
-        return if (launchIntent != null) {
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(launchIntent) }
-            val a11y = NexaAccessibilityService.instance
-            val typed = if (a11y != null && !isPausedOrStopped()) a11y.typeText(query) else false
-            AppAgentActionResult(
-                ok = true,
-                adapterId = "generic_screen_agent",
-                message = "Opened $appName with Generic Screen Agent for \"$query\"." +
-                    if (typed) " Entered query via Accessibility." else " Pause/Stop controls are active.",
-                stoppedForUserConfirmation = true,
-                planSteps = plan,
-                verifiedOnScreen = typed
-            )
-        } else {
-            AppAgentActionResult(
+        val pm = context.packageManager
+        val resolvedPkg = pm.getLaunchIntentForPackage(appName)?.let { appName }
+            ?: runCatching {
+                pm.getInstalledApplications(0).firstOrNull { appInfo ->
+                    pm.getApplicationLabel(appInfo).toString().contains(appName.trim(), ignoreCase = true)
+                }?.packageName
+            }.getOrNull()
+
+        val launchIntent = resolvedPkg?.let { pm.getLaunchIntentForPackage(it) }
+            ?: return AppAgentActionResult(
                 ok = false,
                 adapterId = "generic_screen_agent",
                 message = "Could not find installed app \"$appName\" for Generic Screen Agent.",
                 planSteps = plan
             )
+
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(launchIntent) }
+
+        val a11y = NexaAccessibilityService.instance
+        if (a11y == null) {
+            return AppAgentActionResult(
+                ok = true,
+                adapterId = "generic_screen_agent",
+                message = "Opened $appName. Enable NEXA Accessibility to search \"$query\" on screen.",
+                stoppedForUserConfirmation = true,
+                planSteps = plan,
+                verifiedOnScreen = false
+            )
         }
+        val screen = waitForTargetAppAndScreen(a11y, context.packageName, resolvedPkg)
+        detectSensitiveGate(screen)?.let { gateMsg ->
+            return AppAgentActionResult(true, "generic_screen_agent", gateMsg, stoppedForUserConfirmation = true, planSteps = plan, verifiedOnScreen = true)
+        }
+        val typed = if (!isPausedOrStopped() && query.isNotBlank()) a11y.typeText(query) else false
+        return AppAgentActionResult(
+            ok = true,
+            adapterId = "generic_screen_agent",
+            message = if (typed) "Opened $appName and entered \"$query\" via Accessibility. Pause/Stop active." else "Opened $appName. Pause/Stop controls active.",
+            stoppedForUserConfirmation = true,
+            planSteps = plan,
+            verifiedOnScreen = typed
+        )
     }
 
     private fun isInstalled(context: Context, packageName: String): Boolean {

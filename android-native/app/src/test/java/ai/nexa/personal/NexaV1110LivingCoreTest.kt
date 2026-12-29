@@ -330,5 +330,25 @@ class NexaV1110LivingCoreTest {
         val parsed = NexaUniversalAppAgent.parseCommerceOptionsFromScreen("Chicken Roll\n₹180\n4.5★")
         assertEquals(1, parsed.size)
         assertEquals(180.0, parsed.first().priceInr, 0.01)
+
+        // Comma price + delivery fee + unrated (null instead of 4.0 guess)
+        val parsedComma = NexaUniversalAppAgent.parseCommerceOptionsFromScreen("Royal Biryani\n₹1,299\nDelivery ₹40\nUnrated")
+        assertEquals(1, parsedComma.size)
+        assertEquals(1299.0, parsedComma.first().priceInr, 0.01)
+        assertEquals(40.0, parsedComma.first().deliveryFeeInr, 0.01)
+        assertEquals(1339.0, parsedComma.first().deliveredTotal, 0.01)
+        assertEquals(null, parsedComma.first().rating)
+
+        // Variant clarification & target screen readiness
+        assertNotNull(NexaUniversalAppAgent.needsVariantClarification("flipkart", "men shirt"))
+        assertEquals(null, NexaUniversalAppAgent.needsVariantClarification("flipkart", "black men shirt XL"))
+        assertFalse(NexaUniversalAppAgent.isTargetScreenReady("ai.nexa.personal", "ai.nexa.personal", "Home"))
+        assertTrue(NexaUniversalAppAgent.isTargetScreenReady("com.application.zomato", "ai.nexa.personal", "Chicken Roll ₹180", "com.application.zomato"))
+
+        // Motion-based swipe (requires real delta, not static pose)
+        ai.nexa.personal.power.HandGestureEngine.resetCooldownForTest()
+        assertEquals(null, ai.nexa.personal.power.HandGestureEngine.detectMotionSwipe(0.30f, 1000L))
+        assertEquals(null, ai.nexa.personal.power.HandGestureEngine.detectMotionSwipe(0.32f, 1200L))
+        assertEquals(ai.nexa.personal.power.NexaHandGesture.SWIPE_NEXT, ai.nexa.personal.power.HandGestureEngine.detectMotionSwipe(0.50f, 1350L))
     }
 }

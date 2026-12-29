@@ -379,16 +379,25 @@ object HandGestureEngine {
     const val GESTURE_COOLDOWN_MS = 1400L
     const val HAND_MODEL_URL =
         "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+    private const val MIN_MODEL_BYTES = 1_000_000L
     @Volatile private var lastTriggerAtMs = 0L
     @Volatile private var downloadInFlight = false
+    @Volatile private var prevIndexX = -1f
+    @Volatile private var prevIndexMs = 0L
 
     fun modelFile(context: Context): java.io.File =
         java.io.File(java.io.File(context.filesDir, "nexa_models").apply { mkdirs() }, "hand_landmarker.task")
 
-    fun isModelReady(context: Context): Boolean {
-        val f = modelFile(context)
-        return f.exists() && f.length() > 100_000L
-    }
+    private fun hasValidTaskZipHeader(file: java.io.File): Boolean = runCatching {
+        if (!file.exists() || file.length() < MIN_MODEL_BYTES) return false
+        java.io.FileInputStream(file).use { fis ->
+            val b0 = fis.read()
+            val b1 = fis.read()
+            b0 == 0x50 && b1 == 0x4B // 'PK' MediaPipe .task zip bundle
+        }
+    }.getOrDefault(false)
+
+    fun isModelReady(context: Context): Boolean = hasValidTaskZipHeader(modelFile(context))
 
     fun isEnabled(): Boolean = NexaPrefs.handGestureEnabled
 
@@ -402,6 +411,9 @@ object HandGestureEngine {
     }
 
     fun ensureModelDownloadedSync(context: Context): Pair<Boolean, String> {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return false to "Model download must run on background IO thread."
+        }
         if (isModelReady(context)) return true to "Hand Gesture model ready on-device."
         if (downloadInFlight) return false to "Downloading Hand Gesture model (~7.8 MB)…"
         downloadInFlight = true
@@ -415,11 +427,11 @@ object HandGestureEngine {
             conn.inputStream.use { input ->
                 tmp.outputStream().use { output -> input.copyTo(output) }
             }
-            if (tmp.length() > 100_000L && tmp.renameTo(target)) {
+            if (hasValidTaskZipHeader(tmp) && tmp.renameTo(target)) {
                 true to "Hand Gesture model downloaded (${target.length() / (1024 * 1024)} MB) — offline gestures ready."
             } else {
                 tmp.delete()
-                false to "Hand Gesture model download incomplete. Connect to internet once (~7.8 MB needed)."
+                false to "Hand Gesture model verification failed. Connect to internet once (~7.8 MB needed)."
             }
         } catch (_: Exception) {
             false to "Hand Gesture model (~7.8 MB) not found. Connect to internet once to download the official MediaPipe model."
@@ -428,12 +440,23 @@ object HandGestureEngine {
         }
     }
 
+    /** Detects real horizontal swipe motion across consecutive frames within 600ms. */
+    fun detectMotionSwipe(indexTipX: Float, nowMs: Long = System.currentTimeMillis()): NexaHandGesture? {
+        val prevX = prevIndexX
+        val prevT = prevIndexMs
+        prevIndexX = indexTipX
+        prevIndexMs = nowMs
+        if (prevX < 0f || nowMs - prevT > 600L) return null
+        return if (kotlin.math.abs(indexTipX - prevX) >= 0.14f) NexaHandGesture.SWIPE_NEXT else null
+    }
+
     /**
      * Classifies normalized MediaPipe hand landmarks (0..1 image space, origin top-left):
      * - OPEN_PALM (all 4 fingers extended) -> Pause
      * - CLOSED_FIST (all 4 fingers curled) -> Mute
      * - THUMBS_UP (thumb extended up, fingers curled) -> Confirm
      * - PINCH (thumb tip & index tip close) -> Volume
+     * - SCROLL (two-finger scroll pose) -> Scroll
      */
     fun classifyLandmarks(
         wristY: Float,
@@ -447,7 +470,8 @@ object HandGestureEngine {
         ringTipY: Float,
         ringPipY: Float,
         pinkyTipY: Float,
-        pinkyPipY: Float
+        pinkyPipY: Float,
+        nowMs: Long = System.currentTimeMillis()
     ): NexaHandGesture? {
         val pinchDist = kotlin.math.hypot((thumbTipX - indexTipX).toDouble(), (thumbTipY - indexTipY).toDouble())
         val indexUp = indexTipY < indexPipY - 0.03f
@@ -456,13 +480,14 @@ object HandGestureEngine {
         val pinkyUp = pinkyTipY < pinkyPipY - 0.03f
         val thumbUp = thumbTipY < wristY - 0.14f && thumbTipY < indexPipY - 0.04f
 
+        val swipe = if (indexUp && !middleUp && !ringUp && !pinkyUp) detectMotionSwipe(indexTipX, nowMs) else null
         return when {
             pinchDist < 0.055 && !middleUp && !ringUp -> NexaHandGesture.PINCH
             indexUp && middleUp && ringUp && pinkyUp -> NexaHandGesture.OPEN_PALM
             thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp -> NexaHandGesture.THUMBS_UP
             !indexUp && !middleUp && !ringUp && !pinkyUp && !thumbUp -> NexaHandGesture.CLOSED_FIST
             indexUp && middleUp && !ringUp && !pinkyUp -> NexaHandGesture.SCROLL
-            indexUp && !middleUp && !ringUp && !pinkyUp -> NexaHandGesture.SWIPE_NEXT
+            swipe != null -> swipe
             else -> null
         }
     }
@@ -475,6 +500,8 @@ object HandGestureEngine {
 
     fun resetCooldownForTest() {
         lastTriggerAtMs = 0L
+        prevIndexX = -1f
+        prevIndexMs = 0L
     }
 
     fun mapGestureToCommand(gesture: NexaHandGesture): String = when (gesture) {
