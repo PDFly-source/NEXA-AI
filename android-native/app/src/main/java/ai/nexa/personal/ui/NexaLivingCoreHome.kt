@@ -111,8 +111,7 @@ object NexaHomeTelemetry {
         val netCaps = cm?.getNetworkCapabilities(cm.activeNetwork)
         val online = netCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 
-        val localModelReady = ai.nexa.personal.ai.NexaLocalModelStore.isEnabled(context) &&
-            ai.nexa.personal.ai.NexaLocalModelStore.selectedPath(context).isNotBlank()
+        val localModelReady = NexaPrefs.localModelEnabled && NexaPrefs.localModelPath.isNotBlank()
         val hasGemini = NexaPrefs.geminiKey.isNotBlank()
         val hasOllama = NexaPrefs.ollamaEnabled && NexaPrefs.ollamaBaseUrl.isNotBlank()
         val brainLabel = when {
