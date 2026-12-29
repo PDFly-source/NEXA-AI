@@ -15,6 +15,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -429,7 +431,7 @@ fun NexaApp() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .androidx.compose.foundation.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    .verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) {
                 NexaLivingCoreCenterpiece(
