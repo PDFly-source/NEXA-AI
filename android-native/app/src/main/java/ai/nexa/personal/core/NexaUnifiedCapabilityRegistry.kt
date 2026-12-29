@@ -358,8 +358,8 @@ object NexaUnifiedCapabilityRegistry {
                 CapabilityExecutionResult(
                     commandId = command.commandId,
                     capabilityId = command.capabilityId,
-                    ok = pluginRes.ok,
-                    verified = pluginRes.ok,
+                    ok = pluginRes.success,
+                    verified = pluginRes.success,
                     message = pluginRes.message,
                     requiresConfirmation = pluginRes.errorCode == "CONFIRMATION_REQUIRED"
                 )
