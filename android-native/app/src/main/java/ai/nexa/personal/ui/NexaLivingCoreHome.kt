@@ -252,239 +252,266 @@ fun NexaLivingCoreCenterpiece(
         label = "coreBoot"
     )
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier.fillMaxWidth()
     ) {
-        // Time-based greeting + light-flare divider + Core status
-        Text(
-            text = NexaHomeTelemetry.greetingForHour(),
-            color = NexaText,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Light,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .width(190.dp)
-                .height(2.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, accent.copy(alpha = 0.9f), secondaryAccent.copy(alpha = 0.9f), Color.Transparent)
-                    )
-                )
-        )
-        Spacer(Modifier.height(5.dp))
-        Text(
-            text = when {
-                !booted -> "INITIALIZING CORE…"
-                !telemetry.isOnline -> "OFFLINE CORE ACTIVE"
-                else -> "NEXA CORE ACTIVE"
-            },
-            color = accent.copy(alpha = 0.92f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 3.sp
-        )
+        val orbStageSize = (maxWidth * 0.62f).coerceIn(196.dp, 248.dp)
+        val orbSize = orbStageSize * 0.72f
 
-        Spacer(Modifier.height(8.dp))
-
-        // Centerpiece: Left BRAIN gauge + Living Orb + HUD + Right BATTERY gauge
-        Box(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            // Time-based greeting + holographic ellipse with glowing central point + Core status
+            Text(
+                text = NexaHomeTelemetry.greetingForHour(),
+                color = NexaText,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = 0.6.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier.width(210.dp).height(18.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // Left Gauge: Measurable Brain status (no fake intelligence %)
-                SideArcGauge(
-                    label = "BRAIN",
-                    valueText = telemetry.brainLabel,
-                    progress = telemetry.brainReadyRatio * bootProgress,
-                    color = accent,
-                    isLeft = true
-                )
-
-                // Center Orb + Holographic HUD
-                Box(
-                    modifier = Modifier.size(214.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    HolographicHudRings(
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        bootProgress = bootProgress,
-                        telemetry = telemetry,
-                        modifier = Modifier.size(214.dp)
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    drawOval(
+                        brush = Brush.horizontalGradient(
+                            listOf(Color.Transparent, accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.65f), Color.Transparent)
+                        ),
+                        topLeft = Offset(size.width * 0.08f, cy - 5.dp.toPx()),
+                        size = Size(size.width * 0.84f, 10.dp.toPx()),
+                        style = Stroke(width = 1.2f)
                     )
-                    NexaOrb(
-                        state = state,
-                        amplitude = amplitude,
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        muted = muted,
-                        livingState = livingState,
-                        reducedMotion = reducedMotion,
-                        modifier = Modifier.size(164.dp),
-                        onTap = onOrbTap,
-                        onLongPress = { showRadialMenu = !showRadialMenu }
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            listOf(Color.Transparent, accent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.85f), Color.Transparent)
+                        ),
+                        start = Offset(0f, cy),
+                        end = Offset(size.width, cy),
+                        strokeWidth = 1.5f
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color.White, accent, Color.Transparent),
+                            center = Offset(cx, cy),
+                            radius = 7.dp.toPx()
+                        ),
+                        radius = 7.dp.toPx(),
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+            Text(
+                text = when {
+                    !booted -> "INITIALIZING CORE…"
+                    !telemetry.isOnline -> "OFFLINE CORE ACTIVE"
+                    else -> "NEXA CORE ACTIVE"
+                },
+                color = Color(0xFFBAE6FD).copy(alpha = 0.90f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 3.2.sp
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            // Centerpiece: Left BRAIN gauge + Living Orb + 72-tick/96-dot HUD + Right BATTERY gauge
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    SideArcGauge(
+                        label = "BRAIN",
+                        valueText = telemetry.brainLabel,
+                        progress = telemetry.brainReadyRatio * bootProgress,
+                        color = accent,
+                        isLeft = true
+                    )
+
+                    Box(
+                        modifier = Modifier.size(orbStageSize),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        HolographicHudRings(
+                            accent = accent,
+                            secondaryAccent = secondaryAccent,
+                            bootProgress = bootProgress,
+                            telemetry = telemetry,
+                            reducedMotion = reducedMotion,
+                            modifier = Modifier.size(orbStageSize)
+                        )
+                        NexaOrb(
+                            state = state,
+                            amplitude = amplitude,
+                            accent = accent,
+                            secondaryAccent = secondaryAccent,
+                            muted = muted,
+                            livingState = livingState,
+                            reducedMotion = reducedMotion,
+                            modifier = Modifier.size(orbSize),
+                            onTap = onOrbTap,
+                            onLongPress = { showRadialMenu = !showRadialMenu }
+                        )
+                    }
+
+                    SideArcGauge(
+                        label = if (telemetry.isCharging) "CHARGING" else "BATTERY",
+                        valueText = "${telemetry.batteryPercent}%",
+                        progress = (telemetry.batteryPercent / 100f) * bootProgress,
+                        color = if (telemetry.batteryPercent <= 15) Color(0xFFFF5A79) else secondaryAccent,
+                        isLeft = false
                     )
                 }
 
-                // Right Gauge: Real Android BatteryManager %
-                SideArcGauge(
-                    label = if (telemetry.isCharging) "CHARGING" else "BATTERY",
-                    valueText = "${telemetry.batteryPercent}%",
-                    progress = (telemetry.batteryPercent / 100f) * bootProgress,
-                    color = if (telemetry.batteryPercent <= 15) Color(0xFFFF5A79) else secondaryAccent,
-                    isLeft = false
-                )
+                this@Column.AnimatedVisibility(visible = showRadialMenu) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .nexaGlassRow(accent, selected = true, radius = 20.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        RadialActionChip("Camera", accent) { showRadialMenu = false; onOpenCamera() }
+                        RadialActionChip("Memory", accent) { showRadialMenu = false; onOpenMemory() }
+                        RadialActionChip("Remind", accent) { showRadialMenu = false; onOpenReminders() }
+                        RadialActionChip("30 Power", secondaryAccent) { showRadialMenu = false; onOpenPlugins() }
+                    }
+                }
             }
 
-            // Long-press Radial Quick Menu
-            this@Column.AnimatedVisibility(visible = showRadialMenu) {
-                Row(
+            // Holographic live transcript (user + latest NEXA response, no duplicates)
+            val latestReply = remember(messages) {
+                messages.lastOrNull { it.from.equals("NEXA", ignoreCase = true) }?.text.orEmpty()
+            }
+            if (recognizedSpeech.isNotBlank() || latestReply.isNotBlank()) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
-                        .nexaGlassRow(accent, selected = true, radius = 20.dp)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                        .padding(top = 4.dp, bottom = 6.dp)
+                        .nexaGlassRow(accent, selected = false, radius = 14.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    RadialActionChip("Camera", accent) { showRadialMenu = false; onOpenCamera() }
-                    RadialActionChip("Memory", accent) { showRadialMenu = false; onOpenMemory() }
-                    RadialActionChip("Remind", accent) { showRadialMenu = false; onOpenReminders() }
-                    RadialActionChip("30 Power", secondaryAccent) { showRadialMenu = false; onOpenPlugins() }
+                    if (recognizedSpeech.isNotBlank()) {
+                        Text(
+                            text = "You: $recognizedSpeech",
+                            color = Color(0xFF93E5FF),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (latestReply.isNotBlank()) {
+                        Text(
+                            text = "NEXA: $latestReply",
+                            color = NexaText,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
-        }
 
-        // Holographic live transcript (user + latest NEXA response, no duplicates)
-        val latestReply = remember(messages) {
-            messages.lastOrNull { it.from.equals("NEXA", ignoreCase = true) }?.text.orEmpty()
-        }
-        if (recognizedSpeech.isNotBlank() || latestReply.isNotBlank()) {
-            Column(
+            // Proactive Insight Card
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 6.dp)
-                    .nexaGlassRow(accent, selected = false, radius = 14.dp)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .nexaGlassRow(accent, selected = insight.hasReminder, radius = 18.dp)
+                    .clickable { onOpenReminders() }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (recognizedSpeech.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.25f))
+                            )
+                        )
+                        .border(1.dp, accent.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("✦", color = Color.White, fontSize = 14.sp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "You: $recognizedSpeech",
-                        color = Color(0xFF93E5FF),
+                        text = "PROACTIVE INSIGHT",
+                        color = accent,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp
+                    )
+                    Text(
+                        text = insight.title,
+                        color = NexaText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = insight.subtitle,
+                        color = NexaMuted,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (latestReply.isNotBlank()) {
-                    Text(
-                        text = "NEXA: $latestReply",
-                        color = NexaText,
-                        fontSize = 11.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text("›", color = NexaMuted, fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp))
             }
-        }
 
-        // Proactive Insight Card
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .nexaGlassRow(accent, selected = insight.hasReminder, radius = 18.dp)
-                .clickable { onOpenReminders() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.25f))
-                        )
-                    )
-                    .border(1.dp, accent.copy(alpha = 0.6f), CircleShape),
-                contentAlignment = Alignment.Center
+            Spacer(Modifier.height(8.dp))
+
+            // 4 Smart Action Shortcuts: Camera, Memory, Routines, Translate
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("✦", color = Color.White, fontSize = 14.sp)
+                SmartShortcutCard("Camera", "◎", accent, Modifier.weight(1f), onOpenCamera)
+                SmartShortcutCard("Memory", "▤", accent, Modifier.weight(1f), onOpenMemory)
+                SmartShortcutCard("Routines", "⟳", accent, Modifier.weight(1f), onOpenRoutines)
+                SmartShortcutCard("Translate", "文A", secondaryAccent, Modifier.weight(1f), onOpenTranslate)
             }
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
+
+            Spacer(Modifier.height(8.dp))
+
+            // Daily rotating command suggestion pill
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF0D142B).copy(alpha = 0.85f))
+                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                    .clickable {
+                        suggestionRotation++
+                        onSuggestionTap(suggestion.removePrefix("Try \"").removeSuffix("\""))
+                    }
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🎙", fontSize = 11.sp)
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "PROACTIVE INSIGHT",
-                    color = accent,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp
-                )
-                Text(
-                    text = insight.title,
-                    color = NexaText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = insight.subtitle,
-                    color = NexaMuted,
+                    text = suggestion,
+                    color = NexaText.copy(alpha = 0.92f),
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text("›", color = NexaMuted, fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp))
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // 4 Smart Action Shortcuts: Camera, Memory, Routines, Translate
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SmartShortcutCard("Camera", "◎", accent, Modifier.weight(1f), onOpenCamera)
-            SmartShortcutCard("Memory", "▤", accent, Modifier.weight(1f), onOpenMemory)
-            SmartShortcutCard("Routines", "⟳", accent, Modifier.weight(1f), onOpenRoutines)
-            SmartShortcutCard("Translate", "文A", secondaryAccent, Modifier.weight(1f), onOpenTranslate)
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Daily rotating command suggestion pill
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xFF0D142B).copy(alpha = 0.85f))
-                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
-                .clickable {
-                    suggestionRotation++
-                    onSuggestionTap(suggestion.removePrefix("Try \"").removeSuffix("\""))
-                }
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("🎙", fontSize = 11.sp)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = suggestion,
-                color = NexaText.copy(alpha = 0.92f),
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -551,30 +578,98 @@ private fun HolographicHudRings(
     secondaryAccent: Color,
     bootProgress: Float,
     telemetry: NexaDeviceTelemetry,
+    reducedMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val spinDeg: Float
+    val counterDeg: Float
+    if (reducedMotion) {
+        spinDeg = 0f
+        counterDeg = 0f
+    } else {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "hud_rings")
+        val s by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                tween(28000, easing = androidx.compose.animation.core.LinearEasing),
+                androidx.compose.animation.core.RepeatMode.Restart
+            ),
+            label = "hudSpin"
+        )
+        val c by transition.animateFloat(
+            initialValue = 360f,
+            targetValue = 0f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                tween(42000, easing = androidx.compose.animation.core.LinearEasing),
+                androidx.compose.animation.core.RepeatMode.Restart
+            ),
+            label = "hudCounter"
+        )
+        spinDeg = s
+        counterDeg = c
+    }
+
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val c = Offset(size.width / 2f, size.height / 2f)
-            val r = min(size.width, size.height) / 2f
+            val r = min(size.width, size.height) / 2f * bootProgress
             drawCircle(
-                color = accent.copy(alpha = 0.28f * bootProgress),
-                radius = r * 0.95f * bootProgress,
+                color = accent.copy(alpha = 0.34f),
+                radius = r * 0.90f,
                 center = c,
-                style = Stroke(width = 1.5f)
+                style = Stroke(width = 1.4f)
             )
             drawCircle(
-                color = secondaryAccent.copy(alpha = 0.24f * bootProgress),
-                radius = r * 0.85f * bootProgress,
+                color = secondaryAccent.copy(alpha = 0.28f),
+                radius = r * 0.80f,
                 center = c,
-                style = Stroke(width = 1.2f)
+                style = Stroke(width = 1.1f)
             )
+            // 72 circular tick marks
+            val tickCount = 72
+            val tickRadOffset = Math.toRadians(spinDeg.toDouble())
+            for (i in 0 until tickCount) {
+                val a = (i.toDouble() / tickCount) * 2.0 * Math.PI + tickRadOffset
+                val isMajor = i % 6 == 0
+                val inner = r * (if (isMajor) 0.82f else 0.855f)
+                val outer = r * 0.89f
+                drawLine(
+                    color = accent.copy(alpha = if (isMajor) 0.72f else 0.28f),
+                    start = Offset(c.x + kotlin.math.cos(a).toFloat() * inner, c.y + kotlin.math.sin(a).toFloat() * inner),
+                    end = Offset(c.x + kotlin.math.cos(a).toFloat() * outer, c.y + kotlin.math.sin(a).toFloat() * outer),
+                    strokeWidth = if (isMajor) 1.6f else 1.0f,
+                    cap = StrokeCap.Round
+                )
+            }
+            // 96 dotted outer orbit
+            val dotCount = 96
+            val dotRadOffset = Math.toRadians(counterDeg.toDouble())
+            val dotR = r * 0.965f
+            for (i in 0 until dotCount) {
+                val a = (i.toDouble() / dotCount) * 2.0 * Math.PI + dotRadOffset
+                val alpha = 0.16f + 0.50f * kotlin.math.abs(kotlin.math.sin((i.toFloat() / dotCount) * 3f * Math.PI.toFloat()))
+                drawCircle(
+                    color = secondaryAccent.copy(alpha = alpha),
+                    radius = 1.3f,
+                    center = Offset(c.x + kotlin.math.cos(a).toFloat() * dotR, c.y + kotlin.math.sin(a).toFloat() * dotR)
+                )
+            }
+            // 4 glowing node indicators aligned to MEMORY / VISION / VOICE / SYSTEM
+            val nodeAngles = listOf(-135.0 to telemetry.memoryReady, -45.0 to telemetry.visionReady, 135.0 to telemetry.voiceReady, 45.0 to telemetry.systemReady)
+            for ((deg, active) in nodeAngles) {
+                val a = Math.toRadians(deg)
+                val pt = Offset(c.x + kotlin.math.cos(a).toFloat() * (r * 0.90f), c.y + kotlin.math.sin(a).toFloat() * (r * 0.90f))
+                val nodeColor = if (active) accent else NexaMuted
+                drawCircle(color = nodeColor.copy(alpha = 0.35f), radius = 6.dp.toPx(), center = pt)
+                drawCircle(color = if (active) Color.White else NexaMuted, radius = 2.6.dp.toPx(), center = pt)
+            }
         }
         // 4 quadrant HUD labels tied to real module status
-        HudLabel("MEMORY", telemetry.memoryReady, accent, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 16.dp))
-        HudLabel("VISION", telemetry.visionReady, accent, Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 16.dp))
-        HudLabel("VOICE", telemetry.voiceReady, accent, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 16.dp))
-        HudLabel("SYSTEM", telemetry.systemReady, secondaryAccent, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 16.dp))
+        HudLabel("MEMORY", telemetry.memoryReady, accent, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 8.dp))
+        HudLabel("VISION", telemetry.visionReady, accent, Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 8.dp))
+        HudLabel("VOICE", telemetry.voiceReady, accent, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp))
+        HudLabel("SYSTEM", telemetry.systemReady, secondaryAccent, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 8.dp))
     }
 }
 

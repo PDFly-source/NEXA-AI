@@ -371,7 +371,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         pendingPrimarySpeech = text
         if (!startLive()) {
             pendingPrimarySpeech = null
-            NexaBus.setStatus("Primary NEXA voice unavailable — connect the Live voice to speak")
+            speakAnswer(text)
         } else {
             NexaBus.setStatus("Connecting primary NEXA voice…")
         }

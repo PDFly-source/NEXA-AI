@@ -138,4 +138,32 @@ class NexaV1110LivingCoreTest {
         assertTrue(NexaUniversalAppAgent.findAdapter("amazon")!!.requiresPaymentStopGate)
         assertEquals(9, NexaUniversalAppAgent.adapters.size)
     }
+
+    @Test
+    fun phase4ReminderAnnouncement_includesTitleTimeAndLanguage_andDeduplicates() {
+        val item = ai.nexa.personal.service.NexaScheduledItem(
+            id = "rem-1",
+            kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
+            title = "Take medicine",
+            hour = 9,
+            minute = 0,
+            triggerAtMillis = 1767000000000L
+        )
+        val en = ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.formatAnnouncement(item, "en-IN")
+        assertTrue(en.contains("Take medicine"))
+        assertTrue(en.contains("Your reminder is due"))
+
+        val asText = ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.formatAnnouncement(item, "as-IN")
+        assertTrue(asText.contains("Take medicine"))
+        assertTrue(asText.contains("তোমাৰ ৰিমাইণ্ডাৰটোৰ সময় হৈছে"))
+
+        val hiText = ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.formatAnnouncement(item, "hi-IN")
+        assertTrue(hiText.contains("Take medicine"))
+        assertTrue(hiText.contains("आपका रिमाइंडर"))
+
+        ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.clearDedupForTest()
+        assertTrue(ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.shouldAnnounce("rem-1", 1000L, 5000L))
+        assertFalse(ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.shouldAnnounce("rem-1", 1000L, 10000L))
+        assertTrue(ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.shouldAnnounce("rem-1", 1000L, 25000L))
+    }
 }

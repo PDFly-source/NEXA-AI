@@ -539,25 +539,38 @@ fun NexaApp() {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (wakeRunning) Color(0xFF34D399) else if (micGranted) NexaMuted else Color(0xFFFF5A79))
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = when {
-                        !micGranted -> "Microphone permission needed"
-                        wakeRunning -> "Hey NEXA · ON"
-                        NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Hey NEXA · Pack missing"
-                        NexaPrefs.heyNexa -> "Hey NEXA · Starting"
-                        else -> "Hey NEXA · OFF"
-                    },
-                    color = if (wakeRunning) accent else NexaMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF0A1024).copy(alpha = 0.82f))
+                        .border(
+                            1.dp,
+                            if (wakeRunning) Color(0xFF34D399).copy(alpha = 0.45f) else NexaGlassTokens.BorderWhite,
+                            RoundedCornerShape(999.dp)
+                        )
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (wakeRunning) Color(0xFF34D399) else if (micGranted) NexaMuted else Color(0xFFFF5A79))
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = when {
+                            !micGranted -> "Microphone permission needed"
+                            wakeRunning -> "Hey NEXA · ON"
+                            NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Hey NEXA · Pack missing"
+                            NexaPrefs.heyNexa -> "Hey NEXA · Starting"
+                            else -> "Hey NEXA · OFF"
+                        },
+                        color = if (wakeRunning) NexaText else NexaMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -891,29 +904,32 @@ private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color, seco
         animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
-    val bars = 32
+    val bars = 34
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .nexaGlassRow(accent = accent, selected = false, radius = 26.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp)
+            .height(30.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xFF070C1D).copy(alpha = 0.50f))
+            .border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(40.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
             val gap = size.width / bars
             val active = state != NexaState.PASSIVE_WAKE
-            val energy = if (active) 0.35f + amplitude * 0.9f else 0.18f
+            val energy = if (active) 0.42f + amplitude * 0.85f else 0.24f
             for (i in 0 until bars) {
-                val wave = abs(sin(phase + i * 0.55f)) * 0.6f + 0.25f
-                val h = (size.height * wave * energy).coerceIn(3f, size.height)
+                val wave = abs(sin(phase + i * 0.55f)) * 0.65f + 0.22f
+                val h = (size.height * wave * energy).coerceIn(2.5f, size.height)
                 val x = gap * i + gap / 2f
                 val barColor = if (i % 2 == 0) accent else secondaryAccent
                 drawLine(
-                    color = barColor.copy(alpha = 0.38f + wave * 0.48f),
+                    color = barColor.copy(alpha = 0.45f + wave * 0.45f),
                     start = Offset(x, (size.height - h) / 2f),
                     end = Offset(x, (size.height + h) / 2f),
-                    strokeWidth = gap * 0.42f,
+                    strokeWidth = gap * 0.36f,
                     cap = StrokeCap.Round
                 )
             }
@@ -938,24 +954,30 @@ private fun BottomControls(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (live) {
-            CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 52.dp, onMute)
+            CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 50.dp, onMute)
             Spacer(Modifier.width(16.dp))
         }
-        val micFill = if (live) Color(0xFF10B981) else accent
-        val micTint = if (live) Color.White else nexaOnAccentColor(accent)
+        val gradColors = when {
+            live -> listOf(Color(0xFFEF4444), Color(0xFFB91C1C))
+            muted -> listOf(Color(0xFF475569), Color(0xFF1E293B))
+            else -> listOf(Color(0xFF38BDF8), Color(0xFF6366F1), secondaryAccent.copy(alpha = 0.88f))
+        }
+        val borderColor = when {
+            live -> Color(0xFFFCA5A5).copy(alpha = 0.55f)
+            muted -> Color(0xFF94A3B8).copy(alpha = 0.35f)
+            else -> Color.White.copy(alpha = 0.34f)
+        }
+        val micTint = when {
+            live -> Color.White
+            muted -> Color(0xFFCBD5E1)
+            else -> Color.White
+        }
         Box(
             modifier = Modifier
-                .size(78.dp)
+                .size(74.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = if (live)
-                            listOf(Color(0xFF34D399), Color(0xFF059669))
-                        else
-                            listOf(accent.copy(alpha = 0.96f), secondaryAccent.copy(alpha = 0.72f))
-                    )
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                .background(Brush.radialGradient(colors = gradColors))
+                .border(1.5.dp, borderColor, CircleShape)
                 .clickable { if (live) onHangUp() else onMic() },
             contentAlignment = Alignment.Center
         ) {
@@ -966,12 +988,12 @@ private fun BottomControls(
                     else -> NexaGlyphKind.MIC
                 },
                 tint = micTint,
-                size = 30.dp
+                size = 28.dp
             )
         }
         if (live) {
             Spacer(Modifier.width(16.dp))
-            CircleAction(NexaGlyphKind.CAMERA, NexaText, 52.dp, onCamera)
+            CircleAction(NexaGlyphKind.CAMERA, NexaText, 50.dp, onCamera)
         }
     }
 }
