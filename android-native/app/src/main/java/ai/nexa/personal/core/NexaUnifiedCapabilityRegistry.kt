@@ -269,7 +269,7 @@ object NexaUnifiedCapabilityRegistry {
                     score = maxOf(score, 0.78f + (a.length.coerceAtMost(20) / 100f))
                 }
             }
-            if (score > 0f && cap.powerNumber > 0) {
+            if (score > 0f && (cap.powerNumber ?: 0) > 0) {
                 score = (score + 0.05f).coerceAtMost(1f)
             }
             if (score > bestScore) {
