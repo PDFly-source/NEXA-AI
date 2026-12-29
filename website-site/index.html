@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NEXA ONE — Your Personal AI Assistant</title>
-<meta name="description" content="Download NEXA ONE, your local-first native Android AI assistant. Voice control, 56 plugins, 34 offline 3D avatars, encrypted SQLCipher memory, and automatic cloud recovery.">
+<meta name="description" content="Download NEXA ONE, your personal AI assistant for Android. Explore voice interaction, camera-based visual assistance, personal memory and supported automations.">
 <meta name="theme-color" content="#06070F">
 <link rel="icon" type="image/webp" href="images/nexa-logo.webp">
 <meta property="og:title" content="NEXA ONE — Your Personal AI Assistant">
-<meta property="og:description" content="Local-first native Android AI assistant with voice, 56 plugins, 34 3D avatars, and encrypted account sync.">
+<meta property="og:description" content="Your personal AI assistant for Android — voice, visual assistance, memory and supported automations. Download NEXA ONE.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -238,6 +238,45 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
   .getcard dl{grid-template-columns:minmax(0,1fr)}
   .cmp-card__grid{grid-template-columns:1fr}
 }
+
+/* Premium NEXA ONE launch treatment */
+.hero-premium{isolation:isolate;overflow:hidden;padding-top:clamp(48px,8vw,104px);padding-bottom:30px}
+.hero-premium:before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(ellipse at 12% 34%,rgba(124,58,237,.19),transparent 42%),radial-gradient(ellipse at 82% 48%,rgba(6,182,212,.15),transparent 38%),linear-gradient(180deg,rgba(6,7,15,.05),#06070F)}
+.hero-premium:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.16;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(to bottom,black,transparent 88%)}
+.hero-grid-glow{position:absolute;width:460px;height:460px;left:38%;top:4%;border-radius:50%;background:rgba(124,58,237,.12);filter:blur(100px);pointer-events:none}
+.hero-copy{position:relative;z-index:2}.hero-eyebrow,.section-kicker{font-size:.72rem;letter-spacing:.2em;font-weight:800;color:#9DECF8;margin:0 0 14px}
+.hero-premium h1{font-size:clamp(3.25rem,8.5vw,6.6rem);line-height:.91;letter-spacing:-.075em;font-weight:800;margin:0 0 24px;text-wrap:balance}
+.hero-premium .h1-grad{background:linear-gradient(105deg,#67E8F9 0%,#A78BFA 48%,#F0ABFC 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 26px rgba(139,92,246,.24))}
+.hero-premium .hero__lead{max-width:52ch;font-size:clamp(1rem,2vw,1.18rem);line-height:1.8}.hero-premium .hero__lead strong{color:#fff}
+.hero-premium .kicker{background:rgba(139,92,246,.13);border-color:rgba(167,139,250,.4);color:#E9D5FF}
+.hero__cta{align-items:stretch}.hero-download-btn{min-height:68px;padding:14px 20px;gap:13px;box-shadow:0 15px 48px -14px rgba(34,211,238,.55),0 0 0 1px rgba(255,255,255,.16) inset}
+.hero-download-btn .stack{font-size:1rem}.hero-download-btn .stack small{margin-top:5px;font-size:.72rem}.hero-btn-arrow{font-size:1.3rem;margin-left:8px}
+.hero-proof{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:24px;color:#C5C9D8;font-size:.78rem;font-weight:600}.hero-proof span{display:inline-flex;align-items:center;gap:8px}
+.hero-proof i,.float-pulse{width:7px;height:7px;border-radius:50%;background:#67E8F9;box-shadow:0 0 13px #67E8F9;display:inline-block}
+.hero-device{min-height:520px;overflow:visible}.hero-phone{width:min(300px,72vw);transform:rotate(3deg);animation:phoneFloat 6s ease-in-out infinite;box-shadow:0 42px 100px -28px rgba(0,0,0,.95),0 0 70px -22px rgba(34,211,238,.42)}
+@keyframes phoneFloat{0%,100%{transform:translateY(0) rotate(3deg)}50%{transform:translateY(-13px) rotate(1deg)}}
+.hero-orbit{position:absolute;z-index:0;width:min(440px,90vw);height:min(440px,90vw);border-radius:50%;border:1px solid rgba(167,139,250,.22);box-shadow:0 0 70px rgba(124,58,237,.08),inset 0 0 70px rgba(34,211,238,.05)}
+.hero-orbit-two{width:min(370px,78vw);height:min(370px,78vw);border-color:rgba(34,211,238,.22);border-style:dashed;animation:orbitSpin 44s linear infinite}
+@keyframes orbitSpin{to{transform:rotate(360deg)}}
+.floating-chip{position:absolute;z-index:3;padding:10px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.19);background:rgba(10,13,27,.78);backdrop-filter:blur(18px);box-shadow:0 14px 40px rgba(0,0,0,.32);font-size:.68rem;font-weight:800;letter-spacing:.09em;color:#F8FAFC}
+.floating-chip-top{top:13%;right:0}.floating-chip-bottom{bottom:13%;left:0;color:#D8B4FE}.floating-chip-bottom span{color:#67E8F9;margin-right:5px}
+.hero-bottomline{display:flex;justify-content:space-between;gap:16px;border-top:1px solid rgba(255,255,255,.12);padding-top:16px;margin-top:30px;color:#778199;font-size:.66rem;font-weight:800;letter-spacing:.16em}
+.sec-premium .sec__head{max-width:760px}.sec-premium .sec__head::before{display:none}.sec-premium .sec__head h2{font-size:clamp(2rem,5.4vw,3.6rem);letter-spacing:-.055em}.sec-premium .sec__head p:not(.section-kicker){max-width:58ch;line-height:1.8}.section-kicker{margin-bottom:12px}
+.premium-feature-card{position:relative;overflow:hidden;min-height:225px;background:linear-gradient(145deg,rgba(22,25,48,.84),rgba(10,12,25,.78));border-color:rgba(255,255,255,.12)}
+.premium-feature-card:after{content:"";position:absolute;width:150px;height:150px;right:-80px;bottom:-90px;border-radius:50%;background:rgba(139,92,246,.22);filter:blur(30px);pointer-events:none}
+.premium-feature-card:hover{border-color:rgba(103,232,249,.48);box-shadow:0 18px 50px -30px rgba(34,211,238,.45)}
+.feature-index{display:block;color:#8B91AA;font-size:.66rem;letter-spacing:.16em;font-weight:800;margin:-4px 0 8px}.premium-feature-card h3{font-size:1.2rem}
+.feature-disclaimer{font-size:.78rem;color:#8790A5;line-height:1.7;margin:18px 2px 0}
+.value-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.value-card{padding:26px;border-radius:22px;border:1px solid rgba(255,255,255,.13);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));min-width:0}
+.value-mark{font:800 .72rem var(--display);letter-spacing:.16em;color:#67E8F9}.value-card h3{font:700 1.2rem var(--display);margin:18px 0 8px}.value-card p{color:var(--muted);font-size:.9rem;line-height:1.75;margin:0}
+.manifesto-strip{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:22px;padding:18px;border-block:1px solid rgba(255,255,255,.12);text-align:center}
+.manifesto-strip p{font-size:clamp(.78rem,2vw,.95rem);letter-spacing:.1em;color:#AAB3C8;margin:0}.manifesto-strip strong{color:#fff}.manifesto-symbol{color:#A78BFA}
+#download .sec__head h2{font-size:clamp(2rem,5.2vw,3.4rem)}#download .getcard{border-color:rgba(167,139,250,.3);box-shadow:0 28px 90px -35px rgba(124,58,237,.36)}#download .getcard .btn--solid{width:100%;justify-content:center;min-height:56px}#download .latest-badge{background:rgba(34,211,238,.12);color:#A5F3FC}
+@media(max-width:920px){.hero-device{min-height:440px}.hero-premium .hero__grid{gap:20px}.floating-chip-top{right:-4px}}
+@media(max-width:760px){.hero-premium{padding-top:42px}.hero-premium .hero__grid{grid-template-columns:1fr;gap:22px}.hero-premium h1{font-size:clamp(3.1rem,14vw,5.2rem)}.hero-device{min-height:420px}.hero-phone{width:min(260px,66vw)}.floating-chip-top{right:4%}.floating-chip-bottom{left:4%}.value-grid{grid-template-columns:1fr}.hero-bottomline{font-size:.58rem}}
+@media(max-width:680px){.hero-premium .hero__cta{flex-direction:column}.hero-premium .hero__cta .btn{width:100%;justify-content:center}.hero-proof{gap:9px 14px}.hero-device{min-height:380px}.hero-bottomline{letter-spacing:.08em}.manifesto-strip{gap:8px}.manifesto-strip p{line-height:1.5}}
+@media(prefers-reduced-motion:reduce){.hero-phone,.hero-orbit-two{animation:none!important}.hero-premium *{scroll-behavior:auto!important;transition:none!important}}
+
 </style>
 </head>
 <body>
@@ -269,7 +308,7 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
       </a>
       <nav class="nav" aria-label="Main navigation">
         <a href="#features">Features</a>
-        <a href="#compare">Android and Windows</a>
+        <a href="#compare">Why NEXA</a>
         <a href="#download">How to download</a>
         <a href="#faq">FAQ</a>
         <a class="nav-cta" href="#download" data-focus-android="true">Download NEXA</a>
@@ -280,7 +319,7 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
     </div>
     <nav class="drawer" id="drawer" aria-label="Mobile navigation">
       <a href="#features">Features</a>
-      <a href="#compare">Android and Windows</a>
+      <a href="#compare">Why NEXA</a>
       <a href="#download">How to download</a>
       <a href="#faq">FAQ</a>
       <a class="nav-cta" href="#download" data-focus-android="true">Download NEXA</a>
@@ -289,75 +328,24 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
 </header>
 
 <main id="hero">
-  <section class="hero">
-    <div class="wrap hero__grid">
-      <div>
-        <div class="kicker"><span class="dot"></span><span>Latest: <strong data-version>v1.1.6</strong> · Android 16 (API 36) Ready</span></div>
-        <h1>Meet <span class="h1-grad">NEXA ONE</span>,<br>your private AI assistant.</h1>
-        <p class="hero__lead">Local-first native Android intelligence with voice conversations, 56 plugins, 34 offline 3D glassmorphism avatars, encrypted SQLCipher memory, and automatic cloud account recovery.</p>
-        <div class="hero__cta">
-          <button type="button" class="btn btn--solid" id="heroAndroidBtn">
-            <svg class="i fill"><use href="#i-android"/></svg>
-            <span class="stack">Download for Android<small>Scroll to Android APK card</small></span>
-          </button>
-          <button type="button" class="btn btn--ghost" id="heroWindowsBtn">
-            <svg class="i fill"><use href="#i-windows"/></svg>
-            <span class="stack">Windows<small>Coming soon</small></span>
-          </button>
-        </div>
-        <div class="hero__stats">
-          <span class="stat-pill">56 Native Plugins</span>
-          <span class="stat-pill">34 3D Avatars</span>
-          <span class="stat-pill">Local-Only Type to NEXA</span>
-          <span class="stat-pill">Zero WebView</span>
-        </div>
-      </div>
-      <div class="hero-device" aria-label="NEXA ONE Android home screen">
-        <div class="orb-halo" aria-hidden="true"></div>
-        <div class="phone-frame">
-          <span class="phone-camera" aria-hidden="true"></span>
-          <img src="images/nexa-home-orb.jpg" alt="Real NEXA ONE Android home screen with the breathing orb" width="720" height="1600">
-        </div>
-      </div>
-    </div>
-  </section>
+  <section class="hero hero-premium" id="hero">
+<div class="hero-grid-glow" aria-hidden="true"></div><div class="wrap hero__grid">
+<div class="hero-copy"><div class="kicker"><span class="dot"></span><span>NOW AVAILABLE · <strong data-version>v1.1.9</strong> · ANDROID 16 READY</span></div>
+<p class="hero-eyebrow">MEET YOUR NEXT-GEN PERSONAL AI</p><h1>DOWNLOAD<br><span class="h1-grad">YOUR AI</span><br>ASSISTANT.</h1>
+<p class="hero__lead">Meet <strong>NEXA ONE</strong> — a powerful native Android AI companion for voice conversations, camera-based visual assistance, personal memory and supported phone automations. One beautiful experience. Your control.</p>
+<div class="hero__cta"><button type="button" class="btn btn--solid hero-download-btn" id="heroAndroidBtn"><svg class="i fill"><use href="#i-android"/></svg><span class="stack">Download your AI assistant<small>Free Android app · Production release <span data-version>v1.1.9</span></small></span><span class="hero-btn-arrow" aria-hidden="true">↗</span></button><a class="btn btn--ghost" href="#features"><span>Explore NEXA</span><span aria-hidden="true">↓</span></a></div>
+<div class="hero-proof"><span><i></i> Native Android experience</span><span><i></i> Voice + visual assistance</span><span><i></i> Memory + automation</span></div></div>
+<div class="hero-device" aria-label="NEXA ONE Android application preview"><div class="orb-halo" aria-hidden="true"></div><div class="hero-orbit hero-orbit-one" aria-hidden="true"></div><div class="hero-orbit hero-orbit-two" aria-hidden="true"></div><div class="phone-frame hero-phone"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-home-orb.jpg" alt="NEXA ONE native Android home screen" width="720" height="1600"></div><div class="floating-chip floating-chip-top"><span class="float-pulse"></span> NEXA IS READY</div><div class="floating-chip floating-chip-bottom"><span>✦</span> YOUR PERSONAL AI</div></div></div>
+<div class="wrap hero-bottomline"><span>INTELLIGENCE THAT MOVES WITH YOU</span><span>SCROLL TO DISCOVER&nbsp; ↓</span></div></section>
 
-  <section class="sec" id="features">
-    <div class="wrap">
-      <div class="sec__head">
-        <h2>Built native, private, and fast.</h2>
-        <p>Every feature runs cleanly in Kotlin + Jetpack Compose with local-first storage and transparent security controls.</p>
-      </div>
-      <div class="bento">
-        <article class="card card--wide">
-          <div class="ic"><svg class="i"><use href="#i-mic"/></svg></div>
-          <h3>Voice Assistant &amp; Local Glass Type to NEXA</h3>
-          <p>Speak naturally in English, Hindi, or Assamese. Switch anytime to the orb-tinted glass <strong>Type to NEXA</strong> chat — powered strictly locally with zero Gemini, OpenAI, or paid AI API calls.</p>
-          <div class="tag-row"><span class="chip">English</span><span class="chip">Hindi</span><span class="chip">Assamese</span><span class="chip">9 Quick Chips</span><span class="chip">TTS Listen</span></div>
-        </article>
-        <article class="card">
-          <div class="ic"><svg class="i"><use href="#i-palette"/></svg></div>
-          <h3>34-Character 3D Avatar Studio</h3>
-          <p>Choose from 34 offline 3D glassmorphism characters with swipe/grid views, filters, and 6 glass tint presets. Syncs only stable IDs.</p>
-        </article>
-        <article class="card">
-          <div class="ic"><svg class="i"><use href="#i-bolt"/></svg></div>
-          <h3>56-Plugin Control Center</h3>
-          <p>Reminders, alarms, notes, todos, expenses, calculator, converter, phone controls, OCR hooks, and optional online plugins.</p>
-        </article>
-        <article class="card">
-          <div class="ic"><svg class="i"><use href="#i-brain"/></svg></div>
-          <h3>Encrypted Memory &amp; Sync</h3>
-          <p>Local SQLCipher + Room database paired with automatic Cloudflare D1 account recovery across Clear Data and reinstall.</p>
-        </article>
-        <article class="card">
-          <div class="ic"><svg class="i"><use href="#i-shield"/></svg></div>
-          <h3>Privacy &amp; Control</h3>
-          <p>Zero Firestore, Storage, or R2 for user data. Server-managed AES-256-GCM envelope encryption protects data at rest in D1.</p>
-        </article>
-      </div>
-    </div>
-  </section>
+  <section class="sec sec-premium" id="features"><div class="wrap"><div class="sec__head"><p class="section-kicker">MORE THAN A CHATBOT</p><h2>One assistant.<br><span class="h1-grad">Many ways to move.</span></h2><p>Thoughtfully brought together in a native Android experience — ready when you need to talk, see, remember or get things done.</p></div>
+<div class="bento">
+<article class="card card--wide premium-feature-card"><div class="ic"><svg class="i"><use href="#i-mic"/></svg></div><span class="feature-index">01 / TALK</span><h3>Speak naturally. Get things done.</h3><p>Talk with NEXA using voice interaction and spoken responses. Your experience can adapt to available voices, device capabilities and configured AI services.</p><div class="tag-row"><span class="chip">Voice interaction</span><span class="chip">Hands-free workflows</span><span class="chip">Live conversation features</span></div></article>
+<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-eye"/></svg></div><span class="feature-index">02 / SEE</span><h3>Look through a smarter lens.</h3><p>Use the native CameraX experience for camera-based visual assistance and questions about what you see.</p></article>
+<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-brain"/></svg></div><span class="feature-index">03 / REMEMBER</span><h3>Your personal context, in reach.</h3><p>Keep personal preferences and saved information organised through NEXA's memory and profile experience.</p></article>
+<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-bolt"/></svg></div><span class="feature-index">04 / ACT</span><h3>Make your phone work with you.</h3><p>Use supported native actions, reminders and automation workflows with the Android permissions they require.</p></article>
+<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><span class="feature-index">05 / CONTROL</span><h3>Your device. Your permissions.</h3><p>NEXA uses Android's native permission and system-access flows. Choose which capabilities you want to enable.</p></article></div>
+<p class="feature-disclaimer">Feature availability can vary by device, Android version, permissions, network connection and configured AI provider. External AI services may process the content you choose to send.</p></div></section>
 
   <section class="sec sec--alt" id="gallery">
     <div class="wrap">
@@ -383,64 +371,15 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
     </div>
   </section>
 
-  <section class="sec" id="compare">
-    <div class="wrap">
-      <div class="sec__head">
-        <h2>Android and Windows comparison.</h2>
-        <p>Android is available now. Windows desktop support is planned — not available yet.</p>
-      </div>
-
-      <!-- Desktop / Tablet Fixed-Layout Table -->
-      <div class="compare-desktop">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Feature</th>
-              <th scope="col">Android<small>Available now</small></th>
-              <th scope="col">Windows Desktop<small>Planned</small></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td>Voice conversation in any language</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--yes">✅ Yes</span></td></tr>
-            <tr><td>Camera and photos</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--yes">✅ Webcam yes</span></td></tr>
-            <tr><td>Search, weather, news and scores</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--yes">✅ Yes</span></td></tr>
-            <tr><td>Memory, notes and reminders</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--yes">✅ Yes</span></td></tr>
-            <tr><td>Male and female voices, themes</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--yes">✅ Yes</span></td></tr>
-            <tr><td>“Hey NEXA” wake word</td><td><span class="pill pill--beta">🧪 Beta</span></td><td><span class="pill pill--no">❌ No</span></td></tr>
-            <tr><td>Calls and messages by voice</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--no">❌ No</span></td></tr>
-            <tr><td>Open apps, torch, volume, brightness</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--no">❌ No</span></td></tr>
-            <tr><td>Read notifications and control music</td><td><span class="pill pill--yes">✅ Yes</span></td><td><span class="pill pill--no">❌ No</span></td></tr>
-            <tr><td>Screen reading and control</td><td><span class="pill pill--opt">✅ yes Optional</span></td><td><span class="pill pill--no">❌ No</span></td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Mobile Responsive Stacked Comparison Cards (zero clipping at 320px+) -->
-      <div class="compare-mobile" aria-label="Android and Windows feature comparison cards">
-        <div class="cmp-card"><div class="cmp-card__title">Voice conversation in any language</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--yes">✅ Yes</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Camera and photos</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--yes">✅ Webcam yes</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Search, weather, news and scores</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--yes">✅ Yes</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Memory, notes and reminders</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--yes">✅ Yes</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Male and female voices, themes</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--yes">✅ Yes</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">“Hey NEXA” wake word</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--beta">🧪 Beta</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--no">❌ No</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Calls and messages by voice</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--no">❌ No</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Open apps, torch, volume, brightness</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--no">❌ No</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Read notifications and control music</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--yes">✅ Yes</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--no">❌ No</span></div></div></div>
-        <div class="cmp-card"><div class="cmp-card__title">Screen reading and control</div><div class="cmp-card__grid"><div class="cmp-cell"><span class="cmp-cell__os">Android</span><span class="pill pill--opt">✅ yes Optional</span></div><div class="cmp-cell"><span class="cmp-cell__os">Windows (Planned)</span><span class="pill pill--no">❌ No</span></div></div></div>
-      </div>
-
-      <div class="compare-legend" role="note" aria-label="Comparison legend">
-        <span><span class="pill pill--beta">🧪 Beta</span> <strong>Beta:</strong> Feature is in testing and may require a separate model pack or setup.</span>
-        <span><span class="pill pill--opt">✅ yes Optional</span> <strong>Optional:</strong> Requires explicit user opt-in permission in Android settings.</span>
-      </div>
-    </div>
-  </section>
+  <section class="sec sec--alt sec-premium" id="compare"><div class="wrap"><div class="sec__head"><p class="section-kicker">BUILT FOR ANDROID</p><h2>Not another window.<br><span class="h1-grad">A native experience.</span></h2><p>NEXA ONE is designed around Android — not a website wrapped inside an app.</p></div>
+<div class="value-grid"><article class="value-card"><span class="value-mark">01</span><h3>Native by design</h3><p>Kotlin and Jetpack Compose bring NEXA into the Android experience with native UI and system integrations.</p></article><article class="value-card"><span class="value-mark">02</span><h3>Built to work with you</h3><p>Voice, visual assistance, memory and supported phone actions come together in one assistant.</p></article><article class="value-card"><span class="value-mark">03</span><h3>Transparent control</h3><p>Permissions and optional provider connections matter. You stay in control of what you enable and share.</p></article></div>
+<div class="manifesto-strip"><span class="manifesto-symbol">✦</span><p>LESS APP SWITCHING. MORE <strong>GETTING THINGS DONE.</strong></p><span class="manifesto-symbol">✦</span></div></div></section>
 
   <section class="sec sec--alt" id="download">
     <div class="wrap">
       <div class="sec__head" style="margin-bottom:8px">
-        <h2>How to download NEXA ONE.</h2>
-        <p>Always synced automatically with the newest published GitHub Release.</p>
+        <h2>Download your AI assistant.</h2>
+        <p>Get the latest verified NEXA ONE Android release, synced automatically from GitHub.</p>
       </div>
 
       <div class="switch" role="tablist" aria-label="Choose your device">
@@ -497,7 +436,7 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
       <div id="panel-windows" role="tabpanel" aria-labelledby="tab-windows" class="dl__grid" hidden>
         <div class="card">
           <h3>NEXA ONE for Windows</h3>
-          <p>The native Windows desktop companion is currently planned. Official installers will appear here once built and verified.</p>
+          <p>NEXA ONE is currently available for Android. A Windows edition will be announced only when an installer is ready and verified.</p>
         </div>
         <aside class="getcard">
           <div class="getcard__top">
@@ -523,10 +462,10 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
         <h2>Frequently asked questions.</h2>
       </div>
       <div class="faq">
-        <details><summary>Is NEXA ONE free?</summary><div class="ans">Yes. NEXA ONE is free with no ads. The <strong>Type to NEXA</strong> glass chat runs strictly locally without any API key. Optional cloud AI features accept your own Google AI Studio key or self-hosted Ollama server.</div></details>
+        <details><summary>Is NEXA ONE free to download?</summary><div class="ans">NEXA ONE is free to download. Some optional online AI services may require your own provider key or account. Availability depends on the feature and configuration.</div></details>
         <details><summary>How does automatic APK updating work on this website?</summary><div class="ans">This page reads the generated <code>release.json</code> manifest built from GitHub Releases and falls back to the official GitHub Releases API (ignoring drafts and prereleases). Your last verified release metadata is cached safely if GitHub is temporarily unreachable.</div></details>
-        <details><summary>Does my data survive Clear Data or reinstalling?</summary><div class="ans">Yes, once you sign in with Google. Your profile, avatar ID, plugins, reminders, workspace items, and AES-256-GCM encrypted memories &amp; API keys sync to Cloudflare D1 isolated by verified Firebase JWT <code>sub</code>.</div></details>
-        <details><summary>Is cloud sync end-to-end encrypted?</summary><div class="ans">No — we disclose this honestly. Memories and API keys are encrypted at rest with AES-256-GCM using per-account wrapped keys managed by the Cloudflare Worker. This protects D1 data at rest, but is not E2EE against the Worker operator.</div></details>
+        <details><summary>How is my information handled?</summary><div class="ans">NEXA includes personal memory and profile features. Data handling depends on the feature you use and whether you connect an external AI provider or account-sync service. Review the in-app privacy information before sharing sensitive content.</div></details>
+        <details><summary>Does NEXA use external AI services?</summary><div class="ans">Some AI features may use a configured external provider. Content you choose to send can be processed by that provider. NEXA does not describe provider-backed processing as fully local.</div></details>
         <details><summary>Why does Android warn when installing an APK?</summary><div class="ans">Because this APK is installed directly from GitHub Releases rather than Google Play. Allow installs from your browser or Files app to complete setup, and always verify the SHA-256 checksum.</div></details>
         <details><summary>Who created NEXA ONE?</summary><div class="ans"><strong>Created by PKD • NEXA Developer</strong>. Source and releases live at <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">github.com/PDFly-source/NEXA-AI</a>.</div></details>
       </div>
@@ -540,7 +479,7 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
       <a class="brand" href="#hero"><img src="images/nexa-logo.webp" alt="" width="34" height="34"><span>NEXA ONE</span></a>
       <nav aria-label="Footer navigation">
         <a href="#features">Features</a>
-        <a href="#compare">Android and Windows</a>
+        <a href="#compare">Why NEXA</a>
         <a href="#download">How to download</a>
         <a href="#faq">FAQ</a>
         <a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Releases</a>
