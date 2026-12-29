@@ -227,7 +227,7 @@ class NexaV1110LivingCoreTest {
         assertEquals("nearest", picked!!.id)
         assertEquals("Wake up", picked.title)
 
-        assertNull(ai.nexa.personal.service.NexaAlarmStore.selectNextUpcoming(emptyList(), now))
+        assertEquals(null, ai.nexa.personal.service.NexaAlarmStore.selectNextUpcoming(emptyList(), now))
     }
 
     @Test
