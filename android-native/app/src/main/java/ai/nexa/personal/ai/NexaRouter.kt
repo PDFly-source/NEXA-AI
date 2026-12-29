@@ -32,20 +32,21 @@ object NexaRouter {
         val text = raw?.lowercase(Locale.US)?.trim()?.trimEnd('.', '!', '?') ?: return null
         if (text.isEmpty()) return null
 
-        NexaAutomation.route(ctx, text)?.let { return it }
-
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
         if (NexaPromptManager.isCreatorQuestion(text)) return NexaPromptManager.CREATOR_REPLY_EN
         NexaDiagnosticAssistant.handleIfDiagnosticQuery(ctx, text)?.let { return it }
-        cameraVisionRoute(ctx, text)?.let { return it }
-        cloudAutomationRoute(ctx, text)?.let { return it }
-        ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
-        reminder(ctx, text)?.let { return it }
-        torch(text)?.let { return it }
-        handleTimer(ctx, text)?.let { return it }
-        alarm(text)?.let { return run(ctx, NexaTools.SET_ALARM, it) }
-        volume(text)?.let { return run(ctx, NexaTools.SET_VOLUME, it) }
+        val resolvedRaw = ai.nexa.personal.power.SelfImprovingEngine.resolveLearnedCommand(raw) ?: raw
+        val resolvedText = resolvedRaw.lowercase(Locale.US).trim().trimEnd('.', '!', '?')
+        ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, resolvedRaw)?.let { return it }
+        NexaAutomation.route(ctx, resolvedText)?.let { return it }
+        powerSystemRoute(ctx, resolvedText)?.let { return it }
+        cameraVisionRoute(ctx, resolvedText)?.let { return it }
+        cloudAutomationRoute(ctx, resolvedText)?.let { return it }
+        reminder(ctx, resolvedText)?.let { return it }
+        torch(resolvedText)?.let { return it }
+        handleTimer(ctx, resolvedText)?.let { return it }
+        volume(resolvedText)?.let { return run(ctx, NexaTools.SET_VOLUME, it) }
         if (text.startsWith("call ") || text.startsWith("phone karo ")) {
             val who = text.removePrefix("call ").removePrefix("phone karo ").trim()
             if (who.isNotEmpty()) return run(ctx, NexaTools.CALL_CONTACT, JSONObject().put("contact", who))
@@ -66,6 +67,39 @@ object NexaRouter {
             }
             if (target.isNotEmpty() && target.split(" ").size <= 3) {
                 return run(ctx, NexaTools.OPEN_APP, JSONObject().put("app_name", target))
+            }
+        }
+        return null
+    }
+
+    private fun powerSystemRoute(ctx: Context, text: String): String? {
+        if (text.contains("morning briefing") || text.contains("daily briefing") || text.contains("phone context")) {
+            return ai.nexa.personal.power.ContextAndAnticipatoryEngine.buildMorningBriefing(ctx)
+        }
+        if (text.contains("improvement report")) {
+            return ai.nexa.personal.power.SelfImprovingEngine.weeklyReport()
+        }
+        if (text.contains("monthly expense") || text.contains("money guardian") || text.contains("expense summary")) {
+            return ai.nexa.personal.power.MoneyGuardianEngine.summaryText()
+        }
+        if (text.startsWith("where did i keep ") || text.startsWith("find my ")) {
+            val query = text.removePrefix("where did i keep ").removePrefix("find my ").trim()
+            val hits = ai.nexa.personal.power.VisionMemoryEngine.search(query)
+            return if (hits.isEmpty()) {
+                "I couldn't find any saved Vision Memory for \"$query\"."
+            } else {
+                val top = hits.first()
+                "Found in Vision Memory: ${top.label} — ${top.description}."
+            }
+        }
+        val appAdapters = listOf("flipkart", "amazon", "zomato", "jiohotstar", "hotstar", "spotify")
+        val matchedApp = appAdapters.firstOrNull { text.contains(it) }
+        if (matchedApp != null && (text.contains("search") || text.contains("bisara") || text.contains("play") || text.contains("order") || text.contains("find"))) {
+            val query = text.replace(Regex("\\b(on|in|search|bisara|play|order|find|open|khuli|flipkart|amazon|zomato|jiohotstar|hotstar|spotify|kora)\\b"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            if (query.isNotBlank()) {
+                val adapterId = if (matchedApp == "hotstar") "jiohotstar" else matchedApp
+                return ai.nexa.personal.power.NexaUniversalAppAgent.launchSearch(ctx, adapterId, query).message
             }
         }
         return null

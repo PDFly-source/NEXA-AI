@@ -847,18 +847,25 @@ object NexaAlarmVoiceParser {
             "এলার্ম" to "alarm", "এলাৰ্ম" to "alarm", "अलार्म" to "alarm",
             "টাইমাৰ" to "timer", "টাইমার" to "timer", "टाइमर" to "timer",
             "ইয়াদ" to "remind", "ইয়াদ" to "remind", "মনত পেলাবা" to "remind", "মনত পেলাই দিবা" to "remind", "মনত" to "remind", "याद दिलाना" to "remind", "याद" to "remind", "রিমাইণ্ডাৰ" to "reminder",
-            "লগাই দিয়া" to "set", "লগাই দিবা" to "set", "দিবা" to "set", "দিয়া" to "set", "लगा दो" to "set", "लगाओ" to "set", "लगा" to "set", "lagao" to "set", "laga do" to "set", "set karo" to "set",
+            "লগাই দিয়া" to "set", "লগাই দিবা" to "set", "দিবা" to "set", "দিয়া" to "set", "लगा दो" to "set", "लगाओ" to "set", "लगा" to "set", "lagao" to "set", "laga do" to "set", "logua" to "set", "set karo" to "set",
+            "দেখুওৱা" to "show", "দেখাও" to "show", "दिखाओ" to "show", "কেইটা" to "", "কৰা" to "", "করো" to "",
             "বন্ধ কৰো" to "cancel", "বন্ধ করো" to "cancel", "বন্ধ কৰা" to "cancel", "বंद करो" to "cancel", "बंद करो" to "cancel", "বন্ধ" to "cancel", "बंद" to "cancel",
             "স্নুজ" to "snooze", "स्नूज़" to "snooze",
             "পানী খাবলৈ" to "drink water", "पानी पीने" to "drink water",
-            "ঔষধ খাবলৈ" to "take medicine", "ঔষধ" to "medicine",
+            "ঔষধ খাবলৈ" to "take medicine", "ঔষধ" to "medicine", "dawa" to "medicine", "दवा" to "medicine",
+            "ফোন কৰিবলৈ" to "call", "फोन करने" to "call",
             "পঢ়িবলৈ" to "study", "পঢ়া" to "study",
             "তিনি" to "3", "দহ" to "10",
-            "rati puwa" to "morning", "puwa" to "morning",
+            "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5",
+            "six" to "6", "seven" to "7", "eight" to "8", "nine" to "9", "ten" to "10",
+            "rati puwa" to "morning", "puwa" to "morning", "subah" to "morning",
             "shaam" to "evening", "sham" to "evening", "sandhya" to "evening", "godhuli" to "evening",
             "raat" to "night", "rat" to "night", "rati" to "night",
             "aji" to "today", "aaj" to "today",
-            "har roz" to "daily", "har din" to "daily", "protidine" to "daily", "protidin" to "daily"
+            "kali" to "tomorrow", "kailoi" to "tomorrow",
+            "har roz" to "daily", "har din" to "daily", "protidine" to "daily", "protidin" to "daily", "roz" to "daily",
+            "ghante" to "hour", "ghanta" to "hour",
+            "বজাৰ" to "baje", "tat" to "baje", "তাত" to "baje"
         )
         for ((from, to) in replacements) {
             s = s.replace(from, to)
@@ -866,29 +873,43 @@ object NexaAlarmVoiceParser {
         // Normalize short English time units strictly on word boundaries so "minute"/"second" are never mangled.
         s = s.replace(Regex("\\bmins?\\b"), "minute")
         s = s.replace(Regex("\\bsecs?\\b"), "second")
+        s = s.replace(Regex("\\bhrs?\\b"), "hour")
+        s = s.replace(Regex("\\bek\\b"), "1")
         // Normalize standalone Hinglish "bad" when used after a time unit (e.g. "2 minute bad")
         s = s.replace(Regex("(\\b(?:second|seconds|minute|minutes|hour|hours)\\b)\\s+bad\\b"), "$1 after")
         return s.replace(Regex("\\s+"), " ").trim()
     }
 
+    private fun verifyReadbackAndRespond(scheduled: NexaScheduledItem, baseMsg: String): String {
+        val readBack = NexaAlarmStore.listAll().firstOrNull {
+            it.id == scheduled.id && it.enabled && it.status == NexaReminderStatus.ACTIVE
+        }
+        return if (readBack != null) {
+            "Done. $baseMsg"
+        } else {
+            "Could not verify the saved item in local storage. Please check Permissions and try again."
+        }
+    }
+
     fun handle(context: Context, raw: String): String? {
         val text = normalizeMultilingual(raw)
+        val hasTimerWord = text.contains("timer")
         val hasAlarmWord = text.contains("alarm") || text.contains("wake me up") ||
             text.contains("baje") || text.contains("utha") || text.contains("jaga")
         val hasReminderWord = text.contains("remind") || text.contains("yaad") ||
             text.contains("monot") || text.contains("monot rakhiba")
 
-        if (!hasAlarmWord && !hasReminderWord) return null
+        if (!hasAlarmWord && !hasReminderWord && !hasTimerWord) return null
 
         // Snooze active alarm/reminder (e.g. "snooze alarm for 10 minutes")
         if (text.contains("snooze")) {
-            val mins = Regex("(\\d{1,2})\\s*(minute|minutes|min|mins)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 10
+            val mins = Regex("(\\d{1,2})\\s*(minute|minutes)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 10
             val all = NexaAlarmStore.listAll()
             val target = all.firstOrNull { (hasAlarmWord && it.kind == NexaScheduleKind.ALARM) || (hasReminderWord && it.kind == NexaScheduleKind.REMINDER) }
                 ?: all.firstOrNull()
                 ?: return "No alarm found to snooze."
             return when (val res = NexaAlarmEngine.snooze(context, target.id, mins)) {
-                is ScheduleResult.Scheduled -> "Snoozed for $mins minutes: ${res.message}"
+                is ScheduleResult.Scheduled -> verifyReadbackAndRespond(res.item, "Snoozed for $mins minutes: ${res.message}")
                 is ScheduleResult.PermissionRequired -> res.message
                 is ScheduleResult.Failed -> res.message
             }
@@ -928,7 +949,7 @@ object NexaAlarmVoiceParser {
                 !it.enabled && ((hasAlarmWord && it.kind == NexaScheduleKind.ALARM) || (hasReminderWord && it.kind == NexaScheduleKind.REMINDER))
             } ?: return "No paused alarm or reminder found to resume."
             return when (val res = NexaAlarmEngine.resume(context, target.id)) {
-                is ScheduleResult.Scheduled -> res.message
+                is ScheduleResult.Scheduled -> verifyReadbackAndRespond(res.item, res.message)
                 is ScheduleResult.PermissionRequired -> res.message
                 is ScheduleResult.Failed -> res.message
             }
@@ -951,7 +972,10 @@ object NexaAlarmVoiceParser {
             }
             val timeMatch = parseClockTime(text)
             val target = if (timeMatch != null) {
-                all.firstOrNull { it.hour == timeMatch.first && it.minute == timeMatch.second }
+                all.firstOrNull {
+                    (it.hour == timeMatch.first || it.hour == (timeMatch.first + 12) % 24) &&
+                        it.minute == timeMatch.second
+                }
             } else {
                 val cleanQuery = text.replace(Regex("^(cancel|delete|remove|turn off)\\s+(my|the)?\\s*"), "")
                     .replace("alarm", "").replace("reminder", "").trim()
@@ -965,9 +989,37 @@ object NexaAlarmVoiceParser {
             }
         }
 
+        // In-app timer (e.g., "set timer for 5 minutes", "10 second timer")
+        if (hasTimerWord && !hasAlarmWord && !hasReminderWord) {
+            val tm = Regex("(\\d{1,4})\\s*(seconds?|minutes?|hours?)").find(text)
+                ?: return "How long should I set the timer for?"
+            val amount = tm.groupValues[1].toLongOrNull() ?: return "How long should I set the timer for?"
+            val unit = tm.groupValues[2]
+            val mult = when {
+                unit.startsWith("sec") -> 1_000L
+                unit.startsWith("min") -> 60_000L
+                else -> 3_600_000L
+            }
+            val triggerAt = System.currentTimeMillis() + (amount * mult).coerceIn(1_000L, 86_400_000L)
+            val cal = Calendar.getInstance().apply { timeInMillis = triggerAt }
+            val item = NexaScheduledItem(
+                id = UUID.randomUUID().toString(),
+                kind = NexaScheduleKind.ALARM,
+                title = "Timer ($amount $unit)",
+                hour = cal.get(Calendar.HOUR_OF_DAY),
+                minute = cal.get(Calendar.MINUTE),
+                triggerAtMillis = triggerAt
+            )
+            return when (val res = NexaAlarmEngine.schedule(context, item)) {
+                is ScheduleResult.Scheduled -> verifyReadbackAndRespond(res.item, res.message)
+                is ScheduleResult.PermissionRequired -> res.message
+                is ScheduleResult.Failed -> res.message
+            }
+        }
+
         // Relative alarm: e.g. "alarm set karo 2 min ke bad", "2 minute after alarm", "after 2 minutes alarm"
-        val relAlarm = Regex("(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?)\\s*(?:after|in|later)\\b").find(text)
-        val relAlarmPrefix = Regex("(?:after|in)\\s*(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?)\\b").find(text)
+        val relAlarm = Regex("(\\d{1,3})\\s*(seconds?|minutes?|hours?)\\s*(?:after|in|later)\\b").find(text)
+        val relAlarmPrefix = Regex("(?:after|in)\\s*(\\d{1,3})\\s*(seconds?|minutes?|hours?)\\b").find(text)
         val relAlarmMatch = if (hasAlarmWord) (relAlarm ?: relAlarmPrefix) else null
         if (relAlarmMatch != null) {
             val amount = relAlarmMatch.groupValues[1].toLongOrNull() ?: 0L
@@ -989,7 +1041,7 @@ object NexaAlarmVoiceParser {
                     triggerAtMillis = triggerAt
                 )
                 return when (val res = NexaAlarmEngine.schedule(context, item)) {
-                    is ScheduleResult.Scheduled -> res.message
+                    is ScheduleResult.Scheduled -> verifyReadbackAndRespond(res.item, res.message)
                     is ScheduleResult.PermissionRequired -> res.message
                     is ScheduleResult.Failed -> res.message
                 }
@@ -1006,16 +1058,16 @@ object NexaAlarmVoiceParser {
             val nextMillis = NexaAlarmEngine.computeNextTriggerMillis(newTime.first, newTime.second)
             val updated = target.copy(hour = newTime.first, minute = newTime.second, triggerAtMillis = nextMillis)
             return when (val res = NexaAlarmEngine.schedule(context, updated)) {
-                is ScheduleResult.Scheduled -> res.message
+                is ScheduleResult.Scheduled -> verifyReadbackAndRespond(res.item, res.message)
                 is ScheduleResult.PermissionRequired -> res.message
                 is ScheduleResult.Failed -> res.message
             }
         }
 
         // Relative reminder: English, Hindi ("after"/"baad"), Assamese ("after"/"pisot")
-        val relAfter = Regex("remind me to (.+?) (?:after|in) (\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?)").find(text)
-            ?: Regex("remind me (?:after|in) (\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?) to (.+)").find(text)
-            ?: Regex("(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|minute|hours?|ghanta)\\s*(?:after|baad|pisot)\\b(.*)").find(text)
+        val relAfter = Regex("remind me to (.+?) (?:after|in) (\\d{1,3})\\s*(seconds?|minutes?|hours?)").find(text)
+            ?: Regex("remind me (?:after|in) (\\d{1,3})\\s*(seconds?|minutes?|hours?) to (.+)").find(text)
+            ?: Regex("(\\d{1,3})\\s*(seconds?|minutes?|hours?)\\s*(?:after|baad|pisot)\\b(.*)").find(text)
         if (relAfter != null) {
             val groups = relAfter.groupValues
             val isFirstPattern = groups[1].toLongOrNull() == null && groups.getOrNull(2)?.toLongOrNull() != null
@@ -1044,7 +1096,7 @@ object NexaAlarmVoiceParser {
                 triggerAtMillis = triggerAt
             )
             return when (val res = NexaAlarmEngine.schedule(context, item)) {
-                is ScheduleResult.Scheduled -> res.message
+                is ScheduleResult.Scheduled -> verifyReadbackAndRespond(res.item, res.message)
                 is ScheduleResult.PermissionRequired -> res.message
                 is ScheduleResult.Failed -> res.message
             }
@@ -1069,15 +1121,20 @@ object NexaAlarmVoiceParser {
             text.contains("every week") || text.contains("weekly") || (text.contains("every") && matchedWeekday != 0) -> NexaRecurrence.WEEKLY
             else -> NexaRecurrence.NONE
         }
-        val tomorrow = text.contains("tomorrow") || text.contains("kal") || text.contains("kailoi")
-        val time = parseClockTime(text)
-        if (time == null) {
+        val tomorrow = text.contains("tomorrow") || text.contains("kal") || text.contains("kailoi") || text.contains("kali")
+        val parsed = parseClockTimeDetailed(text)
+        if (parsed == null) {
             return if (hasAlarmWord && !hasReminderWord) {
                 "What time should I set that alarm for? For example, say 'alarm set karo 2 min ke bad' or '6 AM'."
             } else {
                 "What should I remind you about, and when? For example, 'remind me in 2 minutes to drink water'."
             }
         }
+        if (parsed.isAmbiguousAmPm) {
+            val minStr = "%02d".format(parsed.minute)
+            return "Did you mean ${parsed.rawHour}:$minStr AM or ${parsed.rawHour}:$minStr PM?"
+        }
+        val time = Pair(parsed.hour24, parsed.minute)
         val kind = if (hasAlarmWord && !hasReminderWord) NexaScheduleKind.ALARM else NexaScheduleKind.REMINDER
         val style = when {
             text.contains("no reminder") || text.contains("silent") -> NexaReminderStyle.SILENT
@@ -1087,7 +1144,7 @@ object NexaAlarmVoiceParser {
         val title = if (kind == NexaScheduleKind.ALARM) {
             "Alarm"
         } else {
-            text.replace(Regex("\\b(hey\\s+nexa|nexa|remind\\s+me|reminder|every\\s+day|daily|every\\s+week|weekly|every\\s+month|monthly|every\\s+year|yearly|annually|every\\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|no\\s+reminder|silent|tomorrow|today|kal|kailoi|morning|night|evening|diya|lagai|set|for|at|to|baje|a)\\b"), " ")
+            text.replace(Regex("\\b(hey\\s+nexa|nexa|remind\\s+me|reminder|remind|every\\s+day|daily|every\\s+week|weekly|every\\s+month|monthly|every\\s+year|yearly|annually|every\\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|no\\s+reminder|silent|tomorrow|today|kal|kailoi|kali|morning|night|evening|diya|lagai|set|for|at|to|baje|a)\\b"), " ")
                 .replace(Regex("\\b\\d{1,2}(:\\d{2})?\\s*(am|pm)?\\b"), " ")
                 .replace(Regex("[,]+"), " ")
                 .replace(Regex("\\s+"), " ")
@@ -1097,8 +1154,7 @@ object NexaAlarmVoiceParser {
         }
         val tzId = NexaReminderTimeCalculator.DEFAULT_TIMEZONE_ID
         val nowMs = System.currentTimeMillis()
-        val calNow = Calendar.getInstance(NexaReminderTimeCalculator.safeTimeZone(tzId)).apply { timeInMillis = nowMs }
-        var triggerAt = if (matchedWeekday != 0 && recurrence == NexaRecurrence.WEEKLY) {
+        val triggerAt = if (matchedWeekday != 0 && recurrence == NexaRecurrence.WEEKLY) {
             NexaReminderTimeCalculator.computeNextOccurrence(
                 baseTriggerMillis = nowMs,
                 hour24 = time.first,
@@ -1127,25 +1183,42 @@ object NexaAlarmVoiceParser {
             selectedWeekday = matchedWeekday
         )
         return when (val res = NexaAlarmEngine.schedule(context, item)) {
-            is ScheduleResult.Scheduled -> res.message
+            is ScheduleResult.Scheduled -> verifyReadbackAndRespond(res.item, res.message)
             is ScheduleResult.PermissionRequired -> res.message
             is ScheduleResult.Failed -> res.message
         }
     }
 
-    fun parseClockTime(text: String): Pair<Int, Int>? {
+    data class ParsedClockTime(
+        val hour24: Int,
+        val minute: Int,
+        val rawHour: Int,
+        val isAmbiguousAmPm: Boolean
+    )
+
+    fun parseClockTimeDetailed(text: String): ParsedClockTime? {
         val normalized = normalizeMultilingual(text)
         val m = Regex("(?:at|for|to|baje|tat)?\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|baje|tat)?\\b").find(normalized)
             ?: return null
-        var hour = m.groupValues[1].toIntOrNull() ?: return null
+        val rawHour = m.groupValues[1].toIntOrNull() ?: return null
+        var hour = rawHour
         val minute = m.groupValues[2].ifBlank { "0" }.toIntOrNull() ?: 0
         val ampm = m.groupValues[3].lowercase(Locale.US)
         val isMorning = normalized.contains("morning") || normalized.contains("subah") || normalized.contains("ratipua") || normalized.contains("puwa")
         val isEvening = normalized.contains("evening") || normalized.contains("night") ||
             normalized.contains("shaam") || normalized.contains("godhuli") || normalized.contains("rati") || normalized.contains("raat")
+        val explicitAmPm = ampm == "am" || ampm == "pm"
+        val is24Hour = rawHour > 12 || rawHour == 0
+        val isAmbiguous = !explicitAmPm && !isMorning && !isEvening && !is24Hour && rawHour in 1..12
+
         if ((ampm == "pm" || (ampm != "am" && isEvening)) && hour in 1..11) hour += 12
         if ((ampm == "am" || (ampm != "pm" && isMorning)) && hour == 12) hour = 0
         if (hour !in 0..23 || minute !in 0..59) return null
-        return Pair(hour, minute)
+        return ParsedClockTime(hour, minute, rawHour, isAmbiguous)
+    }
+
+    fun parseClockTime(text: String): Pair<Int, Int>? {
+        val parsed = parseClockTimeDetailed(text) ?: return null
+        return Pair(parsed.hour24, parsed.minute)
     }
 }

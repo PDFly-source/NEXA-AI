@@ -477,6 +477,34 @@ object NexaPrefs {
         get() = p().getBoolean("legacy_migration_pending", false)
         set(value) = p().edit().putBoolean("legacy_migration_pending", value).apply()
 
+    var soundEffectsEnabled: Boolean
+        get() = p().getBoolean("sound_effects_enabled", true)
+        set(value) = p().edit().putBoolean("sound_effects_enabled", value).apply()
+
+    var hapticsEnabled: Boolean
+        get() = p().getBoolean("haptics_enabled", true)
+        set(value) = p().edit().putBoolean("haptics_enabled", value).apply()
+
+    var reducedMotionEnabled: Boolean
+        get() = p().getBoolean("reduced_motion_enabled", false)
+        set(value) = p().edit().putBoolean("reduced_motion_enabled", value).apply()
+
+    var missionsJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_missions_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_missions_json", value).apply() }
+
+    var expensesJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_expenses_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_expenses_json", value).apply() }
+
+    var learnedCorrectionsJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_learned_corrections_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_learned_corrections_json", value).apply() }
+
+    var visionMemoriesJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_vision_memories_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_vision_memories_json", value).apply() }
+
     // Per-UID encrypted local account vault helpers (keyed by SHA-256 of verified UID).
     fun getVaultJson(hashedUidKey: String): String =
         if (secureStorageAvailable) p().getString("acct_vault_$hashedUidKey", "") ?: "" else ""
