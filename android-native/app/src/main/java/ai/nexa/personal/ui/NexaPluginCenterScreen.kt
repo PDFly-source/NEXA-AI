@@ -249,35 +249,15 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF040711), Color(0xFF0A1128), Color(0xFF060A16))
-                )
-            )
-    ) {
-        // Subtle ambient orb lighting behind top dashboard
-        Box(
-            Modifier
-                .size(260.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    Brush.radialGradient(
-                        listOf(TealAccent.copy(alpha = 0.14f), Color.Transparent)
-                    )
-                )
-        )
-        Box(
-            Modifier
-                .size(240.dp)
-                .align(Alignment.TopStart)
-                .background(
-                    Brush.radialGradient(
-                        listOf(EmeraldActive.copy(alpha = 0.11f), Color.Transparent)
-                    )
-                )
+    val theme = LocalNexaTheme.current
+    val accent = LocalNexaAccent.current
+    val lowEndDevice = remember(context) { isLowEndBlurDevice(context) }
+
+    Box(Modifier.fillMaxSize()) {
+        NexaBackdropGlow(
+            primary = accent,
+            secondary = theme.secondaryColor,
+            lowEndDevice = lowEndDevice
         )
 
         Column(

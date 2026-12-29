@@ -1500,3 +1500,173 @@ private fun RadialQuickChip(label: String, s: Float, onClick: () -> Unit) {
             .padding(horizontal = (8f * s).dp, vertical = (4f * s).dp)
     )
 }
+
+/**
+ * P5: Compact real-device Battery Glass Indicator using lifecycle-aware BroadcastReceiver
+ * and Android BatteryManager telemetry, styled with the active Appearance theme.
+ */
+@Composable
+fun NexaBatteryGlassBadge(
+    context: Context,
+    accent: Color,
+    secondaryAccent: Color,
+    modifier: Modifier = Modifier
+) {
+    var telemetry by remember { mutableStateOf(NexaHomeTelemetry.readTelemetry(context)) }
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                telemetry = NexaHomeTelemetry.readTelemetry(context)
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        runCatching { context.registerReceiver(receiver, filter) }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    val badgeColor = if (telemetry.isCharging) Color(0xFF34D399) else accent
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = 0.14f),
+                        secondaryAccent.copy(alpha = 0.08f),
+                        Color(0xCC0A0E1C)
+                    )
+                )
+            )
+            .border(1.dp, badgeColor.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Canvas(modifier = Modifier.size(14.dp, 10.dp)) {
+            val w = size.width
+            val h = size.height
+            drawRoundRect(
+                color = badgeColor,
+                topLeft = Offset(0f, h * 0.10f),
+                size = Size(w * 0.84f, h * 0.80f),
+                cornerRadius = CornerRadius(2.dp.toPx()),
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+            val fillRatio = (telemetry.batteryPercent / 100f).coerceIn(0.08f, 1f)
+            drawRect(
+                color = badgeColor,
+                topLeft = Offset(1.8.dp.toPx(), h * 0.24f),
+                size = Size((w * 0.84f - 3.6.dp.toPx()) * fillRatio, h * 0.52f)
+            )
+            drawRect(
+                color = badgeColor,
+                topLeft = Offset(w * 0.87f, h * 0.30f),
+                size = Size(w * 0.11f, h * 0.40f)
+            )
+        }
+        Text(
+            text = if (telemetry.isCharging) "⚡ ${telemetry.batteryPercent}%" else "${telemetry.batteryPercent}%",
+            color = NexaText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+/**
+ * P4: Compact Upcoming Reminder / Alarm Glass Panel placed immediately above the microphone waveform.
+ * Observes NexaAlarmStore.revision so it updates automatically on create/edit/dismiss/snooze/cancel.
+ */
+@Composable
+fun NexaUpcomingReminderGlassPanel(
+    accent: Color,
+    secondaryAccent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val alarmRevision by androidx.compose.runtime.collectAsState(NexaAlarmStore.revision)
+    val next = remember(alarmRevision) { NexaAlarmStore.nextUpcoming() }
+
+    val timeLabel = remember(next?.id, next?.triggerAtMillis) {
+        next?.let { item ->
+            val calNext = Calendar.getInstance().apply { timeInMillis = item.triggerAtMillis }
+            val calToday = Calendar.getInstance()
+            val dayStr = when {
+                calNext.get(Calendar.YEAR) == calToday.get(Calendar.YEAR) &&
+                    calNext.get(Calendar.DAY_OF_YEAR) == calToday.get(Calendar.DAY_OF_YEAR) -> "Today"
+                calNext.get(Calendar.YEAR) == calToday.get(Calendar.YEAR) &&
+                    calNext.get(Calendar.DAY_OF_YEAR) == calToday.get(Calendar.DAY_OF_YEAR) + 1 -> "Tomorrow"
+                else -> DateFormat.getDateInstance(DateFormat.SHORT).format(Date(item.triggerAtMillis))
+            }
+            val timeStr = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.triggerAtMillis))
+            val repeatSuffix = if (item.recurrence != ai.nexa.personal.service.NexaRecurrence.NONE) {
+                " · ${item.recurrence.name.lowercase().replaceFirstChar { it.uppercase() }}"
+            } else {
+                ""
+            }
+            "$dayStr · $timeStr$repeatSuffix"
+        } ?: "Tap to schedule"
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = 0.14f),
+                        secondaryAccent.copy(alpha = 0.08f),
+                        Color(0xCC0B1020)
+                    )
+                )
+            )
+            .border(1.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(18.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.16f))
+                .border(1.dp, accent.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(15.dp)) {
+                val r = size.minDimension * 0.38f
+                val c = Offset(size.width / 2f, size.height * 0.54f)
+                drawCircle(color = accent, radius = r, center = c, style = Stroke(width = 1.5.dp.toPx()))
+                drawLine(color = accent, start = c, end = Offset(c.x, c.y - r * 0.55f), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(color = accent, start = c, end = Offset(c.x + r * 0.45f, c.y), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = next?.title ?: "No upcoming reminders",
+                color = NexaText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = timeLabel,
+                color = if (next != null) accent.copy(alpha = 0.92f) else NexaMuted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = "›",
+            color = NexaMuted,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Light
+        )
+    }
+}
+

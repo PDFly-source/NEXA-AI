@@ -166,4 +166,95 @@ class NexaV1110LivingCoreTest {
         assertFalse(ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.shouldAnnounce("rem-1", 1000L, 10000L))
         assertTrue(ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.shouldAnnounce("rem-1", 1000L, 25000L))
     }
+
+    @Test
+    fun phase5_upcomingReminderSelection_excludesPastDisabledCompletedCancelled_andPicksNearest() {
+        val now = 1_000_000L
+        val items = listOf(
+            ai.nexa.personal.service.NexaScheduledItem(
+                id = "past",
+                kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
+                title = "Past",
+                hour = 7,
+                minute = 0,
+                triggerAtMillis = now - 5_000L,
+                enabled = true,
+                status = ai.nexa.personal.service.NexaReminderStatus.ACTIVE
+            ),
+            ai.nexa.personal.service.NexaScheduledItem(
+                id = "cancelled",
+                kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
+                title = "Cancelled",
+                hour = 8,
+                minute = 0,
+                triggerAtMillis = now + 10_000L,
+                enabled = true,
+                status = ai.nexa.personal.service.NexaReminderStatus.CANCELLED
+            ),
+            ai.nexa.personal.service.NexaScheduledItem(
+                id = "disabled",
+                kind = ai.nexa.personal.service.NexaScheduleKind.ALARM,
+                title = "Disabled",
+                hour = 8,
+                minute = 5,
+                triggerAtMillis = now + 15_000L,
+                enabled = false,
+                status = ai.nexa.personal.service.NexaReminderStatus.PAUSED
+            ),
+            ai.nexa.personal.service.NexaScheduledItem(
+                id = "later",
+                kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
+                title = "Later",
+                hour = 10,
+                minute = 0,
+                triggerAtMillis = now + 90_000L,
+                enabled = true,
+                status = ai.nexa.personal.service.NexaReminderStatus.ACTIVE
+            ),
+            ai.nexa.personal.service.NexaScheduledItem(
+                id = "nearest",
+                kind = ai.nexa.personal.service.NexaScheduleKind.ALARM,
+                title = "Wake up",
+                hour = 9,
+                minute = 0,
+                triggerAtMillis = now + 30_000L,
+                enabled = true,
+                status = ai.nexa.personal.service.NexaReminderStatus.ACTIVE
+            )
+        )
+        val picked = ai.nexa.personal.service.NexaAlarmStore.selectNextUpcoming(items, now)
+        assertNotNull(picked)
+        assertEquals("nearest", picked!!.id)
+        assertEquals("Wake up", picked.title)
+
+        assertNull(ai.nexa.personal.service.NexaAlarmStore.selectNextUpcoming(emptyList(), now))
+    }
+
+    @Test
+    fun phase5_taskOutcomeAndThemesAndBubbleControls_areConsistent() {
+        ai.nexa.personal.core.NexaBus.reportTaskOutcome(true)
+        assertEquals(ai.nexa.personal.core.NexaBus.NexaTaskOutcome.SUCCESS, ai.nexa.personal.core.NexaBus.taskOutcome.value)
+        ai.nexa.personal.core.NexaBus.reportTaskOutcome(false)
+        assertEquals(ai.nexa.personal.core.NexaBus.NexaTaskOutcome.FAILED, ai.nexa.personal.core.NexaBus.taskOutcome.value)
+        ai.nexa.personal.core.NexaBus.clearTaskOutcome()
+        assertEquals(ai.nexa.personal.core.NexaBus.NexaTaskOutcome.NONE, ai.nexa.personal.core.NexaBus.taskOutcome.value)
+
+        // All 6 requested Appearance color families exist in NexaColorThemes
+        val ids = ai.nexa.personal.ui.NexaColorThemes.all.map { it.id }.toSet()
+        assertTrue(ids.contains("cosmic"))
+        assertTrue(ids.contains("emerald_pulse"))
+        assertTrue(ids.contains("royal_sapphire"))
+        assertTrue(ids.contains("solar_flare"))
+        assertTrue(ids.contains("rose_quartz"))
+        assertTrue(ids.contains("champagne_luxe"))
+
+        // Bubble 4 controls have distinct action IDs
+        val actions = setOf(
+            ai.nexa.personal.service.NexaBubble.ACTION_PAUSE,
+            ai.nexa.personal.service.NexaBubble.ACTION_MUTE,
+            ai.nexa.personal.service.NexaBubble.ACTION_STOP,
+            ai.nexa.personal.service.NexaBubble.ACTION_OPEN
+        )
+        assertEquals(4, actions.size)
+    }
 }

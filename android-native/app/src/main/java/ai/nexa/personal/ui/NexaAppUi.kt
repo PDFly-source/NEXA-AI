@@ -410,6 +410,26 @@ fun NexaApp() {
             ai.nexa.personal.audio.NexaSoundFeedback.playCue(context, ai.nexa.personal.audio.NexaCueType.BOOT)
         }
 
+        val executing by NexaBus.executing.collectAsState()
+        val taskOutcome by NexaBus.taskOutcome.collectAsState()
+        LaunchedEffect(taskOutcome) {
+            if (taskOutcome != NexaBus.NexaTaskOutcome.NONE) {
+                delay(2200)
+                NexaBus.clearTaskOutcome()
+            }
+        }
+        val reducedMotion = remember(context) { NexaHomeTelemetry.isReducedMotion(context) }
+        val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager }
+        val batterySaver = powerManager?.isPowerSaveMode == true
+        val livingState = remember(state, executing, taskOutcome) {
+            mapNexaStateToLivingState(
+                state = state,
+                executing = executing,
+                isError = taskOutcome == NexaBus.NexaTaskOutcome.FAILED,
+                isSuccess = taskOutcome == NexaBus.NexaTaskOutcome.SUCCESS
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -429,14 +449,32 @@ fun NexaApp() {
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
+                NexaBatteryGlassBadge(
+                    context = context,
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp)
+                )
                 Box(contentAlignment = Alignment.Center) {
-                    OrbHalo(accent = accent, secondaryAccent = secondaryAccent, amplitude = amplitude, state = state)
+                    OrbHalo(
+                        accent = accent,
+                        secondaryAccent = secondaryAccent,
+                        amplitude = amplitude,
+                        state = state,
+                        reducedMotion = reducedMotion,
+                        batterySaver = batterySaver
+                    )
                     NexaOrb(
                         state = state,
                         amplitude = amplitude,
                         accent = accent,
                         secondaryAccent = secondaryAccent,
                         muted = muted,
+                        livingState = livingState,
+                        reducedMotion = reducedMotion,
+                        batterySaver = batterySaver,
                         modifier = Modifier.size(258.dp),
                         onTap = { showReactionTray = !showReactionTray }
                     )
@@ -510,9 +548,17 @@ fun NexaApp() {
             }
             StatusRow(status = status, accent = accent, state = state)
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            WaveformPill(amplitude = amplitude, state = state, accent = accent, secondaryAccent = secondaryAccent)
+            NexaUpcomingReminderGlassPanel(
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                onClick = { showReminderDetail = true }
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            WaveformPill(amplitude = amplitude, state = state, accent = accent, secondaryAccent = secondaryAccent, muted = muted)
 
             Spacer(Modifier.height(20.dp))
 
@@ -755,8 +801,8 @@ private fun AmbientGlow(accent: Color, secondaryAccent: Color, state: NexaState)
         drawRect(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF0EA5E9).copy(alpha = 0.20f * boost),
-                    Color(0xFF6366F1).copy(alpha = 0.14f * boost),
+                    accent.copy(alpha = 0.20f * boost),
+                    secondaryAccent.copy(alpha = 0.14f * boost),
                     Color.Transparent
                 ),
                 center = center,
@@ -765,7 +811,7 @@ private fun AmbientGlow(accent: Color, secondaryAccent: Color, state: NexaState)
         )
         starCoords.forEachIndexed { idx, (fx, fy, fr) ->
             drawCircle(
-                color = (if (idx % 2 == 0) Color(0xFFBAE6FD) else Color(0xFFC4B5FD)).copy(alpha = 0.22f + (idx % 3) * 0.10f),
+                color = (if (idx % 2 == 0) accent else secondaryAccent).copy(alpha = 0.22f + (idx % 3) * 0.10f),
                 radius = fr,
                 center = Offset(size.width * fx, size.height * fy)
             )
@@ -803,7 +849,7 @@ private fun NexaTopBar(
                 modifier = Modifier
                     .size(4.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF38BDF8))
+                    .background(accent)
             )
         }
         Spacer(Modifier.weight(1f))
@@ -818,23 +864,37 @@ private fun NexaTopBar(
     }
 }
 
-/** Inner tick ring plus the outer theme-coloured dotted ring, both driven by real amplitude. */
+/** Inner 72-tick ring, energy circulation arcs, 4 module nodes, and outer 96-dot orbit. */
 @Composable
-private fun OrbHalo(accent: Color, secondaryAccent: Color, amplitude: Float, state: NexaState) {
+private fun OrbHalo(
+    accent: Color,
+    secondaryAccent: Color,
+    amplitude: Float,
+    state: NexaState,
+    reducedMotion: Boolean = false,
+    batterySaver: Boolean = false
+) {
     val transition = rememberInfiniteTransition(label = "halo")
     val spin by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(
+            tween(if (reducedMotion) 1 else if (batterySaver) 42000 else 24000, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
         label = "haloSpin"
     )
     val counter by transition.animateFloat(
         initialValue = 360f,
         targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(38000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(
+            tween(if (reducedMotion) 1 else if (batterySaver) 60000 else 38000, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
         label = "haloCounter"
     )
     val listening = state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S
+    val thinking = state == NexaState.THINKING_OR_EXECUTING
     Canvas(modifier = Modifier.size(360.dp)) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val base = size.minDimension / 2f
@@ -857,7 +917,17 @@ private fun OrbHalo(accent: Color, secondaryAccent: Color, amplitude: Float, sta
             style = Stroke(width = size.minDimension * 0.006f)
         )
 
-        rotate(spin, pivot = c) {
+        // Subtle moving light segment (energy circulation) on the HUD ring
+        rotate(if (reducedMotion) 0f else spin * (if (thinking) 2f else 1f), pivot = c) {
+            drawArc(
+                brush = Brush.sweepGradient(listOf(Color.Transparent, accent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.70f), Color.Transparent)),
+                startAngle = 0f,
+                sweepAngle = 72f,
+                useCenter = false,
+                topLeft = Offset(c.x - ring, c.y - ring),
+                size = Size(ring * 2f, ring * 2f),
+                style = Stroke(width = size.minDimension * 0.009f, cap = StrokeCap.Round)
+            )
             val ticks = 72
             for (i in 0 until ticks) {
                 val angle = (i.toFloat() / ticks) * 2f * Math.PI.toFloat()
@@ -874,7 +944,7 @@ private fun OrbHalo(accent: Color, secondaryAccent: Color, amplitude: Float, sta
             }
         }
 
-        rotate(counter, pivot = c) {
+        rotate(if (reducedMotion) 0f else counter, pivot = c) {
             val dots = 96
             val r = base * 0.995f
             for (i in 0 until dots) {
@@ -885,6 +955,14 @@ private fun OrbHalo(accent: Color, secondaryAccent: Color, amplitude: Float, sta
                     radius = size.minDimension * 0.006f,
                     center = Offset(c.x + cos(angle) * r, c.y + sin(angle) * r)
                 )
+            }
+            // 4 glowing orbital nodes representing MEMORY, VISION, VOICE, SYSTEM
+            listOf(45f, 135f, 225f, 315f).forEachIndexed { idx, deg ->
+                val rad = deg * (PI.toFloat() / 180f)
+                val nodeCenter = Offset(c.x + cos(rad) * r, c.y + sin(rad) * r)
+                val nodeColor = if (idx % 2 == 0) accent else secondaryAccent
+                drawCircle(color = nodeColor.copy(alpha = 0.35f), radius = size.minDimension * 0.022f, center = nodeCenter)
+                drawCircle(color = Color.White.copy(alpha = 0.92f), radius = size.minDimension * 0.009f, center = nodeCenter)
             }
         }
     }
@@ -899,7 +977,7 @@ private fun StatusRow(status: String, accent: Color, state: NexaState) {
         else -> accent
     }
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 26.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -915,7 +993,13 @@ private fun StatusRow(status: String, accent: Color, state: NexaState) {
 }
 
 @Composable
-private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color, secondaryAccent: Color) {
+private fun WaveformPill(
+    amplitude: Float,
+    state: NexaState,
+    accent: Color,
+    secondaryAccent: Color,
+    muted: Boolean = false
+) {
     val transition = rememberInfiniteTransition(label = "wave")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -928,30 +1012,42 @@ private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color, seco
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 28.dp)
-            .height(26.dp)
+            .height(22.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xFF070C1D).copy(alpha = 0.45f))
-            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = if (muted) 0.04f else 0.10f),
+                        secondaryAccent.copy(alpha = if (muted) 0.03f else 0.08f),
+                        Color(0x99070C1D)
+                    )
+                )
+            )
+            .border(1.dp, (if (muted) NexaMuted else accent).copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(14.dp)) {
             val gap = size.width / bars
-            val active = state != NexaState.PASSIVE_WAKE
-            val energy = if (active) 0.55f + amplitude * 0.70f else 0.78f
+            val active = !muted && state != NexaState.PASSIVE_WAKE
+            val energy = when {
+                muted -> 0.16f
+                active -> 0.55f + amplitude * 0.70f
+                else -> 0.62f
+            }
             val mid = (bars - 1) / 2f
             for (i in 0 until bars) {
                 val distFromCenter = abs(i - mid) / mid
                 val envelope = (1f - distFromCenter * 0.82f).coerceIn(0.18f, 1f)
-                val wave = (abs(sin(phase + i * 0.48f)) * 0.55f + 0.45f) * envelope
+                val wave = if (muted) 0.30f else (abs(sin(phase + i * 0.48f)) * 0.55f + 0.45f) * envelope
                 val h = (size.height * wave * energy).coerceIn(2f, size.height)
                 val x = gap * i + gap / 2f
-                val barColor = if (i < bars / 2) Color(0xFF38BDF8) else Color(0xFFA855F7)
+                val barColor = if (muted) NexaMuted else if (i < bars / 2) accent else secondaryAccent
                 drawLine(
-                    color = barColor.copy(alpha = 0.42f + envelope * 0.48f),
+                    color = barColor.copy(alpha = if (muted) 0.40f else 0.45f + envelope * 0.48f),
                     start = Offset(x, (size.height - h) / 2f),
                     end = Offset(x, (size.height + h) / 2f),
-                    strokeWidth = (gap * 0.42f).coerceIn(1.5f, 3.0f),
+                    strokeWidth = (gap * 0.40f).coerceIn(1.5f, 2.8f),
                     cap = StrokeCap.Round
                 )
             }
@@ -982,17 +1078,17 @@ private fun BottomControls(
         val gradColors = when {
             live -> listOf(Color(0xFFEF4444), Color(0xFFB91C1C))
             muted -> listOf(Color(0xFF475569), Color(0xFF1E293B))
-            else -> listOf(Color(0xFFBAE6FD), Color(0xFF38BDF8), Color(0xFF6366F1), Color(0xFF7C3AED))
+            else -> listOf(Color.White.copy(alpha = 0.88f), accent, secondaryAccent)
         }
         val auraColor = when {
             live -> Color(0xFFEF4444)
             muted -> Color(0xFF64748B)
-            else -> Color(0xFF38BDF8)
+            else -> accent
         }
         val borderColor = when {
             live -> Color(0xFFFCA5A5).copy(alpha = 0.60f)
             muted -> Color(0xFF94A3B8).copy(alpha = 0.35f)
-            else -> Color(0xFFBAE6FD).copy(alpha = 0.55f)
+            else -> accent.copy(alpha = 0.60f)
         }
         val micTint = when {
             live -> Color.White
@@ -1000,26 +1096,29 @@ private fun BottomControls(
             else -> Color(0xFF070C1D)
         }
         Box(
-            modifier = Modifier.size(96.dp),
+            modifier = Modifier.size(94.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Outer concentric glowing halo matching target screenshot
             Canvas(modifier = Modifier.matchParentSize()) {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        listOf(auraColor.copy(alpha = 0.34f), Color(0xFF7C3AED).copy(alpha = 0.16f), Color.Transparent)
+                        listOf(
+                            auraColor.copy(alpha = if (muted) 0.14f else 0.34f),
+                            secondaryAccent.copy(alpha = if (muted) 0.04f else 0.16f),
+                            Color.Transparent
+                        )
                     ),
                     radius = size.minDimension / 2f
                 )
                 drawCircle(
-                    color = auraColor.copy(alpha = 0.25f),
+                    color = auraColor.copy(alpha = if (muted) 0.18f else 0.28f),
                     radius = size.minDimension * 0.43f,
                     style = Stroke(width = 1.2f)
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(70.dp)
                     .clip(CircleShape)
                     .background(Brush.radialGradient(colors = gradColors))
                     .border(1.5.dp, borderColor, CircleShape)
@@ -1033,7 +1132,7 @@ private fun BottomControls(
                         else -> NexaGlyphKind.MIC
                     },
                     tint = micTint,
-                    size = 28.dp
+                    size = 27.dp
                 )
             }
         }

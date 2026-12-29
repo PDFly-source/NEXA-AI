@@ -128,6 +128,19 @@ object NexaBus {
         _wakeRunning.value = value
     }
 
+    enum class NexaTaskOutcome { NONE, SUCCESS, FAILED }
+
+    private val _taskOutcome = MutableStateFlow(NexaTaskOutcome.NONE)
+    val taskOutcome: StateFlow<NexaTaskOutcome> = _taskOutcome.asStateFlow()
+
+    fun reportTaskOutcome(success: Boolean) {
+        _taskOutcome.value = if (success) NexaTaskOutcome.SUCCESS else NexaTaskOutcome.FAILED
+    }
+
+    fun clearTaskOutcome() {
+        _taskOutcome.value = NexaTaskOutcome.NONE
+    }
+
     fun showOrbReaction(payload: String) {
         _orbReaction.value = payload.take(240)
     }

@@ -313,39 +313,46 @@ object NexaUnifiedCapabilityRegistry {
         }
 
         val text = command.rawText.ifBlank { command.args["command"].orEmpty() }
-        if (cap?.id == "reminder_alarm_voice" || command.capabilityId in setOf("set_alarm", "create_reminder", "list_reminders", "cancel_alarm", "snooze_alarm")) {
-            val reply = NexaAlarmVoiceParser.handle(context, text)
-                ?: NexaTools.execute(context, command.capabilityId, JSONObject(command.args))
-            val verified = verifyAlarmCommandOutcome(reply)
-            return CapabilityExecutionResult(
-                commandId = command.commandId,
-                capabilityId = command.capabilityId,
-                ok = verified,
-                verified = verified,
-                message = reply
-            )
+        NexaBus.setExecuting(true)
+        return try {
+            val result = if (cap?.id == "reminder_alarm_voice" || command.capabilityId in setOf("set_alarm", "create_reminder", "list_reminders", "cancel_alarm", "snooze_alarm")) {
+                val reply = NexaAlarmVoiceParser.handle(context, text)
+                    ?: NexaTools.execute(context, command.capabilityId, JSONObject(command.args))
+                val verified = verifyAlarmCommandOutcome(reply)
+                CapabilityExecutionResult(
+                    commandId = command.commandId,
+                    capabilityId = command.capabilityId,
+                    ok = verified,
+                    verified = verified,
+                    message = reply
+                )
+            } else {
+                val routed = if (text.isNotBlank()) NexaRouter.route(context, text) else null
+                if (routed != null) {
+                    CapabilityExecutionResult(
+                        commandId = command.commandId,
+                        capabilityId = command.capabilityId,
+                        ok = true,
+                        verified = true,
+                        message = routed
+                    )
+                } else {
+                    val toolMsg = NexaTools.execute(context, command.capabilityId, JSONObject(command.args))
+                    val ok = !toolMsg.startsWith("Woh kaam", true) && !toolMsg.startsWith("Could not", true)
+                    CapabilityExecutionResult(
+                        commandId = command.commandId,
+                        capabilityId = command.capabilityId,
+                        ok = ok,
+                        verified = ok,
+                        message = toolMsg
+                    )
+                }
+            }
+            NexaBus.reportTaskOutcome(result.ok)
+            result
+        } finally {
+            NexaBus.setExecuting(false)
         }
-
-        val routed = if (text.isNotBlank()) NexaRouter.route(context, text) else null
-        if (routed != null) {
-            return CapabilityExecutionResult(
-                commandId = command.commandId,
-                capabilityId = command.capabilityId,
-                ok = true,
-                verified = true,
-                message = routed
-            )
-        }
-
-        val toolMsg = NexaTools.execute(context, command.capabilityId, JSONObject(command.args))
-        val ok = !toolMsg.startsWith("Woh kaam", true) && !toolMsg.startsWith("Could not", true)
-        return CapabilityExecutionResult(
-            commandId = command.commandId,
-            capabilityId = command.capabilityId,
-            ok = ok,
-            verified = ok,
-            message = toolMsg
-        )
     }
 
     private fun verifyAlarmCommandOutcome(reply: String): Boolean {

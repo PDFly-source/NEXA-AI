@@ -23,6 +23,9 @@ import ai.nexa.personal.core.NexaPrefs
 import ai.nexa.personal.ui.NexaAlarmActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -149,6 +152,9 @@ sealed class ScheduleResult {
 }
 
 object NexaAlarmStore {
+    private val _revision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     fun listAll(): List<NexaScheduledItem> {
         val raw = NexaPrefs.alarmRecordsJson
         if (raw.isBlank()) return emptyList()
@@ -162,10 +168,22 @@ object NexaAlarmStore {
         }.getOrDefault(emptyList())
     }
 
+    fun selectNextUpcoming(
+        items: List<NexaScheduledItem>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): NexaScheduledItem? = items
+        .asSequence()
+        .filter { it.enabled && it.status == NexaReminderStatus.ACTIVE && it.triggerAtMillis > nowMillis }
+        .minByOrNull { it.triggerAtMillis }
+
+    fun nextUpcoming(nowMillis: Long = System.currentTimeMillis()): NexaScheduledItem? =
+        selectNextUpcoming(listAll(), nowMillis)
+
     fun saveAll(items: List<NexaScheduledItem>) {
         val arr = JSONArray()
         items.forEach { arr.put(it.toJson()) }
         NexaPrefs.alarmRecordsJson = arr.toString()
+        _revision.value = _revision.value + 1L
     }
 
     fun upsert(item: NexaScheduledItem) {

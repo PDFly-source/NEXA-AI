@@ -182,18 +182,22 @@ internal fun NexaReminderScreen(onBack: () -> Unit, onClose: () -> Unit) {
         matchesQuery && matchesFilter
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF060710), Color(0xFF121024), Color(0xFF070914))
-                )
-            )
-            .systemBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
+    val theme = LocalNexaTheme.current
+    val lowEndDevice = remember(context) { isLowEndBlurDevice(context) }
+
+    Box(Modifier.fillMaxSize()) {
+        NexaBackdropGlow(
+            primary = accent,
+            secondary = theme.secondaryColor,
+            lowEndDevice = lowEndDevice
+        )
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
         // Header
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Choice("← Back", false, onBack)
@@ -722,16 +726,17 @@ internal fun NexaReminderScreen(onBack: () -> Unit, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
     }
+    }
 }
 
 @Composable
 private fun GlassCard(content: @Composable () -> Unit) {
+    val accent = LocalNexaAccent.current
+    val secondary = LocalNexaTheme.current.secondaryColor
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+            .nexaGlassPanel(accent = accent, secondary = secondary, radius = 20.dp)
             .padding(14.dp)
     ) {
         content()
