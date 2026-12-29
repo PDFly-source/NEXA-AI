@@ -20,23 +20,69 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
+
+      - name: Configure preinstalled Android SDK
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+      - name: Install pinned Android SDK, NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Check out pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: a537382b2dbc91d3b8bb15c33c0b0b813299b0e0
+          path: android-native/llama.cpp
+          persist-credentials: false
+
+      - name: Download pinned Sherpa ONNX runtime AAR and verify digest
+        working-directory: android-native/app
+        run: |
+          set -euo pipefail
+          mkdir -p libs
+          curl --fail --location --retry 3 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar" \
+            --output libs/sherpa-onnx-2.0.4.aar
+          echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  libs/sherpa-onnx-2.0.4.aar" | sha256sum --check
+          test "$(stat -c%s libs/sherpa-onnx-2.0.4.aar)" = "58117176"
+
+      - name: Build compatible dual-ABI ONNX Runtime AAR
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.28.0/onnxruntime-android-1.28.0.aar" --output /tmp/onnxruntime-android-1.28.0.aar
+          python3 android-native/tools/make_ort_aar.py /tmp/onnxruntime-android-1.28.0.aar
+          test -s android-native/app/libs/onnxruntime-android-1.28.0-nexa.aar
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
 
-      - name: Decode keystore
+      - name: Decode and validate production keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::KEYSTORE_BASE64 is missing; a signed release cannot be built."
-            exit 1
-          fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexa-release.keystore"
-          ls -l "$RUNNER_TEMP/nexa-release.keystore"
+          set -euo pipefail
+          for VAR in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!VAR:-}" ]; then
+              echo "::error::$VAR is missing; a production signed release cannot be built."
+              exit 1
+            fi
+          done
+          KEYSTORE_FILE="$RUNNER_TEMP/nexa-release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+          keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /tmp/nexa-keystore-info.txt
+          grep -iE "Alias name:|Entry type:|SHA256:" /tmp/nexa-keystore-info.txt
+          rm -f /tmp/nexa-keystore-info.txt
 
       - name: Build signed APK and AAB
         working-directory: android-native
@@ -47,32 +93,73 @@ jobs:
           NEXA_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
 
-      - name: Verify release APK
+      - name: Verify release APK and AAB
         run: |
           set -euo pipefail
-          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           APK=android-native/app/build/outputs/apk/release/app-release.apk
+          AAB=android-native/app/build/outputs/bundle/release/app-release.aab
+          test -s "$APK"
+          test -s "$AAB"
           mkdir -p artifacts
-          echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)" | tee artifacts/verification.txt
-          ls -l "$APK" | tee -a artifacts/verification.txt
-          echo "--- apksigner verify ---" | tee -a artifacts/verification.txt
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee -a artifacts/verification.txt
+
+          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          AAB_SHA256="$(sha256sum "$AAB" | awk '{print $1}')"
+          APK_BYTES="$(stat -c%s "$APK")"
+          AAB_BYTES="$(stat -c%s "$AAB")"
+          echo "$APK_SHA256  app-release.apk" > "${APK}.sha256"
+          echo "$AAB_SHA256  app-release.aab" > "${AAB}.sha256"
+          cp "${APK}.sha256" artifacts/app-release.apk.sha256
+          cp "${AAB}.sha256" artifacts/app-release.aab.sha256
+
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" > artifacts/apksigner.txt 2>&1
-          echo "--- zipalign ---" | tee -a artifacts/verification.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" > artifacts/zipalign.txt 2>&1
-          tail -2 artifacts/zipalign.txt | tee -a artifacts/verification.txt
-          echo "--- badging ---" | tee -a artifacts/verification.txt
           "$BUILD_TOOLS/aapt2" dump badging "$APK" > artifacts/badging.txt 2>&1
-          head -3 artifacts/badging.txt | tee -a artifacts/verification.txt
+          jarsigner -verify -verbose -certs "$AAB" > artifacts/aab-jarsigner.txt 2>&1
+
+          grep -q "package: name='ai.nexa.personal'" artifacts/badging.txt
+          grep -q "targetSdkVersion:'36'" artifacts/badging.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" artifacts/apksigner.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" artifacts/apksigner.txt
           grep -qiE "verification succes+sful" artifacts/zipalign.txt
+          grep -q "jar verified." artifacts/aab-jarsigner.txt
+
+          CERT_SHA256="$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF; exit}' artifacts/apksigner.txt)"
+          test -n "$CERT_SHA256"
+          if [ "$CERT_SHA256" = "ea75b7e464b72b2675c342f7381dc9562a900a371e1e139eb95001c9275b2f36" ]; then
+            echo "::error::Production APK was signed with the debug certificate!"
+            exit 1
+          fi
+
+          VERSION_NAME="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" artifacts/badging.txt | head -n1)"
+          VERSION_CODE="$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" artifacts/badging.txt | head -n1)"
+
+          {
+            echo "NEXA ONE Production Release Verification Report"
+            echo "================================================"
+            echo "Commit SHA: $GITHUB_SHA"
+            echo "Package ID: ai.nexa.personal"
+            echo "Version Name: $VERSION_NAME"
+            echo "Version Code: $VERSION_CODE"
+            echo "Target SDK: 36"
+            echo "APK Size: $APK_BYTES bytes"
+            echo "AAB Size: $AAB_BYTES bytes"
+            echo "APK SHA-256: $APK_SHA256"
+            echo "AAB SHA-256: $AAB_SHA256"
+            echo "Signing Certificate SHA-256: $CERT_SHA256"
+            echo "APK Signature v2/v3: VERIFIED"
+            echo "APK Zipalign: VERIFIED"
+            echo "AAB Jarsigner: VERIFIED"
+            echo "Debug Cert Check: PASS (Production certificate used)"
+          } | tee artifacts/verification.txt
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
           name: NEXA-AI-release-apk
-          path: android-native/app/build/outputs/apk/release/app-release.apk
+          path: |
+            android-native/app/build/outputs/apk/release/app-release.apk
+            android-native/app/build/outputs/apk/release/app-release.apk.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -80,7 +167,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NEXA-AI-release-aab
-          path: android-native/app/build/outputs/bundle/release/app-release.aab
+          path: |
+            android-native/app/build/outputs/bundle/release/app-release.aab
+            android-native/app/build/outputs/bundle/release/app-release.aab.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -89,5 +178,5 @@ jobs:
         with:
           name: NEXA-AI-apk-verification
           path: artifacts/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90

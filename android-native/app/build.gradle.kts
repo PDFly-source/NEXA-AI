@@ -74,17 +74,28 @@ android {
     }
 
     buildTypes {
+        val requestedTasks = gradle.startParameter.taskNames
+        val isCi = System.getenv("CI") == "true" || System.getenv("GITHUB_ACTIONS") == "true"
+        val requestsDebug = requestedTasks.isEmpty() || requestedTasks.any { it.contains("Debug", ignoreCase = true) }
+        val requestsRelease = requestedTasks.any { it.contains("Release", ignoreCase = true) }
         release {
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("nexaRelease")
+            val releaseConfig = signingConfigs.findByName("nexaRelease")
+            if (isCi && requestsRelease && releaseConfig == null) {
+                throw GradleException(
+                    "CI release build blocked: NEXA_KEYSTORE_PATH, NEXA_KEYSTORE_PASSWORD, " +
+                        "NEXA_KEY_ALIAS, and NEXA_KEY_PASSWORD must be configured. " +
+                        "Refusing to produce an unsigned or debug-signed release."
+                )
+            }
+            signingConfig = releaseConfig
         }
         debug {
             applicationIdSuffix = ""
-            val isCi = System.getenv("CI") == "true" || System.getenv("GITHUB_ACTIONS") == "true"
             val stableDebug = signingConfigs.findByName("nexaDebug")
-            if (isCi && stableDebug == null) {
+            if (isCi && requestsDebug && stableDebug == null) {
                 throw GradleException(
                     "CI debug build blocked: NEXA_DEBUG_KEYSTORE_PATH, NEXA_DEBUG_STORE_PASSWORD, " +
                         "NEXA_DEBUG_KEY_ALIAS, and NEXA_DEBUG_KEY_PASSWORD must be configured. " +
