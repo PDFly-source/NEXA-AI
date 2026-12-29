@@ -402,61 +402,173 @@ fun NexaApp() {
         )
         return@MaterialTheme
     }
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF03102A))) {
+    Box(modifier = Modifier.fillMaxSize().background(NexaGlassTokens.ScreenBg)) {
+        NexaBackdropGlow(primary = accent, secondary = secondaryAccent, lowEndDevice = lowEndDevice)
+        AmbientGlow(accent = accent, secondaryAccent = secondaryAccent, state = state)
+
         LaunchedEffect(Unit) {
             ai.nexa.personal.audio.NexaSoundFeedback.playCue(context, ai.nexa.personal.audio.NexaCueType.BOOT)
         }
 
-        val executing by NexaBus.executing.collectAsState()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 18.dp)
+        ) {
+            NexaTopBar(
+                accent = accent,
+                wakeRunning = wakeRunning,
+                onHistory = { showAutomations = true },
+                onType = { showType = !showType },
+                onSettings = { showSettings = !showSettings },
+                onProfile = { showProfile = true }
+            )
 
-        NexaLivingCoreHomeScreen(
-            context = context,
-            state = state,
-            amplitude = amplitude,
-            accent = accent,
-            secondaryAccent = secondaryAccent,
-            live = live,
-            muted = muted,
-            executing = executing,
-            micGranted = micGranted,
-            wakeRunning = wakeRunning,
-            recognizedSpeech = recognizedSpeech,
-            messages = messages,
-            reactionEmoji = reactionEmoji,
-            reactionNote = reactionNote,
-            showReactionTray = showReactionTray,
-            onSelectReaction = { emoji, note ->
-                reactionEmoji = emoji
-                reactionNote = note
-                showReactionTray = false
-            },
-            onHistory = { showAutomations = true },
-            onType = { showType = !showType },
-            onSettings = { showSettings = !showSettings },
-            onProfile = { showProfile = true },
-            onOrbTap = { showReactionTray = !showReactionTray },
-            onOpenCamera = {
-                visionInitialMode = "auto"
-                showVisionModal = true
-            },
-            onOpenMemory = { showSavedMemoryDetail = true },
-            onOpenRoutines = { showAutomations = true },
-            onOpenTranslate = { showType = true },
-            onOpenReminders = { showReminderDetail = true },
-            onOpenPlugins = { showPluginCenter = true },
-            onSuggestionTap = { showType = true },
-            onMicClick = {
-                if (!micGranted) {
-                    askPermissions()
-                    showSelfTest = true
-                } else {
-                    ai.nexa.personal.audio.NexaSoundFeedback.playCue(context, ai.nexa.personal.audio.NexaCueType.LISTENING)
-                    NexaWakeService.talk(context)
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    OrbHalo(accent = accent, secondaryAccent = secondaryAccent, amplitude = amplitude, state = state)
+                    NexaOrb(
+                        state = state,
+                        amplitude = amplitude,
+                        accent = accent,
+                        secondaryAccent = secondaryAccent,
+                        muted = muted,
+                        modifier = Modifier.size(258.dp),
+                        onTap = { showReactionTray = !showReactionTray }
+                    )
+                    if (showReactionTray || reactionNote.isNotBlank()) {
+                        Column(
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (reactionNote.isNotBlank()) {
+                                Text(
+                                    "$reactionEmoji  NEXA · $reactionNote",
+                                    color = NexaText,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.nexaGlassRow(accent, selected = true)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (showReactionTray) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().nexaGlassRow(accent, selected = false)
+                                        .padding(7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                                ) {
+                                    listOf("❤️ Love", "🤗 Hug", "👍 Like", "🙏 Thanks", "🎉 Yay").forEach { reaction ->
+                                        Text(
+                                            reaction,
+                                            color = NexaText,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    reactionEmoji = reaction.substringBefore(" ")
+                                                    reactionNote = when (reaction.substringAfter(" ", "")) {
+                                                        "Love" -> "Sending you warmth."
+                                                        "Hug" -> "A big virtual hug for you."
+                                                        "Like" -> "That gets my approval!"
+                                                        "Thanks" -> "Always happy to help."
+                                                        else -> "Let’s celebrate!"
+                                                    }
+                                                    showReactionTray = false
+                                                }
+                                                .padding(horizontal = 5.dp, vertical = 9.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "Tap orb for reactions",
+                                    color = NexaMuted,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.clickable { showReactionTray = true }
+                                )
+                            }
+                        }
+                    }
                 }
-            },
-            onMuteClick = { NexaWakeService.toggleMute(context) },
-            onHangUpClick = { NexaWakeService.hangUp(context) }
-        )
+            }
+
+            if (NexaPrefs.showWhatNexaHeard && recognizedSpeech.isNotBlank()) {
+                Text(
+                    "Heard: $recognizedSpeech",
+                    color = NexaText,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .nexaGlassRow(accent, selected = false, radius = 14.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            StatusRow(status = status, accent = accent, state = state)
+
+            Spacer(Modifier.height(12.dp))
+
+            WaveformPill(amplitude = amplitude, state = state, accent = accent, secondaryAccent = secondaryAccent)
+
+            Spacer(Modifier.height(20.dp))
+
+            BottomControls(
+                live = live,
+                muted = muted,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                onMic = {
+                    if (!micGranted) {
+                        askPermissions()
+                        showSelfTest = true
+                    } else {
+                        ai.nexa.personal.audio.NexaSoundFeedback.playCue(context, ai.nexa.personal.audio.NexaCueType.LISTENING)
+                        NexaWakeService.talk(context)
+                    }
+                },
+                onMute = { NexaWakeService.toggleMute(context) },
+                onHangUp = { NexaWakeService.hangUp(context) },
+                onCamera = {
+                    visionInitialMode = "auto"
+                    showVisionModal = true
+                }
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = when {
+                        !micGranted -> "Microphone permission needed"
+                        wakeRunning -> "Hey NEXA is on"
+                        NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Wake-word pack not installed"
+                        NexaPrefs.heyNexa -> "Starting wake listener"
+                        else -> "Hey NEXA is off"
+                    },
+                    color = if (wakeRunning) accent else NexaMuted,
+                    fontSize = 12.sp
+                )
+            }
+            if (NexaPrefs.heyNexa && !wakeRunning) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (NexaPrefs.wakeModelReady) "Starting offline Hey NEXA listener…"
+                    else "Passive wake is unavailable until the verified KWS pack is installed. Tap the mic to start an active session.",
+                    color = NexaMuted,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
 
         if (showType) {
             NexaChatGlassScreen(

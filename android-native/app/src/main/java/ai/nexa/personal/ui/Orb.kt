@@ -7,17 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -26,16 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import ai.nexa.personal.R
 import ai.nexa.personal.core.NexaState
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
 
 enum class NexaOrbLivingState {
     IDLE,
@@ -66,9 +51,7 @@ fun mapNexaStateToLivingState(
 }
 
 /**
- * NEXA ONE v1.1.10 Living Core Orb:
- * Renders the 700x700 transparent plasma neural sphere asset (nexa_core_orb.webp)
- * with state-driven breathing/amplitude scaling, touch-reactive particles, and long-press radial menu.
+ * NEXA's classic lit plasma sphere orb matching the reference screenshot.
  */
 @Composable
 fun NexaOrb(
@@ -78,160 +61,157 @@ fun NexaOrb(
     muted: Boolean,
     modifier: Modifier = Modifier,
     secondaryAccent: Color = LocalNexaTheme.current.secondaryColor,
-    livingState: NexaOrbLivingState = mapNexaStateToLivingState(state),
-    reducedMotion: Boolean = false,
-    onTap: () -> Unit = {},
-    onLongPress: () -> Unit = {}
+    onTap: () -> Unit = {}
 ) {
-    val effectiveSpin: Float
-    val effectivePhase: Float
-    val breathe: Float
-    if (reducedMotion) {
-        effectiveSpin = 0f
-        effectivePhase = 0f
-        breathe = 1f
-    } else {
-        val transition = rememberInfiniteTransition(label = "living_orb")
-        val spin by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                tween(
-                    durationMillis = when (livingState) {
-                        NexaOrbLivingState.THINKING, NexaOrbLivingState.EXECUTING -> 4200
-                        NexaOrbLivingState.LISTENING, NexaOrbLivingState.SPEAKING -> 6500
-                        else -> 12000
-                    },
-                    easing = LinearEasing
-                ),
-                RepeatMode.Restart
-            ),
-            label = "orbSpin"
-        )
-        val phase by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Restart),
-            label = "orbPhase"
-        )
-        val animBreathe by transition.animateFloat(
-            initialValue = 1.00f,
-            targetValue = 1.02f,
-            animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Reverse),
-            label = "orbBreathe"
-        )
-        effectiveSpin = spin
-        effectivePhase = phase
-        breathe = animBreathe
-    }
+    val transition = rememberInfiniteTransition(label = "orb")
+    val spin by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "spin"
+    )
+    val swirl by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse),
+        label = "swirl"
+    )
+    val breathe by transition.animateFloat(
+        initialValue = 0.985f,
+        targetValue = 1.015f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Reverse),
+        label = "breathe"
+    )
 
-    var touchOffset by remember { mutableStateOf<Offset?>(null) }
-
+    val ringColor = if (muted) NexaAmber else if (state == NexaState.THINKING_OR_EXECUTING) secondaryAccent else accent
+    val active = state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S
     val scale = when {
-        reducedMotion -> 1f
-        livingState == NexaOrbLivingState.LISTENING -> 1f + amplitude * 0.08f
-        livingState == NexaOrbLivingState.SPEAKING -> 1f + amplitude * 0.06f
-        livingState == NexaOrbLivingState.SUCCESS -> 1.04f
+        active -> 1f + amplitude * 0.10f
+        state == NexaState.SPEAKING_WITH_BARGE_IN -> 1f + amplitude * 0.06f
         else -> breathe
     }
 
-    Box(
-        modifier = modifier
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { onTap() },
-                    onLongPress = { onLongPress() }
-                )
-            }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { pos -> touchOffset = pos },
-                    onDrag = { change, _ -> touchOffset = change.position },
-                    onDragEnd = { touchOffset = null },
-                    onDragCancel = { touchOffset = null }
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        // Soft outer state glow behind the sphere
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val glowColor = when {
-                muted -> NexaAmber
-                livingState == NexaOrbLivingState.ERROR -> Color(0xFFFF5A79)
-                livingState == NexaOrbLivingState.SUCCESS -> Color(0xFF2EF2B0)
-                else -> Color(0xFF35D6FF)
-            }
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(
-                        glowColor.copy(alpha = 0.28f + amplitude * 0.16f),
-                        Color(0xFF8B4DFF).copy(alpha = 0.18f),
-                        Color.Transparent
-                    )
-                ),
-                radius = size.minDimension * 0.62f
-            )
-        }
+    Canvas(modifier = modifier.clickable(onClick = onTap)) {
+        val radius = min(size.width, size.height) / 2f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val core = radius * 0.70f * scale
 
-        // High-res 700x700 transparent WebP plasma neural sphere asset
-        Image(
-            painter = painterResource(id = R.drawable.nexa_core_orb),
-            contentDescription = "NEXA Core Orb",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = if (livingState == NexaOrbLivingState.OFFLINE) 0.72f else 1f
-                }
+        // 1. Wide bloom spilling past the sphere using both theme colours.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.40f + amplitude * 0.22f),
+                    secondaryAccent.copy(alpha = 0.18f),
+                    Color.Transparent
+                ),
+                center = center,
+                radius = radius * 1.05f
+            ),
+            radius = radius,
+            center = center
         )
 
-        // Interactive overlay: touch-reactive particles + thinking/listening/error state rings
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = min(size.width, size.height) / 2f
-            val center = Offset(size.width / 2f, size.height / 2f)
+        // 2. The sphere: luminous core, primary-to-secondary body, deep rim.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.92f),
+                    accent,
+                    secondaryAccent,
+                    secondaryAccent.copy(alpha = 0.45f),
+                    Color(0xFF0A0A16)
+                ),
+                center = Offset(center.x - core * 0.18f, center.y - core * 0.22f),
+                radius = core * 1.25f
+            ),
+            radius = core,
+            center = center
+        )
 
-            touchOffset?.let { finger ->
-                for (i in 0 until 8) {
-                    val a = effectivePhase + i * (PI.toFloat() / 4f)
-                    val px = finger.x + cos(a) * (10f + i * 2f)
-                    val py = finger.y + sin(a) * (10f + i * 2f)
-                    drawCircle(
-                        color = Color(0xFF35D6FF).copy(alpha = 0.70f),
-                        radius = 2.2f,
-                        center = Offset(px, py)
-                    )
-                }
-            }
+        // 3. Two drifting plasma swirls so the surface is never flat.
+        val swirlCenter = Offset(
+            center.x + core * (0.22f - swirl * 0.30f),
+            center.y + core * (0.18f - swirl * 0.26f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(secondaryAccent.copy(alpha = 0.55f), Color.Transparent),
+                center = swirlCenter,
+                radius = core * 0.72f
+            ),
+            radius = core * 0.72f,
+            center = swirlCenter
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.38f), Color.Transparent),
+                center = Offset(center.x + core * 0.30f, center.y + core * 0.34f),
+                radius = core * 0.60f
+            ),
+            radius = core * 0.60f,
+            center = Offset(center.x + core * 0.30f, center.y + core * 0.34f)
+        )
 
-            if (livingState == NexaOrbLivingState.ERROR) {
-                drawCircle(
-                    color = Color(0xFFFF5A79).copy(alpha = 0.65f),
-                    radius = radius * 0.92f,
-                    center = center,
-                    style = Stroke(width = 2.2f)
+        // 4. Specular highlight, top-left and small, so it reads as a lit sphere.
+        val spec = Offset(center.x - core * 0.34f, center.y - core * 0.40f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.10f), Color.Transparent),
+                center = spec,
+                radius = core * 0.34f
+            ),
+            radius = core * 0.34f,
+            center = spec
+        )
+
+        // 5. Rim light, live ring, thinking arc, listening halo, speaking bars.
+        drawCircle(
+            color = Color.White.copy(alpha = 0.18f),
+            radius = core,
+            center = center,
+            style = Stroke(width = radius * 0.010f)
+        )
+        drawCircle(
+            color = ringColor.copy(alpha = 0.75f),
+            radius = core * 1.02f,
+            center = center,
+            style = Stroke(width = radius * 0.014f)
+        )
+        if (state == NexaState.THINKING_OR_EXECUTING) {
+            rotate(spin, center) {
+                drawArc(
+                    color = ringColor,
+                    startAngle = 0f,
+                    sweepAngle = 90f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - core, center.y - core),
+                    size = Size(core * 2, core * 2),
+                    style = Stroke(width = radius * 0.030f)
                 )
             }
-            if (livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING) {
-                rotate(effectiveSpin, center) {
-                    drawArc(
-                        color = Color(0xFF35D6FF).copy(alpha = 0.85f),
-                        startAngle = 0f,
-                        sweepAngle = 75f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.94f),
-                        size = Size(radius * 1.88f, radius * 1.88f),
-                        style = Stroke(width = 2.2f, cap = StrokeCap.Round)
-                    )
-                }
-            }
-            if (livingState == NexaOrbLivingState.LISTENING) {
-                drawCircle(
-                    color = Color(0xFF35D6FF).copy(alpha = 0.30f + amplitude * 0.45f),
-                    radius = radius * (0.94f + amplitude * 0.10f),
-                    center = center,
-                    style = Stroke(width = 1.6f)
+        }
+        if (active) {
+            drawCircle(
+                color = ringColor.copy(alpha = 0.22f + amplitude * 0.5f),
+                radius = core * (1.08f + amplitude * 0.18f),
+                center = center,
+                style = Stroke(width = radius * 0.010f)
+            )
+        }
+        if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
+            val bars = 5
+            val barWidth = radius * 0.026f
+            val gap = radius * 0.11f
+            val startX = center.x - gap * (bars - 1) / 2f
+            for (i in 0 until bars) {
+                val envelope = 0.45f + 0.55f * cos((i - 2) / 2f * 1.2f)
+                val half = radius * 0.10f * (0.25f + amplitude * envelope)
+                drawLine(
+                    color = Color.White.copy(alpha = 0.92f),
+                    start = Offset(startX + i * gap, center.y - half),
+                    end = Offset(startX + i * gap, center.y + half),
+                    strokeWidth = barWidth,
+                    cap = StrokeCap.Round
                 )
             }
         }

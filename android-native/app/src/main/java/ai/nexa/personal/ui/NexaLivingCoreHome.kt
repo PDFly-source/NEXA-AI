@@ -646,10 +646,7 @@ fun NexaLivingCoreHomeScreen(
                     accent = accent,
                     secondaryAccent = secondaryAccent,
                     muted = muted,
-                    livingState = livingState,
-                    reducedMotion = reducedMotion,
                     onTap = onOrbTap,
-                    onLongPress = { showRadialMenu = !showRadialMenu },
                     modifier = Modifier
                         .offset(x = (197f - 86f).sx(), y = (345f - 86f).sx())
                         .size(172f.sx())
