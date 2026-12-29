@@ -747,19 +747,34 @@ private fun AmbientGlow(accent: Color, secondaryAccent: Color, state: NexaState)
         label = "drift"
     )
     val boost = if (state == NexaState.SPEAKING_WITH_BARGE_IN || state == NexaState.ACTIVE_LISTENING) 1.18f else 1f
+    val starCoords = remember {
+        List(32) { i ->
+            val fx = ((i * 73 + 19) % 100) / 100f
+            val fy = ((i * 41 + 11) % 100) / 100f
+            val fr = if (i % 4 == 0) 2.2f else 1.2f
+            Triple(fx, fy, fr)
+        }
+    }
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val center = Offset(size.width * (0.5f + (drift - 0.5f) * 0.06f), size.height * 0.44f)
+        val center = Offset(size.width * (0.5f + (drift - 0.5f) * 0.05f), size.height * 0.38f)
         drawRect(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accent.copy(alpha = 0.25f * boost),
-                    secondaryAccent.copy(alpha = 0.12f * boost),
+                    Color(0xFF0EA5E9).copy(alpha = 0.20f * boost),
+                    Color(0xFF6366F1).copy(alpha = 0.14f * boost),
                     Color.Transparent
                 ),
                 center = center,
-                radius = size.minDimension * 0.85f
+                radius = size.minDimension * 0.92f
             )
         )
+        starCoords.forEachIndexed { idx, (fx, fy, fr) ->
+            drawCircle(
+                color = (if (idx % 2 == 0) Color(0xFFBAE6FD) else Color(0xFFC4B5FD)).copy(alpha = 0.22f + (idx % 3) * 0.10f),
+                radius = fr,
+                center = Offset(size.width * fx, size.height * fy)
+            )
+        }
     }
 }
 
@@ -773,20 +788,29 @@ private fun NexaTopBar(
     onProfile: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(58.dp),
+        modifier = Modifier.fillMaxWidth().height(56.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NexaGlassButton(NexaGlyphKind.MENU, NexaText, onClick = onHistory)
         Spacer(Modifier.width(10.dp))
         NexaGlassButton(NexaGlyphKind.KEYBOARD, NexaText, onClick = onType)
         Spacer(Modifier.weight(1f))
-        Text(
-            text = "N E X A",
-            color = NexaText,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 4.sp
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "N E X A",
+                color = NexaText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 4.sp
+            )
+            Spacer(Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF38BDF8))
+            )
+        }
         Spacer(Modifier.weight(1f))
         NexaGlassButton(
             kind = NexaGlyphKind.DOTS,
@@ -904,32 +928,35 @@ private fun WaveformPill(amplitude: Float, state: NexaState, accent: Color, seco
         animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
-    val bars = 34
+    val bars = 48
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .height(30.dp)
+            .padding(horizontal = 28.dp)
+            .height(26.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xFF070C1D).copy(alpha = 0.50f))
-            .border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .background(Color(0xFF070C1D).copy(alpha = 0.45f))
+            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
             val gap = size.width / bars
             val active = state != NexaState.PASSIVE_WAKE
-            val energy = if (active) 0.42f + amplitude * 0.85f else 0.24f
+            val energy = if (active) 0.55f + amplitude * 0.70f else 0.78f
+            val mid = (bars - 1) / 2f
             for (i in 0 until bars) {
-                val wave = abs(sin(phase + i * 0.55f)) * 0.65f + 0.22f
-                val h = (size.height * wave * energy).coerceIn(2.5f, size.height)
+                val distFromCenter = abs(i - mid) / mid
+                val envelope = (1f - distFromCenter * 0.82f).coerceIn(0.18f, 1f)
+                val wave = (abs(sin(phase + i * 0.48f)) * 0.55f + 0.45f) * envelope
+                val h = (size.height * wave * energy).coerceIn(2f, size.height)
                 val x = gap * i + gap / 2f
-                val barColor = if (i % 2 == 0) accent else secondaryAccent
+                val barColor = if (i < bars / 2) Color(0xFF38BDF8) else Color(0xFFA855F7)
                 drawLine(
-                    color = barColor.copy(alpha = 0.45f + wave * 0.45f),
+                    color = barColor.copy(alpha = 0.42f + envelope * 0.48f),
                     start = Offset(x, (size.height - h) / 2f),
                     end = Offset(x, (size.height + h) / 2f),
-                    strokeWidth = gap * 0.36f,
+                    strokeWidth = (gap * 0.42f).coerceIn(1.5f, 3.0f),
                     cap = StrokeCap.Round
                 )
             }
@@ -954,46 +981,70 @@ private fun BottomControls(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (live) {
-            CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 50.dp, onMute)
-            Spacer(Modifier.width(16.dp))
+            CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 48.dp, onMute)
+            Spacer(Modifier.width(14.dp))
         }
         val gradColors = when {
             live -> listOf(Color(0xFFEF4444), Color(0xFFB91C1C))
             muted -> listOf(Color(0xFF475569), Color(0xFF1E293B))
-            else -> listOf(Color(0xFF38BDF8), Color(0xFF6366F1), secondaryAccent.copy(alpha = 0.88f))
+            else -> listOf(Color(0xFFBAE6FD), Color(0xFF38BDF8), Color(0xFF6366F1), Color(0xFF7C3AED))
+        }
+        val auraColor = when {
+            live -> Color(0xFFEF4444)
+            muted -> Color(0xFF64748B)
+            else -> Color(0xFF38BDF8)
         }
         val borderColor = when {
-            live -> Color(0xFFFCA5A5).copy(alpha = 0.55f)
+            live -> Color(0xFFFCA5A5).copy(alpha = 0.60f)
             muted -> Color(0xFF94A3B8).copy(alpha = 0.35f)
-            else -> Color.White.copy(alpha = 0.34f)
+            else -> Color(0xFFBAE6FD).copy(alpha = 0.55f)
         }
         val micTint = when {
             live -> Color.White
             muted -> Color(0xFFCBD5E1)
-            else -> Color.White
+            else -> Color(0xFF070C1D)
         }
         Box(
-            modifier = Modifier
-                .size(74.dp)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(colors = gradColors))
-                .border(1.5.dp, borderColor, CircleShape)
-                .clickable { if (live) onHangUp() else onMic() },
+            modifier = Modifier.size(96.dp),
             contentAlignment = Alignment.Center
         ) {
-            NexaGlyph(
-                kind = when {
-                    live -> NexaGlyphKind.CALL
-                    muted -> NexaGlyphKind.MIC_OFF
-                    else -> NexaGlyphKind.MIC
-                },
-                tint = micTint,
-                size = 28.dp
-            )
+            // Outer concentric glowing halo matching target screenshot
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(auraColor.copy(alpha = 0.34f), Color(0xFF7C3AED).copy(alpha = 0.16f), Color.Transparent)
+                    ),
+                    radius = size.minDimension / 2f
+                )
+                drawCircle(
+                    color = auraColor.copy(alpha = 0.25f),
+                    radius = size.minDimension * 0.43f,
+                    style = Stroke(width = 1.2f)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(colors = gradColors))
+                    .border(1.5.dp, borderColor, CircleShape)
+                    .clickable { if (live) onHangUp() else onMic() },
+                contentAlignment = Alignment.Center
+            ) {
+                NexaGlyph(
+                    kind = when {
+                        live -> NexaGlyphKind.CALL
+                        muted -> NexaGlyphKind.MIC_OFF
+                        else -> NexaGlyphKind.MIC
+                    },
+                    tint = micTint,
+                    size = 28.dp
+                )
+            }
         }
         if (live) {
-            Spacer(Modifier.width(16.dp))
-            CircleAction(NexaGlyphKind.CAMERA, NexaText, 50.dp, onCamera)
+            Spacer(Modifier.width(14.dp))
+            CircleAction(NexaGlyphKind.CAMERA, NexaText, 48.dp, onCamera)
         }
     }
 }

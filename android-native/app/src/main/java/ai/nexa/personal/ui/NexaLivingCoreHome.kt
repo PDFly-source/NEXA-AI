@@ -260,14 +260,14 @@ fun NexaLivingCoreCenterpiece(
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier.fillMaxWidth()
     ) {
-        val orbStageSize = (maxWidth * 0.62f).coerceIn(196.dp, 248.dp)
-        val orbSize = orbStageSize * 0.72f
+        val orbStageSize = (maxWidth * 0.78f).coerceIn(240.dp, 296.dp)
+        val orbSize = orbStageSize * 0.62f
 
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Time-based greeting + holographic ellipse with glowing central point + Core status
+            // Time-based greeting + multi-ring holographic ellipse + glowing central dot + Core status
             Text(
                 text = NexaHomeTelemetry.greetingForHour(),
                 color = NexaText,
@@ -275,9 +275,9 @@ fun NexaLivingCoreCenterpiece(
                 fontWeight = FontWeight.Light,
                 letterSpacing = 0.6.sp
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
             Box(
-                modifier = Modifier.width(210.dp).height(18.dp),
+                modifier = Modifier.width(268.dp).height(22.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.matchParentSize()) {
@@ -285,15 +285,23 @@ fun NexaLivingCoreCenterpiece(
                     val cy = size.height / 2f
                     drawOval(
                         brush = Brush.horizontalGradient(
-                            listOf(Color.Transparent, accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.65f), Color.Transparent)
+                            listOf(Color.Transparent, accent.copy(alpha = 0.45f), secondaryAccent.copy(alpha = 0.55f), Color.Transparent)
                         ),
-                        topLeft = Offset(size.width * 0.08f, cy - 5.dp.toPx()),
-                        size = Size(size.width * 0.84f, 10.dp.toPx()),
+                        topLeft = Offset(size.width * 0.06f, cy - 8.dp.toPx()),
+                        size = Size(size.width * 0.88f, 16.dp.toPx()),
+                        style = Stroke(width = 1.1f)
+                    )
+                    drawOval(
+                        brush = Brush.horizontalGradient(
+                            listOf(Color.Transparent, accent.copy(alpha = 0.65f), secondaryAccent.copy(alpha = 0.65f), Color.Transparent)
+                        ),
+                        topLeft = Offset(size.width * 0.16f, cy - 5.dp.toPx()),
+                        size = Size(size.width * 0.68f, 10.dp.toPx()),
                         style = Stroke(width = 1.2f)
                     )
                     drawLine(
                         brush = Brush.horizontalGradient(
-                            listOf(Color.Transparent, accent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.85f), Color.Transparent)
+                            listOf(Color.Transparent, Color(0xFF7DD3FC).copy(alpha = 0.90f), secondaryAccent.copy(alpha = 0.85f), Color.Transparent)
                         ),
                         start = Offset(0f, cy),
                         end = Offset(size.width, cy),
@@ -301,11 +309,11 @@ fun NexaLivingCoreCenterpiece(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            listOf(Color.White, accent, Color.Transparent),
+                            listOf(Color.White, Color(0xFF38BDF8), Color.Transparent),
                             center = Offset(cx, cy),
-                            radius = 7.dp.toPx()
+                            radius = 9.dp.toPx()
                         ),
-                        radius = 7.dp.toPx(),
+                        radius = 9.dp.toPx(),
                         center = Offset(cx, cy)
                     )
                 }
@@ -316,66 +324,62 @@ fun NexaLivingCoreCenterpiece(
                     !telemetry.isOnline -> "OFFLINE CORE ACTIVE"
                     else -> "NEXA CORE ACTIVE"
                 },
-                color = Color(0xFFBAE6FD).copy(alpha = 0.90f),
-                fontSize = 10.sp,
+                color = Color(0xFFBAE6FD).copy(alpha = 0.88f),
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 3.2.sp
+                letterSpacing = 3.4.sp
             )
 
-            Spacer(Modifier.height(6.dp))
-
-            // Centerpiece: Left BRAIN gauge + Living Orb + 72-tick/96-dot HUD + Right BATTERY gauge
+            // Centerpiece: Large Orb + 120-tick/96-dot HUD with Left BRAIN & Right BATTERY gauges hugging the perimeter
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Box(
+                    modifier = Modifier.size(orbStageSize),
+                    contentAlignment = Alignment.Center
                 ) {
-                    SideArcGauge(
-                        label = "BRAIN",
-                        valueText = telemetry.brainLabel,
-                        progress = telemetry.brainReadyRatio * bootProgress,
-                        color = accent,
-                        isLeft = true
+                    HolographicHudRings(
+                        accent = accent,
+                        secondaryAccent = secondaryAccent,
+                        bootProgress = bootProgress,
+                        telemetry = telemetry,
+                        reducedMotion = reducedMotion,
+                        modifier = Modifier.size(orbStageSize)
                     )
-
-                    Box(
-                        modifier = Modifier.size(orbStageSize),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        HolographicHudRings(
-                            accent = accent,
-                            secondaryAccent = secondaryAccent,
-                            bootProgress = bootProgress,
-                            telemetry = telemetry,
-                            reducedMotion = reducedMotion,
-                            modifier = Modifier.size(orbStageSize)
-                        )
-                        NexaOrb(
-                            state = state,
-                            amplitude = amplitude,
-                            accent = accent,
-                            secondaryAccent = secondaryAccent,
-                            muted = muted,
-                            livingState = livingState,
-                            reducedMotion = reducedMotion,
-                            modifier = Modifier.size(orbSize),
-                            onTap = onOrbTap,
-                            onLongPress = { showRadialMenu = !showRadialMenu }
-                        )
-                    }
-
-                    SideArcGauge(
-                        label = if (telemetry.isCharging) "CHARGING" else "BATTERY",
-                        valueText = "${telemetry.batteryPercent}%",
-                        progress = (telemetry.batteryPercent / 100f) * bootProgress,
-                        color = if (telemetry.batteryPercent <= 15) Color(0xFFFF5A79) else secondaryAccent,
-                        isLeft = false
+                    NexaOrb(
+                        state = state,
+                        amplitude = amplitude,
+                        accent = accent,
+                        secondaryAccent = secondaryAccent,
+                        muted = muted,
+                        livingState = livingState,
+                        reducedMotion = reducedMotion,
+                        modifier = Modifier.size(orbSize),
+                        onTap = onOrbTap,
+                        onLongPress = { showRadialMenu = !showRadialMenu }
                     )
                 }
+
+                // Left Gauge hugging the left perimeter
+                SideArcGauge(
+                    label = "BRAIN",
+                    valueText = telemetry.brainLabel,
+                    progress = telemetry.brainReadyRatio * bootProgress,
+                    color = Color(0xFF38BDF8),
+                    isLeft = true,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+
+                // Right Gauge hugging the right perimeter
+                SideArcGauge(
+                    label = if (telemetry.isCharging) "CHARGING" else "BATTERY",
+                    valueText = "${telemetry.batteryPercent}%",
+                    progress = (telemetry.batteryPercent / 100f) * bootProgress,
+                    color = if (telemetry.batteryPercent <= 15) Color(0xFFFF5A79) else Color(0xFFA855F7),
+                    isLeft = false,
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
 
                 this@Column.AnimatedVisibility(visible = showRadialMenu) {
                     Row(
@@ -402,9 +406,9 @@ fun NexaLivingCoreCenterpiece(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 6.dp)
+                        .padding(top = 2.dp, bottom = 5.dp)
                         .nexaGlassRow(accent, selected = false, radius = 14.dp)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (recognizedSpeech.isNotBlank()) {
@@ -428,38 +432,56 @@ fun NexaLivingCoreCenterpiece(
                 }
             }
 
-            // Proactive Insight Card
+            // Proactive Insight Card with subtle glass sheen
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nexaGlassRow(accent, selected = insight.hasReminder, radius = 18.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF101935).copy(alpha = 0.78f),
+                                Color(0xFF1A244D).copy(alpha = 0.56f),
+                                Color(0xFF0C1228).copy(alpha = 0.82f)
+                            )
+                        )
+                    )
+                    .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.28f), RoundedCornerShape(18.dp))
                     .clickable { onOpenReminders() }
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
-                                listOf(accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.25f))
+                                listOf(Color(0xFF38BDF8).copy(alpha = 0.65f), Color(0xFF6366F1).copy(alpha = 0.35f))
                             )
                         )
-                        .border(1.dp, accent.copy(alpha = 0.6f), CircleShape),
+                        .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.65f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("✦", color = Color.White, fontSize = 14.sp)
+                    Text("✦", color = Color.White, fontSize = 15.sp)
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "PROACTIVE INSIGHT",
-                        color = accent,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.4.sp
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF38BDF8).copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "PROACTIVE INSIGHT",
+                            color = Color(0xFF7DD3FC),
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = insight.title,
                         color = NexaText,
@@ -476,39 +498,50 @@ fun NexaLivingCoreCenterpiece(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text("›", color = NexaMuted, fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp))
+                Text("›", color = Color(0xFF94A3B8), fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp))
             }
 
             Spacer(Modifier.height(8.dp))
 
-            // 4 Smart Action Shortcuts: Camera, Memory, Routines, Translate
+            // 4 Smart Action Shortcuts with vector-drawn icons matching target screenshot
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SmartShortcutCard("Camera", "◎", accent, Modifier.weight(1f), onOpenCamera)
-                SmartShortcutCard("Memory", "▤", accent, Modifier.weight(1f), onOpenMemory)
-                SmartShortcutCard("Routines", "⟳", accent, Modifier.weight(1f), onOpenRoutines)
-                SmartShortcutCard("Translate", "文A", secondaryAccent, Modifier.weight(1f), onOpenTranslate)
+                SmartShortcutCard("Camera", ShortcutIconKind.CAMERA, Color(0xFF38BDF8), Modifier.weight(1f), onOpenCamera)
+                SmartShortcutCard("Memory", ShortcutIconKind.MEMORY, Color(0xFF818CF8), Modifier.weight(1f), onOpenMemory)
+                SmartShortcutCard("Routines", ShortcutIconKind.ROUTINES, Color(0xFF38BDF8), Modifier.weight(1f), onOpenRoutines)
+                SmartShortcutCard("Translate", ShortcutIconKind.TRANSLATE, Color(0xFFA855F7), Modifier.weight(1f), onOpenTranslate)
             }
 
             Spacer(Modifier.height(8.dp))
 
-            // Daily rotating command suggestion pill
+            // Daily rotating command suggestion pill with glowing circular mic badge
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF0D142B).copy(alpha = 0.85f))
-                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                    .background(Color(0xFF0A1026).copy(alpha = 0.85f))
+                    .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.30f), RoundedCornerShape(999.dp))
                     .clickable {
                         suggestionRotation++
                         onSuggestionTap(suggestion.removePrefix("Try \"").removeSuffix("\""))
                     }
-                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                    .padding(start = 5.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("🎙", fontSize = 11.sp)
-                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(listOf(Color(0xFF38BDF8), Color(0xFF3B82F6)))
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    NexaGlyph(kind = NexaGlyphKind.MIC, tint = Color.White, size = 12.dp)
+                }
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = suggestion,
                     color = NexaText.copy(alpha = 0.92f),
@@ -527,16 +560,28 @@ private fun SideArcGauge(
     valueText: String,
     progress: Float,
     color: Color,
-    isLeft: Boolean
+    isLeft: Boolean,
+    modifier: Modifier = Modifier
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(62.dp)
+        modifier = modifier.width(58.dp)
     ) {
+        // Small icon above label (Brain on left, Battery on right)
+        Canvas(modifier = Modifier.size(14.dp)) {
+            if (isLeft) {
+                drawCircle(color = color.copy(alpha = 0.85f), radius = 4.dp.toPx(), center = Offset(size.width * 0.38f, size.height * 0.5f), style = Stroke(1.3f))
+                drawCircle(color = color.copy(alpha = 0.85f), radius = 4.dp.toPx(), center = Offset(size.width * 0.62f, size.height * 0.5f), style = Stroke(1.3f))
+            } else {
+                drawRect(color = color.copy(alpha = 0.85f), topLeft = Offset(3.dp.toPx(), 3.dp.toPx()), size = Size(8.dp.toPx(), 10.dp.toPx()), style = Stroke(1.3f))
+                drawRect(color = color.copy(alpha = 0.85f), topLeft = Offset(5.dp.toPx(), 1.dp.toPx()), size = Size(4.dp.toPx(), 2.dp.toPx()))
+            }
+        }
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             color = NexaMuted,
-            fontSize = 8.sp,
+            fontSize = 7.5.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.sp,
             maxLines = 1
@@ -544,35 +589,56 @@ private fun SideArcGauge(
         Text(
             text = valueText,
             color = NexaText,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
         Spacer(Modifier.height(4.dp))
-        Canvas(modifier = Modifier.size(width = 48.dp, height = 74.dp)) {
-            val stroke = 4.dp.toPx()
-            val arcRect = Size(size.width * 1.4f, size.height * 0.95f)
-            val topLeft = if (isLeft) Offset(4f, 2f) else Offset(-size.width * 0.44f, 2f)
-            val startAngle = if (isLeft) 135f else -45f
-            val sweepMax = 90f
-            drawArc(
-                color = color.copy(alpha = 0.18f),
-                startAngle = startAngle,
-                sweepAngle = sweepMax,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcRect,
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = color.copy(alpha = 0.92f),
-                startAngle = startAngle,
-                sweepAngle = sweepMax * progress.coerceIn(0f, 1f),
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcRect,
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
-            )
+        Canvas(modifier = Modifier.size(width = 42.dp, height = 78.dp)) {
+            if (isLeft) {
+                // Segmented cyan tick-bar arc matching target screenshot
+                val ticks = 22
+                val activeTicks = (ticks * progress.coerceIn(0f, 1f)).toInt()
+                val arcCenter = Offset(size.width * 1.45f, size.height * 0.48f)
+                val arcR = size.height * 0.82f
+                for (i in 0 until ticks) {
+                    val deg = 148.0 + (i.toDouble() / (ticks - 1)) * 64.0
+                    val rad = Math.toRadians(deg)
+                    val p1 = Offset(arcCenter.x + kotlin.math.cos(rad).toFloat() * (arcR - 5.dp.toPx()), arcCenter.y + kotlin.math.sin(rad).toFloat() * (arcR - 5.dp.toPx()))
+                    val p2 = Offset(arcCenter.x + kotlin.math.cos(rad).toFloat() * arcR, arcCenter.y + kotlin.math.sin(rad).toFloat() * arcR)
+                    val lit = i >= (ticks - activeTicks)
+                    drawLine(
+                        color = if (lit) color.copy(alpha = 0.92f) else color.copy(alpha = 0.18f),
+                        start = p1,
+                        end = p2,
+                        strokeWidth = 1.8f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            } else {
+                // Smooth glowing violet/cyan progress arc matching target screenshot
+                val stroke = 4.5.dp.toPx()
+                val arcRect = Size(size.width * 1.45f, size.height * 0.96f)
+                val topLeft = Offset(-size.width * 0.52f, 2f)
+                drawArc(
+                    color = color.copy(alpha = 0.18f),
+                    startAngle = -42f,
+                    sweepAngle = 84f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcRect,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFA855F7), Color(0xFF38BDF8))),
+                    startAngle = 42f - 84f * progress.coerceIn(0f, 1f),
+                    sweepAngle = 84f * progress.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcRect,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
         }
     }
 }
@@ -592,22 +658,22 @@ private fun HolographicHudRings(
         spinDeg = 0f
         counterDeg = 0f
     } else {
-        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "hud_rings")
+        val transition = rememberInfiniteTransition(label = "hud_rings")
         val s by transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                tween(28000, easing = androidx.compose.animation.core.LinearEasing),
-                androidx.compose.animation.core.RepeatMode.Restart
+            animationSpec = infiniteRepeatable(
+                tween(28000, easing = LinearEasing),
+                RepeatMode.Restart
             ),
             label = "hudSpin"
         )
         val c by transition.animateFloat(
             initialValue = 360f,
             targetValue = 0f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                tween(42000, easing = androidx.compose.animation.core.LinearEasing),
-                androidx.compose.animation.core.RepeatMode.Restart
+            animationSpec = infiniteRepeatable(
+                tween(42000, easing = LinearEasing),
+                RepeatMode.Restart
             ),
             label = "hudCounter"
         )
@@ -619,62 +685,53 @@ private fun HolographicHudRings(
         Canvas(modifier = Modifier.matchParentSize()) {
             val c = Offset(size.width / 2f, size.height / 2f)
             val r = min(size.width, size.height) / 2f * bootProgress
-            drawCircle(
-                color = accent.copy(alpha = 0.34f),
-                radius = r * 0.90f,
-                center = c,
-                style = Stroke(width = 1.4f)
-            )
-            drawCircle(
-                color = secondaryAccent.copy(alpha = 0.28f),
-                radius = r * 0.80f,
-                center = c,
-                style = Stroke(width = 1.1f)
-            )
-            // 72 circular tick marks
-            val tickCount = 72
+            drawCircle(color = accent.copy(alpha = 0.28f), radius = r * 0.92f, center = c, style = Stroke(width = 1.2f))
+            drawCircle(color = secondaryAccent.copy(alpha = 0.24f), radius = r * 0.84f, center = c, style = Stroke(width = 1.0f))
+            drawCircle(color = accent.copy(alpha = 0.16f), radius = r * 0.74f, center = c, style = Stroke(width = 0.9f))
+            // 108 fine circular tick marks
+            val tickCount = 108
             val tickRadOffset = Math.toRadians(spinDeg.toDouble())
             for (i in 0 until tickCount) {
                 val a = (i.toDouble() / tickCount) * 2.0 * Math.PI + tickRadOffset
-                val isMajor = i % 6 == 0
-                val inner = r * (if (isMajor) 0.82f else 0.855f)
-                val outer = r * 0.89f
+                val isMajor = i % 9 == 0
+                val inner = r * (if (isMajor) 0.76f else 0.80f)
+                val outer = r * 0.835f
                 drawLine(
-                    color = accent.copy(alpha = if (isMajor) 0.72f else 0.28f),
+                    color = accent.copy(alpha = if (isMajor) 0.65f else 0.22f),
                     start = Offset(c.x + kotlin.math.cos(a).toFloat() * inner, c.y + kotlin.math.sin(a).toFloat() * inner),
                     end = Offset(c.x + kotlin.math.cos(a).toFloat() * outer, c.y + kotlin.math.sin(a).toFloat() * outer),
-                    strokeWidth = if (isMajor) 1.6f else 1.0f,
+                    strokeWidth = if (isMajor) 1.4f else 0.8f,
                     cap = StrokeCap.Round
                 )
             }
             // 96 dotted outer orbit
             val dotCount = 96
             val dotRadOffset = Math.toRadians(counterDeg.toDouble())
-            val dotR = r * 0.965f
+            val dotR = r * 0.97f
             for (i in 0 until dotCount) {
                 val a = (i.toDouble() / dotCount) * 2.0 * Math.PI + dotRadOffset
-                val alpha = 0.16f + 0.50f * kotlin.math.abs(kotlin.math.sin((i.toFloat() / dotCount) * 3f * Math.PI.toFloat()))
+                val alpha = 0.14f + 0.45f * kotlin.math.abs(kotlin.math.sin((i.toFloat() / dotCount) * 3f * Math.PI.toFloat()))
                 drawCircle(
                     color = secondaryAccent.copy(alpha = alpha),
-                    radius = 1.3f,
+                    radius = 1.1f,
                     center = Offset(c.x + kotlin.math.cos(a).toFloat() * dotR, c.y + kotlin.math.sin(a).toFloat() * dotR)
                 )
             }
             // 4 glowing node indicators aligned to MEMORY / VISION / VOICE / SYSTEM
-            val nodeAngles = listOf(-135.0 to telemetry.memoryReady, -45.0 to telemetry.visionReady, 135.0 to telemetry.voiceReady, 45.0 to telemetry.systemReady)
+            val nodeAngles = listOf(-128.0 to telemetry.memoryReady, -52.0 to telemetry.visionReady, 128.0 to telemetry.voiceReady, 52.0 to telemetry.systemReady)
             for ((deg, active) in nodeAngles) {
                 val a = Math.toRadians(deg)
-                val pt = Offset(c.x + kotlin.math.cos(a).toFloat() * (r * 0.90f), c.y + kotlin.math.sin(a).toFloat() * (r * 0.90f))
-                val nodeColor = if (active) accent else NexaMuted
-                drawCircle(color = nodeColor.copy(alpha = 0.35f), radius = 6.dp.toPx(), center = pt)
-                drawCircle(color = if (active) Color.White else NexaMuted, radius = 2.6.dp.toPx(), center = pt)
+                val pt = Offset(c.x + kotlin.math.cos(a).toFloat() * (r * 0.92f), c.y + kotlin.math.sin(a).toFloat() * (r * 0.92f))
+                val nodeColor = if (active) Color(0xFF38BDF8) else NexaMuted
+                drawCircle(color = nodeColor.copy(alpha = 0.38f), radius = 5.5.dp.toPx(), center = pt)
+                drawCircle(color = if (active) Color.White else NexaMuted, radius = 2.2.dp.toPx(), center = pt)
             }
         }
         // 4 quadrant HUD labels tied to real module status
-        HudLabel("MEMORY", telemetry.memoryReady, accent, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 8.dp))
-        HudLabel("VISION", telemetry.visionReady, accent, Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 8.dp))
-        HudLabel("VOICE", telemetry.voiceReady, accent, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp))
-        HudLabel("SYSTEM", telemetry.systemReady, secondaryAccent, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 8.dp))
+        HudLabel("MEMORY", telemetry.memoryReady, accent, Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 16.dp))
+        HudLabel("VISION", telemetry.visionReady, accent, Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 16.dp))
+        HudLabel("VOICE", telemetry.voiceReady, accent, Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 16.dp))
+        HudLabel("SYSTEM", telemetry.systemReady, secondaryAccent, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 16.dp))
     }
 }
 
@@ -682,31 +739,88 @@ private fun HolographicHudRings(
 private fun HudLabel(text: String, active: Boolean, color: Color, modifier: Modifier) {
     Text(
         text = text,
-        color = if (active) color.copy(alpha = 0.90f) else NexaMuted.copy(alpha = 0.50f),
-        fontSize = 8.sp,
+        color = if (active) color.copy(alpha = 0.90f) else NexaMuted.copy(alpha = 0.55f),
+        fontSize = 7.5.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.2.sp,
+        letterSpacing = 1.3.sp,
         modifier = modifier
     )
 }
 
+private enum class ShortcutIconKind { CAMERA, MEMORY, ROUTINES, TRANSLATE }
+
 @Composable
 private fun SmartShortcutCard(
     title: String,
-    glyph: String,
+    iconKind: ShortcutIconKind,
     accent: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Column(
         modifier = modifier
-            .nexaGlassRow(accent, selected = false, radius = 16.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF0C132A).copy(alpha = 0.72f))
+            .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.22f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(vertical = 9.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(glyph, color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(3.dp))
+        if (iconKind == ShortcutIconKind.TRANSLATE) {
+            Text("文A", color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        } else {
+            Canvas(modifier = Modifier.size(18.dp)) {
+                val stroke = 1.5.dp.toPx()
+                when (iconKind) {
+                    ShortcutIconKind.CAMERA -> {
+                        drawRoundRect(
+                            color = accent,
+                            topLeft = Offset(1.dp.toPx(), 4.dp.toPx()),
+                            size = Size(size.width - 2.dp.toPx(), size.height - 6.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+                            style = Stroke(stroke)
+                        )
+                        drawCircle(color = accent, radius = 3.2.dp.toPx(), center = Offset(size.width / 2f, size.height * 0.55f), style = Stroke(stroke))
+                    }
+                    ShortcutIconKind.MEMORY -> {
+                        // 3 stacked diamond layers matching target screenshot
+                        for (layer in 0..2) {
+                            val yOff = layer * 4.dp.toPx()
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(size.width / 2f, 2.dp.toPx() + yOff)
+                                lineTo(size.width - 2.dp.toPx(), 5.5.dp.toPx() + yOff)
+                                lineTo(size.width / 2f, 9.dp.toPx() + yOff)
+                                lineTo(2.dp.toPx(), 5.5.dp.toPx() + yOff)
+                                close()
+                            }
+                            drawPath(path, color = accent, style = Stroke(1.3.dp.toPx()))
+                        }
+                    }
+                    ShortcutIconKind.ROUTINES -> {
+                        drawArc(
+                            color = accent,
+                            startAngle = -150f,
+                            sweepAngle = 120f,
+                            useCenter = false,
+                            topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+                            size = Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()),
+                            style = Stroke(stroke, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = accent,
+                            startAngle = 30f,
+                            sweepAngle = 120f,
+                            useCenter = false,
+                            topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+                            size = Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()),
+                            style = Stroke(stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    ShortcutIconKind.TRANSLATE -> {}
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         Text(title, color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
