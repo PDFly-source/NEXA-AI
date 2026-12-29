@@ -62,8 +62,26 @@ jobs:
         working-directory: android-native
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Decode stable NEXA debug keystore
+        env:
+          NEXA_DEBUG_KEYSTORE_BASE64: ${{ secrets.NEXA_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NEXA_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::NEXA_DEBUG_KEYSTORE_BASE64 is missing."
+            exit 1
+          fi
+          printf '%s' "$NEXA_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nexa-debug.keystore"
+          test -s "$RUNNER_TEMP/nexa-debug.keystore"
+          chmod 600 "$RUNNER_TEMP/nexa-debug.keystore"
+
       - name: Build debug APK
         working-directory: android-native
+        env:
+          NEXA_DEBUG_KEYSTORE_PATH: ${{ runner.temp }}/nexa-debug.keystore
+          NEXA_DEBUG_STORE_PASSWORD: ${{ secrets.NEXA_DEBUG_STORE_PASSWORD }}
+          NEXA_DEBUG_KEY_ALIAS: ${{ secrets.NEXA_DEBUG_KEY_ALIAS }}
+          NEXA_DEBUG_KEY_PASSWORD: ${{ secrets.NEXA_DEBUG_KEY_PASSWORD }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       # Compile the unsigned release variant only; no release signing key is supplied.
