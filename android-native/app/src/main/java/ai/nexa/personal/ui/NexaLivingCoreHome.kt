@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1584,7 +1585,7 @@ fun NexaUpcomingReminderGlassPanel(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val alarmRevision by androidx.compose.runtime.collectAsState(NexaAlarmStore.revision)
+    val alarmRevision by NexaAlarmStore.revision.collectAsState()
     val next = remember(alarmRevision) { NexaAlarmStore.nextUpcoming() }
 
     val timeLabel = remember(next?.id, next?.triggerAtMillis) {

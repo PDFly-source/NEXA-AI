@@ -419,7 +419,7 @@ fun NexaApp() {
             }
         }
         val reducedMotion = remember(context) { NexaHomeTelemetry.isReducedMotion(context) }
-        val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager }
+        val powerManager = remember(context) { context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager }
         val batterySaver = powerManager?.isPowerSaveMode == true
         val livingState = remember(state, executing, taskOutcome) {
             mapNexaStateToLivingState(
