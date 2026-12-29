@@ -67,11 +67,10 @@ class NexaV1110LivingCoreTest {
         assertTrue(names.contains(NexaTools.LIST_REMINDERS))
         assertTrue(names.contains(NexaTools.CANCEL_ALARM))
         assertTrue(names.contains(NexaTools.SNOOZE_ALARM))
-
-        val schemaStr = NexaTools.schema().toString()
-        assertTrue(schemaStr.contains("\"create_reminder\""))
-        assertTrue(schemaStr.contains("\"set_alarm\""))
-        assertTrue(schemaStr.contains("\"list_reminders\""))
+        assertTrue(names.contains(NexaTools.SET_TIMER))
+        val cap = NexaUnifiedCapabilityRegistry.findByIdOrAlias("create_reminder")
+        assertNotNull(cap)
+        assertEquals("reminder_alarm_voice", cap!!.id)
     }
 
     @Test
