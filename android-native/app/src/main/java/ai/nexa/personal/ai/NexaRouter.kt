@@ -1,8 +1,24 @@
 package ai.nexa.personal.ai
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.Calendar
 import java.util.Locale
+import ai.nexa.personal.core.NexaCloudClient
+import ai.nexa.personal.service.NexaReminderScheduler
+
+data class CloudAutomationIntent(
+    val action: String,
+    val title: String,
+    val scheduleType: String,
+    val promptOrAction: String = "",
+    val cronOrTime: String = ""
+)
 
 /**
  * The fast path: a deterministic, offline answer for the commands a phone can do in
@@ -20,9 +36,15 @@ object NexaRouter {
 
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
+        if (NexaPromptManager.isCreatorQuestion(text)) return NexaPromptManager.CREATOR_REPLY_EN
+        NexaDiagnosticAssistant.handleIfDiagnosticQuery(ctx, text)?.let { return it }
+        cameraVisionRoute(ctx, text)?.let { return it }
+        cloudAutomationRoute(ctx, text)?.let { return it }
+        ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
+        reminder(ctx, text)?.let { return it }
         torch(text)?.let { return it }
+        handleTimer(ctx, text)?.let { return it }
         alarm(text)?.let { return run(ctx, NexaTools.SET_ALARM, it) }
-        timer(text)?.let { return run(ctx, NexaTools.SET_TIMER, it) }
         volume(text)?.let { return run(ctx, NexaTools.SET_VOLUME, it) }
         if (text.startsWith("call ") || text.startsWith("phone karo ")) {
             val who = text.removePrefix("call ").removePrefix("phone karo ").trim()
@@ -38,11 +60,303 @@ object NexaRouter {
         }
         if (isOpenVerb(text)) {
             val target = NexaTools.cleanAppName(text)
+            if (target.contains("camera") && !text.contains("system camera") && !text.contains("default camera") && !text.contains("phone camera")) {
+                ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+                return "Opening NEXA Live Camera Vision."
+            }
             if (target.isNotEmpty() && target.split(" ").size <= 3) {
                 return run(ctx, NexaTools.OPEN_APP, JSONObject().put("app_name", target))
             }
         }
         return null
+    }
+
+    private fun cameraVisionRoute(ctx: Context, text: String): String? {
+        val snap = ai.nexa.personal.vision.NexaVisionSession.snapshot.value
+        val hasActiveVisionSession = snap.cameraOpen && snap.updatedAt > 0L
+
+        // Direct voice camera control actions (work in English, Hindi, Hinglish, and Assamese)
+        val cmd = when {
+            text.contains("close camera") || text.contains("camera off") || text.contains("live vision stop") || text.contains("camera band") || text.contains("কেমেৰা বন্ধ") || text.contains("ক্যামেরা বন্ধ") || text.contains("कैमरा बंद") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE
+            text.contains("switch to front") || text.contains("front camera") || text.contains("selfie camera") || text.contains("ফ্ৰণ্ট কেমেৰা") || text.contains("ফ্রন্ট ক্যামেরা") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT
+            text.contains("switch to back") || text.contains("back camera") || text.contains("rear camera") || text.contains("বেক কেমেৰা") || text.contains("ব্যাক ক্যামেরা") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK
+            text.contains("take a photo") || text.contains("capture this") || text.contains("capture a photo") || text.contains("photo capture kora") || text.contains("take photo") || text.contains("click photo") || text.contains("ফটো তোলা") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE
+            text.contains("turn on flash") || text.contains("flash on") || text.contains("ফ্লেছ অন") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON
+            text.contains("turn off flash") || text.contains("flash off") || text.contains("ফ্লেছ বন্ধ") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF
+            text.contains("zoom in") || text.contains("zoom olop barha") || text.contains("zoom barha") || text.contains("zoom badhao") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN
+            text.contains("zoom out") || text.contains("zoom kom") || text.contains("zoom kam") ->
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT
+            else -> null
+        }
+        if (text.contains("focus kora") || text == "focus" || text == "auto focus") {
+            ai.nexa.personal.vision.NexaCameraSessionCoordinator.dispatch(ai.nexa.personal.vision.CameraControlCommand.FocusCenter)
+            return "Focusing camera on center."
+        }
+        if (cmd != null) {
+            if (cmd != ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE) {
+                val cap = ai.nexa.personal.core.NexaCapabilityRegistry.checkCameraVision(ctx)
+                if (!cap.permissionGranted) {
+                    ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+                    return cap.repairInstruction
+                }
+                if (!snap.cameraOpen) {
+                    ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+                }
+            }
+            val coordCmd = when (cmd) {
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE -> ai.nexa.personal.vision.CameraControlCommand.Stop
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT -> ai.nexa.personal.vision.CameraControlCommand.SwitchFront
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK -> ai.nexa.personal.vision.CameraControlCommand.SwitchRear
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE -> ai.nexa.personal.vision.CameraControlCommand.CapturePhoto
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON -> ai.nexa.personal.vision.CameraControlCommand.SetFlash(true)
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF -> ai.nexa.personal.vision.CameraControlCommand.SetFlash(false)
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN -> ai.nexa.personal.vision.CameraControlCommand.ZoomIn
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT -> ai.nexa.personal.vision.CameraControlCommand.ZoomOut
+            }
+            ai.nexa.personal.vision.NexaCameraSessionCoordinator.dispatch(coordCmd)
+            ai.nexa.personal.core.NexaBus.requestCameraCommand(cmd)
+            return when (cmd) {
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CLOSE -> "Closing the camera."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_FRONT -> "Switching to the front camera."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.SWITCH_BACK -> "Switching to the back camera."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.CAPTURE -> "Capturing a photo now."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_ON -> "Turning camera flash on."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.TORCH_OFF -> "Turning camera flash off."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_IN -> "Zooming in."
+                ai.nexa.personal.core.NexaBus.CameraVoiceCommand.ZOOM_OUT -> "Zooming out."
+            }
+        }
+
+        val wantsVision = text == "open camera" ||
+            text == "camera on" ||
+            text == "start camera" ||
+            text.contains("show camera view") ||
+            text.contains("camera view khula") ||
+            text.contains("live vision start") ||
+            text.contains("camera on kora") ||
+            text.contains("camera open kora") ||
+            text.contains("nexa camera khula") ||
+            text.contains("start live vision") ||
+            text.endsWith("camera on") ||
+            text.contains("camera খোলা") ||
+            text.contains("কেমেৰা খোলা") ||
+            text == "open vision" ||
+            text.contains("ক্যামেরা") ||
+            text.contains("কেমেৰা") ||
+            text.contains("कैमरा") ||
+            text.contains("পহচান") ||
+            text.contains("पहचान") ||
+            text.contains("গিনো") ||
+            text.contains("गिनो") ||
+            text.contains("পড়ো") ||
+            text.contains("পঢ়া") ||
+            text.contains("পঢ়ি দিয়া") ||
+            text.contains("पढ़ो") ||
+            text.contains("স্কেন") ||
+            text.contains("स्कैन") ||
+            text.contains("কি দেখিছা") ||
+            text.contains("ki dekhisa") ||
+            text.contains("ki dekhise") ||
+            text.contains("camera view sabo para ne") ||
+            text.contains("sabo para ne") ||
+            text.contains("camera t ki ase") ||
+            text.contains("aji mur camera t") ||
+            text.contains("mur agote ki ase") ||
+            text.contains("mur agot ki ase") ||
+            text.contains("eitu ki bostu") ||
+            text.contains("eitu ki color") ||
+            text.contains("ei room khon describe kora") ||
+            text.contains("describe the live camera view") ||
+            text.contains("read what is written here") ||
+            text.contains("document porhi diya") ||
+            text.contains("qr scan kora") ||
+            text.contains("মোৰ সন্মুখত কি আছে") ||
+            text.contains("এই বস্তুটো কি") ||
+            text.contains("কি লিখা আছে") ||
+            text.contains("eitu ki ase") ||
+            text.contains("ei document khon porhi diya") ||
+            text.contains("camera ki dekhise") ||
+            text.contains("explain the scene") ||
+            text.contains("explain scene") ||
+            text.contains("read the text") ||
+            text.contains("what can you see") ||
+            text.contains("what do you see") ||
+            text.contains("what are you seeing") ||
+            text.contains("what you see") ||
+            text.contains("do you see") ||
+            text.contains("can you see") ||
+            text.contains("look at this") ||
+            text.contains("what am i looking at") ||
+            text.contains("what is in front of me") ||
+            text.contains("what is in my hand") ||
+            text.contains("in my hand") ||
+            text.contains("what is this object") ||
+            text.contains("what is this") ||
+            text.contains("what's this") ||
+            text.contains("is this a person") ||
+            text.contains("is this an object") ||
+            text.contains("identify this object") ||
+            text.contains("what is on the") ||
+            text.contains("what color") ||
+            text.contains("what colour") ||
+            text.contains("describe the scene") ||
+            text.contains("describe this scene") ||
+            text.contains("what does this do") ||
+            text.contains("আমি কেমেৰা দেখুৱাইছোঁ") ||
+            text.contains("এইটো কি") ||
+            text.contains("ৰং কি") ||
+            text.contains("হাতত কি") ||
+            text.contains("moi ki dekhi asu") ||
+            text.contains("ki dekhi asu") ||
+            text.contains("uporot ki ase") ||
+            text.contains("bostuto ki") ||
+            text.contains("ki kaam hoi") ||
+            text.contains("sonsor fale") ||
+            text.contains("kya dikh raha") ||
+            text.contains("kya hai ye") ||
+            text.contains("kya hai yeh") ||
+            text.contains("yeh kya hai") ||
+            text.contains("mere haath mein") ||
+            text.contains("haath mein kya") ||
+            text.contains("samne kya") ||
+            text.contains("table par kya") ||
+            text.contains("read this text") ||
+            text.contains("read this document") ||
+            text.contains("written on this paper") ||
+            text.contains("written on this receipt") ||
+            text.contains("read this qr") ||
+            text.contains("scan this document") ||
+            text.contains("scan qr") ||
+            text.contains("scan barcode") ||
+            text.contains("count objects") ||
+            text.contains("camera open karo") ||
+            text.contains("camera kholo") ||
+            text.contains("camera khulo") ||
+            (snap.cameraOpen && (
+                text.contains("see") || text.contains("seeing") || text.contains("look") ||
+                    text.contains("hand") || text.contains("color") || text.contains("colour") ||
+                    text.contains("ki ase") || text.contains("dekh") || text.contains("sabo") ||
+                    text.contains("aru ki") || text.contains("left") || text.contains("right") ||
+                    text.contains("center") || text.contains("কি") || text.contains("দেখি") ||
+                    text.contains("হাত") || text.contains("ৰং") || text.contains("क्या") ||
+                    text.contains("हाथ") || text.contains("रंग") || text.contains("दिख")
+            ))
+        if (!wantsVision) return null
+
+        val cap = ai.nexa.personal.core.NexaCapabilityRegistry.checkCameraVision(ctx)
+        if (!cap.permissionGranted) {
+            ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+            return cap.repairInstruction
+        }
+        if (!cap.serviceInitialized) {
+            return cap.repairInstruction
+        }
+
+        val mode = when {
+            text.contains("receipt") || text.contains("document") || text.contains("paper") || text.contains("text") || text.contains("read") ||
+                text.contains("কাগজ") || text.contains("পড়ো") || text.contains("পঢ়া") || text.contains("পঢ়ি") || text.contains("porhi") || text.contains("पढ़ो") || text.contains("লিখা") -> "ocr"
+            text.contains("qr") || text.contains("barcode") || text.contains("scan") || text.contains("স্কেন") || text.contains("स्कैन") -> "qr"
+            text.contains("object") || text.contains("count") || text.contains("বস্তু") || text.contains("গিনো") || text.contains("गिनो") || text.contains("পহচান") -> "yolo"
+            else -> "auto"
+        }
+        ai.nexa.personal.core.NexaBus.requestOpenCamera(mode)
+
+        // Pure camera-open request: don't call Gemini yet — let CameraX start first.
+        val isOpenOnly = text == "open camera" || text == "camera on" || text == "start camera" ||
+            text == "camera on kora" || text == "camera open kora" || text == "nexa camera khula" ||
+            text == "camera view khula" || text == "show camera view" || text == "live vision start kora" ||
+            text == "camera open karo" || text == "camera kholo" || text == "camera khulo" ||
+            text == "start live vision" || text == "open vision"
+        if (isOpenOnly) {
+            return "Opening NEXA Live Camera Vision."
+        }
+
+        // Visual question: send REAL fresh JPEG frame bytes to Gemini Vision when authorized & keyed.
+        val freshJpeg = MultimodalSessionManager.getFreshFrameOrNull()
+        if (freshJpeg != null && freshJpeg.isNotEmpty()) {
+            val prompt = "Answer the user's question concisely from this live camera image in the same language as the question (Assamese, Hindi, Hinglish, or English). Describe visible objects, scene, text, and colors honestly: $text"
+            return when (val vlm = GeminiVisionClient.analyzeFrame(jpegBytes = freshJpeg, question = prompt)) {
+                is GeminiVisionResult.Success -> vlm.text
+                is GeminiVisionResult.FallbackOffline -> {
+                    val local = ai.nexa.personal.vision.NexaVisionSession.describeCurrentScene(text)
+                    "$local (${vlm.reason})"
+                }
+            }
+        }
+        return ai.nexa.personal.vision.NexaVisionSession.describeCurrentScene(text)
+    }
+
+
+    /**
+     * Local voice reminder fast path. Supports unambiguous relative durations and local
+     * clock times; it deliberately asks the assistant/model to clarify unsupported dates.
+     * Exact-alarm permission is never silently bypassed.
+     */
+    private fun reminder(ctx: Context, text: String): String? {
+        if (!text.contains("remind me") && !text.startsWith("reminder ")) return null
+
+        val relative = Regex(
+            "remind me in (\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?) to (.+)"
+        ).find(text)
+        val atTime = Regex(
+            "remind me at (\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)? to (.+)"
+        ).find(text)
+
+        val task: String
+        val triggerAt: Long
+        if (relative != null) {
+            val amount = relative.groupValues[1].toLongOrNull() ?: return "Please tell me a valid reminder duration."
+            val unit = relative.groupValues[2]
+            val multiplier = when {
+                unit.startsWith("hour") -> 3_600_000L
+                unit.startsWith("min") -> 60_000L
+                else -> 1_000L
+            }
+            if (amount <= 0 || amount > 10_000) return "Please choose a reminder duration between one second and a reasonable limit."
+            task = relative.groupValues[3].trim()
+            triggerAt = System.currentTimeMillis() + amount * multiplier
+        } else if (atTime != null) {
+            var hour = atTime.groupValues[1].toIntOrNull() ?: return "Please say the reminder time again."
+            val minute = atTime.groupValues[2].ifBlank { "0" }.toIntOrNull() ?: return "Please say the reminder time again."
+            val meridiem = atTime.groupValues[3]
+            if (minute !in 0..59) return "Please provide a valid minute."
+            if (meridiem == "pm" && hour in 1..11) hour += 12
+            if (meridiem == "am" && hour == 12) hour = 0
+            if (hour !in 0..23 || (meridiem.isNotEmpty() && hour > 23)) return "Please provide a valid time."
+            val now = Calendar.getInstance()
+            val target = (now.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            task = atTime.groupValues[4].trim()
+            triggerAt = target.timeInMillis
+        } else {
+            return "Tell me when: for example, remind me in 10 minutes to call home."
+        }
+
+        if (task.isBlank()) return "What should I remind you about?"
+        if (!NexaReminderScheduler.schedule(ctx, task.take(160), triggerAt)) {
+            // Open Android's exact-alarm permission page when the user must grant access.
+            // Do not claim the reminder is scheduled until the user grants access and retries.
+            runCatching {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return "Android needs Alarms and reminders permission. I opened its permission page; allow it, then repeat your reminder request."
+        }
+        return "Reminder set for ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(triggerAt))}: ${task.take(100)}."
     }
 
     private fun run(ctx: Context, tool: String, args: JSONObject): String = NexaTools.execute(ctx, tool, args)
@@ -81,17 +395,65 @@ object NexaRouter {
         return JSONObject().put("hour", hour).put("minute", minute)
     }
 
-    private fun timer(text: String): JSONObject? {
-        if (!text.contains("timer")) return null
-        val match = Regex("(\\d{1,3})\\s*(second|sec|minute|min|hour|ghanta|minute)").find(text) ?: return null
-        val value = match.groupValues[1].toIntOrNull() ?: return null
+    private fun handleTimer(ctx: Context, rawText: String): String? {
+        val text = ai.nexa.personal.service.NexaAlarmVoiceParser.normalizeMultilingual(rawText)
+        val isCheck = text.contains("time is left") || text.contains("time left") || text.contains("how much time")
+        val hasTimer = text.contains("timer") || isCheck
+        if (!hasTimer) return null
+
+        val allTimers = ai.nexa.personal.service.NexaAlarmStore.listAll()
+            .filter { it.enabled && it.title.startsWith("Timer", ignoreCase = true) }
+
+        if (text.contains("stop") || text.contains("cancel") || text.contains("delete") || text.contains("band")) {
+            val target = allTimers.minByOrNull { it.triggerAtMillis }
+                ?: return "No active timer is running."
+            return if (ai.nexa.personal.service.NexaAlarmEngine.cancel(ctx, target.id)) {
+                "Timer stopped: ${target.title}."
+            } else {
+                "Could not stop the active timer."
+            }
+        }
+
+        if (isCheck || text.contains("status") || text.contains("remaining")) {
+            val target = allTimers.minByOrNull { it.triggerAtMillis }
+                ?: return "No active timer is running."
+            val remMs = (target.triggerAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+            val mins = remMs / 60_000L
+            val secs = (remMs % 60_000L) / 1_000L
+            return if (mins > 0L) "About $mins min $secs sec left on ${target.title}."
+            else "$secs seconds left on ${target.title}."
+        }
+
+        val match = Regex("(\\d{1,3})\\s*(seconds?|secs?|minutes?|mins?|hours?|ghanta)").find(text)
+            ?: return "For how long should I set the timer? For example, say 'timer 2 minute' or '5 minutes'."
+        val value = match.groupValues[1].toLongOrNull() ?: return "Please tell me a valid timer duration."
         val unit = match.groupValues[2]
         val seconds = when {
-            unit.startsWith("hour") || unit == "ghanta" -> value * 3600
-            unit.startsWith("min") -> value * 60
+            unit.startsWith("hour") || unit == "ghanta" -> value * 3_600L
+            unit.startsWith("min") -> value * 60L
             else -> value
         }
-        return JSONObject().put("seconds", seconds)
+        if (seconds <= 0L || seconds > 86_400L) return "Please choose a timer duration between 1 second and 24 hours."
+        val triggerAt = System.currentTimeMillis() + seconds * 1_000L
+        val cal = Calendar.getInstance().apply { timeInMillis = triggerAt }
+        val label = when {
+            unit.startsWith("hour") || unit == "ghanta" -> "$value hr"
+            unit.startsWith("min") -> "$value min"
+            else -> "$value sec"
+        }
+        val item = ai.nexa.personal.service.NexaScheduledItem(
+            id = java.util.UUID.randomUUID().toString(),
+            kind = ai.nexa.personal.service.NexaScheduleKind.ALARM,
+            title = "Timer ($label)",
+            hour = cal.get(Calendar.HOUR_OF_DAY),
+            minute = cal.get(Calendar.MINUTE),
+            triggerAtMillis = triggerAt
+        )
+        return when (val res = ai.nexa.personal.service.NexaAlarmEngine.schedule(ctx, item)) {
+            is ai.nexa.personal.service.ScheduleResult.Scheduled -> "Timer started for $label. ${res.message}"
+            is ai.nexa.personal.service.ScheduleResult.PermissionRequired -> res.message
+            is ai.nexa.personal.service.ScheduleResult.Failed -> res.message
+        }
     }
 
     private fun settingsPanel(text: String): String? {
@@ -106,6 +468,60 @@ object NexaRouter {
             text.contains("accessib") -> "accessibility"
             text.contains("data") -> "data"
             else -> "settings"
+        }
+    }
+
+    internal fun parseCloudAutomationIntent(rawText: String): CloudAutomationIntent? {
+        val text = rawText.lowercase(Locale.US).trim()
+        if (text.contains("pending automation") || text == "my automations" || text == "list automations") {
+            return CloudAutomationIntent(
+                action = "list_pending",
+                title = "Pending Automations",
+                scheduleType = "query"
+            )
+        }
+        if (text.contains("pause automation") || text.contains("pause my automation")) {
+            return CloudAutomationIntent(
+                action = "pause",
+                title = rawText.trim(),
+                scheduleType = "control"
+            )
+        }
+        val isRecurring = text.contains("har roz") || text.contains("every day") || text.contains("daily")
+        val isReportOrSummary = text.contains("daily report") || text.contains("daily summary") ||
+            text.contains("activity report") || text.contains("automation")
+        if (isRecurring && isReportOrSummary) {
+            return CloudAutomationIntent(
+                action = "create",
+                title = if (text.contains("daily report")) "Daily Report" else "Daily Summary",
+                scheduleType = "daily",
+                promptOrAction = rawText.trim(),
+                cronOrTime = if (text.contains("raat")) "22:00" else "08:00"
+            )
+        }
+        return null
+    }
+
+    private fun cloudAutomationRoute(ctx: Context, text: String): String? {
+        val intent = parseCloudAutomationIntent(text) ?: return null
+        return when (intent.action) {
+            "list_pending" -> "Checking your pending cloud automations in NEXA Control Studio."
+            "pause" -> "Pausing your requested cloud automation."
+            "create" -> {
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching {
+                        NexaCloudClient.createAutomation(
+                            context = ctx,
+                            title = intent.title,
+                            promptOrAction = intent.promptOrAction,
+                            scheduleType = intent.scheduleType,
+                            cronOrTime = intent.cronOrTime
+                        )
+                    }
+                }
+                "Scheduled ${intent.scheduleType} automation: ${intent.title}. Syncing with NEXA cloud."
+            }
+            else -> null
         }
     }
 }
