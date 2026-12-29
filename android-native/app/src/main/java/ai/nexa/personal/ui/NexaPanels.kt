@@ -285,7 +285,10 @@ internal fun SettingsPopover(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(56.dp)
-                                            .nexaGlassRow(item.primaryColor, selected = selected)
+                                            .then(
+                                                if (selected) Modifier.nexaLiquidGlass(item.primaryColor, item.secondaryColor, radius = 18.dp, selected = true)
+                                                else Modifier.nexaGlassRow(item.primaryColor, selected = false)
+                                            )
                                             .clickable {
                                                 onSelectTheme(item)
                                                 if (autoCycle) {

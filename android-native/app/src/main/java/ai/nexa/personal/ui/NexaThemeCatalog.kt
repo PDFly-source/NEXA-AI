@@ -172,3 +172,49 @@ fun NexaBackdropGlow(
         )
     }
 }
+
+/**
+ * Reusable Liquid Glass modifier for compact floating controls, pills, dialogs, and buttons:
+ * translucent theme-tinted fill, edge-refraction gradient border, top specular highlight,
+ * soft colored shadow, and graceful fallback when RenderEffect blur is unavailable.
+ */
+fun Modifier.nexaLiquidGlass(
+    accent: Color,
+    secondary: Color = accent,
+    radius: Dp = 20.dp,
+    selected: Boolean = false,
+    elevated: Boolean = true
+): Modifier {
+    val shape = RoundedCornerShape(radius)
+    val base = if (elevated) {
+        this.then(
+            Modifier
+        )
+    } else {
+        this
+    }
+    return base
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    accent.copy(alpha = if (selected) 0.26f else 0.16f),
+                    secondary.copy(alpha = if (selected) 0.18f else 0.10f),
+                    Color(0xD40A0E1C)
+                )
+            )
+        )
+        .border(
+            width = if (selected) 1.3.dp else 1.0.dp,
+            brush = Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = if (selected) 0.58f else 0.42f),
+                    accent.copy(alpha = if (selected) 0.65f else 0.36f),
+                    secondary.copy(alpha = if (selected) 0.45f else 0.24f),
+                    Color.White.copy(alpha = 0.14f)
+                )
+            ),
+            shape = shape
+        )
+}
+

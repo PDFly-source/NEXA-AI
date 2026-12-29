@@ -56,8 +56,8 @@ data class NexaKnowledgeManifest(
  */
 object NexaKnowledgeRegistry {
     const val SCHEMA_VERSION = 1
-    const val APP_VERSION = "1.1.6"
-    const val KNOWLEDGE_VERSION = "2026.12.27-v1"
+    const val APP_VERSION = "1.1.10"
+    const val KNOWLEDGE_VERSION = "2026.12.29-v1"
     const val PACKAGE_ID = "ai.nexa.personal"
     const val CREATOR_ATTRIBUTION = "Created by PKD • NEXA Developer"
 
@@ -246,10 +246,10 @@ object NexaKnowledgeRegistry {
             id = "version_history",
             displayName = "Version History",
             category = "Release",
-            description = "v1.1.4: Durable FCM idempotency + D1 0003. v1.1.5: Complete reminder/alarm engine, 56 plugins, Cloudflare D1 account persistence + automatic envelope recovery (0004–0006). v1.1.6: 34-character 3D Glassmorphism Avatar Studio, native Terms/Privacy screens, A–Z self-knowledge registry, modular remote prompt backend (0007 prepared, not deployed), and fully local orb-tinted glass Type to NEXA.",
+            description = "v1.1.10: Neural Plexus Living Orb, Glassmorphism UI across all screens, Unified Capability Registry (57 voice-reachable plugins + 30 Powers), Universal App Agent with payment stop gates, Call Shield spam blocking, persistent Notification Brain with OTP masking, and in-app Reminder/Alarm primary voice announcements. v1.1.6: 34-character Avatar Studio & local Type to NEXA.",
             navigationPath = "Settings → About NEXA ONE",
             mode = FeatureMode.LOCAL,
-            keywords = listOf("version", "changelog", "history", "what's new", "update", "release", "1.1.6", "1.1.5")
+            keywords = listOf("version", "changelog", "history", "what's new", "update", "release", "1.1.10", "1.1.9", "1.1.6")
         )
     )
 

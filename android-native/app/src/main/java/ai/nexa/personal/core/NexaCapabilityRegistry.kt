@@ -181,7 +181,7 @@ object NexaCapabilityRegistry {
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
-        val expected = ComponentName(context.packageName, "ai.nexa.personal.service.NexaAccessibilityService")
+        val expected = ComponentName(context.packageName, "ai.nexa.personal.a11y.NexaAccessibilityService")
             .flattenToString()
         return enabled.split(':').any { it.equals(expected, ignoreCase = true) || it.contains(context.packageName) }
     }

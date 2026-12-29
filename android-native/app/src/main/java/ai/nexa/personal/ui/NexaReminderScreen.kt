@@ -746,11 +746,10 @@ private fun GlassCard(content: @Composable () -> Unit) {
 @Composable
 private fun MiniChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val accent = LocalNexaAccent.current
+    val secondary = LocalNexaTheme.current.secondaryColor
     Box(
         Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f))
-            .border(1.dp, if (selected) accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp, selected = selected)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {

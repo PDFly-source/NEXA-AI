@@ -814,11 +814,10 @@ private fun SegmentTab(label: String, selected: Boolean, modifier: Modifier = Mo
 
 @Composable
 private fun FilterChipPill(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    val secondary = LocalNexaTheme.current.secondaryColor
     Box(
         Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.05f))
-            .border(1.dp, if (selected) accent.copy(alpha = 0.65f) else GlassBorder, RoundedCornerShape(999.dp))
+            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 999.dp, selected = selected)
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center

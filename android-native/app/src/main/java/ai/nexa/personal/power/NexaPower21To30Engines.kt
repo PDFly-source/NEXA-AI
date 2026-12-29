@@ -362,3 +362,264 @@ object AssameseLanguageBridge {
         return NexaDetectedLanguage.ENGLISH
     }
 }
+
+// =====================================================================
+// Power 1 — Hand Gesture Control (On-Device, Explicit Opt-In Only)
+// =====================================================================
+enum class NexaHandGesture(val actionLabel: String) {
+    OPEN_PALM("Pause"),
+    THUMBS_UP("Confirm"),
+    CLOSED_FIST("Mute"),
+    SWIPE_NEXT("Next / Seek"),
+    PINCH("Volume"),
+    SCROLL("Scroll")
+}
+
+object HandGestureEngine {
+    const val GESTURE_COOLDOWN_MS = 1400L
+    const val HAND_MODEL_URL =
+        "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+    @Volatile private var lastTriggerAtMs = 0L
+    @Volatile private var downloadInFlight = false
+
+    fun modelFile(context: Context): java.io.File =
+        java.io.File(java.io.File(context.filesDir, "nexa_models").apply { mkdirs() }, "hand_landmarker.task")
+
+    fun isModelReady(context: Context): Boolean {
+        val f = modelFile(context)
+        return f.exists() && f.length() > 100_000L
+    }
+
+    fun isEnabled(): Boolean = NexaPrefs.handGestureEnabled
+
+    fun setEnabled(enabled: Boolean): String {
+        NexaPrefs.handGestureEnabled = enabled
+        return if (enabled) {
+            "Hand Gesture control enabled (~7.8 MB MediaPipe model used on-device when Vision opens; camera indicator stays visible)."
+        } else {
+            "Hand Gesture control disabled and camera released."
+        }
+    }
+
+    fun ensureModelDownloadedSync(context: Context): Pair<Boolean, String> {
+        if (isModelReady(context)) return true to "Hand Gesture model ready on-device."
+        if (downloadInFlight) return false to "Downloading Hand Gesture model (~7.8 MB)…"
+        downloadInFlight = true
+        return try {
+            val target = modelFile(context)
+            val tmp = java.io.File(target.parentFile, "hand_landmarker.task.part")
+            val conn = (java.net.URL(HAND_MODEL_URL).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+            }
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (tmp.length() > 100_000L && tmp.renameTo(target)) {
+                true to "Hand Gesture model downloaded (${target.length() / (1024 * 1024)} MB) — offline gestures ready."
+            } else {
+                tmp.delete()
+                false to "Hand Gesture model download incomplete. Connect to internet once (~7.8 MB needed)."
+            }
+        } catch (_: Exception) {
+            false to "Hand Gesture model (~7.8 MB) not found. Connect to internet once to download the official MediaPipe model."
+        } finally {
+            downloadInFlight = false
+        }
+    }
+
+    /**
+     * Classifies normalized MediaPipe hand landmarks (0..1 image space, origin top-left):
+     * - OPEN_PALM (all 4 fingers extended) -> Pause
+     * - CLOSED_FIST (all 4 fingers curled) -> Mute
+     * - THUMBS_UP (thumb extended up, fingers curled) -> Confirm
+     * - PINCH (thumb tip & index tip close) -> Volume
+     */
+    fun classifyLandmarks(
+        wristY: Float,
+        thumbTipX: Float,
+        thumbTipY: Float,
+        indexTipX: Float,
+        indexTipY: Float,
+        indexPipY: Float,
+        middleTipY: Float,
+        middlePipY: Float,
+        ringTipY: Float,
+        ringPipY: Float,
+        pinkyTipY: Float,
+        pinkyPipY: Float
+    ): NexaHandGesture? {
+        val pinchDist = kotlin.math.hypot((thumbTipX - indexTipX).toDouble(), (thumbTipY - indexTipY).toDouble())
+        val indexUp = indexTipY < indexPipY - 0.03f
+        val middleUp = middleTipY < middlePipY - 0.03f
+        val ringUp = ringTipY < ringPipY - 0.03f
+        val pinkyUp = pinkyTipY < pinkyPipY - 0.03f
+        val thumbUp = thumbTipY < wristY - 0.14f && thumbTipY < indexPipY - 0.04f
+
+        return when {
+            pinchDist < 0.055 && !middleUp && !ringUp -> NexaHandGesture.PINCH
+            indexUp && middleUp && ringUp && pinkyUp -> NexaHandGesture.OPEN_PALM
+            thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp -> NexaHandGesture.THUMBS_UP
+            !indexUp && !middleUp && !ringUp && !pinkyUp && !thumbUp -> NexaHandGesture.CLOSED_FIST
+            indexUp && middleUp && !ringUp && !pinkyUp -> NexaHandGesture.SCROLL
+            indexUp && !middleUp && !ringUp && !pinkyUp -> NexaHandGesture.SWIPE_NEXT
+            else -> null
+        }
+    }
+
+    fun shouldTriggerWithCooldown(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (nowMs - lastTriggerAtMs < GESTURE_COOLDOWN_MS) return false
+        lastTriggerAtMs = nowMs
+        return true
+    }
+
+    fun resetCooldownForTest() {
+        lastTriggerAtMs = 0L
+    }
+
+    fun mapGestureToCommand(gesture: NexaHandGesture): String = when (gesture) {
+        NexaHandGesture.OPEN_PALM -> "pause_session"
+        NexaHandGesture.THUMBS_UP -> "confirm_action"
+        NexaHandGesture.CLOSED_FIST -> "toggle_mute"
+        NexaHandGesture.SWIPE_NEXT -> "media_next"
+        NexaHandGesture.PINCH -> "adjust_volume"
+        NexaHandGesture.SCROLL -> "screen_scroll"
+    }
+
+    fun dispatchGestureAction(context: Context, gesture: NexaHandGesture): String {
+        return when (gesture) {
+            NexaHandGesture.OPEN_PALM -> {
+                NexaUniversalAppAgent.pauseAgent()
+                ai.nexa.personal.core.NexaBus.setStatus("Gesture: Pause")
+                "Paused via Open Palm gesture."
+            }
+            NexaHandGesture.CLOSED_FIST -> {
+                ai.nexa.personal.service.NexaWakeService.toggleMute(context)
+                "Toggled mute via Fist gesture."
+            }
+            NexaHandGesture.THUMBS_UP -> {
+                ai.nexa.personal.core.NexaBus.reportTaskOutcome(true)
+                "Confirmed via Thumbs Up gesture."
+            }
+            NexaHandGesture.SWIPE_NEXT, NexaHandGesture.SCROLL -> {
+                ai.nexa.personal.a11y.NexaAccessibilityService.instance?.scroll(true)
+                "Scrolled / next via ${gesture.actionLabel} gesture."
+            }
+            NexaHandGesture.PINCH -> {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                am?.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, 0)
+                "Adjusted volume via Pinch gesture."
+            }
+        }
+    }
+}
+
+// =====================================================================
+// Power 16 — Teachable Automation Macros (Never Records Sensitive Steps)
+// =====================================================================
+data class TeachableMacro(
+    val id: String,
+    val name: String,
+    val steps: List<String>,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+object TeachableMacroEngine {
+    private val sensitiveKeywords = listOf("otp", "upi pin", "pin", "password", "passcode", "cvv", "pay now", "bank")
+
+    fun isSensitiveStep(step: String): Boolean {
+        val lower = step.lowercase(Locale.US)
+        return sensitiveKeywords.any { lower.contains(it) }
+    }
+
+    fun listMacros(): List<TeachableMacro> {
+        val raw = NexaPrefs.teachableMacrosJson
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val o = arr.optJSONObject(i) ?: return@List null
+                val sArr = o.optJSONArray("steps") ?: JSONArray()
+                TeachableMacro(
+                    id = o.getString("id"),
+                    name = o.getString("name"),
+                    steps = List(sArr.length()) { j -> sArr.optString(j) }.filter { it.isNotBlank() },
+                    createdAt = o.optLong("createdAt", 0L)
+                )
+            }.filterNotNull()
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveMacro(name: String, rawSteps: List<String>): Pair<TeachableMacro?, String> {
+        val safeSteps = rawSteps.map { it.trim() }.filter { it.isNotBlank() && !isSensitiveStep(it) }
+        if (safeSteps.isEmpty()) {
+            return null to "Cannot save macro: no safe non-sensitive steps provided (passwords/OTPs/payments are never recorded)."
+        }
+        val filtered = listMacros().filterNot { it.name.equals(name.trim(), ignoreCase = true) }
+        val macro = TeachableMacro(UUID.randomUUID().toString(), name.trim(), safeSteps)
+        val arr = JSONArray()
+        (filtered + macro).forEach { m ->
+            arr.put(
+                JSONObject()
+                    .put("id", m.id)
+                    .put("name", m.name)
+                    .put("steps", JSONArray(m.steps))
+                    .put("createdAt", m.createdAt)
+            )
+        }
+        NexaPrefs.teachableMacrosJson = arr.toString()
+        val skipped = rawSteps.size - safeSteps.size
+        val note = if (skipped > 0) " ($skipped sensitive step(s) excluded for safety)" else ""
+        return macro to "Saved teachable macro \"${macro.name}\" with ${macro.steps.size} step(s)$note."
+    }
+
+    fun findMacro(nameOrQuery: String): TeachableMacro? {
+        val q = nameOrQuery.trim().lowercase(Locale.US)
+        return listMacros().firstOrNull { q.contains(it.name.lowercase(Locale.US)) }
+    }
+}
+
+// =====================================================================
+// Power 15 — Multi-Step Planner & Verifier
+// =====================================================================
+object MultiStepPlannerEngine {
+    fun splitSteps(commandText: String): List<String> {
+        return commandText
+            .split(Regex("""(?i)\b(and then|then|tar pisot|aur phir|and)\b|[,;]"""))
+            .map { it.trim() }
+            .filter { it.length >= 3 }
+    }
+}
+
+// =====================================================================
+// Power 9 — Document Brain (Local Index & Source-Attributed Search)
+// =====================================================================
+data class IndexedDocument(val id: String, val title: String, val content: String)
+
+object DocumentBrainEngine {
+    private val index = mutableListOf<IndexedDocument>()
+
+    fun indexDocument(id: String, title: String, content: String) {
+        index.removeAll { it.id == id }
+        index.add(IndexedDocument(id, title.trim(), content.trim()))
+    }
+
+    fun search(query: String, limit: Int = 3): List<IndexedDocument> {
+        val terms = query.lowercase(Locale.US).split(Regex("""\s+""")).filter { it.length >= 2 }
+        if (terms.isEmpty()) return emptyList()
+        return index
+            .map { doc ->
+                val hay = "${doc.title} ${doc.content}".lowercase(Locale.US)
+                val hits = terms.count { hay.contains(it) }
+                doc to hits
+            }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { it.first }
+    }
+
+    fun clearForTest() {
+        index.clear()
+    }
+}

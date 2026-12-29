@@ -35,12 +35,12 @@ fun NexaGlassButton(
     badge: Color? = null,
     onClick: () -> Unit
 ) {
+    val accent = LocalNexaAccent.current
+    val secondary = LocalNexaTheme.current.secondaryColor
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = size / 2f)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {

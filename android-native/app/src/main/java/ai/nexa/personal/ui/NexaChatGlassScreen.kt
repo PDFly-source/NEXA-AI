@@ -638,14 +638,12 @@ internal fun NexaChatGlassScreen(
                 }
             }
 
-            // ── Rounded Glass Input Bar ───────────────────────────────────
+            // ── Liquid Glass Input Bar ───────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.dp, orbPrimary.copy(alpha = 0.36f), RoundedCornerShape(28.dp))
+                    .nexaLiquidGlass(accent = orbPrimary, secondary = orbSecondary, radius = 28.dp, selected = true)
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

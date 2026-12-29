@@ -505,6 +505,22 @@ object NexaPrefs {
         get() = if (secureStorageAvailable) p().getString("nexa_vision_memories_json", "") ?: "" else ""
         set(value) { if (secureStorageAvailable) p().edit().putString("nexa_vision_memories_json", value).apply() }
 
+    var blockedNumbersJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_blocked_numbers_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_blocked_numbers_json", value).apply() }
+
+    var recentNotificationsJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_recent_notifications_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_recent_notifications_json", value).apply() }
+
+    var teachableMacrosJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_teachable_macros_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_teachable_macros_json", value).apply() }
+
+    var handGestureEnabled: Boolean
+        get() = p().getBoolean("nexa_hand_gesture_enabled", false)
+        set(value) = p().edit().putBoolean("nexa_hand_gesture_enabled", value).apply()
+
     // Per-UID encrypted local account vault helpers (keyed by SHA-256 of verified UID).
     fun getVaultJson(hashedUidKey: String): String =
         if (secureStorageAvailable) p().getString("acct_vault_$hashedUidKey", "") ?: "" else ""

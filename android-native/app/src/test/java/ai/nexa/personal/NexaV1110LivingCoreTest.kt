@@ -257,4 +257,78 @@ class NexaV1110LivingCoreTest {
         )
         assertEquals(4, actions.size)
     }
+
+    @Test
+    fun stageAtoE_callShield_otpMask_57Plugins_appAgent_andEngines() {
+        // Stale version fixed
+        assertEquals("1.1.10", ai.nexa.personal.ai.NexaKnowledgeRegistry.APP_VERSION)
+
+        // Call Shield
+        assertEquals(ai.nexa.personal.service.CallShieldVerdict.ALLOW, ai.nexa.personal.service.NexaCallScreeningService.evaluateCall("112"))
+        assertEquals(ai.nexa.personal.service.CallShieldVerdict.WARN_SILENCE, ai.nexa.personal.service.NexaCallScreeningService.evaluateCall("1401234567"))
+
+        // Notification Brain OTP masking
+        val masked = ai.nexa.personal.service.NexaNotificationListener.maskSensitiveOtp("Your OTP is 482910. Do not share.")
+        assertFalse(masked.contains("482910"))
+
+        // Unified Registry exposes 30 Powers + 57 plugins
+        val allCaps = NexaUnifiedCapabilityRegistry.allCapabilities()
+        assertTrue(allCaps.size >= 80)
+        assertNotNull(NexaUnifiedCapabilityRegistry.findByIdOrAlias("local_info"))
+
+        // Universal App Agent ranking & clarification
+        val ranked = NexaUniversalAppAgent.rankBestValue(
+            listOf(
+                ai.nexa.personal.power.AppCommerceOption("Item A", "Shop A", 320.0, 40.0, 3.8),
+                ai.nexa.personal.power.AppCommerceOption("Item B", "Shop B", 240.0, 20.0, 4.6)
+            )
+        )
+        assertEquals("Item B", ranked.first().title)
+        assertNotNull(NexaUniversalAppAgent.clarifyAmbiguousMatch("Drishyam", listOf("Drishyam (2013)", "Drishyam (2015)")))
+
+        // Hand Gesture & Multi-step & Document Brain
+        assertEquals("pause_session", ai.nexa.personal.power.HandGestureEngine.mapGestureToCommand(ai.nexa.personal.power.NexaHandGesture.OPEN_PALM))
+        val steps = ai.nexa.personal.power.MultiStepPlannerEngine.splitSteps("Open YouTube and then play Assamese song")
+        assertEquals(2, steps.size)
+
+        ai.nexa.personal.power.DocumentBrainEngine.clearForTest()
+        ai.nexa.personal.power.DocumentBrainEngine.indexDocument("d1", "NEXA Guide", "Assamese voice reminder and alarm setup")
+        val hits = ai.nexa.personal.power.DocumentBrainEngine.search("Assamese alarm")
+        assertEquals(1, hits.size)
+        assertEquals("NEXA Guide", hits.first().title)
+
+        // Hand Gesture 21-landmark classifier + cooldown
+        val palm = ai.nexa.personal.power.HandGestureEngine.classifyLandmarks(
+            wristY = 0.90f,
+            thumbTipX = 0.20f, thumbTipY = 0.60f,
+            indexTipX = 0.40f, indexTipY = 0.20f, indexPipY = 0.45f,
+            middleTipY = 0.18f, middlePipY = 0.45f,
+            ringTipY = 0.22f, ringPipY = 0.46f,
+            pinkyTipY = 0.26f, pinkyPipY = 0.48f
+        )
+        assertEquals(ai.nexa.personal.power.NexaHandGesture.OPEN_PALM, palm)
+
+        val pinch = ai.nexa.personal.power.HandGestureEngine.classifyLandmarks(
+            wristY = 0.90f,
+            thumbTipX = 0.41f, thumbTipY = 0.35f,
+            indexTipX = 0.42f, indexTipY = 0.36f, indexPipY = 0.45f,
+            middleTipY = 0.60f, middlePipY = 0.45f,
+            ringTipY = 0.62f, ringPipY = 0.46f,
+            pinkyTipY = 0.64f, pinkyPipY = 0.48f
+        )
+        assertEquals(ai.nexa.personal.power.NexaHandGesture.PINCH, pinch)
+
+        ai.nexa.personal.power.HandGestureEngine.resetCooldownForTest()
+        assertTrue(ai.nexa.personal.power.HandGestureEngine.shouldTriggerWithCooldown(10_000L))
+        assertFalse(ai.nexa.personal.power.HandGestureEngine.shouldTriggerWithCooldown(10_500L))
+        assertTrue(ai.nexa.personal.power.HandGestureEngine.shouldTriggerWithCooldown(12_000L))
+
+        // Universal App Agent sensitive gate & screen commerce parser
+        assertNotNull(NexaUniversalAppAgent.detectSensitiveGate("Total ₹340. Proceed to Pay now"))
+        assertNotNull(NexaUniversalAppAgent.detectSensitiveGate("Please enter OTP to continue"))
+        assertEquals(null, NexaUniversalAppAgent.detectSensitiveGate("Chicken Roll ₹180 4.5★ 25 mins"))
+        val parsed = NexaUniversalAppAgent.parseCommerceOptionsFromScreen("Chicken Roll\n₹180\n4.5★")
+        assertEquals(1, parsed.size)
+        assertEquals(180.0, parsed.first().priceInr, 0.01)
+    }
 }

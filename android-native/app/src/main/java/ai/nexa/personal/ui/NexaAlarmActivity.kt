@@ -107,7 +107,7 @@ class NexaAlarmActivity : ComponentActivity() {
                         Box(
                             Modifier
                                 .weight(1f)
-                                .nexaGlassRow(theme.primaryColor, selected = false, radius = 16.dp)
+                                .nexaLiquidGlass(accent = theme.primaryColor, secondary = theme.secondaryColor, radius = 16.dp)
                                 .clickable {
                                     if (isTest) {
                                         NexaAlarmEngine.stopAlarmRing()

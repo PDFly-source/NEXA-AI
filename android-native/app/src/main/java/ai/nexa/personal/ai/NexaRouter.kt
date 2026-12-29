@@ -69,6 +69,18 @@ object NexaRouter {
                 return run(ctx, NexaTools.OPEN_APP, JSONObject().put("app_name", target))
             }
         }
+        val unifiedMatch = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.resolveIntent(text)
+        if (!unifiedMatch.needsClarification && unifiedMatch.capability != null && unifiedMatch.capability.id.startsWith("plugin:")) {
+            val res = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.execute(
+                ctx,
+                ai.nexa.personal.core.CapabilityCommand(
+                    capabilityId = unifiedMatch.capability.id,
+                    rawText = raw,
+                    source = ai.nexa.personal.core.NexaInvocationSource.LOCAL_VOICE
+                )
+            )
+            return res.message
+        }
         return null
     }
 
@@ -82,6 +94,49 @@ object NexaRouter {
         if (text.contains("monthly expense") || text.contains("money guardian") || text.contains("expense summary")) {
             return ai.nexa.personal.power.MoneyGuardianEngine.summaryText()
         }
+        if (text.contains("summarise my notifications") || text.contains("summarize my notifications") ||
+            text.contains("notification summary") || text.contains("read my notifications")
+        ) {
+            return ai.nexa.personal.service.NexaNotificationListener.summarizeByPriority()
+        }
+        if (text.startsWith("block number ") || text.startsWith("block call ")) {
+            val num = text.removePrefix("block number ").removePrefix("block call ").trim()
+            return if (ai.nexa.personal.service.NexaCallScreeningService.blockNumber(num)) {
+                "Call Shield: blocked $num."
+            } else {
+                "Could not block \"$num\". Emergency numbers cannot be blocked."
+            }
+        }
+        if (text.startsWith("unblock number ")) {
+            val num = text.removePrefix("unblock number ").trim()
+            return if (ai.nexa.personal.service.NexaCallScreeningService.unblockNumber(num)) {
+                "Call Shield: unblocked $num."
+            } else {
+                "Number \"$num\" was not in the Call Shield blocklist."
+            }
+        }
+        if (text.contains("enable hand gesture") || text.contains("hand gesture on")) {
+            return ai.nexa.personal.power.HandGestureEngine.setEnabled(true)
+        }
+        if (text.contains("disable hand gesture") || text.contains("hand gesture off")) {
+            return ai.nexa.personal.power.HandGestureEngine.setEnabled(false)
+        }
+        if (text.startsWith("start mission ") || text.startsWith("create mission ")) {
+            val goal = text.removePrefix("start mission ").removePrefix("create mission ").trim()
+            if (goal.isNotBlank()) {
+                val m = ai.nexa.personal.power.MissionAgentEngine.createMission(goal, emptyList())
+                return "Mission started: \"${m.goal}\" (${m.steps.size} steps)."
+            }
+        }
+        if (text.contains("my missions") || text.contains("mission progress")) {
+            val all = ai.nexa.personal.power.MissionAgentEngine.listAll()
+            return if (all.isEmpty()) "No active missions." else all.joinToString(" | ") { "${it.goal}: ${it.completedSteps}/${it.steps.size} (${it.status})" }
+        }
+        if (text.startsWith("search document ") || text.startsWith("find in document ")) {
+            val q = text.removePrefix("search document ").removePrefix("find in document ").trim()
+            val hits = ai.nexa.personal.power.DocumentBrainEngine.search(q)
+            return if (hits.isEmpty()) "No matching indexed document found for \"$q\"." else "Document Brain (${hits.first().title}): ${hits.first().content.take(180)}"
+        }
         if (text.startsWith("where did i keep ") || text.startsWith("find my ")) {
             val query = text.removePrefix("where did i keep ").removePrefix("find my ").trim()
             val hits = ai.nexa.personal.power.VisionMemoryEngine.search(query)
@@ -92,13 +147,17 @@ object NexaRouter {
                 "Found in Vision Memory: ${top.label} — ${top.description}."
             }
         }
-        val appAdapters = listOf("flipkart", "amazon", "zomato", "jiohotstar", "hotstar", "spotify")
+        val appAdapters = listOf("flipkart", "amazon", "zomato", "jiohotstar", "hotstar", "spotify", "google", "maps", "whatsapp")
         val matchedApp = appAdapters.firstOrNull { text.contains(it) }
-        if (matchedApp != null && (text.contains("search") || text.contains("bisara") || text.contains("play") || text.contains("order") || text.contains("find"))) {
-            val query = text.replace(Regex("\\b(on|in|search|bisara|play|order|find|open|khuli|flipkart|amazon|zomato|jiohotstar|hotstar|spotify|kora)\\b"), " ")
+        if (matchedApp != null && (text.contains("search") || text.contains("bisara") || text.contains("play") || text.contains("order") || text.contains("find") || text.contains("navigate") || text.contains("route"))) {
+            val query = text.replace(Regex("\\b(on|in|to|search|bisara|play|order|find|open|khuli|navigate|route|flipkart|amazon|zomato|jiohotstar|hotstar|spotify|google|maps|whatsapp|kora)\\b"), " ")
                 .replace(Regex("\\s+"), " ").trim()
             if (query.isNotBlank()) {
-                val adapterId = if (matchedApp == "hotstar") "jiohotstar" else matchedApp
+                val adapterId = when (matchedApp) {
+                    "hotstar" -> "jiohotstar"
+                    "google" -> "google_search"
+                    else -> matchedApp
+                }
                 return ai.nexa.personal.power.NexaUniversalAppAgent.launchSearch(ctx, adapterId, query).message
             }
         }

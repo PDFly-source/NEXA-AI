@@ -3,6 +3,8 @@ package ai.nexa.personal.core
 import android.content.Context
 import ai.nexa.personal.ai.NexaRouter
 import ai.nexa.personal.ai.NexaTools
+import ai.nexa.personal.plugins.NexaPluginRegistry
+import ai.nexa.personal.plugins.NexaPluginRunner
 import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmStore
 import ai.nexa.personal.service.NexaAlarmVoiceParser
@@ -206,13 +208,47 @@ object NexaUnifiedCapabilityRegistry {
             offlineSupported = true)
     )
 
-    private val byId = capabilities.associateBy { it.id }
+    private val pluginCapabilities: List<CapabilityDefinition> by lazy {
+        NexaPluginRegistry.allPlugins.map { plugin ->
+            val risk = when {
+                plugin.id in setOf("shopping", "zomato", "flipkart", "amazon") -> NexaRiskLevel.HIGH_NEVER_AUTO
+                plugin.requiresConfirmation -> NexaRiskLevel.MEDIUM_CONFIRM
+                else -> NexaRiskLevel.LOW
+            }
+            CapabilityDefinition(
+                id = "plugin:${plugin.id}",
+                displayName = plugin.name,
+                powerNumber = 0,
+                category = plugin.category,
+                aliases = listOf(
+                    plugin.id.replace("_", " "),
+                    plugin.name.lowercase(Locale.US),
+                    plugin.functionName.replace("_", " ")
+                ).distinct(),
+                voiceExamples = listOf(
+                    "Run ${plugin.name}",
+                    "${plugin.name} ${plugin.defaultTestInput}".trim()
+                ),
+                requiredPermissions = plugin.requiredCapabilities,
+                riskLevel = risk,
+                offlineSupported = !plugin.requiresNetwork,
+                offlineFallback = if (plugin.requiresNetwork) "Requires internet for live lookup" else "Available offline"
+            )
+        }
+    }
+
+    fun allCapabilities(): List<CapabilityDefinition> = capabilities + pluginCapabilities
+
+    private val byId by lazy { capabilities.associateBy { it.id } }
+    private val allById by lazy { allCapabilities().associateBy { it.id } }
 
     fun findByIdOrAlias(idOrAlias: String): CapabilityDefinition? {
         val norm = idOrAlias.trim().lowercase(Locale.US)
-        return byId[norm] ?: capabilities.firstOrNull { cap ->
-            cap.aliases.any { it.equals(norm, ignoreCase = true) }
-        }
+        return allById[norm]
+            ?: allById["plugin:$norm"]
+            ?: allCapabilities().firstOrNull { cap ->
+                cap.aliases.any { it.equals(norm, ignoreCase = true) }
+            }
     }
 
     fun resolveIntent(rawText: String): CapabilityRouteMatch {
@@ -222,10 +258,11 @@ object NexaUnifiedCapabilityRegistry {
         }
         var bestCap: CapabilityDefinition? = null
         var bestScore = 0f
-        for (cap in capabilities) {
+        for (cap in allCapabilities()) {
             var score = 0f
             for (alias in cap.aliases) {
                 val a = alias.lowercase(Locale.US)
+                if (a.length < 3) continue
                 if (text == a) {
                     score = maxOf(score, 0.98f)
                 } else if (text.contains(a)) {
@@ -315,7 +352,18 @@ object NexaUnifiedCapabilityRegistry {
         val text = command.rawText.ifBlank { command.args["command"].orEmpty() }
         NexaBus.setExecuting(true)
         return try {
-            val result = if (cap?.id == "reminder_alarm_voice" || command.capabilityId in setOf("set_alarm", "create_reminder", "list_reminders", "cancel_alarm", "snooze_alarm")) {
+            val result = if (cap?.id?.startsWith("plugin:") == true || command.capabilityId.startsWith("plugin:")) {
+                val pluginId = (cap?.id ?: command.capabilityId).removePrefix("plugin:")
+                val pluginRes = NexaPluginRunner.execute(context, pluginId, text, command.confirmed)
+                CapabilityExecutionResult(
+                    commandId = command.commandId,
+                    capabilityId = command.capabilityId,
+                    ok = pluginRes.ok,
+                    verified = pluginRes.ok,
+                    message = pluginRes.message,
+                    requiresConfirmation = pluginRes.errorCode == "CONFIRMATION_REQUIRED"
+                )
+            } else if (cap?.id == "reminder_alarm_voice" || command.capabilityId in setOf("set_alarm", "create_reminder", "list_reminders", "cancel_alarm", "snooze_alarm")) {
                 val reply = NexaAlarmVoiceParser.handle(context, text)
                     ?: NexaTools.execute(context, command.capabilityId, JSONObject(command.args))
                 val verified = verifyAlarmCommandOutcome(reply)
