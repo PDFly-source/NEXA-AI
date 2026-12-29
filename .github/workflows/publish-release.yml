@@ -28,9 +28,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             echo "::error::Release $TAG already exists. Refusing to overwrite."
             exit 1
           fi
@@ -39,10 +40,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
-          gh run download "$RUN_ID" -D release-artifacts
+          gh run download "$RUN_ID" --repo "$REPO" -D release-artifacts
           ls -lhR release-artifacts
 
       - name: Prepare and verify release assets
@@ -114,9 +116,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           TARGET_SHA: ${{ inputs.target_sha }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           gh release create "$TAG" \
+            --repo "$REPO" \
             --target "$TARGET_SHA" \
             --title "NEXA ONE ${TAG} (Production Release)" \
             --notes-file upload/release-notes.md \
