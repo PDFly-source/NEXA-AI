@@ -1,0 +1,127 @@
+name: Publish Verified NEXA Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Verified Build NEXA Release workflow run ID"
+        required: true
+        type: string
+      tag:
+        description: "Release tag (e.g. v1.1.9)"
+        required: true
+        type: string
+      target_sha:
+        description: "Target commit SHA for the release tag"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for existing release or tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Refusing to overwrite."
+            exit 1
+          fi
+
+      - name: Download verified build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts
+          gh run download "$RUN_ID" -D release-artifacts
+          ls -lhR release-artifacts
+
+      - name: Prepare and verify release assets
+        env:
+          TAG: ${{ inputs.tag }}
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          APK_SRC="release-artifacts/NEXA-AI-release-apk/app-release.apk"
+          AAB_SRC="release-artifacts/NEXA-AI-release-aab/app-release.aab"
+          REPORT_SRC="release-artifacts/NEXA-AI-apk-verification/verification.txt"
+          test -s "$APK_SRC"
+          test -s "$AAB_SRC"
+          test -s "$REPORT_SRC"
+
+          APK_SHA256="$(sha256sum "$APK_SRC" | awk '{print $1}')"
+          AAB_SHA256="$(sha256sum "$AAB_SRC" | awk '{print $1}')"
+          EXPECTED_APK_SHA256="$(awk '{print $1}' release-artifacts/NEXA-AI-release-apk/app-release.apk.sha256)"
+          EXPECTED_AAB_SHA256="$(awk '{print $1}' release-artifacts/NEXA-AI-release-aab/app-release.aab.sha256)"
+          test "$APK_SHA256" = "$EXPECTED_APK_SHA256"
+          test "$AAB_SHA256" = "$EXPECTED_AAB_SHA256"
+
+          APK_NAME="nexa-one-${TAG}-release.apk"
+          AAB_NAME="nexa-one-${TAG}-release.aab"
+          REPORT_NAME="nexa-one-${TAG}-verification-report.txt"
+
+          cp "$APK_SRC" "upload/$APK_NAME"
+          cp "$AAB_SRC" "upload/$AAB_NAME"
+          cp "$REPORT_SRC" "upload/$REPORT_NAME"
+          echo "$APK_SHA256  $APK_NAME" > "upload/${APK_NAME}.sha256"
+          echo "$AAB_SHA256  $AAB_NAME" > "upload/${AAB_NAME}.sha256"
+
+          VERSION_NAME="$(grep '^Version Name:' "$REPORT_SRC" | awk '{print $3}')"
+          VERSION_CODE="$(grep '^Version Code:' "$REPORT_SRC" | awk '{print $3}')"
+          CERT_SHA256="$(grep '^Signing Certificate SHA-256:' "$REPORT_SRC" | awk '{print $4}')"
+          APK_BYTES="$(stat -c%s "upload/$APK_NAME")"
+          AAB_BYTES="$(stat -c%s "upload/$AAB_NAME")"
+          APK_MIB="$(awk -v n="$APK_BYTES" 'BEGIN {printf "%.1f MiB", n/1048576}')"
+          AAB_MIB="$(awk -v n="$AAB_BYTES" 'BEGIN {printf "%.1f MiB", n/1048576}')"
+
+          cat > upload/release-notes.md <<EOF
+          # NEXA ONE ${TAG} (Production Release)
+
+          Official **production-signed** Android release for **NEXA ONE** (\`ai.nexa.personal\`).
+
+          ## Build & Signing Details
+          - **Package ID:** \`ai.nexa.personal\`
+          - **Version:** \`${VERSION_NAME}\` (\`versionCode\` \`${VERSION_CODE}\`)
+          - **Target SDK:** Android 16 (API 36), Min SDK: 24
+          - **Commit SHA:** \`${TARGET_SHA}\`
+          - **Signing:** Production Release Keystore (APK Signature Scheme v2 & v3 verified; zipaligned; AAB jarsigner verified)
+          - **Signing Certificate SHA-256:** \`${CERT_SHA256}\`
+
+          ## Release Artifacts & Checksums
+          | Artifact | Size | SHA-256 |
+          |---|---|---|
+          | \`${APK_NAME}\` | ${APK_BYTES} bytes (${APK_MIB}) | \`${APK_SHA256}\` |
+          | \`${AAB_NAME}\` | ${AAB_BYTES} bytes (${AAB_MIB}) | \`${AAB_SHA256}\` |
+
+          ## Installation & Upgrade Notes
+          - **Fresh Install:** Download \`${APK_NAME}\`, verify its SHA-256 checksum, and allow installation from your browser or Files app if prompted.
+          - **Upgrading from a Debug-Signed Build (\`v1.1.6-fix1\` or earlier):** Because this release is signed with the **production release certificate** rather than the debug certificate, Android will not allow an in-place overwrite over a debug-signed APK. Sign in with Google before upgrading so your synced data restores automatically, uninstall the debug-signed app, and then install \`${APK_NAME}\`.
+          - **Google Play / Distribution:** Use \`${AAB_NAME}\`.
+          EOF
+
+      - name: Create official GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            --target "$TARGET_SHA" \
+            --title "NEXA ONE ${TAG} (Production Release)" \
+            --notes-file upload/release-notes.md \
+            "upload/nexa-one-${TAG}-release.apk" \
+            "upload/nexa-one-${TAG}-release.apk.sha256" \
+            "upload/nexa-one-${TAG}-release.aab" \
+            "upload/nexa-one-${TAG}-release.aab.sha256" \
+            "upload/nexa-one-${TAG}-verification-report.txt"
