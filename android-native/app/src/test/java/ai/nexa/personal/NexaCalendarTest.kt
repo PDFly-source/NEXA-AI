@@ -171,7 +171,7 @@ class NexaCalendarTest {
 
     @Test
     fun pendingAmPmFollowUpResolvesWithShortReply() {
-        val now = fixedNowIst()
+        val now = System.currentTimeMillis()
         NexaCalendarEngine.setPendingActionForTest(
             PendingCalendarAction(
                 kind = PendingCalendarKind.AM_PM_CLARIFICATION,
