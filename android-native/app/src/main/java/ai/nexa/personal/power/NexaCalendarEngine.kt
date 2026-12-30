@@ -820,8 +820,12 @@ object NexaCalendarEngine {
         val rawMinute = timeMatch?.groupValues?.get(2)?.toIntOrNull() ?: 0
         val explicitAmPm = timeMatch?.groupValues?.get(3)?.lowercase(Locale.US)?.ifBlank { null }
 
-        val hasMorning = explicitAmPm == "am" || listOf("puwa", "subah", "morning", "sokal").any { lower.contains(it) }
-        val hasEvening = explicitAmPm == "pm" || listOf("bikal", "godhuli", "rati", "shaam", "raat", "evening", "night", "afternoon", "duporiya").any { lower.contains(it) }
+        val hasMorning = explicitAmPm == "am" ||
+            Regex("""\bam\b""").containsMatchIn(lower) ||
+            listOf("puwa", "subah", "morning", "sokal").any { lower.contains(it) }
+        val hasEvening = explicitAmPm == "pm" ||
+            Regex("""\bpm\b""").containsMatchIn(lower) ||
+            listOf("bikal", "godhuli", "rati", "shaam", "raat", "evening", "night", "afternoon", "duporiya").any { lower.contains(it) }
 
         if (rawHour != null && rawHour in 1..12 && !hasMorning && !hasEvening) {
             return ParsedCalendarVoiceCommand(
