@@ -110,9 +110,30 @@ class NexaPhase7Test {
     }
 
     @Test
-    fun canonicalBatteryUsesSystemCapacityPropertyFirstToFix76Vs75Mismatch() {
-        assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 75, intentLevel = 76, intentScale = 100))
-        assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = -1, intentLevel = 75, intentScale = 100))
+    fun canonicalBatteryMatchesActionBatteryChangedAndHandlesEdgeCases() {
+        // ACTION_BATTERY_CHANGED (SystemUI status bar source) takes priority over kernel propCapacity
+        assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 76, intentLevel = 75, intentScale = 100))
+        assertEquals(76, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 75, intentLevel = 76, intentScale = 100))
+        assertEquals(0, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 50, intentLevel = 0, intentScale = 100))
+        assertEquals(100, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 99, intentLevel = 100, intentScale = 100))
+        // Rounding with non-100 scale (e.g. 755/1000 -> 76%)
+        assertEquals(76, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 75, intentLevel = 755, intentScale = 1000))
+        // Invalid scale falls back to propCapacity, or 0 if both invalid
+        assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 75, intentLevel = 50, intentScale = 0))
+        assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 75, intentLevel = 50, intentScale = -1))
+        assertEquals(0, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = -1, intentLevel = -1, intentScale = 0))
+    }
+
+    @Test
+    fun orb2LivingStatesMapAllRuntimeStatesDeterministically() {
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.IDLE, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.LISTENING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.ACTIVE_LISTENING))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.THINKING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.THINKING_OR_EXECUTING))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.SPEAKING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.SPEAKING_WITH_BARGE_IN))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.EXECUTING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, executing = true))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.SUCCESS, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, isSuccess = true))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.ERROR, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, isError = true))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.OFFLINE, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, isOffline = true))
     }
 
     // --- Phase 7 Final Audit Regressions: Calendar Overlap & Routine Retry ---

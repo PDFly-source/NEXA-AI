@@ -706,9 +706,9 @@ object NexaTools {
 
     private fun status(ctx: Context): String {
         return try {
-            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-            val level = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-            val charging = bm?.isCharging ?: false
+            val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(ctx)
+            val level = snap.percent
+            val charging = snap.charging
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val time = SimpleDateFormat("h:mm a", Locale.US).format(Date())
             buildString {

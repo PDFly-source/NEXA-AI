@@ -128,8 +128,8 @@ object NexaHomeTelemetry {
         else -> "Good night"
     }
 
-    fun readTelemetry(context: Context): NexaDeviceTelemetry {
-        val battery = ai.nexa.personal.core.NexaBatteryTelemetry.read(context)
+    fun readTelemetry(context: Context, batteryIntent: Intent? = null): NexaDeviceTelemetry {
+        val battery = ai.nexa.personal.core.NexaBatteryTelemetry.read(context, batteryIntent)
         val batteryPct = battery.percent
         val charging = battery.charging
 
@@ -1506,15 +1506,28 @@ fun NexaBatteryGlassBadge(
     modifier: Modifier = Modifier
 ) {
     var telemetry by remember { mutableStateOf(NexaHomeTelemetry.readTelemetry(context)) }
-    DisposableEffect(context) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(context, lifecycleOwner) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                telemetry = NexaHomeTelemetry.readTelemetry(context)
+                telemetry = NexaHomeTelemetry.readTelemetry(context, intent)
             }
         }
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        runCatching { context.registerReceiver(receiver, filter) }
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+        val sticky = runCatching { context.registerReceiver(receiver, filter) }.getOrNull()
+        if (sticky != null) {
+            telemetry = NexaHomeTelemetry.readTelemetry(context, sticky)
+        }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                telemetry = NexaHomeTelemetry.readTelemetry(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
     }
 
     val badgeColor = if (telemetry.isCharging) Color(0xFF34D399) else accent

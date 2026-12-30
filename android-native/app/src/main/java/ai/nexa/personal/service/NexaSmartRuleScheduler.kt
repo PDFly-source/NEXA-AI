@@ -31,13 +31,10 @@ class NexaSmartRuleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != NexaSmartRuleScheduler.ACTION_EVALUATE) return
         NexaPrefs.init(context)
-        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val battery = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val state = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val charging = state == BatteryManager.BATTERY_STATUS_CHARGING || state == BatteryManager.BATTERY_STATUS_FULL
+        val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(context, battery)
         val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        val snapshot = NexaRuleSnapshot(level, charging, plugged)
+        val snapshot = NexaRuleSnapshot(snap.percent, snap.charging, plugged)
         val fired = NexaPrefs.smartRuleFiredList.toMutableSet()
         val history = NexaPrefs.smartRuleHistory.toMutableList()
         for (encoded in NexaPrefs.smartRuleList) {

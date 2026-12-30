@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import kotlin.math.roundToInt
 
 data class NexaBatterySnapshot(
     val percent: Int,
@@ -12,20 +13,23 @@ data class NexaBatterySnapshot(
 
 /**
  * Single canonical battery reader for NEXA ONE.
- * Prioritizes BatteryManager.BATTERY_PROPERTY_CAPACITY (same property Android SystemUI status bar uses)
- * with ACTION_BATTERY_CHANGED level/scale fallback so Home badge and voice responses always match.
+ * Prioritizes ACTION_BATTERY_CHANGED (EXTRA_LEVEL / EXTRA_SCALE with roundToInt, matching AOSP
+ * SystemUI BatteryControllerImpl) and falls back to BATTERY_PROPERTY_CAPACITY when the sticky
+ * broadcast is unavailable, so Home badge, Orb HUD, and voice responses always match the status bar.
  */
 object NexaBatteryTelemetry {
 
     fun computeCanonicalPercent(propCapacity: Int, intentLevel: Int, intentScale: Int): Int {
+        if (intentLevel >= 0 && intentScale > 0) {
+            return ((intentLevel * 100f) / intentScale).roundToInt().coerceIn(0, 100)
+        }
         if (propCapacity in 0..100) return propCapacity
-        if (intentLevel >= 0 && intentScale > 0) return ((intentLevel * 100) / intentScale).coerceIn(0, 100)
         return 0
     }
 
-    fun read(context: Context): NexaBatterySnapshot {
+    fun read(context: Context, batteryIntent: Intent? = null): NexaBatterySnapshot {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-        val intent = runCatching {
+        val intent = batteryIntent ?: runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
         val prop = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1

@@ -2492,11 +2492,10 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                                     Text("IF ${rule.conditionLabel()} THEN ${rule.action}", color = NexaMuted, fontSize = 10.sp)
                                 }
                                 Text("Check", color = ruleAccent, fontSize = 10.sp, modifier = Modifier.clickable {
-                                    val battery = context.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
-                                    val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
                                     val sticky = runCatching { context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
-                                    val state = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
-                                    val charging = state == android.os.BatteryManager.BATTERY_STATUS_CHARGING || state == android.os.BatteryManager.BATTERY_STATUS_FULL
+                                    val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(context, sticky)
+                                    val level = snap.percent
+                                    val charging = snap.charging
                                     val pluggedFlags = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1) ?: -1
                                     val plugged = pluggedFlags > 0
                                     val matches = ai.nexa.personal.ai.NexaAutomationRules.matches(rule,

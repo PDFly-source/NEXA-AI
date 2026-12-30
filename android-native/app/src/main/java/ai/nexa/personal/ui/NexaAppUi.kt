@@ -448,6 +448,14 @@ fun NexaApp() {
                 onProfile = { showProfile = true }
             )
 
+            Spacer(Modifier.height(6.dp))
+
+            NexaHomeWeatherCard(
+                context = context,
+                accent = accent,
+                secondaryAccent = secondaryAccent
+            )
+
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
@@ -469,7 +477,7 @@ fun NexaApp() {
                         reducedMotion = reducedMotion,
                         batterySaver = batterySaver
                     )
-                    NexaOrb(
+                    NexaOrb2HudStage(
                         state = state,
                         amplitude = amplitude,
                         accent = accent,
@@ -478,7 +486,8 @@ fun NexaApp() {
                         livingState = livingState,
                         reducedMotion = reducedMotion,
                         batterySaver = batterySaver,
-                        modifier = Modifier.size(258.dp),
+                        orbSizeDp = 216f,
+                        hudSizeDp = 276f,
                         onTap = { showReactionTray = !showReactionTray }
                     )
                     if (showReactionTray || reactionNote.isNotBlank()) {
@@ -1241,3 +1250,147 @@ internal fun GlassCard(
         content()
     }
 }
+
+@Composable
+internal fun NexaHomeWeatherCard(
+    context: android.content.Context,
+    accent: Color,
+    secondaryAccent: Color,
+    modifier: Modifier = Modifier
+) {
+    var snapshot by remember { mutableStateOf(ai.nexa.personal.power.NexaWeatherEngine.getCachedSnapshot(context)) }
+    var loading by remember { mutableStateOf(snapshot == null) }
+    var missingPerm by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var showCityDialog by remember { mutableStateOf(false) }
+    var cityInput by remember { mutableStateOf(ai.nexa.personal.power.NexaWeatherEngine.getSavedCity(context)) }
+
+    val locLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        refreshTick++
+    }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                refreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    LaunchedEffect(refreshTick) {
+        loading = snapshot == null
+        val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            ai.nexa.personal.power.NexaWeatherEngine.fetchWeather(context)
+        }
+        loading = false
+        if (res.ok && res.snapshot != null) {
+            snapshot = res.snapshot
+            missingPerm = false
+            errorMsg = null
+        } else {
+            missingPerm = res.missingLocationPermission
+            errorMsg = if (snapshot == null) res.message else null
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .nexaGlassRow(accent = accent, selected = snapshot != null, radius = 16.dp)
+            .clickable {
+                if (missingPerm) {
+                    locLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        )
+                    )
+                } else {
+                    refreshTick++
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val snap = snapshot
+            when {
+                snap != null -> {
+                    Text(
+                        text = "${snap.city} · ${snap.temperatureC.toInt()}°C · ${snap.condition}",
+                        color = NexaText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    val timeStr = remember(snap.updatedAtMillis) {
+                        java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date(snap.updatedAtMillis))
+                    }
+                    Text(
+                        text = "Rain ${snap.tomorrowRainProbPct}% · ${if (snap.isCached) "Cached" else "Live"} ($timeStr)",
+                        color = accent,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
+                loading -> {
+                    Text("Weather: Loading…", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Checking location & forecast", color = NexaMuted, fontSize = 10.sp)
+                }
+                missingPerm -> {
+                    Text("Weather: Location needed", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Tap to grant location or set city", color = accent, fontSize = 10.sp)
+                }
+                else -> {
+                    Text("Weather unavailable", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(errorMsg ?: "Offline — tap to retry", color = NexaMuted, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "City",
+            color = accent,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(secondaryAccent.copy(alpha = 0.16f))
+                .clickable { showCityDialog = true }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+
+    if (showCityDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCityDialog = false },
+            title = { Text("Weather City") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = cityInput,
+                    onValueChange = { cityInput = it },
+                    label = { Text("City name (e.g. Guwahati)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    ai.nexa.personal.power.NexaWeatherEngine.saveManualCity(context, cityInput)
+                    showCityDialog = false
+                    refreshTick++
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showCityDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+

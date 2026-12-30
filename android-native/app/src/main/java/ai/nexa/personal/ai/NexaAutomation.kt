@@ -72,8 +72,7 @@ object NexaAutomation {
         if (text.contains("what time") || text.contains("time kya") || text == "time" ||
             text.contains("today date") || text.contains("aaj ki date") || text.contains("what date") ||
             text.contains("battery") || text.contains("kitni battery")) {
-            val battery = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-            val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val level = ai.nexa.personal.core.NexaBatteryTelemetry.read(ctx).percent
             val now = Date()
             return buildString {
                 if (text.contains("battery")) append("Battery $level percent. ")

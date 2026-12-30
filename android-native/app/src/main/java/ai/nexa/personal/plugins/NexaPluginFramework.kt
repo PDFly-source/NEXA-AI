@@ -496,13 +496,10 @@ object NexaPluginRunner {
     }
 
     private fun readBatterySnapshot(context: Context): NexaRuleSnapshot {
-        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-        val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(context, intent)
         val plugged = (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        return NexaRuleSnapshot(level = pct, charging = charging, plugged = plugged)
+        return NexaRuleSnapshot(level = snap.percent, charging = snap.charging, plugged = plugged)
     }
 
     private fun dispatchNative(

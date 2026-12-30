@@ -8,9 +8,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -21,6 +26,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaState
 import kotlin.math.PI
 import kotlin.math.abs
@@ -219,18 +227,17 @@ fun NexaOrb(
             center = center
         )
 
-        // 2. Lit plasma sphere base
+        // 2. Lit plasma sphere base (deep core so neural plexus & filaments read clearly)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (muted) 0.45f else 0.92f),
-                    primaryCol,
-                    secondaryCol,
-                    secondaryCol.copy(alpha = 0.45f),
-                    Color(0xFF0A0A16)
+                    Color(0xFF0B132B).copy(alpha = if (muted) 0.92f else 0.88f),
+                    primaryCol.copy(alpha = if (muted) 0.35f else 0.78f),
+                    secondaryCol.copy(alpha = if (muted) 0.25f else 0.82f),
+                    Color(0xFF070B18)
                 ),
-                center = Offset(center.x - core * 0.18f, center.y - core * 0.22f),
-                radius = core * 1.25f
+                center = Offset(center.x - core * 0.14f, center.y - core * 0.18f),
+                radius = core * 1.15f
             ),
             radius = core,
             center = center
@@ -425,3 +432,157 @@ fun NexaOrb(
         }
     }
 }
+
+/**
+ * Orb 2.0 HUD Stage: wraps [NexaOrb] with 72-tick + dotted orbital rings,
+ * MEMORY / VISION / VOICE / SYSTEM telemetry nodes, and a live state indicator.
+ */
+@Composable
+fun NexaOrb2HudStage(
+    state: NexaState,
+    amplitude: Float,
+    accent: Color,
+    secondaryAccent: Color,
+    muted: Boolean,
+    livingState: NexaOrbLivingState,
+    reducedMotion: Boolean = false,
+    batterySaver: Boolean = false,
+    orbSizeDp: Float = 228f,
+    hudSizeDp: Float = 286f,
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit
+) {
+    val calmMotion = reducedMotion || batterySaver
+    val inf = rememberInfiniteTransition(label = "orb2_hud")
+    val hudRot by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (calmMotion) 120000 else 36000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "hud_rot"
+    )
+    val effectiveRot = if (reducedMotion || muted) 0f else hudRot
+    val hudAccent = when {
+        livingState == NexaOrbLivingState.ERROR -> Color(0xFFEF4444)
+        muted -> Color(0xFF64748B)
+        else -> accent
+    }
+    val stateLabel = when {
+        muted -> "MUTED"
+        livingState == NexaOrbLivingState.LISTENING -> "LISTENING"
+        livingState == NexaOrbLivingState.THINKING -> "THINKING"
+        livingState == NexaOrbLivingState.SPEAKING -> "SPEAKING"
+        livingState == NexaOrbLivingState.EXECUTING -> "EXECUTING"
+        livingState == NexaOrbLivingState.SUCCESS -> "SUCCESS"
+        livingState == NexaOrbLivingState.ERROR -> "ERROR"
+        livingState == NexaOrbLivingState.OFFLINE -> "OFFLINE"
+        else -> "IDLE"
+    }
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier.size(hudSizeDp.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val outerR = min(size.width, size.height) * 0.48f
+                val innerR = min(size.width, size.height) * 0.425f
+
+                // 72-tick radial HUD ring
+                for (i in 0 until 72) {
+                    val deg = i * 5f + effectiveRot * 0.25f
+                    val rad = deg * (PI.toFloat() / 180f)
+                    val major = i % 6 == 0
+                    val r0 = if (major) outerR - 8f else outerR - 4f
+                    drawLine(
+                        color = hudAccent.copy(alpha = if (major) 0.55f else 0.22f),
+                        start = Offset(c.x + cos(rad) * r0, c.y + sin(rad) * r0),
+                        end = Offset(c.x + cos(rad) * outerR, c.y + sin(rad) * outerR),
+                        strokeWidth = if (major) 2.2f else 1.1f,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Dotted counter-rotating orbital ring
+                for (i in 0 until 48) {
+                    val deg = i * 7.5f - effectiveRot * 0.4f
+                    val rad = deg * (PI.toFloat() / 180f)
+                    drawCircle(
+                        color = secondaryAccent.copy(alpha = if (i % 4 == 0) 0.65f else 0.25f),
+                        radius = if (i % 4 == 0) 2.4f else 1.3f,
+                        center = Offset(c.x + cos(rad) * innerR, c.y + sin(rad) * innerR)
+                    )
+                }
+            }
+
+            // 4 HUD module labels (MEMORY, VISION, VOICE, SYSTEM)
+            Text(
+                "MEMORY",
+                color = hudAccent.copy(alpha = 0.88f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 10.dp, top = 12.dp)
+            )
+            Text(
+                "VISION",
+                color = hudAccent.copy(alpha = 0.88f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 10.dp, top = 12.dp)
+            )
+            Text(
+                "VOICE",
+                color = hudAccent.copy(alpha = 0.88f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = 14.dp)
+            )
+            Text(
+                "SYSTEM",
+                color = hudAccent.copy(alpha = 0.88f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 14.dp)
+            )
+
+            NexaOrb(
+                state = state,
+                amplitude = amplitude,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                muted = muted,
+                livingState = livingState,
+                reducedMotion = reducedMotion,
+                batterySaver = batterySaver,
+                modifier = Modifier.size(orbSizeDp.dp),
+                onTap = onTap
+            )
+
+            // Live Orb 2.0 state badge
+            Text(
+                text = "ORB 2.0 · $stateLabel",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+            )
+        }
+    }
+}
+
