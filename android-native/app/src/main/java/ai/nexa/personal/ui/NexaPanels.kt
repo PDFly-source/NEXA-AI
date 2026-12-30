@@ -567,19 +567,25 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
         ai.nexa.personal.audio.NexaKwsDownloadManager.syncStatus(context)
     }
 
+    val kwsDiag by NexaBus.kwsDiagnostics.collectAsState()
     val downloading = dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.DOWNLOADING ||
         dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.VERIFYING ||
         dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.INSTALLING
     val stateLabel = when {
-        wakeRunning && modelReady -> "Active"
+        kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.LISTENING && wakeRunning && modelReady -> "Listening"
+        kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.INITIALIZING -> "Initializing Native Engine"
+        kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.VALIDATING -> "Verifying"
+        kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.RECOVERING -> "Recovering"
+        kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.ERROR -> "Error"
         dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.DOWNLOADING -> "Downloading (${dlState.progress}%)"
-        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.VERIFYING -> "Verifying SHA-256…"
-        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.INSTALLING -> "Installing…"
-        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.PAUSED -> "Paused"
-        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.FAILED -> "Failed"
-        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.RETRY -> "Retry"
-        modelReady -> "Ready"
-        else -> "Not Downloaded"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.VERIFYING -> "Verifying"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.INSTALLING -> "Verifying"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.PAUSED -> "Model Not Downloaded"
+        dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.FAILED ||
+            dlState.uiState == ai.nexa.personal.audio.NexaKwsUiState.RETRY -> "Error"
+        modelReady && (!mic || !notices) -> "Permission Required"
+        modelReady -> "Model Ready"
+        else -> "Model Not Downloaded"
     }
 
     var voiceTestStatus by remember { mutableStateOf("Tap Test to say \"Hey NEXA\" (English/Hindi/Assamese).") }
@@ -589,13 +595,39 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
         Column(Modifier.fillMaxWidth().heightIn(max = 760.dp).verticalScroll(rememberScrollState()).padding(2.dp)) {
             SheetHeader("Hey NEXA · Guided Setup", accent, onClose)
             Text(
-                if (heyEnabled && wakeRunning && modelReady) "● Active: Listening offline (local microphone indicator on)"
-                else if (heyEnabled && !wakeRunning) "● Stopped by OS/battery: Tap Start in Step 3 to restore"
-                else "● $stateLabel · ${dlState.message}",
-                color = if (heyEnabled && wakeRunning && modelReady) NexaGreen else Color(0xFFF28B9A),
+                when {
+                    kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.LISTENING && wakeRunning && modelReady ->
+                        "● Listening: Offline wake active (microphone indicator on)"
+                    kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.ERROR ->
+                        "● Error (${kwsDiag.errorCategory.ifBlank { "KWS" }}): ${kwsDiag.errorDetail}"
+                    else -> "● $stateLabel · ${dlState.message}"
+                },
+                color = if (kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.LISTENING && wakeRunning && modelReady) NexaGreen else Color(0xFFF28B9A),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
+            if (kwsDiag.lifecycleState == ai.nexa.personal.service.NexaKwsLifecycleState.ERROR) {
+                Spacer(Modifier.height(6.dp))
+                Column(Modifier.fillMaxWidth().nexaGlassRow(Color(0xFFF28B9A), selected = true).padding(10.dp)) {
+                    Text("Last stage: ${kwsDiag.lastSuccessfulStage}", color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Isolated :kws process: ${if (kwsDiag.processIsolated) "Active (UI protected)" else "Off"}", color = NexaMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Choice("Retry", false) {
+                            heyEnabled = true
+                            NexaPrefs.heyNexa = true
+                            NexaWakeService.start(context)
+                        }
+                        val integrityFail = kwsDiag.errorCategory in setOf("MISSING_PACK", "MISSING_FILE", "SIZE_MISMATCH", "SHA256_MISMATCH", "INVALID_TOKENS", "INVALID_KEYWORDS", "CORRUPT_MANIFEST")
+                        if (integrityFail) {
+                            Choice("Re-download", false) {
+                                ai.nexa.personal.audio.NexaKwsDownloadManager.remove(context)
+                                ai.nexa.personal.audio.NexaKwsDownloadManager.startOrResume(context)
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 "Model: ${kwsStatus.modelId} (~3.6 MB, ${kwsStatus.license}, v${kwsStatus.version}). Local-only analysis; no hidden recording or raw audio storage.",

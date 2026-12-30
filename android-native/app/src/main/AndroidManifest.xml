@@ -93,6 +93,13 @@
             android:foregroundServiceType="microphone"
             android:stopWithTask="false" />
 
+        <!-- Dedicated :kws process isolating native Sherpa/ONNX keyword spotting from the main app UI. -->
+        <service
+            android:name=".service.NexaKwsRemoteService"
+            android:exported="false"
+            android:process=":kws"
+            android:stopWithTask="true" />
+
         <service
             android:name=".a11y.NexaAccessibilityService"
             android:exported="true"

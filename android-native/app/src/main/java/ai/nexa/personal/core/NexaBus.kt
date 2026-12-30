@@ -69,6 +69,9 @@ object NexaBus {
     private val _wakeRunning = MutableStateFlow(false)
     val wakeRunning: StateFlow<Boolean> = _wakeRunning.asStateFlow()
 
+    private val _kwsDiagnostics = MutableStateFlow(ai.nexa.personal.service.NexaKwsRuntimeDiagnostics())
+    val kwsDiagnostics: StateFlow<ai.nexa.personal.service.NexaKwsRuntimeDiagnostics> = _kwsDiagnostics.asStateFlow()
+
     // A model/tool can ask the orb to react without ending the live voice session.
     private val _orbReaction = MutableStateFlow("")
     val orbReaction: StateFlow<String> = _orbReaction.asStateFlow()
@@ -211,5 +214,9 @@ object NexaBus {
 
     fun clearPendingGoogleSearch() {
         _pendingGoogleSearch.value = null
+    }
+
+    fun setKwsDiagnostics(diagnostics: ai.nexa.personal.service.NexaKwsRuntimeDiagnostics) {
+        _kwsDiagnostics.value = diagnostics
     }
 }

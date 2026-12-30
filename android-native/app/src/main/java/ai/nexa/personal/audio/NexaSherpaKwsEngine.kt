@@ -45,6 +45,11 @@ class NexaSherpaKwsEngine(
         require(encoder.isFile && decoder.isFile && joiner.isFile && tokens.isFile && keywords.isFile) {
             "Verified Hey NEXA KWS model files are missing"
         }
+        val validTokens = NexaKwsModelStore.parseTokensFile(tokens)
+        val kwCheck = NexaKwsModelStore.validateKeywordsContent(keywords.readText(Charsets.UTF_8), validTokens)
+        require(kwCheck.valid) {
+            "Incompatible Hey NEXA keywords.txt: ${kwCheck.reason}"
+        }
 
         val (score, threshold) = sensitivityParams(sensitivity)
         val transducer = OnlineTransducerModelConfig(
