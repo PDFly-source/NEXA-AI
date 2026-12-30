@@ -391,6 +391,125 @@ body{background:radial-gradient(ellipse at 12% 8%,rgba(83,95,255,.16),transparen
  .shot-arrow{padding:10px 12px;font-size:.78rem}
 }
 
+
+/* Cosmic Cyan × Violet — unified NEXA premium glass finish */
+:root{
+ --bg:#050713;--bg-elev:#0A1022;
+ --surface:rgba(18,27,54,.48);--surface-strong:rgba(29,42,78,.64);
+ --border:rgba(139,174,255,.20);--border-glow:rgba(48,220,255,.58);
+ --text:#F7FAFF;--muted:#AAB7D0;
+ --cyan:#39E5FF;--violet:#9874FF;--magenta:#C18BFF;
+ --grad:linear-gradient(118deg,#35E7FF 0%,#6F9BFF 46%,#A56BFF 100%);
+ --grad-btn:linear-gradient(118deg,#12CDEB 0%,#557BFF 48%,#925BFA 100%);
+ --radius:24px;
+}
+html,body{background-color:var(--bg)}
+body{
+ background:
+  radial-gradient(ellipse at 8% 4%,rgba(91,79,255,.20),transparent 34%),
+  radial-gradient(ellipse at 92% 18%,rgba(26,210,255,.15),transparent 32%),
+  radial-gradient(ellipse at 55% 88%,rgba(133,75,255,.13),transparent 38%),
+  linear-gradient(145deg,#050713 0%,#080D1D 52%,#090719 100%);
+ background-attachment:fixed;
+}
+.ambient i:nth-child(1){background:radial-gradient(circle,#795BFF,transparent 70%);opacity:.34}
+.ambient i:nth-child(2){background:radial-gradient(circle,#27DFFF,transparent 70%);opacity:.30}
+.ambient i:nth-child(3){background:radial-gradient(circle,#A66BFF,transparent 72%);opacity:.20}
+.top{
+ background:rgba(7,11,27,.62)!important;
+ border-bottom:1px solid rgba(112,178,255,.18)!important;
+ box-shadow:0 12px 38px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.08);
+ backdrop-filter:blur(30px) saturate(180%)!important;
+ -webkit-backdrop-filter:blur(30px) saturate(180%)!important;
+}
+.brand img{box-shadow:0 0 24px rgba(57,229,255,.28),0 0 34px rgba(152,116,255,.28)}
+.nav a:hover,.nav a.is-active{color:var(--cyan)}
+.menu-btn,.drawer a,.btn--ghost,.stat-pill,.kicker,.chip,.gallery-note,.floating-chip,
+.card,.value-card,.getcard,.shots-gallery,.shot-slide,.faq-item,.compare-desktop,
+.cmp-card,.nexa-availability{
+ backdrop-filter:blur(26px) saturate(175%);
+ -webkit-backdrop-filter:blur(26px) saturate(175%);
+}
+.menu-btn,.drawer a,.btn--ghost,.stat-pill{
+ background:linear-gradient(145deg,rgba(48,66,111,.34),rgba(16,23,48,.42));
+ border-color:rgba(139,184,255,.22);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 12px 32px rgba(0,0,0,.12);
+}
+.btn--solid,.nav a.nav-cta,.drawer a.nav-cta{
+ background:var(--grad-btn);
+ border:1px solid rgba(255,255,255,.28);
+ box-shadow:0 12px 34px rgba(52,137,255,.25),0 0 30px rgba(132,91,255,.16),inset 0 1px 0 rgba(255,255,255,.28);
+}
+.btn--solid:hover,.nav a.nav-cta:hover{filter:brightness(1.12);box-shadow:0 16px 42px rgba(52,137,255,.32),inset 0 1px 0 rgba(255,255,255,.34)}
+.kicker{background:linear-gradient(120deg,rgba(36,203,240,.12),rgba(133,91,255,.16));border-color:rgba(104,190,255,.28);color:#DDF9FF}
+.hero-premium:before{
+ background:radial-gradient(ellipse at 12% 34%,rgba(125,91,255,.22),transparent 43%),
+ radial-gradient(ellipse at 82% 48%,rgba(32,214,255,.17),transparent 40%),
+ linear-gradient(180deg,rgba(6,9,22,.02),rgba(5,7,19,.72));
+}
+.hero-premium .h1-grad{background:linear-gradient(105deg,#45E9FF 0%,#8DB8FF 44%,#B28AFF 100%);-webkit-background-clip:text;background-clip:text}
+.hero-orbit{border-color:rgba(156,133,255,.30);box-shadow:0 0 80px rgba(112,91,255,.13),inset 0 0 75px rgba(39,220,255,.08)}
+.hero-orbit-two{border-color:rgba(57,229,255,.30)}
+.floating-chip{background:linear-gradient(135deg,rgba(25,39,75,.78),rgba(39,25,76,.68));border-color:rgba(133,180,255,.28);box-shadow:0 16px 42px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.15)}
+.sec--alt{background:linear-gradient(145deg,rgba(17,28,57,.38),rgba(17,13,42,.28));border-color:rgba(128,160,255,.13)}
+.card,.value-card,.premium-feature-card,.getcard,.shots-gallery,.shot-slide,.faq-item{
+ position:relative;
+ background:linear-gradient(145deg,rgba(31,48,86,.56),rgba(12,18,40,.48));
+ border:1px solid rgba(155,190,255,.20);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.025),0 22px 60px rgba(0,0,0,.20);
+}
+.card:before,.value-card:before,.getcard:before,.shots-gallery:before{
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+ background:linear-gradient(132deg,rgba(255,255,255,.10),transparent 28%,transparent 70%,rgba(96,119,255,.06));
+}
+.card:hover,.value-card:hover,.shot-slide.is-active{
+ border-color:rgba(57,229,255,.46);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 22px 65px rgba(43,145,255,.12),0 0 26px rgba(136,91,255,.08);
+}
+.ic{background:linear-gradient(135deg,rgba(44,218,255,.20),rgba(142,99,255,.28));border-color:rgba(130,192,255,.24);color:#BDF7FF}
+.phone-frame{background:linear-gradient(145deg,rgba(255,255,255,.26),rgba(88,121,210,.08));border-color:rgba(168,208,255,.34);box-shadow:0 30px 85px rgba(0,0,0,.48),0 0 45px rgba(57,229,255,.10),inset 0 1px 0 rgba(255,255,255,.34)}
+.shots-gallery{background:linear-gradient(145deg,rgba(24,43,79,.62),rgba(23,17,52,.56));border-color:rgba(91,208,255,.28)}
+.shot-slide{background:linear-gradient(145deg,rgba(43,58,99,.44),rgba(18,22,48,.50));border-color:rgba(151,179,255,.18)}
+.shot-slide.is-active{background:linear-gradient(145deg,rgba(32,91,126,.28),rgba(81,48,139,.22))}
+.shot-arrow,.shot-page{background:linear-gradient(135deg,rgba(30,199,235,.16),rgba(129,91,255,.20));border-color:rgba(103,192,255,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.shot-arrow:hover,.shot-page:hover,.shot-page.is-active{border-color:rgba(57,229,255,.65);box-shadow:0 0 25px rgba(57,229,255,.14),inset 0 1px 0 rgba(255,255,255,.22)}
+.shot-counter,.shot-slide figcaption span,.shot-hint strong{color:var(--cyan)}
+.shot-progress{background:rgba(156,170,220,.18)}
+.shot-progress>span{background:linear-gradient(90deg,#35E7FF,#628CFF,#A56BFF)}
+/* Platform capabilities: replace legacy pale-green panel with matching cosmic glass */
+.nexa-availability{
+ overflow:hidden;
+ border:1px solid rgba(94,177,255,.28);
+ border-radius:26px;
+ background:linear-gradient(145deg,rgba(24,40,76,.72),rgba(17,18,48,.68));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 24px 65px rgba(0,0,0,.22);
+}
+.nexa-availability th,.nexa-availability td{color:#EAF2FF;border-bottom-color:rgba(157,184,255,.12)}
+.nexa-availability thead th{background:linear-gradient(110deg,rgba(39,207,242,.15),rgba(132,91,255,.17));color:#BDEFFF}
+.nexa-availability tbody tr:nth-child(even){background:rgba(111,129,255,.055)}
+.nexa-availability tbody tr:hover{background:rgba(50,199,255,.065)}
+.nexa-availability tbody td:before{color:#8FEAFF}
+.nexa-status--yes{color:#B8F8FF;background:rgba(39,211,239,.13);border-color:rgba(57,229,255,.35)}
+.nexa-status--beta{color:#E1D4FF;background:rgba(146,104,255,.17);border-color:rgba(167,132,255,.38)}
+.nexa-status--opt{color:#D5C9FF;background:rgba(132,100,255,.13);border-color:rgba(157,128,255,.32)}
+.nexa-status--later,.nexa-status--no{color:#AAB7D0;background:rgba(145,160,195,.10);border-color:rgba(160,180,220,.18)}
+.nexa-availability-note{color:#AAB7D0}
+.compare-desktop,.cmp-card{background:linear-gradient(145deg,rgba(25,40,75,.58),rgba(12,19,42,.58));border-color:rgba(144,178,255,.18)}
+.compare-desktop th{background:rgba(49,73,123,.24);color:#EAF5FF}
+.compare-desktop td,.compare-desktop th{border-bottom-color:rgba(157,184,255,.12)}
+.cmp-cell{background:rgba(5,10,26,.42);border-color:rgba(155,185,255,.13)}
+.pill--yes{color:#BDF7FF;background:rgba(39,211,239,.12);border-color:rgba(57,229,255,.32)}
+.pill--beta{color:#E2D7FF;background:rgba(145,106,255,.16);border-color:rgba(167,132,255,.34)}
+.pill--opt{color:#D9CEFF;background:rgba(135,104,255,.12);border-color:rgba(157,128,255,.28)}
+.getcard{border-color:rgba(144,161,255,.28)!important}
+.getcard.is-highlighted{border-color:var(--cyan)!important;box-shadow:0 0 0 3px rgba(57,229,255,.22),0 0 55px rgba(139,91,255,.25)!important}
+.latest-badge{color:#BDF7FF;background:rgba(39,211,239,.12);border-color:rgba(57,229,255,.32)}
+.toast{background:rgba(12,18,43,.88);border-color:rgba(57,229,255,.4);backdrop-filter:blur(25px) saturate(170%)}
+:focus-visible{outline-color:var(--cyan)!important}
+@media(prefers-reduced-motion:no-preference){
+ .card,.value-card,.shot-slide,.btn{transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease,filter .24s ease}
+}
+
 </style>
 </head>
 <body>
