@@ -15,6 +15,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
@@ -1152,56 +1154,139 @@ private fun BottomControls(
             CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 48.dp, onMute)
             Spacer(Modifier.width(14.dp))
         }
-        val gradColors = when {
-            live -> listOf(Color(0xFFEF4444), Color(0xFFB91C1C))
-            muted -> listOf(Color(0xFF475569), Color(0xFF1E293B))
-            else -> listOf(Color.White.copy(alpha = 0.88f), accent, secondaryAccent)
-        }
+        val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val pressScale by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (isPressed) 0.93f else 1f,
+            animationSpec = androidx.compose.animation.core.tween(120),
+            label = "mic_press"
+        )
+
         val auraColor = when {
             live -> Color(0xFFEF4444)
             muted -> Color(0xFF64748B)
             else -> accent
         }
-        val borderColor = when {
-            live -> Color(0xFFFCA5A5).copy(alpha = 0.60f)
-            muted -> Color(0xFF94A3B8).copy(alpha = 0.35f)
-            else -> accent.copy(alpha = 0.60f)
+        val secondaryTint = when {
+            live -> Color(0xFF991B1B)
+            muted -> Color(0xFF334155)
+            else -> secondaryAccent
         }
         val micTint = when {
             live -> Color.White
-            muted -> Color(0xFFCBD5E1)
-            else -> Color(0xFF070C1D)
+            muted -> Color(0xFF94A3B8)
+            else -> Color.White.copy(alpha = 0.96f)
         }
+
         Box(
-            modifier = Modifier.size(94.dp),
+            modifier = Modifier
+                .size(98.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                },
             contentAlignment = Alignment.Center
         ) {
+            // Outer Glassmorphism halo + frosted refraction bezel
             Canvas(modifier = Modifier.matchParentSize()) {
+                val r = size.minDimension / 2f
+                val c = Offset(size.width / 2f, size.height / 2f)
+                // Soft ambient glow
                 drawCircle(
                     brush = Brush.radialGradient(
                         listOf(
-                            auraColor.copy(alpha = if (muted) 0.14f else 0.34f),
-                            secondaryAccent.copy(alpha = if (muted) 0.04f else 0.16f),
+                            auraColor.copy(alpha = if (muted) 0.12f else if (isPressed) 0.44f else 0.30f),
+                            secondaryTint.copy(alpha = if (muted) 0.04f else 0.16f),
                             Color.Transparent
-                        )
+                        ),
+                        center = c,
+                        radius = r
                     ),
-                    radius = size.minDimension / 2f
+                    radius = r,
+                    center = c
+                )
+                // Frosted outer glassmorphism ring
+                drawCircle(
+                    color = Color.White.copy(alpha = if (muted) 0.03f else 0.055f),
+                    radius = r * 0.88f,
+                    center = c
                 )
                 drawCircle(
-                    color = auraColor.copy(alpha = if (muted) 0.18f else 0.28f),
-                    radius = size.minDimension * 0.43f,
+                    brush = Brush.sweepGradient(
+                        listOf(
+                            auraColor.copy(alpha = if (muted) 0.22f else 0.55f),
+                            Color.White.copy(alpha = if (muted) 0.10f else 0.30f),
+                            secondaryTint.copy(alpha = if (muted) 0.22f else 0.55f),
+                            auraColor.copy(alpha = if (muted) 0.22f else 0.55f)
+                        ),
+                        center = c
+                    ),
+                    radius = r * 0.88f,
+                    center = c,
                     style = Stroke(width = 1.2f)
                 )
             }
+
+            // Inner Liquid Glass Lens
             Box(
                 modifier = Modifier
-                    .size(70.dp)
+                    .size(72.dp)
                     .clip(CircleShape)
-                    .background(Brush.radialGradient(colors = gradColors))
-                    .border(1.5.dp, borderColor, CircleShape)
-                    .clickable { if (live) onHangUp() else onMic() },
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                auraColor.copy(alpha = if (muted) 0.20f else 0.36f),
+                                secondaryTint.copy(alpha = if (muted) 0.16f else 0.28f),
+                                Color(0xD9070C1D)
+                            ),
+                            center = Offset(48f, 44f),
+                            radius = 120f
+                        )
+                    )
+                    .border(
+                        width = 1.4.dp,
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (muted) 0.28f else 0.72f),
+                                auraColor.copy(alpha = if (muted) 0.30f else 0.85f),
+                                secondaryTint.copy(alpha = if (muted) 0.28f else 0.75f),
+                                Color.White.copy(alpha = if (muted) 0.18f else 0.40f),
+                                Color.White.copy(alpha = if (muted) 0.28f else 0.72f)
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null
+                    ) { if (live) onHangUp() else onMic() },
                 contentAlignment = Alignment.Center
             ) {
+                // Liquid glass top specular sheen & bottom caustic glow
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    drawOval(
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (muted) 0.12f else 0.34f),
+                                Color.Transparent
+                            )
+                        ),
+                        topLeft = Offset(w * 0.16f, h * 0.06f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.38f)
+                    )
+                    // Subtle inner core glow behind mic glyph
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(
+                                auraColor.copy(alpha = if (muted) 0.10f else 0.32f),
+                                Color.Transparent
+                            )
+                        ),
+                        radius = w * 0.36f
+                    )
+                }
                 NexaGlyph(
                     kind = when {
                         live -> NexaGlyphKind.CALL
@@ -1209,7 +1294,7 @@ private fun BottomControls(
                         else -> NexaGlyphKind.MIC
                     },
                     tint = micTint,
-                    size = 27.dp
+                    size = 26.dp
                 )
             }
         }
