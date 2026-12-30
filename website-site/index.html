@@ -335,6 +335,22 @@ body{background:radial-gradient(ellipse at 12% 8%,rgba(83,95,255,.16),transparen
 .nexa-status--opt{color:#17634c;background:rgba(39,160,124,.10);border-color:rgba(39,160,124,.28)}
 .nexa-availability-note{margin:16px 2px 0;color:var(--muted);font-size:.88rem;line-height:1.65}
 @media(max-width:640px){.nexa-availability{border-radius:20px}.nexa-availability table{min-width:510px}.nexa-availability th,.nexa-availability td{padding:17px 13px}.nexa-status{font-size:.76rem;padding:7px 10px}}
+
+/* Availability matrix: responsive liquid-glass layout */
+.nexa-availability{overflow:hidden}
+.nexa-availability table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
+.nexa-availability th,.nexa-availability td{overflow-wrap:anywhere}
+.nexa-status{white-space:normal;text-align:center;line-height:1.25;max-width:100%}
+.nexa-status--no{color:#71827a;background:rgba(117,143,132,.10);border:1px solid rgba(117,143,132,.22)}
+@media(max-width:640px){
+ .nexa-availability table,.nexa-availability tbody{display:block;width:100%}
+ .nexa-availability thead{display:none}
+ .nexa-availability tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:15px 14px;border-bottom:1px solid rgba(18,130,96,.12)}
+ .nexa-availability tbody th{display:block;grid-column:1/-1;width:auto;padding:0 0 5px;border:0;font-size:.92rem}
+ .nexa-availability tbody td{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0;border:0;font-size:.78rem}
+ .nexa-availability tbody td::before{content:attr(data-platform);font-size:.66rem;font-weight:800;letter-spacing:.07em;color:#17634c}
+ .nexa-status{font-size:.72rem;padding:7px 9px}
+}
 </style>
 </head>
 <body>
