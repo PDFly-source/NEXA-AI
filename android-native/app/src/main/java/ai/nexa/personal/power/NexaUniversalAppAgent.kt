@@ -1,13 +1,35 @@
 package ai.nexa.personal.power
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
 import ai.nexa.personal.a11y.NexaAccessibilityService
 import ai.nexa.personal.core.NexaBus
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+
+data class RouteTrace(
+    val capability: String,
+    val rawInput: String,
+    val extractedQuery: String,
+    val isNews: Boolean,
+    val targetUrl: String,
+    val launchedIntent: String,
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
+data class GoogleSearchQuery(
+    val query: String,
+    val isNews: Boolean,
+    val searchUrl: String
+)
 
 data class AppAdapterSpec(
     val id: String,
@@ -53,6 +75,94 @@ object NexaUniversalAppAgent {
     fun resetControlState() { stopped.set(false); paused.set(false) }
     fun isPausedOrStopped(): Boolean = paused.get() || stopped.get()
 
+    @Volatile
+    var lastRouteTrace: RouteTrace? = null
+        private set
+
+    val googleFallbackPackages: List<String> = listOf(
+        "com.google.android.googlequicksearchbox",
+        "com.android.chrome"
+    )
+
+    fun recordRouteTrace(
+        capability: String,
+        rawInput: String,
+        extractedQuery: String,
+        isNews: Boolean,
+        targetUrl: String,
+        launchedIntent: String
+    ): RouteTrace {
+        val trace = RouteTrace(
+            capability = capability,
+            rawInput = rawInput,
+            extractedQuery = extractedQuery,
+            isNews = isNews,
+            targetUrl = targetUrl,
+            launchedIntent = launchedIntent
+        )
+        lastRouteTrace = trace
+        runCatching {
+            Log.d(
+                "NexaRouteTrace",
+                "capability=$capability query=\"$extractedQuery\" isNews=$isNews intent=$launchedIntent url=$targetUrl"
+            )
+        }
+        return trace
+    }
+
+    fun isGoogleSearchForeground(activePkg: String, selfPkg: String = "ai.nexa.personal"): Boolean {
+        val pkg = activePkg.trim().lowercase(Locale.US)
+        if (pkg.isBlank() || pkg == selfPkg.lowercase(Locale.US)) return false
+        return pkg == "com.google.android.googlequicksearchbox" ||
+            pkg == "com.android.chrome" ||
+            pkg.contains("googlequicksearchbox") ||
+            pkg.contains("chrome") ||
+            pkg.contains("browser") ||
+            pkg.contains("sbrowser") ||
+            pkg.contains("firefox") ||
+            pkg.contains("brave") ||
+            pkg.contains("edge")
+    }
+
+    fun isNewsSearchIntent(rawText: String): Boolean {
+        val lower = rawText.lowercase(Locale.US)
+        return Regex("""\b(news|khabar|khobor|samachar|headlines)\b""").containsMatchIn(lower)
+    }
+
+    fun buildGoogleSearchUrl(query: String, isNews: Boolean): String {
+        val encoded = runCatching { URLEncoder.encode(query.trim(), "UTF-8") }.getOrDefault(query.trim().replace(" ", "+"))
+        return if (isNews) {
+            "https://www.google.com/search?q=$encoded&tbm=nws"
+        } else {
+            "https://www.google.com/search?q=$encoded"
+        }
+    }
+
+    fun extractGoogleSearchQuery(rawText: String): GoogleSearchQuery {
+        val isNews = isNewsSearchIntent(rawText)
+        var cleaned = rawText.trim().lowercase(Locale.US)
+            // Strip Assamese/Hindi/English Google suffixes & prepositions first
+            .replace(Regex("""\bgoogle[-']?(?:t|or|s|me|mein|par|pe)?\b"""), " ")
+            .replace(Regex("""\b(aji|aaj|today's|today)\b"""), "today")
+            .replace(
+                Regex(
+                    """\b(search|bisara|bisari|find|open|khul|khuli|kholo|dekhao|dekhuwa|kori|kora|karo|koro|diba|de|koribo|lagibo|koriya|ki|kya|aisi|ahe|ase|ho|hai|me|mein|par|pe|on|in|to|for|about|please|pls|nexa)\b"""
+                ),
+                " "
+            )
+            .replace(Regex("""[^\p{L}\p{N}\s'-]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        if (cleaned.isBlank()) {
+            cleaned = if (isNews) "today news" else rawText.trim()
+        }
+        return GoogleSearchQuery(
+            query = cleaned,
+            isNews = isNews,
+            searchUrl = buildGoogleSearchUrl(cleaned, isNews)
+        )
+    }
+
     val adapters: List<AppAdapterSpec> = listOf(
         AppAdapterSpec("youtube", "YouTube", "com.google.android.youtube", supportsSearchDeepLink = true),
         AppAdapterSpec("flipkart", "Flipkart", "com.flipkart.android", supportsSearchDeepLink = true, requiresPaymentStopGate = true),
@@ -78,6 +188,9 @@ object NexaUniversalAppAgent {
     fun isTargetScreenReady(activePkg: String, selfPkg: String, screenText: String, expectedPkg: String? = null): Boolean {
         if (screenText.isBlank()) return false
         if (activePkg == selfPkg) return false
+        if (expectedPkg == "com.google.android.googlequicksearchbox") {
+            return isGoogleSearchForeground(activePkg, selfPkg) && screenText.length > 18
+        }
         if (!expectedPkg.isNullOrBlank() && activePkg.isNotBlank() && activePkg != expectedPkg && !activePkg.contains("browser") && !activePkg.contains("chrome")) {
             return screenText.length > 24
         }
@@ -88,14 +201,14 @@ object NexaUniversalAppAgent {
         a11y: NexaAccessibilityService,
         selfPkg: String,
         expectedPkg: String?,
-        timeoutMs: Long = 4000L
-    ): String {
+        timeoutMs: Long = 3000L
+    ): Pair<String, String> {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline && !isPausedOrStopped()) {
             val pkg = a11y.activePackage()
             val text = a11y.readScreenText()
             if (isTargetScreenReady(pkg, selfPkg, text, expectedPkg)) {
-                return text
+                return pkg to text
             }
             try {
                 Thread.sleep(250L)
@@ -103,7 +216,7 @@ object NexaUniversalAppAgent {
                 break
             }
         }
-        return if (isPausedOrStopped()) "" else a11y.readScreenText()
+        return if (isPausedOrStopped()) "" to "" else a11y.activePackage() to a11y.readScreenText()
     }
 
     /** Stops immediately if actionable payment, OTP, CAPTCHA, or login prompts appear on screen. */
@@ -243,7 +356,96 @@ object NexaUniversalAppAgent {
         )
     }
 
-    fun launchSearch(context: Context, adapterId: String, query: String, quantity: Int = 1): AppAgentActionResult {
+    fun buildGoogleSearchIntents(searchUrl: String, query: String): List<Intent> {
+        val uri = Uri.parse(searchUrl)
+        return listOf(
+            Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage("com.google.android.googlequicksearchbox")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage("com.android.chrome")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Intent.ACTION_WEB_SEARCH).apply {
+                putExtra("query", query)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+    }
+
+    private fun postGoogleSearchRetryNotification(context: Context, query: String, searchUrl: String) {
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val channelId = "nexa_search_retry"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(channelId, "NEXA Search", NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
+            val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                (query.hashCode() and 0x7FFF) + 900,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(android.R.drawable.ic_menu_search)
+                .setContentTitle("Tap to open Google Search")
+                .setContentText(query)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+            nm.notify(9102, notif)
+        }
+    }
+
+    fun launchGoogleSearchWithFallback(
+        context: Context,
+        parsed: GoogleSearchQuery,
+        rawInput: String = parsed.query
+    ): Pair<Boolean, String> {
+        val pm = context.packageManager
+        val candidates = buildGoogleSearchIntents(parsed.searchUrl, parsed.query)
+        var lastError = "No Google Search or browser activity resolved"
+        for (intent in candidates) {
+            val resolved = runCatching { intent.resolveActivity(pm) }.getOrNull() ?: continue
+            val intentDesc = "${intent.action ?: "VIEW"}:${resolved.packageName}"
+            try {
+                context.startActivity(intent)
+                recordRouteTrace(
+                    capability = if (parsed.isNews) "google_news_search" else "google_search",
+                    rawInput = rawInput,
+                    extractedQuery = parsed.query,
+                    isNews = parsed.isNews,
+                    targetUrl = parsed.searchUrl,
+                    launchedIntent = intentDesc
+                )
+                return true to intentDesc
+            } catch (e: Exception) {
+                lastError = "${resolved.packageName}: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        recordRouteTrace(
+            capability = if (parsed.isNews) "google_news_search" else "google_search",
+            rawInput = rawInput,
+            extractedQuery = parsed.query,
+            isNews = parsed.isNews,
+            targetUrl = parsed.searchUrl,
+            launchedIntent = "FAILED:$lastError"
+        )
+        postGoogleSearchRetryNotification(context, parsed.query, parsed.searchUrl)
+        return false to lastError
+    }
+
+    fun launchSearch(context: Context, adapterId: String, query: String, quantity: Int = 1, rawInput: String = query): AppAgentActionResult {
         resetControlState()
         val adapter = findAdapter(adapterId)
             ?: return launchGenericScreenAgent(context, adapterId, query)
@@ -258,7 +460,9 @@ object NexaUniversalAppAgent {
             )
         }
 
-        val encoded = runCatching { URLEncoder.encode(query.trim(), "UTF-8") }.getOrDefault(query.trim())
+        val googleParsed = if (adapter.id == "google_search") extractGoogleSearchQuery(query) else null
+        val effectiveQuery = googleParsed?.query ?: query.trim()
+        val encoded = runCatching { URLEncoder.encode(effectiveQuery, "UTF-8") }.getOrDefault(effectiveQuery)
         val deepUri = when (adapter.id) {
             "youtube" -> "https://www.youtube.com/results?search_query=$encoded"
             "flipkart" -> "https://www.flipkart.com/search?q=$encoded"
@@ -268,37 +472,73 @@ object NexaUniversalAppAgent {
             "spotify" -> "spotify:search:$encoded"
             "maps" -> "geo:0,0?q=$encoded"
             "whatsapp" -> "https://wa.me/"
+            "google_search" -> googleParsed!!.searchUrl
             else -> "https://www.google.com/search?q=$encoded"
         }
-        val plan = buildAppWorkflowPlan(adapter.id, query, quantity)
+        val plan = buildAppWorkflowPlan(adapter.id, effectiveQuery, quantity)
         return try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(deepUri)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (adapter.id != "google_search" && isInstalled(context, adapter.packageName)) {
-                    setPackage(adapter.packageName)
+            if (adapter.id == "google_search") {
+                val (launched, launchDetail) = launchGoogleSearchWithFallback(context, googleParsed!!, rawInput)
+                if (!launched) {
+                    NexaBus.reportTaskOutcome(false)
+                    return AppAgentActionResult(
+                        ok = false,
+                        adapterId = adapter.id,
+                        message = "Could not open Google Search ($launchDetail). Tap the notification to retry.",
+                        planSteps = plan,
+                        verifiedOnScreen = false
+                    )
                 }
+            } else {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(deepUri)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (isInstalled(context, adapter.packageName)) {
+                        setPackage(adapter.packageName)
+                    }
+                }
+                context.startActivity(intent)
+                recordRouteTrace(
+                    capability = adapter.id,
+                    rawInput = rawInput,
+                    extractedQuery = effectiveQuery,
+                    isNews = false,
+                    targetUrl = deepUri,
+                    launchedIntent = intent.`package` ?: "ACTION_VIEW"
+                )
             }
-            context.startActivity(intent)
 
             val a11y = NexaAccessibilityService.instance
             if (a11y == null) {
+                val msg = if (adapter.id == "google_search") {
+                    "Google-t \"$effectiveQuery\" search khulilu. Screen verification-or babe NEXA Accessibility ON koriba."
+                } else {
+                    "Opened ${adapter.displayName} search for \"$effectiveQuery\". Enable NEXA Accessibility for on-screen selection and verification."
+                }
                 return AppAgentActionResult(
                     ok = true,
                     adapterId = adapter.id,
-                    message = "Opened ${adapter.displayName} search for \"$query\". Enable NEXA Accessibility for on-screen selection and verification.",
+                    message = msg,
                     stoppedForUserConfirmation = adapter.requiresPaymentStopGate,
                     planSteps = plan,
                     verifiedOnScreen = false
                 )
             }
 
-            val screenText = waitForTargetAppAndScreen(a11y, context.packageName, adapter.packageName)
-            val stepOutcome = executeVisibleScreenStep(a11y, adapter.id, query, quantity, screenText)
+            val (activePkg, screenText) = waitForTargetAppAndScreen(a11y, context.packageName, adapter.packageName)
+            val stepOutcome = executeVisibleScreenStep(
+                a11y = a11y,
+                adapterId = adapter.id,
+                query = effectiveQuery,
+                quantity = quantity,
+                initialScreenText = screenText,
+                activePkg = activePkg,
+                selfPkg = context.packageName
+            )
             NexaBus.reportTaskOutcome(stepOutcome.verifiedOnScreen)
             stepOutcome.copy(planSteps = plan)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             NexaBus.reportTaskOutcome(false)
-            AppAgentActionResult(false, adapter.id, "Could not launch ${adapter.displayName} for \"$query\".", planSteps = plan)
+            AppAgentActionResult(false, adapter.id, "Could not launch ${adapter.displayName} for \"$effectiveQuery\": ${e.message ?: "error"}.", planSteps = plan)
         }
     }
 
@@ -307,7 +547,9 @@ object NexaUniversalAppAgent {
         adapterId: String,
         query: String,
         quantity: Int,
-        initialScreenText: String
+        initialScreenText: String,
+        activePkg: String = "",
+        selfPkg: String = "ai.nexa.personal"
     ): AppAgentActionResult {
         if (isPausedOrStopped()) {
             return AppAgentActionResult(false, adapterId, "App Agent paused/stopped by user.", stoppedForUserConfirmation = true)
@@ -388,11 +630,29 @@ object NexaUniversalAppAgent {
                 )
             }
             "google_search" -> {
+                if (activePkg.isNotBlank() && !isGoogleSearchForeground(activePkg, selfPkg)) {
+                    return AppAgentActionResult(
+                        ok = false,
+                        adapterId = adapterId,
+                        message = "Google Search could not come to the foreground (active: $activePkg).",
+                        verifiedOnScreen = false
+                    )
+                }
                 val topLines = initialScreenText.lines().map { it.trim() }.filter { it.length > 18 }.take(3)
                 if (topLines.isNotEmpty()) {
-                    AppAgentActionResult(true, adapterId, "Google results: ${topLines.joinToString(" | ")}", verifiedOnScreen = true)
+                    AppAgentActionResult(
+                        ok = true,
+                        adapterId = adapterId,
+                        message = "Google-t \"$query\" search kori dilu. Top results: ${topLines.joinToString(" | ")}",
+                        verifiedOnScreen = true
+                    )
                 } else {
-                    AppAgentActionResult(true, adapterId, "Opened Google Search for \"$query\".", verifiedOnScreen = false)
+                    AppAgentActionResult(
+                        ok = false,
+                        adapterId = adapterId,
+                        message = "Google Search opened for \"$query\", but results did not appear on screen.",
+                        verifiedOnScreen = false
+                    )
                 }
             }
             else -> AppAgentActionResult(true, adapterId, "Opened $adapterId for \"$query\".", verifiedOnScreen = false)

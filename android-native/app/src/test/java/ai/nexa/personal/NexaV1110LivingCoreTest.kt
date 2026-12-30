@@ -351,4 +351,103 @@ class NexaV1110LivingCoreTest {
         assertEquals(null, ai.nexa.personal.power.HandGestureEngine.detectMotionSwipe(0.32f, 1200L))
         assertEquals(ai.nexa.personal.power.NexaHandGesture.SWIPE_NEXT, ai.nexa.personal.power.HandGestureEngine.detectMotionSwipe(0.50f, 1350L))
     }
+
+    @Test
+    fun googleSearchDeterministicRouteAssamese() {
+        assertTrue(ai.nexa.personal.ai.NexaRouter.isGoogleSearchCommand("Google-t aji ki ki news aisi search kori diba"))
+    }
+
+    @Test
+    fun googleSearchDeterministicRouteHindi() {
+        assertTrue(ai.nexa.personal.ai.NexaRouter.isGoogleSearchCommand("Google me aaj ki news search karo"))
+    }
+
+    @Test
+    fun googleSearchDeterministicRouteEnglish() {
+        assertTrue(ai.nexa.personal.ai.NexaRouter.isGoogleSearchCommand("Search today's news on Google"))
+    }
+
+    @Test
+    fun googleSearchExcludesGooglePayAndMaps() {
+        assertFalse(ai.nexa.personal.ai.NexaRouter.isGoogleSearchCommand("Open Google Pay"))
+        assertFalse(ai.nexa.personal.ai.NexaRouter.isGoogleSearchCommand("Search Guwahati on Google Maps"))
+    }
+
+    @Test
+    fun googleSearchQueryExtractionAssameseNews() {
+        val parsed = NexaUniversalAppAgent.extractGoogleSearchQuery("Google-t aji ki ki news aisi search kori diba")
+        assertEquals("today news", parsed.query)
+        assertTrue(parsed.isNews)
+        assertTrue(parsed.searchUrl.contains("tbm=nws"))
+        assertTrue(parsed.searchUrl.contains("today+news"))
+    }
+
+    @Test
+    fun googleSearchQueryExtractionHindiNews() {
+        val parsed = NexaUniversalAppAgent.extractGoogleSearchQuery("Google me aaj ki news search karo")
+        assertEquals("today news", parsed.query)
+        assertTrue(parsed.isNews)
+        assertTrue(parsed.searchUrl.contains("tbm=nws"))
+    }
+
+    @Test
+    fun googleSearchQueryExtractionEnglishAndNonNews() {
+        val newsParsed = NexaUniversalAppAgent.extractGoogleSearchQuery("Search today's news on Google")
+        assertEquals("today news", newsParsed.query)
+        assertTrue(newsParsed.isNews)
+        assertTrue(newsParsed.searchUrl.contains("tbm=nws"))
+
+        val weatherParsed = NexaUniversalAppAgent.extractGoogleSearchQuery("Google-t Guwahati weather bisara")
+        assertEquals("guwahati weather", weatherParsed.query)
+        assertFalse(weatherParsed.isNews)
+        assertFalse(weatherParsed.searchUrl.contains("tbm=nws"))
+    }
+
+    @Test
+    fun googleSearchRouteTraceRecorded() {
+        val trace = NexaUniversalAppAgent.recordRouteTrace(
+            capability = "google_news_search",
+            rawInput = "Google-t aji ki ki news aisi search kori diba",
+            extractedQuery = "today news",
+            isNews = true,
+            targetUrl = "https://www.google.com/search?q=today+news&tbm=nws",
+            launchedIntent = "android.intent.action.VIEW:com.google.android.googlequicksearchbox"
+        )
+        assertEquals("google_news_search", trace.capability)
+        assertEquals("today news", trace.extractedQuery)
+        assertEquals(trace, NexaUniversalAppAgent.lastRouteTrace)
+    }
+
+    @Test
+    fun googleSearchFallbackPackagesOrdered() {
+        assertEquals(
+            listOf("com.google.android.googlequicksearchbox", "com.android.chrome"),
+            NexaUniversalAppAgent.googleFallbackPackages
+        )
+    }
+
+    @Test
+    fun googleSearchForegroundVerification() {
+        assertTrue(NexaUniversalAppAgent.isGoogleSearchForeground("com.google.android.googlequicksearchbox"))
+        assertTrue(NexaUniversalAppAgent.isGoogleSearchForeground("com.android.chrome"))
+        assertTrue(NexaUniversalAppAgent.isGoogleSearchForeground("com.sec.android.app.sbrowser"))
+        assertFalse(NexaUniversalAppAgent.isGoogleSearchForeground("ai.nexa.personal"))
+        assertFalse(NexaUniversalAppAgent.isGoogleSearchForeground(""))
+        assertFalse(
+            NexaUniversalAppAgent.isTargetScreenReady(
+                activePkg = "ai.nexa.personal",
+                selfPkg = "ai.nexa.personal",
+                screenText = "Google news",
+                expectedPkg = "com.google.android.googlequicksearchbox"
+            )
+        )
+        assertTrue(
+            NexaUniversalAppAgent.isTargetScreenReady(
+                activePkg = "com.android.chrome",
+                selfPkg = "ai.nexa.personal",
+                screenText = "Top headlines from today's Google News search",
+                expectedPkg = "com.google.android.googlequicksearchbox"
+            )
+        )
+    }
 }

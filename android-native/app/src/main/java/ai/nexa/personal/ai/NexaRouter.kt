@@ -39,6 +39,7 @@ object NexaRouter {
         val resolvedRaw = ai.nexa.personal.power.SelfImprovingEngine.resolveLearnedCommand(raw) ?: raw
         val resolvedText = resolvedRaw.lowercase(Locale.US).trim().trimEnd('.', '!', '?')
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, resolvedRaw)?.let { return it }
+        googleSearchRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
         NexaAutomation.route(ctx, resolvedText)?.let { return it }
         powerSystemRoute(ctx, resolvedText)?.let { return it }
         cameraVisionRoute(ctx, resolvedText)?.let { return it }
@@ -162,6 +163,26 @@ object NexaRouter {
             }
         }
         return null
+    }
+
+    fun isGoogleSearchCommand(text: String): Boolean {
+        val lower = text.lowercase(Locale.US)
+        if (!lower.contains("google")) return false
+        if (listOf("google pay", "google maps", "google lens", "google drive", "google docs", "google calendar").any { lower.contains(it) }) {
+            return false
+        }
+        return listOf(
+            "search", "news", "bisara", "bisari", "find", "khabar", "khobor",
+            "samachar", "khul", "khuli", "kholo", "dekhao", "dekhuwa",
+            "batao", "kuwa", "bolo", "karo", "kora", "diba"
+        ).any { lower.contains(it) }
+    }
+
+    private fun googleSearchRoute(ctx: Context, raw: String, text: String): String? {
+        if (!isGoogleSearchCommand(text)) return null
+        return ai.nexa.personal.power.NexaUniversalAppAgent
+            .launchSearch(ctx, "google_search", raw, rawInput = raw)
+            .message
     }
 
     private fun cameraVisionRoute(ctx: Context, text: String): String? {
