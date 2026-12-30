@@ -310,7 +310,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 }.getOrNull().orEmpty()
                 val exitSummary = if (Build.VERSION.SDK_INT >= 30) {
                     runCatching {
-                        val am = getSystemService(Context.ACTIVITY_MANAGER_SERVICE) as? android.app.ActivityManager
+                        val am = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                         val info = am?.getHistoricalProcessExitReasons(packageName, 0, 8)
                             ?.firstOrNull { it.processName.endsWith(":kws") }
                         if (info != null) "exitReason=${info.reason}, status=${info.status}, desc=${info.description.orEmpty().take(80)}"
