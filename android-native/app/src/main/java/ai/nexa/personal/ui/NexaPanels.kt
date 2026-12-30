@@ -735,8 +735,27 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 }
             }
 
-            // STEP 4 — Real Microphone "Say Hey NEXA" Voice Test
+            // STEP 4 — Real Offline "Say Hey NEXA" Wake Test (uses active :kws engine, no mic conflict)
             Spacer(Modifier.height(8.dp))
+            val kwsTestActive by NexaBus.kwsTestActive.collectAsState()
+            val kwsTestDetectedAt by NexaBus.kwsTestDetectedAt.collectAsState()
+            var testStartedAt by remember { mutableStateOf(0L) }
+            LaunchedEffect(kwsTestDetectedAt, kwsTestActive) {
+                if (testStartedAt > 0L && kwsTestDetectedAt >= testStartedAt) {
+                    voiceTesting = false
+                    voiceTestStatus = "Detected \"Hey NEXA\" offline ✓"
+                }
+            }
+            LaunchedEffect(voiceTesting) {
+                if (voiceTesting) {
+                    kotlinx.coroutines.delay(10_000L)
+                    if (voiceTesting) {
+                        NexaBus.setKwsTestActive(false)
+                        voiceTesting = false
+                        voiceTestStatus = "No wake heard within 10s. Speak \"Hey NEXA\" clearly or try High sensitivity."
+                    }
+                }
+            }
             Column(Modifier.fillMaxWidth().nexaGlassRow(accent, selected = voiceTesting).padding(12.dp)) {
                 Text("Step 4 · Say \"Hey NEXA\" Voice Test", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(voiceTestStatus, color = if (voiceTestStatus.contains("Detected", true)) NexaGreen else NexaMuted, fontSize = 11.sp)
@@ -744,47 +763,25 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = if (mic && !voiceTesting) 0.24f else 0.10f))
+                        .background(accent.copy(alpha = if (mic && wakeRunning && !voiceTesting) 0.24f else 0.10f))
                         .clickable(enabled = mic && !voiceTesting) {
-                            voiceTesting = true
-                            voiceTestStatus = "Listening… say \"Hey NEXA\""
-                            val sr = runCatching { android.speech.SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
-                            if (sr == null) {
-                                voiceTesting = false
-                                voiceTestStatus = "SpeechRecognizer unavailable on this device."
+                            if (!wakeRunning) {
+                                voiceTestStatus = "Tap Start Hey NEXA in Step 3 first."
                             } else {
-                                sr.setRecognitionListener(object : android.speech.RecognitionListener {
-                                    override fun onReadyForSpeech(params: android.os.Bundle?) {}
-                                    override fun onBeginningOfSpeech() {}
-                                    override fun onRmsChanged(rmsdB: Float) {}
-                                    override fun onBufferReceived(buffer: ByteArray?) {}
-                                    override fun onEndOfSpeech() {}
-                                    override fun onError(error: Int) {
-                                        voiceTesting = false
-                                        voiceTestStatus = "No wake phrase heard (code $error). Try again."
-                                        runCatching { sr.destroy() }
-                                    }
-                                    override fun onResults(results: android.os.Bundle?) {
-                                        val heard = results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                                        val matched = heard.lowercase(java.util.Locale.US).let { it.contains("nexa") || it.contains("নেক্সা") || it.contains("नेक्सा") }
-                                        voiceTesting = false
-                                        voiceTestStatus = if (matched) "Detected: \"$heard\" ✓" else "Heard \"$heard\" — say \"Hey NEXA\" clearly."
-                                        if (matched) ai.nexa.personal.audio.NexaMainVoice.speak(context, "Hey! I heard you.")
-                                        runCatching { sr.destroy() }
-                                    }
-                                    override fun onPartialResults(partialResults: android.os.Bundle?) {}
-                                    override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
-                                })
-                                val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, NexaPrefs.language.ifBlank { "en-IN" })
-                                }
-                                sr.startListening(intent)
+                                testStartedAt = System.currentTimeMillis()
+                                voiceTesting = true
+                                NexaBus.setKwsTestActive(true)
+                                voiceTestStatus = "Listening via offline Hey NEXA… say \"Hey NEXA\" now"
                             }
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    Text(if (voiceTesting) "Listening…" else "Test \"Hey NEXA\"", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (voiceTesting || kwsTestActive) "Listening…" else "Test \"Hey NEXA\"",
+                        color = NexaText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
 

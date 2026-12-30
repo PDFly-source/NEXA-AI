@@ -305,10 +305,31 @@ class NexaWakeService : Service(), NexaBubble.Host {
                 kwsRemoteMessenger = null
                 kwsRemoteBound = false
                 passiveRunning = false
+                val traceStage = runCatching {
+                    java.io.File(filesDir, "kws_last_trace.txt").takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim()
+                }.getOrNull().orEmpty()
+                val exitSummary = if (Build.VERSION.SDK_INT >= 30) {
+                    runCatching {
+                        val am = getSystemService(Context.ACTIVITY_MANAGER_SERVICE) as? android.app.ActivityManager
+                        val info = am?.getHistoricalProcessExitReasons(packageName, 0, 8)
+                            ?.firstOrNull { it.processName.endsWith(":kws") }
+                        if (info != null) "exitReason=${info.reason}, status=${info.status}, desc=${info.description.orEmpty().take(80)}"
+                        else ""
+                    }.getOrNull().orEmpty()
+                } else ""
+                val diagSuffix = listOfNotNull(
+                    traceStage.takeIf { it.isNotBlank() }?.let { "stage=$it" },
+                    exitSummary.takeIf { it.isNotBlank() }
+                ).joinToString(" | ")
+                val fullDetail = if (diagSuffix.isNotBlank()) {
+                    "$reason [$diagSuffix] Main app remains safe. Tap Retry."
+                } else {
+                    "$reason Main app remains safe. Tap Retry."
+                }
                 kwsLifecycle.markError(
                     kwsLifecycle.currentGeneration(),
                     category = "NATIVE_PROCESS_CRASH",
-                    detail = "$reason Main app remains safe. Tap Retry.",
+                    detail = fullDetail,
                     isNativeCrash = true
                 )
                 NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
@@ -441,6 +462,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     private fun onWakeDetected() {
+        if (NexaBus.kwsTestActive.value) {
+            NexaBus.recordKwsTestDetected()
+            chime()
+            ai.nexa.personal.audio.NexaMainVoice.speak(this, "Hey! I heard you.")
+            return
+        }
         if (state != NexaState.PASSIVE_WAKE) return
         setState(NexaState.WAKE_DETECTED)
         // The wake engine must let go of the microphone before the recogniser takes it.

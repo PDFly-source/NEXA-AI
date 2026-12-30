@@ -60,7 +60,12 @@ class NexaKwsRemoteService : Service() {
 
         try {
             val dir = File(modelPath)
-            val candidate = NexaSherpaKwsEngine(modelDir = dir, sensitivity = sensitivity)
+            val traceFile = File(filesDir, "kws_last_trace.txt")
+            val candidate = NexaSherpaKwsEngine(
+                modelDir = dir,
+                sensitivity = sensitivity,
+                onTrace = { stage -> runCatching { traceFile.writeText(stage, Charsets.UTF_8) } }
+            )
             candidate.start(
                 onWake = {
                     sendReply(MSG_WAKE, gen, null)
@@ -95,13 +100,15 @@ class NexaKwsRemoteService : Service() {
     }
 
     private fun handlePcm(msg: Message) {
-        val data = msg.data
-        val gen = data.getLong(KEY_GENERATION, -1L)
-        if (gen != activeGeneration) return
-        val pcm = data.getShortArray(KEY_PCM) ?: return
-        val read = data.getInt(KEY_READ, 0)
-        if (read > 0) {
-            engine?.acceptPcmFrame(pcm, read)
+        runCatching {
+            val data = msg.data
+            val gen = data.getLong(KEY_GENERATION, -1L)
+            if (gen != activeGeneration) return
+            val pcm = data.getShortArray(KEY_PCM) ?: return
+            val read = data.getInt(KEY_READ, 0)
+            if (read > 0) {
+                engine?.acceptPcmFrame(pcm, read)
+            }
         }
     }
 

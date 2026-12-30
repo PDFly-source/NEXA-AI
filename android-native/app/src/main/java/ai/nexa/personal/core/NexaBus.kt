@@ -72,6 +72,12 @@ object NexaBus {
     private val _kwsDiagnostics = MutableStateFlow(ai.nexa.personal.service.NexaKwsRuntimeDiagnostics())
     val kwsDiagnostics: StateFlow<ai.nexa.personal.service.NexaKwsRuntimeDiagnostics> = _kwsDiagnostics.asStateFlow()
 
+    private val _kwsTestActive = MutableStateFlow(false)
+    val kwsTestActive: StateFlow<Boolean> = _kwsTestActive.asStateFlow()
+
+    private val _kwsTestDetectedAt = MutableStateFlow(0L)
+    val kwsTestDetectedAt: StateFlow<Long> = _kwsTestDetectedAt.asStateFlow()
+
     // A model/tool can ask the orb to react without ending the live voice session.
     private val _orbReaction = MutableStateFlow("")
     val orbReaction: StateFlow<String> = _orbReaction.asStateFlow()
@@ -218,5 +224,14 @@ object NexaBus {
 
     fun setKwsDiagnostics(diagnostics: ai.nexa.personal.service.NexaKwsRuntimeDiagnostics) {
         _kwsDiagnostics.value = diagnostics
+    }
+
+    fun setKwsTestActive(active: Boolean) {
+        _kwsTestActive.value = active
+    }
+
+    fun recordKwsTestDetected() {
+        _kwsTestActive.value = false
+        _kwsTestDetectedAt.value = System.currentTimeMillis()
     }
 }

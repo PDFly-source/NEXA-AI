@@ -20,7 +20,8 @@ import kotlin.math.sqrt
 class NexaSherpaKwsEngine(
     private val modelDir: File,
     private val sensitivity: String = "normal",
-    private val manifest: NexaKwsManifest = NexaKwsManifest()
+    private val manifest: NexaKwsManifest = NexaKwsManifest(),
+    private val onTrace: ((String) -> Unit)? = null
 ) : NexaKwsEngine {
 
     private var spotter: KeywordSpotter? = null
@@ -29,6 +30,8 @@ class NexaSherpaKwsEngine(
     private var onFailureCallback: ((Throwable) -> Unit)? = null
     @Volatile private var running = false
     @Volatile private var lastTriggerMs = 0L
+    @Volatile private var tracedFirstPcm = false
+    @Volatile private var tracedFirstDecode = false
 
     @Synchronized
     override fun start(onWake: () -> Unit, onFailure: (Throwable) -> Unit) {
@@ -60,7 +63,7 @@ class NexaSherpaKwsEngine(
         val modelConfig = OnlineModelConfig(
             transducer = transducer,
             tokens = tokens.absolutePath,
-            numThreads = 2,
+            numThreads = 1,
             debug = false,
             provider = "cpu",
             modelType = "zipformer2"
@@ -74,11 +77,13 @@ class NexaSherpaKwsEngine(
             keywordsThreshold = threshold,
             numTrailingBlanks = 1
         )
+        onTrace?.invoke("CREATING_SPOTTER")
         val instance = KeywordSpotter(assetManager = null, config = config)
         val createdStream = instance.createStream()
         spotter = instance
         stream = createdStream
         running = true
+        onTrace?.invoke("SPOTTER_READY")
     }
 
     /** Feed 16 kHz mono PCM16 frames from NexaAudio. */
@@ -88,13 +93,22 @@ class NexaSherpaKwsEngine(
         val activeSpotter = spotter ?: return
         val activeStream = stream ?: return
         try {
+            if (!tracedFirstPcm) {
+                tracedFirstPcm = true
+                onTrace?.invoke("FIRST_PCM_ACCEPT")
+            }
             val samples = FloatArray(read) { i -> pcm[i] / 32768.0f }
             activeStream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
             while (activeSpotter.isReady(activeStream)) {
+                if (!tracedFirstDecode) {
+                    tracedFirstDecode = true
+                    onTrace?.invoke("FIRST_DECODE")
+                }
                 activeSpotter.decode(activeStream)
                 val result = activeSpotter.getResult(activeStream)
                 val detected = result.keyword.trim()
                 if (detected.isNotEmpty()) {
+                    onTrace?.invoke("WAKE_RESET")
                     activeSpotter.reset(activeStream)
                     val now = System.currentTimeMillis()
                     if (shouldTrigger(rmsOf(samples), now, lastTriggerMs)) {
