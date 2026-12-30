@@ -691,7 +691,7 @@ object NexaUniversalAppAgent {
                 verifiedOnScreen = false
             )
         }
-        val screen = waitForTargetAppAndScreen(a11y, context.packageName, resolvedPkg)
+        val (_, screen) = waitForTargetAppAndScreen(a11y, context.packageName, resolvedPkg)
         detectSensitiveGate(screen)?.let { gateMsg ->
             return AppAgentActionResult(true, "generic_screen_agent", gateMsg, stoppedForUserConfirmation = true, planSteps = plan, verifiedOnScreen = true)
         }
