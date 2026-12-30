@@ -149,38 +149,54 @@ fun NexaOrb(
 
     val nodes = remember {
         listOf(
-            // Core hub
+            // Core hub & inner cluster (~0.00..0.28)
             NeuralNodeSpec(0.00f, 0.00f, 1.00f, 0.0f, 1.25f),
-            // Inner ring (~0.32..0.40)
-            NeuralNodeSpec(-0.34f, -0.22f, 0.95f, 0.5f, 1.05f),
-            NeuralNodeSpec(0.32f, -0.24f, 0.95f, 1.1f, 1.05f),
-            NeuralNodeSpec(-0.32f, 0.28f, 0.92f, 2.0f, 1.00f),
-            NeuralNodeSpec(0.34f, 0.26f, 0.92f, 2.7f, 1.00f),
-            NeuralNodeSpec(0.02f, -0.38f, 0.90f, 3.4f, 0.98f),
-            NeuralNodeSpec(-0.02f, 0.38f, 0.90f, 4.1f, 0.98f),
-            // Mid shell (~0.58..0.72)
-            NeuralNodeSpec(-0.62f, -0.34f, 0.80f, 0.9f, 0.92f),
-            NeuralNodeSpec(0.60f, -0.36f, 0.82f, 1.6f, 0.92f),
-            NeuralNodeSpec(-0.66f, 0.14f, 0.78f, 2.3f, 0.88f),
-            NeuralNodeSpec(0.66f, 0.16f, 0.78f, 3.0f, 0.88f),
-            NeuralNodeSpec(-0.46f, 0.56f, 0.80f, 3.8f, 0.90f),
-            NeuralNodeSpec(0.48f, 0.54f, 0.82f, 4.5f, 0.90f),
-            NeuralNodeSpec(-0.24f, -0.64f, 0.76f, 5.1f, 0.86f),
-            NeuralNodeSpec(0.28f, -0.62f, 0.76f, 5.7f, 0.86f),
-            NeuralNodeSpec(0.00f, 0.68f, 0.78f, 1.4f, 0.88f),
-            // Outer rim (~0.82..0.94) filling the entire circle
-            NeuralNodeSpec(-0.88f, -0.14f, 0.62f, 0.3f, 0.78f),
-            NeuralNodeSpec(0.88f, -0.10f, 0.62f, 1.9f, 0.78f),
-            NeuralNodeSpec(-0.80f, 0.42f, 0.60f, 2.6f, 0.76f),
-            NeuralNodeSpec(0.82f, 0.40f, 0.60f, 3.3f, 0.76f),
-            NeuralNodeSpec(-0.56f, -0.74f, 0.58f, 4.0f, 0.74f),
-            NeuralNodeSpec(0.58f, -0.72f, 0.58f, 4.7f, 0.74f),
-            NeuralNodeSpec(-0.30f, 0.86f, 0.60f, 5.3f, 0.76f),
-            NeuralNodeSpec(0.32f, 0.86f, 0.60f, 5.9f, 0.76f),
-            NeuralNodeSpec(0.00f, -0.90f, 0.56f, 0.8f, 0.74f),
-            NeuralNodeSpec(-0.86f, -0.46f, 0.55f, 2.2f, 0.72f),
-            NeuralNodeSpec(0.84f, -0.48f, 0.55f, 3.6f, 0.72f),
-            NeuralNodeSpec(0.00f, 0.92f, 0.56f, 4.9f, 0.74f)
+            NeuralNodeSpec(-0.20f, -0.14f, 0.98f, 0.4f, 1.05f),
+            NeuralNodeSpec(0.22f, -0.12f, 0.98f, 1.0f, 1.05f),
+            NeuralNodeSpec(-0.18f, 0.22f, 0.96f, 1.8f, 1.02f),
+            NeuralNodeSpec(0.20f, 0.20f, 0.96f, 2.5f, 1.02f),
+            // Inner ring (~0.36..0.48)
+            NeuralNodeSpec(-0.42f, -0.22f, 0.92f, 0.7f, 0.98f),
+            NeuralNodeSpec(0.42f, -0.24f, 0.92f, 1.3f, 0.98f),
+            NeuralNodeSpec(-0.40f, 0.28f, 0.90f, 2.1f, 0.95f),
+            NeuralNodeSpec(0.42f, 0.26f, 0.90f, 2.8f, 0.95f),
+            NeuralNodeSpec(0.00f, -0.42f, 0.90f, 3.4f, 0.96f),
+            NeuralNodeSpec(0.00f, 0.44f, 0.90f, 4.1f, 0.96f),
+            NeuralNodeSpec(-0.46f, 0.02f, 0.88f, 4.9f, 0.92f),
+            NeuralNodeSpec(0.46f, 0.02f, 0.88f, 5.5f, 0.92f),
+            // Mid shell (~0.58..0.74)
+            NeuralNodeSpec(-0.64f, -0.34f, 0.80f, 0.9f, 0.88f),
+            NeuralNodeSpec(0.62f, -0.36f, 0.82f, 1.6f, 0.88f),
+            NeuralNodeSpec(-0.68f, 0.14f, 0.78f, 2.3f, 0.86f),
+            NeuralNodeSpec(0.68f, 0.16f, 0.78f, 3.0f, 0.86f),
+            NeuralNodeSpec(-0.48f, 0.56f, 0.80f, 3.8f, 0.88f),
+            NeuralNodeSpec(0.50f, 0.54f, 0.82f, 4.5f, 0.88f),
+            NeuralNodeSpec(-0.24f, -0.64f, 0.76f, 5.1f, 0.84f),
+            NeuralNodeSpec(0.28f, -0.62f, 0.76f, 5.7f, 0.84f),
+            NeuralNodeSpec(-0.22f, 0.66f, 0.78f, 1.4f, 0.86f),
+            NeuralNodeSpec(0.24f, 0.66f, 0.78f, 2.0f, 0.86f),
+            NeuralNodeSpec(-0.66f, -0.10f, 0.76f, 3.2f, 0.84f),
+            NeuralNodeSpec(0.66f, -0.10f, 0.76f, 4.4f, 0.84f),
+            // Outer rim (~0.82..0.95) filling the entire circle
+            NeuralNodeSpec(-0.90f, -0.14f, 0.62f, 0.3f, 0.76f),
+            NeuralNodeSpec(0.90f, -0.10f, 0.62f, 1.9f, 0.76f),
+            NeuralNodeSpec(-0.82f, 0.42f, 0.60f, 2.6f, 0.74f),
+            NeuralNodeSpec(0.84f, 0.40f, 0.60f, 3.3f, 0.74f),
+            NeuralNodeSpec(-0.56f, -0.74f, 0.58f, 4.0f, 0.72f),
+            NeuralNodeSpec(0.58f, -0.72f, 0.58f, 4.7f, 0.72f),
+            NeuralNodeSpec(-0.34f, 0.86f, 0.60f, 5.3f, 0.74f),
+            NeuralNodeSpec(0.36f, 0.86f, 0.60f, 5.9f, 0.74f),
+            NeuralNodeSpec(0.00f, -0.91f, 0.56f, 0.8f, 0.72f),
+            NeuralNodeSpec(-0.86f, -0.46f, 0.55f, 2.2f, 0.70f),
+            NeuralNodeSpec(0.86f, -0.48f, 0.55f, 3.6f, 0.70f),
+            NeuralNodeSpec(0.00f, 0.93f, 0.56f, 4.9f, 0.72f),
+            NeuralNodeSpec(-0.91f, 0.14f, 0.56f, 1.1f, 0.70f),
+            NeuralNodeSpec(0.91f, 0.16f, 0.56f, 2.9f, 0.70f),
+            NeuralNodeSpec(-0.62f, 0.70f, 0.56f, 3.7f, 0.70f),
+            NeuralNodeSpec(0.64f, 0.68f, 0.56f, 4.6f, 0.70f),
+            NeuralNodeSpec(-0.30f, -0.88f, 0.56f, 5.4f, 0.70f),
+            NeuralNodeSpec(0.32f, -0.86f, 0.56f, 0.5f, 0.70f),
+            NeuralNodeSpec(-0.74f, -0.60f, 0.54f, 1.7f, 0.68f)
         )
     }
 
@@ -191,7 +207,7 @@ fun NexaOrb(
                 val dx = nodes[i].baseX - nodes[j].baseX
                 val dy = nodes[i].baseY - nodes[j].baseY
                 val distSq = dx * dx + dy * dy
-                if (distSq < 0.34f) {
+                if (distSq < 0.24f) {
                     list.add(i to j)
                 }
             }
@@ -292,53 +308,12 @@ fun NexaOrb(
                 center = Offset(center.x + core * 0.30f, center.y + core * 0.34f)
             )
 
-            // 4. Sweeping Plasma / Energy Filaments filling the entire sphere
-            val filamentCount = if (muted) 2 else if (livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING) 6 else 4
-            val filamentSpeed = when {
-                reducedMotion || muted -> 0f
-                livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING -> 1.9f
-                livingState == NexaOrbLivingState.SPEAKING || livingState == NexaOrbLivingState.LISTENING -> 1.35f
-                else -> 0.75f
-            }
-            for (f in 0 until filamentCount) {
-                val angle = effPhase * filamentSpeed + f * (PI.toFloat() / filamentCount) * 2f
-                val waveAmp = core * (0.28f + 0.20f * sin(effPhase * 0.9f + f) + amplitude * 0.16f)
-                val pStart = Offset(
-                    center.x + cos(angle) * core * 0.96f,
-                    center.y + sin(angle) * core * 0.96f
-                )
-                val pEnd = Offset(
-                    center.x - cos(angle + 0.35f) * core * 0.96f,
-                    center.y - sin(angle + 0.35f) * core * 0.96f
-                )
-                val ctrl = Offset(
-                    center.x + cos(angle + 1.57f) * waveAmp,
-                    center.y + sin(angle + 1.57f) * waveAmp
-                )
-                val fPath = Path().apply {
-                    moveTo(pStart.x, pStart.y)
-                    quadraticTo(ctrl.x, ctrl.y, pEnd.x, pEnd.y)
-                }
-                val filCol = if (livingState == NexaOrbLivingState.ERROR) Color(0xFFFCA5A5)
-                else if (f % 2 == 0) primaryCol else secondaryCol
-                drawPath(
-                    path = fPath,
-                    color = filCol.copy(alpha = if (muted) 0.16f else (0.34f + amplitude * 0.24f)),
-                    style = Stroke(width = core * (0.045f + amplitude * 0.025f), cap = StrokeCap.Round)
-                )
-                drawPath(
-                    path = fPath,
-                    color = Color.White.copy(alpha = if (muted) 0.08f else 0.22f),
-                    style = Stroke(width = core * 0.012f, cap = StrokeCap.Round)
-                )
-            }
-
             // Audio-reactive concentric ripples when LISTENING
             if (!muted && livingState == NexaOrbLivingState.LISTENING) {
                 for (w in 0 until 3) {
                     val rippleR = core * ((0.35f + w * 0.26f + (effPhase / (2f * PI.toFloat())) * 0.25f) % 0.96f)
                     drawCircle(
-                        color = primaryCol.copy(alpha = (0.28f + amplitude * 0.32f) * (1f - rippleR / core)),
+                        color = primaryCol.copy(alpha = (0.30f + amplitude * 0.34f) * (1f - rippleR / core)),
                         radius = rippleR,
                         center = center,
                         style = Stroke(width = core * 0.018f)
@@ -346,15 +321,15 @@ fun NexaOrb(
                 }
             }
 
-            // 5. Full-Circle Internal Neural Network / Plexus & travelling energy particles
+            // 4. Full-Circle 44-Node Neural Network (Plexus) & travelling synaptic energy
             val driftScale = when {
                 reducedMotion || muted -> 0f
-                calmMotion -> 0.03f
-                livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING -> 0.085f
-                livingState == NexaOrbLivingState.SPEAKING -> 0.055f + amplitude * 0.04f
-                else -> 0.045f
+                calmMotion -> 0.025f
+                livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING -> 0.075f
+                livingState == NexaOrbLivingState.SPEAKING -> 0.050f + amplitude * 0.035f
+                else -> 0.040f
             }
-            val rotAngle = if (reducedMotion || muted) 0f else effPhase * (if (livingState == NexaOrbLivingState.THINKING) 0.24f else 0.10f)
+            val rotAngle = if (reducedMotion || muted) 0f else effPhase * (if (livingState == NexaOrbLivingState.THINKING) 0.26f else 0.11f)
             val cosR = cos(rotAngle)
             val sinR = sin(rotAngle)
             val projected = nodes.map { n ->
@@ -363,65 +338,81 @@ fun NexaOrb(
                 val dx = cos(effPhase + n.phaseOffset) * driftScale * n.depth
                 val dy = sin(effPhase * 0.85f + n.phaseOffset) * driftScale * n.depth
                 Offset(
-                    x = center.x + (rx + dx) * core * 0.94f,
-                    y = center.y + (ry + dy) * core * 0.94f
+                    x = center.x + (rx + dx) * core * 0.95f,
+                    y = center.y + (ry + dy) * core * 0.95f
                 )
             }
 
             val energyBoost = when {
-                muted -> 0.26f
-                livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING -> 0.98f
-                livingState == NexaOrbLivingState.LISTENING || livingState == NexaOrbLivingState.SPEAKING -> (0.68f + amplitude * 0.32f).coerceAtMost(1f)
+                muted -> 0.28f
+                livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING -> 1.0f
+                livingState == NexaOrbLivingState.LISTENING || livingState == NexaOrbLivingState.SPEAKING -> (0.72f + amplitude * 0.28f).coerceAtMost(1f)
                 livingState == NexaOrbLivingState.SUCCESS -> 1.0f
-                livingState == NexaOrbLivingState.ERROR -> 0.92f
-                else -> 0.68f
+                livingState == NexaOrbLivingState.ERROR -> 0.95f
+                else -> 0.76f
             }
 
             edges.forEachIndexed { idx, (a, b) ->
                 val p1 = projected[a]
                 val p2 = projected[b]
-                val pulseEdge = 0.45f + 0.55f * abs(sin(effPhase * 0.8f + idx * 0.29f))
-                val lineColor = if (livingState == NexaOrbLivingState.ERROR) {
-                    Color(0xFFFCA5A5)
-                } else if (idx % 2 == 0) {
-                    Color.White
-                } else {
-                    primaryCol
-                }
+                val pulseEdge = 0.45f + 0.55f * abs(sin(effPhase * 0.85f + idx * 0.27f))
+                val auraCol = if (livingState == NexaOrbLivingState.ERROR) Color(0xFFEF4444)
+                else if (idx % 2 == 0) primaryCol else secondaryCol
+                val coreCol = if (livingState == NexaOrbLivingState.ERROR) Color(0xFFFCA5A5) else Color.White
+
+                // Soft luminous aura along neural edge
                 drawLine(
-                    color = lineColor.copy(alpha = (0.18f + 0.38f * pulseEdge) * energyBoost),
+                    color = auraCol.copy(alpha = (0.14f + 0.24f * pulseEdge) * energyBoost),
                     start = p1,
                     end = p2,
-                    strokeWidth = core * (0.010f + 0.008f * energyBoost),
+                    strokeWidth = core * (0.022f + 0.010f * energyBoost),
+                    cap = StrokeCap.Round
+                )
+                // Crisp synaptic core line
+                drawLine(
+                    color = coreCol.copy(alpha = (0.20f + 0.36f * pulseEdge) * energyBoost),
+                    start = p1,
+                    end = p2,
+                    strokeWidth = core * (0.008f + 0.005f * energyBoost),
                     cap = StrokeCap.Round
                 )
 
-                // Travelling energy particle along active connections
+                // Travelling synaptic light packet
                 if (!reducedMotion && !muted && (!calmMotion || idx % 3 == 0)) {
-                    val speedMul = if (livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING) 2.2f else 1.15f
-                    val t = ((effPhase / (2f * PI.toFloat())) * speedMul + idx * 0.13f) % 1f
+                    val speedMul = if (livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING) 2.3f else 1.2f
+                    val t = ((effPhase / (2f * PI.toFloat())) * speedMul + idx * 0.11f) % 1f
                     val px = p1.x + (p2.x - p1.x) * t
                     val py = p1.y + (p2.y - p1.y) * t
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.85f * energyBoost),
-                        radius = core * 0.016f,
+                        color = auraCol.copy(alpha = 0.55f * energyBoost),
+                        radius = core * 0.024f,
+                        center = Offset(px, py)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.92f * energyBoost),
+                        radius = core * 0.012f,
                         center = Offset(px, py)
                     )
                 }
             }
 
-            // Neural nodes with soft volumetric glow
+            // Neural nodes with multi-layer volumetric glow
             projected.forEachIndexed { idx, pos ->
                 val n = nodes[idx]
-                val nodePulse = 0.85f + 0.28f * abs(sin(effPhase + n.phaseOffset))
-                val nodeRad = core * 0.022f * n.radiusFactor * nodePulse
+                val nodePulse = 0.86f + 0.26f * abs(sin(effPhase + n.phaseOffset))
+                val nodeRad = core * 0.019f * n.radiusFactor * nodePulse
                 drawCircle(
-                    color = primaryCol.copy(alpha = 0.45f * energyBoost),
-                    radius = nodeRad * 2.3f,
+                    color = (if (idx % 2 == 0) primaryCol else secondaryCol).copy(alpha = 0.32f * energyBoost),
+                    radius = nodeRad * 3.0f,
                     center = pos
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = (if (muted) 0.40f else 0.92f) * n.depth),
+                    color = primaryCol.copy(alpha = 0.58f * energyBoost),
+                    radius = nodeRad * 1.8f,
+                    center = pos
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = (if (muted) 0.42f else 0.95f) * n.depth),
                     radius = nodeRad,
                     center = pos
                 )
