@@ -22,7 +22,9 @@ enum class NexaCapabilityId {
     SCREEN_CAPTURE,
     OVERLAY,
     BOOT_RECOVERY,
-    LOCATION
+    LOCATION,
+    CALENDAR_READ,
+    CALENDAR_WRITE
 }
 
 data class NexaCapabilityStatus(
@@ -73,6 +75,10 @@ object NexaCapabilityRegistry {
             NexaCapabilityId.LOCATION ->
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            NexaCapabilityId.CALENDAR_READ ->
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+            NexaCapabilityId.CALENDAR_WRITE ->
+                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
         }
     }
 
@@ -136,6 +142,13 @@ object NexaCapabilityRegistry {
             description = "Restore scheduled alarms and reminders after device reboot",
             granted = isGranted(context, NexaCapabilityId.BOOT_RECOVERY),
             requiredFor = "Alarm Persistence"
+        ),
+        NexaCapabilityStatus(
+            id = NexaCapabilityId.CALENDAR_READ,
+            title = "Calendar Sync & Events",
+            description = "Read and manage synced Google & device Calendar events with linked reminders",
+            granted = isGranted(context, NexaCapabilityId.CALENDAR_READ) && isGranted(context, NexaCapabilityId.CALENDAR_WRITE),
+            requiredFor = "Calendar & Reminders"
         )
     )
 

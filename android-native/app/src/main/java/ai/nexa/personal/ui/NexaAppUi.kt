@@ -145,6 +145,7 @@ fun NexaApp() {
     var showProfileSettings by remember { mutableStateOf(false) }
     var showSavedMemoryDetail by remember { mutableStateOf(false) }
     var showReminderDetail by remember { mutableStateOf(false) }
+    var showCalendar by remember { mutableStateOf(false) }
     var showPluginCenter by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
     var showHeyModal by remember { mutableStateOf(false) }
@@ -169,6 +170,7 @@ fun NexaApp() {
         showProfileSettings = false
         showSavedMemoryDetail = false
         showReminderDetail = false
+        showCalendar = false
         showPluginCenter = false
         showAutomations = false
         showHeyModal = false
@@ -298,10 +300,11 @@ fun NexaApp() {
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = !showOnboarding && (showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showPluginCenter || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray)
+        showReminderDetail || showCalendar || showPluginCenter || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray)
     BackHandler(enabled = hasOverlay) {
         when {
             showVisionModal -> showVisionModal = false
+            showCalendar -> showCalendar = false
             showPluginCenter -> { showPluginCenter = false; showSettings = false }
             showSavedMemoryDetail -> { showSavedMemoryDetail = false; showProfileSettings = true }
             showReminderDetail -> { showReminderDetail = false; showProfileSettings = true }
@@ -732,7 +735,14 @@ fun NexaApp() {
         if (showReminderDetail) {
             RemindersDetailScreen(
                 onBack = { showReminderDetail = false; showProfileSettings = true },
-                onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false }
+                onClose = { showReminderDetail = false; showProfileSettings = false; showProfile = false },
+                onOpenCalendar = { showReminderDetail = false; showCalendar = true }
+            )
+        }
+        if (showCalendar) {
+            NexaCalendarScreen(
+                onBack = { showCalendar = false },
+                onClose = { showCalendar = false; showProfileSettings = false; showProfile = false }
             )
         }
         if (showPluginCenter) {

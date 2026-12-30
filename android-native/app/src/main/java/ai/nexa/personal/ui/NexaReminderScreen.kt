@@ -76,7 +76,11 @@ private enum class ReminderFilter(val label: String) {
 }
 
 @Composable
-internal fun NexaReminderScreen(onBack: () -> Unit, onClose: () -> Unit) {
+internal fun NexaReminderScreen(
+    onBack: () -> Unit,
+    onClose: () -> Unit,
+    onOpenCalendar: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val accent = LocalNexaAccent.current
     val defaultTz = NexaReminderTimeCalculator.DEFAULT_TIMEZONE_ID
@@ -204,6 +208,10 @@ internal fun NexaReminderScreen(onBack: () -> Unit, onClose: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Text("Reminders & Alarms", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
+            onOpenCalendar?.let { openCal ->
+                Choice("Calendar", false, openCal)
+                Spacer(Modifier.padding(horizontal = 3.dp))
+            }
             Choice("×", false, onClose)
         }
         Spacer(Modifier.height(6.dp))

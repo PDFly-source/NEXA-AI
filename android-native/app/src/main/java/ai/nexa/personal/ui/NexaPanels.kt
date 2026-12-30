@@ -3678,6 +3678,10 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-internal fun RemindersDetailScreen(onBack: () -> Unit, onClose: () -> Unit) {
-    NexaReminderScreen(onBack = onBack, onClose = onClose)
+internal fun RemindersDetailScreen(
+    onBack: () -> Unit,
+    onClose: () -> Unit,
+    onOpenCalendar: (() -> Unit)? = null
+) {
+    NexaReminderScreen(onBack = onBack, onClose = onClose, onOpenCalendar = onOpenCalendar)
 }

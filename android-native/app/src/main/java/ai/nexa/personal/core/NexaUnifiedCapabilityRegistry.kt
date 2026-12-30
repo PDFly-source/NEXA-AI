@@ -103,6 +103,11 @@ object NexaUnifiedCapabilityRegistry {
             aliases = listOf("set_alarm", "create_reminder", "list_reminders", "cancel_alarm", "snooze_alarm", "alarm", "reminder", "timer"),
             voiceExamples = listOf("Set alarm for 7 AM", "Kal subah 7 baje alarm lagao", "Kali puwa 7 tat alarm logua"),
             requiredPermissions = listOf(NexaCapabilityId.EXACT_ALARM, NexaCapabilityId.NOTIFICATIONS), offlineSupported = true, supportsCancellation = true),
+        CapabilityDefinition("calendar_sync", "Calendar & Event Sync", 5, "Daily Life",
+            aliases = listOf("calendar_create", "calendar_list", "calendar_next", "calendar_update", "calendar_delete", "calendar", "event", "meeting", "schedule"),
+            voiceExamples = listOf("Kalile 10 tat meeting calendar-t add kora", "Aaji ki ki event ase", "Next event ketia", "Meeting cancel kora"),
+            requiredPermissions = listOf(NexaCapabilityId.CALENDAR_READ, NexaCapabilityId.CALENDAR_WRITE), offlineSupported = true,
+            offlineFallback = "Uses Android Calendar Provider (reads/writes synced Google Calendar & device events)", supportsCancellation = true),
         CapabilityDefinition("call_message_secretary", "Call & Message Secretary", 6, "Communication",
             aliases = listOf("call_contact", "send_whatsapp", "draft_sms", "call", "whatsapp", "sms"),
             voiceExamples = listOf("Call Mom", "Draft WhatsApp message"),
@@ -376,6 +381,16 @@ object NexaUnifiedCapabilityRegistry {
                     ok = verified,
                     verified = verified,
                     message = reply
+                )
+            } else if (cap?.id == "calendar_sync" || command.capabilityId in setOf("calendar_create", "calendar_list", "calendar_next", "calendar_update", "calendar_delete")) {
+                val calRes = ai.nexa.personal.power.NexaCalendarEngine.handleVoiceCommand(context, text, command.confirmed)
+                CapabilityExecutionResult(
+                    commandId = command.commandId,
+                    capabilityId = command.capabilityId,
+                    ok = calRes.ok,
+                    verified = calRes.verified,
+                    message = calRes.message,
+                    requiresConfirmation = calRes.requiresConflictConfirmation || calRes.requiresAttendeeConfirmation
                 )
             } else {
                 val routed = if (text.isNotBlank()) NexaRouter.route(context, text) else null

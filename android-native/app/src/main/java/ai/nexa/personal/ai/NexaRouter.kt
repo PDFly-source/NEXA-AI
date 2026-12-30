@@ -40,6 +40,7 @@ object NexaRouter {
         val resolvedText = resolvedRaw.lowercase(Locale.US).trim().trimEnd('.', '!', '?')
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, resolvedRaw)?.let { return it }
         googleSearchRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
+        calendarRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
         NexaAutomation.route(ctx, resolvedText)?.let { return it }
         powerSystemRoute(ctx, resolvedText)?.let { return it }
         cameraVisionRoute(ctx, resolvedText)?.let { return it }
@@ -183,6 +184,23 @@ object NexaRouter {
         return ai.nexa.personal.power.NexaUniversalAppAgent
             .launchSearch(ctx, "google_search", raw, rawInput = raw)
             .message
+    }
+
+    fun isCalendarCommand(text: String): Boolean {
+        if (ai.nexa.personal.power.NexaCalendarEngine.isPendingFollowUpReply(text)) return true
+        val lower = text.lowercase(Locale.US)
+        if (lower.contains("calendar")) return true
+        if (listOf("aaji ki ki event", "aaj kya", "today's event", "today event", "events today", "aaji ki ase", "next event", "agla event", "poroborti event").any { lower.contains(it) }) {
+            return true
+        }
+        val hasEventWord = listOf("meeting", "appointment", "event").any { lower.contains(it) }
+        val hasAction = listOf("cancel", "delete", "reschedule", "shift", "hatao", "batil").any { lower.contains(it) }
+        return hasEventWord && hasAction
+    }
+
+    private fun calendarRoute(ctx: Context, raw: String, text: String): String? {
+        if (!isCalendarCommand(text)) return null
+        return ai.nexa.personal.power.NexaCalendarEngine.handleVoiceCommand(ctx, raw).message
     }
 
     private fun cameraVisionRoute(ctx: Context, text: String): String? {
