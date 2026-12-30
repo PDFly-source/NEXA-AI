@@ -696,8 +696,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                             sensitivity = key
                             NexaPrefs.wakeSensitivity = key
                             if (wakeRunning) {
-                                context.stopService(Intent(context, NexaWakeService::class.java))
-                                NexaWakeService.start(context)
+                                NexaWakeService.restartPassive(context)
                             }
                         }
                     }

@@ -137,6 +137,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     speakWithPrimaryVoice(text, lang)
                 }
             }
+            ACTION_RESTART_PASSIVE -> {
+                stopPassive()
+                if (!paused && NexaPrefs.heyNexa) startPassive()
+            }
             else -> {
                 if (paused) {
                     NexaBus.setStatus("Paused — microphone off")
@@ -1405,6 +1409,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
         const val ACTION_START = "ai.nexa.action.START"
         const val ACTION_STOP = "ai.nexa.action.STOP"
+        const val ACTION_RESTART_PASSIVE = "ai.nexa.action.RESTART_PASSIVE"
         const val ACTION_TALK = "ai.nexa.action.TALK"
         const val ACTION_TEXT = "ai.nexa.action.TEXT"
         const val ACTION_SPEAK = "ai.nexa.action.SPEAK"
@@ -1440,8 +1445,16 @@ class NexaWakeService : Service(), NexaBubble.Host {
             ContextCompat.startForegroundService(context, intent)
         }
 
+        fun restartPassive(context: Context) {
+            val intent = Intent(context, NexaWakeService::class.java).setAction(ACTION_RESTART_PASSIVE)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
         fun stop(context: Context) {
-            context.startService(Intent(context, NexaWakeService::class.java).setAction(ACTION_STOP))
+            if (!running) return
+            runCatching {
+                context.startService(Intent(context, NexaWakeService::class.java).setAction(ACTION_STOP))
+            }
         }
 
         fun talk(context: Context) {
