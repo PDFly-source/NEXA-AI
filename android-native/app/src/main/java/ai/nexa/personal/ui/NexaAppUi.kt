@@ -1180,23 +1180,22 @@ private fun BottomControls(
 
         Box(
             modifier = Modifier
-                .size(98.dp)
+                .size(100.dp)
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Outer Glassmorphism halo + frosted refraction bezel
+            // Outer Glassmorphism frosted cushion + ambient aura
             Canvas(modifier = Modifier.matchParentSize()) {
                 val r = size.minDimension / 2f
                 val c = Offset(size.width / 2f, size.height / 2f)
-                // Soft ambient glow
                 drawCircle(
                     brush = Brush.radialGradient(
                         listOf(
-                            auraColor.copy(alpha = if (muted) 0.12f else if (isPressed) 0.44f else 0.30f),
-                            secondaryTint.copy(alpha = if (muted) 0.04f else 0.16f),
+                            auraColor.copy(alpha = if (muted) 0.14f else if (isPressed) 0.52f else 0.36f),
+                            secondaryTint.copy(alpha = if (muted) 0.05f else 0.22f),
                             Color.Transparent
                         ),
                         center = c,
@@ -1205,53 +1204,60 @@ private fun BottomControls(
                     radius = r,
                     center = c
                 )
-                // Frosted outer glassmorphism ring
+                // Frosted Glassmorphism outer ring
                 drawCircle(
-                    color = Color.White.copy(alpha = if (muted) 0.03f else 0.055f),
-                    radius = r * 0.88f,
+                    brush = Brush.radialGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (muted) 0.04f else 0.10f),
+                            Color.White.copy(alpha = if (muted) 0.02f else 0.05f)
+                        ),
+                        center = c,
+                        radius = r * 0.90f
+                    ),
+                    radius = r * 0.90f,
                     center = c
                 )
                 drawCircle(
                     brush = Brush.sweepGradient(
                         listOf(
-                            auraColor.copy(alpha = if (muted) 0.22f else 0.55f),
-                            Color.White.copy(alpha = if (muted) 0.10f else 0.30f),
-                            secondaryTint.copy(alpha = if (muted) 0.22f else 0.55f),
-                            auraColor.copy(alpha = if (muted) 0.22f else 0.55f)
+                            Color.White.copy(alpha = if (muted) 0.16f else 0.42f),
+                            auraColor.copy(alpha = if (muted) 0.20f else 0.62f),
+                            secondaryTint.copy(alpha = if (muted) 0.20f else 0.62f),
+                            Color.White.copy(alpha = if (muted) 0.16f else 0.42f)
                         ),
                         center = c
                     ),
-                    radius = r * 0.88f,
+                    radius = r * 0.90f,
                     center = c,
-                    style = Stroke(width = 1.2f)
+                    style = Stroke(width = 1.4f)
                 )
             }
 
-            // Inner Liquid Glass Lens
+            // Inner Liquid Glass Dome
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(74.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.radialGradient(
+                        Brush.linearGradient(
                             colors = listOf(
-                                auraColor.copy(alpha = if (muted) 0.20f else 0.36f),
-                                secondaryTint.copy(alpha = if (muted) 0.16f else 0.28f),
-                                Color(0xD9070C1D)
+                                auraColor.copy(alpha = if (muted) 0.24f else 0.62f),
+                                secondaryTint.copy(alpha = if (muted) 0.22f else 0.56f),
+                                Color(0xCC0A1128)
                             ),
-                            center = Offset(48f, 44f),
-                            radius = 120f
+                            start = Offset(0f, 0f),
+                            end = Offset(160f, 160f)
                         )
                     )
                     .border(
-                        width = 1.4.dp,
+                        width = 1.6.dp,
                         brush = Brush.sweepGradient(
                             listOf(
-                                Color.White.copy(alpha = if (muted) 0.28f else 0.72f),
-                                auraColor.copy(alpha = if (muted) 0.30f else 0.85f),
-                                secondaryTint.copy(alpha = if (muted) 0.28f else 0.75f),
-                                Color.White.copy(alpha = if (muted) 0.18f else 0.40f),
-                                Color.White.copy(alpha = if (muted) 0.28f else 0.72f)
+                                Color.White.copy(alpha = if (muted) 0.30f else 0.86f),
+                                auraColor.copy(alpha = if (muted) 0.30f else 0.90f),
+                                secondaryTint.copy(alpha = if (muted) 0.28f else 0.84f),
+                                Color.White.copy(alpha = if (muted) 0.20f else 0.48f),
+                                Color.White.copy(alpha = if (muted) 0.30f else 0.86f)
                             )
                         ),
                         shape = CircleShape
@@ -1262,29 +1268,38 @@ private fun BottomControls(
                     ) { if (live) onHangUp() else onMic() },
                 contentAlignment = Alignment.Center
             ) {
-                // Liquid glass top specular sheen & bottom caustic glow
+                // Liquid glass specular top sheen + bottom caustic refraction
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val w = size.width
                     val h = size.height
                     drawOval(
                         brush = Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = if (muted) 0.12f else 0.34f),
+                                Color.White.copy(alpha = if (muted) 0.16f else 0.44f),
                                 Color.Transparent
                             )
                         ),
-                        topLeft = Offset(w * 0.16f, h * 0.06f),
-                        size = androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.38f)
+                        topLeft = Offset(w * 0.14f, h * 0.05f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.40f)
                     )
-                    // Subtle inner core glow behind mic glyph
+                    drawArc(
+                        color = auraColor.copy(alpha = if (muted) 0.14f else 0.45f),
+                        startAngle = 25f,
+                        sweepAngle = 130f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.08f, h * 0.08f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.84f),
+                        style = Stroke(width = 2.2f, cap = StrokeCap.Round)
+                    )
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(
-                                auraColor.copy(alpha = if (muted) 0.10f else 0.32f),
+                                Color.White.copy(alpha = if (muted) 0.08f else 0.24f),
+                                auraColor.copy(alpha = if (muted) 0.06f else 0.22f),
                                 Color.Transparent
                             )
                         ),
-                        radius = w * 0.36f
+                        radius = w * 0.38f
                     )
                 }
                 NexaGlyph(
@@ -1294,7 +1309,7 @@ private fun BottomControls(
                         else -> NexaGlyphKind.MIC
                     },
                     tint = micTint,
-                    size = 26.dp
+                    size = 27.dp
                 )
             }
         }
