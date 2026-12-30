@@ -53,7 +53,8 @@ object NexaLocalChatEngine {
     const val LOCAL_ONLY_DEFAULT = true
 
     private val ONLINE_ONLY_KEYWORDS = listOf(
-        "web search", "search web", "google ", "weather", "forecast", "temperature today",
+        "web search", "search web", "google ", "google-t", "weather", "forecast", "temperature today",
+        "mausam", "barish", "मौसम", "बारिश", "বতৰ", "বৰষুণ",
         "news", "latest headlines", "breaking news", "exchange rate", "stock price"
     )
 

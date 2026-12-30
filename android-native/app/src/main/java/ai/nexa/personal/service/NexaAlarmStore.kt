@@ -830,6 +830,13 @@ class NexaAlarmReceiver : BroadcastReceiver() {
                 } else {
                     NexaAlarmEngine.complete(context, id)
                 }
+                if (item.id.startsWith("routine_")) {
+                    val routineId = item.id.removePrefix("routine_")
+                    val appCtx = context.applicationContext
+                    Thread({
+                        runCatching { ai.nexa.personal.power.NexaRoutineEngine.runRoutineNow(appCtx, routineId) }
+                    }, "nexa-routine-exec").start()
+                }
                 NexaAlarmEngine.fireNotificationAndUi(context, item)
             }
         }

@@ -85,6 +85,9 @@ class NexaPhase7Test {
         assertTrue(LocalOnlyExecutionPolicy.isToolBlocked("web_search", localOnlyMode = true))
         assertFalse(LocalOnlyExecutionPolicy.isToolBlocked("calendar_query", localOnlyMode = true))
         assertTrue(LocalOnlyExecutionPolicy.isHostBlocked("https://generativelanguage.googleapis.com", localOnlyMode = true))
+
+        val hiBlocked = ai.nexa.personal.ai.NexaLocalChatEngine.processPureLocal("आज मौसम कैसा है?", localOnlyMode = true)
+        assertTrue(hiBlocked.sourceTag.contains("Blocked", ignoreCase = true) || hiBlocked.text.contains("online", ignoreCase = true) || hiBlocked.text.contains("Local", ignoreCase = true))
     }
 
     // --- P7: Weather + Battery Mismatch Fix ---
