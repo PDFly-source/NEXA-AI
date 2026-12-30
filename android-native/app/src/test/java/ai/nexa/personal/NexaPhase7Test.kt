@@ -114,4 +114,45 @@ class NexaPhase7Test {
         assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 75, intentLevel = 76, intentScale = 100))
         assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = -1, intentLevel = 75, intentScale = 100))
     }
+
+    // --- Phase 7 Final Audit Regressions: Calendar Overlap & Routine Retry ---
+
+    @Test
+    fun calendarOverlapDetectionAndTimezoneAreDeterministic() {
+        val tz = ai.nexa.personal.power.NexaCalendarEngine.safeTimeZone("Asia/Calcutta")
+        assertEquals("Asia/Calcutta", tz.id)
+
+        val base = 1_767_100_000_000L
+        val ev1 = ai.nexa.personal.power.NexaCalendarEvent(
+            eventId = 1L, calendarId = 1L, calendarName = "Main", accountName = "",
+            isGoogleCalendar = true, title = "Standup",
+            startMillis = base, endMillis = base + 3_600_000L
+        )
+        val ev2 = ai.nexa.personal.power.NexaCalendarEvent(
+            eventId = 2L, calendarId = 1L, calendarName = "Main", accountName = "",
+            isGoogleCalendar = true, title = "1:1 Sync",
+            startMillis = base + 1_800_000L, endMillis = base + 5_400_000L
+        )
+        val ev3 = ai.nexa.personal.power.NexaCalendarEvent(
+            eventId = 3L, calendarId = 1L, calendarName = "Main", accountName = "",
+            isGoogleCalendar = false, title = "Evening Walk",
+            startMillis = base + 7_200_000L, endMillis = base + 10_800_000L
+        )
+        val pairs = ai.nexa.personal.power.NexaCalendarEngine.findOverlappingPairs(listOf(ev1, ev2, ev3))
+        assertEquals(1, pairs.size)
+        assertEquals(1L, pairs.first().first.eventId)
+        assertEquals(2L, pairs.first().second.eventId)
+    }
+
+    @Test
+    fun routineEngineExposesAll18PresetsAndManualRetryMethod() {
+        val presets = NexaRoutineEngine.buildPresets()
+        assertEquals(18, presets.size)
+        assertEquals(18, presets.map { it.id }.distinct().size)
+        assertTrue(presets.all { it.steps.isNotEmpty() })
+
+        val retryMethod = NexaRoutineEngine::class.java.methods.firstOrNull { it.name == "retryRoutine" }
+        assertNotNull("NexaRoutineEngine.retryRoutine should exist", retryMethod)
+    }
 }
+

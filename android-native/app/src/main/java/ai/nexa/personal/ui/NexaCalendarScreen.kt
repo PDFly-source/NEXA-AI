@@ -48,7 +48,13 @@ import ai.nexa.personal.power.NexaCalendarActionResult
 import ai.nexa.personal.power.NexaCalendarEngine
 import ai.nexa.personal.power.NexaCalendarEvent
 import ai.nexa.personal.power.NexaCalendarEventRequest
+import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmStore
+import ai.nexa.personal.service.NexaRecurrence
+import ai.nexa.personal.service.NexaReminderStyle
+import ai.nexa.personal.service.NexaScheduleKind
+import ai.nexa.personal.service.NexaScheduledItem
+import ai.nexa.personal.service.ScheduleResult
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -331,7 +337,7 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 }
             }
 
-            // Month Grid or Week Strip
+            // Month Grid, Week Strip, or Day Timeline
             if (viewMode == CalendarViewMode.MONTH) {
                 MonthGridCard(
                     selectedDateMillis = selectedDateMillis,
@@ -349,6 +355,15 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     secondary = secondary,
                     tz = tz,
                     onSelectDay = { selectedDateMillis = it }
+                )
+            } else if (viewMode == CalendarViewMode.DAY) {
+                DayTimelineCard(
+                    selectedDateMillis = selectedDateMillis,
+                    events = filteredEvents,
+                    accent = accent,
+                    secondary = secondary,
+                    tz = tz,
+                    onSelectEvent = { detailEvent = it }
                 )
             }
 
@@ -368,6 +383,12 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                         .nexaGlassRow(accent = accent, selected = true)
                         .padding(12.dp)
                 ) { Text(msg, color = Color.White, fontSize = 13.sp) }
+            }
+
+            val overlappingIds = remember(events) {
+                NexaCalendarEngine.findOverlappingPairs(events)
+                    .flatMap { listOf(it.first.eventId, it.second.eventId) }
+                    .toSet()
             }
 
             // Events List Card (Glassmorphism)
@@ -404,6 +425,7 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                         CalendarEventRow(
                             event = ev,
                             accent = accent,
+                            isOverlapping = ev.eventId in overlappingIds,
                             onClick = { detailEvent = ev },
                             onDelete = { pendingDeleteEvent = ev }
                         )
@@ -534,21 +556,60 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 editingEvent = editingEvent,
                 onDismiss = { showAddOrEditDialog = false; editingEvent = null },
                 onSave = { req, editId ->
-                    val res: NexaCalendarActionResult = if (editId != null && editId > 0L) {
-                        NexaCalendarEngine.updateEvent(context, editId, req)
-                    } else {
-                        NexaCalendarEngine.createEvent(context, req)
-                    }
-                    if (res.requiresConflictConfirmation) {
-                        pendingConflictRequest = req
-                        pendingConflictEventId = editId
-                        conflictMessage = res.message
-                        showAddOrEditDialog = false
-                    } else {
-                        statusBanner = res.message
+                    if (!hasWritePerm && (editId == null || editId <= 0L)) {
+                        val triggerAt = (req.startMillis - req.reminderMinutesBefore * 60_000L)
+                            .coerceAtLeast(System.currentTimeMillis() + 5_000L)
+                        val cal = Calendar.getInstance(tz).apply { timeInMillis = triggerAt }
+                        val recurrence = when {
+                            req.rrule?.contains("FREQ=DAILY", ignoreCase = true) == true -> NexaRecurrence.DAILY
+                            req.rrule?.contains("FREQ=WEEKLY", ignoreCase = true) == true -> NexaRecurrence.WEEKLY
+                            req.rrule?.contains("FREQ=MONTHLY", ignoreCase = true) == true -> NexaRecurrence.MONTHLY
+                            else -> NexaRecurrence.NONE
+                        }
+                        val localItem = NexaScheduledItem(
+                            id = "local_cal_${System.currentTimeMillis()}",
+                            kind = if (req.asAlarm) NexaScheduleKind.ALARM else NexaScheduleKind.REMINDER,
+                            title = req.title,
+                            hour = cal.get(Calendar.HOUR_OF_DAY),
+                            minute = cal.get(Calendar.MINUTE),
+                            triggerAtMillis = triggerAt,
+                            recurrence = recurrence,
+                            enabled = true,
+                            speakAloud = true,
+                            style = if (req.asAlarm) NexaReminderStyle.ALARM else NexaReminderStyle.BANNER,
+                            timezoneId = req.timezoneId,
+                            location = req.location,
+                            remarks = req.notes
+                        )
+                        val localRes = NexaAlarmEngine.schedule(context, localItem)
+                        statusBanner = when (localRes) {
+                            is ScheduleResult.Scheduled ->
+                                "Saved locally in NEXA (${NexaCalendarEngine.formatDateTime(req.startMillis)}) — grant Calendar permission for system sync."
+                            is ScheduleResult.PermissionRequired ->
+                                "Calendar permission denied & exact alarm permission required: ${localRes.missingPermission}"
+                            is ScheduleResult.Failed ->
+                                "Local calendar save failed: ${localRes.reason}"
+                        }
                         showAddOrEditDialog = false
                         editingEvent = null
                         reloadEvents()
+                    } else {
+                        val res: NexaCalendarActionResult = if (editId != null && editId > 0L) {
+                            NexaCalendarEngine.updateEvent(context, editId, req)
+                        } else {
+                            NexaCalendarEngine.createEvent(context, req)
+                        }
+                        if (res.requiresConflictConfirmation) {
+                            pendingConflictRequest = req
+                            pendingConflictEventId = editId
+                            conflictMessage = res.message
+                            showAddOrEditDialog = false
+                        } else {
+                            statusBanner = res.message
+                            showAddOrEditDialog = false
+                            editingEvent = null
+                            reloadEvents()
+                        }
                     }
                 }
             )
@@ -765,9 +826,124 @@ private fun WeekStripCard(
 }
 
 @Composable
+private fun DayTimelineCard(
+    selectedDateMillis: Long,
+    events: List<NexaCalendarEvent>,
+    accent: Color,
+    secondary: Color,
+    tz: java.util.TimeZone,
+    onSelectEvent: (NexaCalendarEvent) -> Unit
+) {
+    val dayCal = Calendar.getInstance(tz).apply {
+        timeInMillis = selectedDateMillis
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    val nowCal = Calendar.getInstance(tz)
+    val isToday = nowCal.get(Calendar.YEAR) == dayCal.get(Calendar.YEAR) &&
+        nowCal.get(Calendar.DAY_OF_YEAR) == dayCal.get(Calendar.DAY_OF_YEAR)
+    val currentHour = nowCal.get(Calendar.HOUR_OF_DAY)
+    val currentMinute = nowCal.get(Calendar.MINUTE)
+    val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.US).apply { timeZone = tz } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nexaGlassPanel(accent = accent, secondary = secondary)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            "Day Timeline (6 AM – 10 PM)",
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        for (hour in 6..22) {
+            val slotStart = Calendar.getInstance(tz).apply {
+                timeInMillis = dayCal.timeInMillis
+                set(Calendar.HOUR_OF_DAY, hour)
+            }.timeInMillis
+            val slotEnd = slotStart + 3_600_000L
+            val slotEvents = events.filter { !it.allDay && it.startMillis < slotEnd && it.endMillis > slotStart }
+            val hourLabel = if (hour == 12) "12 PM" else if (hour > 12) "${hour - 12} PM" else "$hour AM"
+            val isNowHour = isToday && currentHour == hour
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (isNowHour) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFEF4444))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(2.dp)
+                                .background(Color(0xFFEF4444))
+                        )
+                        Text(
+                            "Now ${String.format(Locale.US, "%d:%02d", if (currentHour % 12 == 0) 12 else currentHour % 12, currentMinute)}",
+                            color = Color(0xFFFCA5A5),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = if (slotEvents.isNotEmpty()) 0.08f else 0.03f))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        hourLabel,
+                        color = if (isNowHour) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.65f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.width(44.dp)
+                    )
+                    if (slotEvents.isEmpty()) {
+                        Text("—", color = Color.White.copy(alpha = 0.25f), fontSize = 11.sp)
+                    } else {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            slotEvents.forEach { ev ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(accent.copy(alpha = 0.24f))
+                                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                        .clickable { onSelectEvent(ev) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(ev.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(timeFmt.format(Date(ev.startMillis)), color = accent, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CalendarEventRow(
     event: NexaCalendarEvent,
     accent: Color,
+    isOverlapping: Boolean = false,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -781,7 +957,18 @@ private fun CalendarEventRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(event.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(event.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                if (isOverlapping) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x33F59E0B))
+                            .border(1.dp, Color(0xFFF59E0B), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) { Text("Overlap", color = Color(0xFFFCD34D), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
             Text(
                 if (event.allDay) "All Day" else NexaCalendarEngine.formatDateTime(event.startMillis),
                 color = Color.White.copy(alpha = 0.82f),

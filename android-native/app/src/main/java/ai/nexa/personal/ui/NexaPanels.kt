@@ -2624,8 +2624,35 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Text("18 ROUTINE PRESETS (REAL VERIFIED EXECUTION)", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 var presetRefresh by remember { mutableStateOf(0) }
+                var showPresetHistory by remember { mutableStateOf(false) }
                 val engineRoutines = remember(presetRefresh) { ai.nexa.personal.power.NexaRoutineEngine.listRoutines(context) }
+                val runHistory = remember(presetRefresh, showPresetHistory) {
+                    if (showPresetHistory) ai.nexa.personal.power.NexaRoutineEngine.listRunHistory(context) else emptyList()
+                }
                 var lastPresetReport by remember { mutableStateOf<String?>(null) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+                            .clickable { showPresetHistory = !showPresetHistory }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) { Text(if (showPresetHistory) "Hide History" else "Run History", color = LocalNexaAccent.current, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                }
+                if (showPresetHistory) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.05f)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Recent Routine History (${runHistory.size})", color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        if (runHistory.isEmpty()) {
+                            Text("No routine runs recorded yet.", color = NexaMuted, fontSize = 10.sp)
+                        } else {
+                            runHistory.take(8).forEach { (id, summary) ->
+                                Text("• $id: $summary", color = NexaMuted, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
                 lastPresetReport?.let { rep ->
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LocalNexaAccent.current.copy(alpha = 0.14f)).padding(10.dp)) {
                         Text(rep, color = NexaText, fontSize = 11.sp)
@@ -2633,36 +2660,72 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                 }
                 engineRoutines.forEach { er ->
-                    Row(
+                    Column(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color.White.copy(alpha = 0.05f))
                             .border(1.dp, LocalNexaAccent.current.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("${er.name} · ${if (er.paused) "Paused" else er.lastStatus}", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Column(Modifier.fillMaxWidth()) {
+                            val schedTag = if (er.linkedAlarmId != null) "Scheduled ${String.format("%02d:%02d", er.triggerHour, er.triggerMinute)}" else "Manual"
+                            Text("${er.name} · ${if (er.paused) "Paused" else er.lastStatus} · $schedTag", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Text("${er.steps.size} steps · ${er.description}", color = NexaMuted, fontSize = 10.sp)
                         }
-                        Box(
-                            Modifier.clip(RoundedCornerShape(10.dp)).background(LocalNexaAccent.current.copy(alpha = 0.20f))
-                                .clickable {
-                                    val rec = ai.nexa.personal.power.NexaRoutineEngine.runRoutineNow(context, er.id)
-                                    lastPresetReport = rec.formatReport()
-                                    presetRefresh++
-                                }
-                                .padding(horizontal = 8.dp, vertical = 5.dp)
-                        ) { Text("Run", color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                        Spacer(Modifier.width(6.dp))
-                        Box(
-                            Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
-                                .clickable {
-                                    ai.nexa.personal.power.NexaRoutineEngine.setPaused(context, er.id, !er.paused)
-                                    presetRefresh++
-                                }
-                                .padding(horizontal = 8.dp, vertical = 5.dp)
-                        ) { Text(if (er.paused) "Resume" else "Pause", color = NexaMuted, fontSize = 11.sp) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(LocalNexaAccent.current.copy(alpha = 0.20f))
+                                    .clickable {
+                                        val rec = ai.nexa.personal.power.NexaRoutineEngine.runRoutineNow(context, er.id, forceManual = true)
+                                        lastPresetReport = rec.formatReport()
+                                        presetRefresh++
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) { Text("Run", color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        val rec = ai.nexa.personal.power.NexaRoutineEngine.retryRoutine(context, er.id)
+                                        lastPresetReport = "Retry: ${rec.formatReport()}"
+                                        presetRefresh++
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) { Text("Retry", color = NexaText, fontSize = 11.sp) }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        val res = ai.nexa.personal.power.NexaRoutineEngine.scheduleRoutineTrigger(context, er)
+                                        lastPresetReport = when (res) {
+                                            is ai.nexa.personal.service.ScheduleResult.Scheduled ->
+                                                "Scheduled ${er.name} for ${String.format("%02d:%02d", er.triggerHour, er.triggerMinute)}."
+                                            is ai.nexa.personal.service.ScheduleResult.PermissionRequired ->
+                                                "Permission required to schedule ${er.name}: ${res.missingPermission}"
+                                            is ai.nexa.personal.service.ScheduleResult.Failed ->
+                                                "Schedule failed for ${er.name}: ${res.reason}"
+                                        }
+                                        presetRefresh++
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) { Text("Schedule", color = LocalNexaAccent.current, fontSize = 11.sp) }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        ai.nexa.personal.power.NexaRoutineEngine.setPaused(context, er.id, !er.paused)
+                                        presetRefresh++
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) { Text(if (er.paused) "Resume" else "Pause", color = NexaMuted, fontSize = 11.sp) }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x33EF4444))
+                                    .clickable {
+                                        ai.nexa.personal.power.NexaRoutineEngine.deleteRoutine(context, er.id)
+                                        lastPresetReport = "Deleted routine ${er.name}."
+                                        presetRefresh++
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) { Text("Delete", color = Color(0xFFFCA5A5), fontSize = 11.sp) }
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))

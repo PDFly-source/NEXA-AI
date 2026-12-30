@@ -449,7 +449,16 @@ object NexaRoutineEngine {
         return res
     }
 
-    fun runRoutineNow(context: Context, routineId: String, executionBucketMs: Long = System.currentTimeMillis() / 60_000L): NexaRoutineRunRecord {
+    fun retryRoutine(context: Context, routineId: String): NexaRoutineRunRecord {
+        return runRoutineNow(context, routineId, forceManual = true)
+    }
+
+    fun runRoutineNow(
+        context: Context,
+        routineId: String,
+        executionBucketMs: Long = System.currentTimeMillis() / 60_000L,
+        forceManual: Boolean = false
+    ): NexaRoutineRunRecord {
         val routine = listRoutines(context).firstOrNull { it.id == routineId }
             ?: return NexaRoutineRunRecord(
                 runId = UUID.randomUUID().toString(),
@@ -460,7 +469,7 @@ object NexaRoutineEngine {
                 stepResults = emptyList()
             )
         val dedupKey = "$routineId:$executionBucketMs"
-        if (recentExecutionKeys.putIfAbsent(dedupKey, System.currentTimeMillis()) != null) {
+        if (!forceManual && recentExecutionKeys.putIfAbsent(dedupKey, System.currentTimeMillis()) != null) {
             return NexaRoutineRunRecord(
                 runId = "dedup-$dedupKey",
                 routineId = routine.id,
