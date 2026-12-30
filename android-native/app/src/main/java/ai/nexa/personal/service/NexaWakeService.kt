@@ -382,7 +382,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     kwsLifecycle.markError(gen, verif.errorCategory, verif.reason)
                     NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
                     NexaBus.setWakeRunning(false)
-                    NexaBus.setStatus("Hey NEXA model error: ${verif.reason}")
+                    val uiMsg = if (verif.errorCategory == "MISSING_PACK") {
+                        "Hey NEXA wake-word engine is not installed; tap the mic to talk"
+                    } else {
+                        "Hey NEXA model error: ${verif.reason}"
+                    }
+                    NexaBus.setStatus(uiMsg)
                     refreshNotification()
                 }
                 return@execute

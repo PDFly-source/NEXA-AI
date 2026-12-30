@@ -166,10 +166,12 @@ class NexaKwsModelStore(
         if (!manifestJson.isFile) {
             return NexaKwsVerificationResult(false, null, "MISSING_MANIFEST", "Wake model manifest is missing. Please re-download.")
         }
-        val parsed = runCatching { JSONObject(manifestJson.readText()) }.getOrNull()
+        val rawManifest = runCatching { manifestJson.readText() }.getOrNull()
             ?: return NexaKwsVerificationResult(false, null, "CORRUPT_MANIFEST", "Wake model manifest is unreadable. Please re-download.")
-        if (parsed.optString("archiveSha256") != manifest.archiveSha256 ||
-            parsed.optString("version") != manifest.version
+        val actualArchiveSha = Regex("\"archiveSha256\"\\s*:\\s*\"([^\"]*)\"").find(rawManifest)?.groupValues?.getOrNull(1).orEmpty()
+        val actualVersion = Regex("\"version\"\\s*:\\s*\"([^\"]*)\"").find(rawManifest)?.groupValues?.getOrNull(1).orEmpty()
+        if (actualArchiveSha != manifest.archiveSha256 ||
+            actualVersion != manifest.version
         ) {
             return NexaKwsVerificationResult(false, null, "MANIFEST_MISMATCH", "Wake model version mismatch. Please re-download.")
         }

@@ -67,10 +67,7 @@ class NexaPhase8KwsForensicTest {
             )
         )
         File(active, "nexa_manifest.json").writeText(
-            JSONObject().apply {
-                put("archiveSha256", manifest.archiveSha256)
-                put("version", manifest.version)
-            }.toString(),
+            """{"archiveSha256":"${manifest.archiveSha256}","version":"${manifest.version}"}""",
             Charsets.UTF_8
         )
         File(active, NexaKwsModelStore.KEYWORDS_FILE).writeText(
