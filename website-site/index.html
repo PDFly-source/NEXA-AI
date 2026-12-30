@@ -318,6 +318,23 @@ body{background:radial-gradient(ellipse at 12% 8%,rgba(83,95,255,.16),transparen
 }
 @media(prefers-reduced-motion:reduce){.shot-slide,.shot-page{transition:none!important}}
 
+
+/* NEXA platform availability comparison */
+.nexa-availability{overflow-x:auto;border:1px solid rgba(22,190,139,.22);border-radius:26px;background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(225,250,240,.58));backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%);box-shadow:0 22px 60px rgba(12,90,67,.09),inset 0 1px 0 rgba(255,255,255,.85)}
+.nexa-availability table{width:100%;min-width:560px;border-collapse:collapse;table-layout:fixed}
+.nexa-availability th,.nexa-availability td{padding:20px clamp(12px,3vw,26px);text-align:left;vertical-align:middle;border-bottom:1px solid rgba(18,130,96,.12);font-size:clamp(.88rem,1.7vw,1rem);color:#153b30}
+.nexa-availability thead th{background:rgba(20,190,137,.09);font-size:.82rem;letter-spacing:.08em;color:#17634c}
+.nexa-availability thead th:first-child,.nexa-availability tbody th{width:46%}
+.nexa-availability tbody th{font-weight:550}
+.nexa-availability tbody tr:last-child th,.nexa-availability tbody tr:last-child td{border-bottom:0}
+.nexa-availability tbody tr:nth-child(even){background:rgba(22,190,139,.045)}
+.nexa-status{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;padding:8px 13px;border-radius:999px;font-size:.83rem;font-weight:700;border:1px solid transparent}
+.nexa-status--yes{color:#087b58;background:rgba(28,201,143,.14);border-color:rgba(28,201,143,.38)}
+.nexa-status--later{color:#64766f;background:rgba(117,143,132,.11);border-color:rgba(117,143,132,.22)}
+.nexa-status--beta{color:#765c12;background:rgba(232,191,70,.15);border-color:rgba(205,164,44,.35)}
+.nexa-status--opt{color:#17634c;background:rgba(39,160,124,.10);border-color:rgba(39,160,124,.28)}
+.nexa-availability-note{margin:16px 2px 0;color:var(--muted);font-size:.88rem;line-height:1.65}
+@media(max-width:640px){.nexa-availability{border-radius:20px}.nexa-availability table{min-width:510px}.nexa-availability th,.nexa-availability td{padding:17px 13px}.nexa-status{font-size:.76rem;padding:7px 10px}}
 </style>
 </head>
 <body>
@@ -416,6 +433,34 @@ body{background:radial-gradient(ellipse at 12% 8%,rgba(83,95,255,.16),transparen
   <section class="sec sec--alt sec-premium" id="compare"><div class="wrap"><div class="sec__head"><p class="section-kicker">BUILT FOR ANDROID</p><h2>Not another window.<br><span class="h1-grad">A native experience.</span></h2><p>NEXA ONE is designed around Android — not a website wrapped inside an app.</p></div>
 <div class="value-grid"><article class="value-card"><span class="value-mark">01</span><h3>Native by design</h3><p>Kotlin and Jetpack Compose bring NEXA into the Android experience with native UI and system integrations.</p></article><article class="value-card"><span class="value-mark">02</span><h3>Built to work with you</h3><p>Voice, visual assistance, memory and supported phone actions come together in one assistant.</p></article><article class="value-card"><span class="value-mark">03</span><h3>Transparent control</h3><p>Permissions and optional provider connections matter. You stay in control of what you enable and share.</p></article></div>
 <div class="manifesto-strip"><span class="manifesto-symbol">✦</span><p>LESS APP SWITCHING. MORE <strong>GETTING THINGS DONE.</strong></p><span class="manifesto-symbol">✦</span></div></div></section>
+
+  <section class="sec sec--alt" id="availability">
+    <div class="wrap">
+      <div class="sec__head">
+        <p class="section-kicker">PLATFORM AVAILABILITY</p>
+        <h2>What works on Android and on Windows?</h2>
+        <p>NEXA ONE is currently available as a native Android assistant. The Windows app is not released yet.</p>
+      </div>
+      <div class="nexa-availability" role="region" aria-label="NEXA platform feature availability" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">FEATURE</th><th scope="col">ANDROID</th><th scope="col">WINDOWS</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Voice conversations</th><td><span class="nexa-status nexa-status--yes">✓ Available</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Camera and photos</th><td><span class="nexa-status nexa-status--yes">✓ Available</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Search, weather, news and information</th><td><span class="nexa-status nexa-status--yes">✓ Available</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Memory, notes and reminders</th><td><span class="nexa-status nexa-status--yes">✓ Available</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Voice options and themes</th><td><span class="nexa-status nexa-status--yes">✓ Available</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Hey NEXA wake word</th><td><span class="nexa-status nexa-status--beta">Beta / device dependent</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Calls and messages by voice</th><td><span class="nexa-status nexa-status--opt">Permission required</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Open apps and control phone settings</th><td><span class="nexa-status nexa-status--opt">Permission required</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Read notifications and control media</th><td><span class="nexa-status nexa-status--opt">Optional access</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+            <tr><th scope="row">Screen reading and control</th><td><span class="nexa-status nexa-status--opt">Optional access</span></td><td><span class="nexa-status nexa-status--later">Coming later</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="nexa-availability-note">Some Android actions require supported devices, Android permissions and user approval. Windows availability will be announced when a Windows version is ready.</p>
+    </div>
+  </section>
 
   <section class="sec sec--alt" id="download">
     <div class="wrap">
