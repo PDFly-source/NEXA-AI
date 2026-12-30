@@ -85,12 +85,15 @@ object NexaReminderAnnouncementCoordinator {
         }.getOrDefault(false)
 
         if (!serviceDispatched) {
-            // Background fallback if OS blocks FGS start from BroadcastReceiver
+            // Background fallback if OS blocks FGS start from BroadcastReceiver — still uses single NexaMainVoice
             runCatching {
-                val fallbackTts = ai.nexa.personal.audio.NexaTts(appCtx)
-                fallbackTts.speak(text, lang, NexaPrefs.voiceGender) {
-                    fallbackTts.shutdown()
-                }
+                ai.nexa.personal.audio.NexaMainVoice.speak(
+                    context = appCtx,
+                    text = text,
+                    language = lang,
+                    gender = NexaPrefs.voiceGender,
+                    queueIfBusy = true
+                )
             }
         }
     }

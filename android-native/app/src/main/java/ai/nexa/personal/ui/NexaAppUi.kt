@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,6 +12,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -630,7 +637,13 @@ fun NexaApp() {
             Spacer(Modifier.height(10.dp))
         }
 
-        if (showType) {
+        val navMs = if (lowEndDevice) 1 else 280
+        val sheetEnter = fadeIn(tween(navMs)) + slideInVertically(tween(navMs)) { it / 14 }
+        val sheetExit = fadeOut(tween(navMs)) + slideOutVertically(tween(navMs)) { it / 14 }
+        val modalEnter = fadeIn(tween(navMs)) + scaleIn(tween(navMs), initialScale = 0.96f)
+        val modalExit = fadeOut(tween(navMs)) + scaleOut(tween(navMs), targetScale = 0.96f)
+
+        AnimatedVisibility(visible = showType, enter = sheetEnter, exit = sheetExit) {
             NexaChatGlassScreen(
                 onClose = { showType = false },
                 onOpenProfile = { showType = false; showProfile = true },
@@ -638,11 +651,11 @@ fun NexaApp() {
             )
         }
 
-        if (showAutomations) {
+        AnimatedVisibility(visible = showAutomations, enter = sheetEnter, exit = sheetExit) {
             NexaAutomationsPanel(onClose = { showAutomations = false })
         }
 
-        if (showSettings) {
+        AnimatedVisibility(visible = showSettings, enter = modalEnter, exit = modalExit) {
             SettingsPopover(
                 accent = accent,
                 themeId = activeThemeId,
@@ -662,15 +675,15 @@ fun NexaApp() {
             )
         }
 
-        if (showHeyModal) {
+        AnimatedVisibility(visible = showHeyModal, enter = modalEnter, exit = modalExit) {
             HeyNexaModal(onClose = { showHeyModal = false }, tick = tick)
         }
 
-        if (showCallModal) {
+        AnimatedVisibility(visible = showCallModal, enter = modalEnter, exit = modalExit) {
             CallAssistantModal(onClose = { showCallModal = false }, tick = tick, onRefresh = { tick++ })
         }
 
-        if (showProfile) {
+        AnimatedVisibility(visible = showProfile, enter = sheetEnter, exit = sheetExit) {
             ProfileScreen(
                 onClose = { showProfile = false },
                 onSelfTest = {
@@ -750,19 +763,19 @@ fun NexaApp() {
                 onOpenCalendar = { showReminderDetail = false; showCalendar = true }
             )
         }
-        if (showCalendar) {
+        AnimatedVisibility(visible = showCalendar, enter = sheetEnter, exit = sheetExit) {
             NexaCalendarScreen(
                 onBack = { showCalendar = false },
                 onClose = { showCalendar = false; showProfileSettings = false; showProfile = false }
             )
         }
-        if (showPluginCenter) {
+        AnimatedVisibility(visible = showPluginCenter, enter = sheetEnter, exit = sheetExit) {
             NexaPluginCenterScreen(
                 onBack = { showPluginCenter = false },
                 onClose = { showPluginCenter = false }
             )
         }
-        if (showVisionModal) {
+        AnimatedVisibility(visible = showVisionModal, enter = modalEnter, exit = modalExit) {
             Box(
                 Modifier
                     .fillMaxSize()

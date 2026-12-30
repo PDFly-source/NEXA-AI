@@ -132,22 +132,8 @@ internal fun NexaChatGlassScreen(
     var copiedId by remember { mutableStateOf<Long?>(null) }
     var toastText by remember { mutableStateOf<String?>(null) }
 
-    // Native Android TextToSpeech for "Listen" button
-    var ttsReady by remember { mutableStateOf(false) }
-    val tts = remember {
-        var instance: TextToSpeech? = null
-        instance = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                instance?.language = Locale.getDefault()
-                ttsReady = true
-            }
-        }
-        instance
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching { tts.stop(); tts.shutdown() }
-        }
+    LaunchedEffect(Unit) {
+        ai.nexa.personal.audio.NexaMainVoice.prepare(context)
     }
 
     // Native Photo Picker & SAF document picker (zero broad storage permissions)
@@ -525,11 +511,10 @@ internal fun NexaChatGlassScreen(
                                                     .clip(CircleShape)
                                                     .background(Color.White.copy(alpha = 0.06f))
                                                     .clickable {
-                                                        if (ttsReady) {
-                                                            tts.speak(msg.text.take(400), TextToSpeech.QUEUE_FLUSH, null, "nexa_${msg.id}")
-                                                        } else {
-                                                            toastText = "Text-to-Speech unavailable"
-                                                        }
+                                                        ai.nexa.personal.audio.NexaMainVoice.speak(
+                                                            context = context,
+                                                            text = msg.text.take(400)
+                                                        )
                                                     }
                                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                                             )

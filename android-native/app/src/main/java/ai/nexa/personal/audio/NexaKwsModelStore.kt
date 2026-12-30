@@ -29,6 +29,7 @@ data class NexaKwsManifest(
     val modelId: String = "sherpa-kws-zipformer-gigaspeech-3.3m-mobile",
     val version: String = "2024-01-01",
     val license: String = "Apache-2.0",
+    val expectedSizeMb: Float = 3.6f,
     val url: String = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2",
     val archiveSha256: String = "2e6ac2577310bfa2f4b6b5fab0478b868c9d0b2cb2c51b3e13b50581b588864d",
     val encoderFile: String = "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
@@ -61,7 +62,9 @@ enum class NexaKwsUiState {
 data class NexaKwsDownloadSnapshot(
     val uiState: NexaKwsUiState = NexaKwsUiState.NOT_DOWNLOADED,
     val progress: Int = 0,
-    val message: String = "Not downloaded"
+    val message: String = "Not downloaded",
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L
 )
 
 /**
@@ -188,7 +191,14 @@ class NexaKwsModelStore(
                             if (pct != lastEmitPct && (now - lastEmitTime >= 150L || pct == 68)) {
                                 lastEmitTime = now
                                 lastEmitPct = pct
-                                onStage(NexaKwsUiState.DOWNLOADING, pct, "Downloading wake model (${downloaded / 1024} KB)…")
+                                val dlMb = downloaded / (1024.0 * 1024.0)
+                                val totMb = total / (1024.0 * 1024.0)
+                                val realPct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                onStage(
+                                    NexaKwsUiState.DOWNLOADING,
+                                    pct,
+                                    String.format(java.util.Locale.US, "Downloading %.2f / %.2f MB (%d%%)…", dlMb, totMb, realPct)
+                                )
                             }
                         }
                         output.fd.sync()
@@ -393,4 +403,7 @@ object NexaKwsDownloadManager {
             _state.value = NexaKwsDownloadSnapshot(NexaKwsUiState.NOT_DOWNLOADED, 0, "Wake model removed.")
         }
     }
+
+    fun activationAllowed(modelReady: Boolean, micGranted: Boolean, notifGranted: Boolean): Boolean =
+        modelReady && micGranted && notifGranted
 }

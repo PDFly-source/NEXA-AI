@@ -1511,6 +1511,11 @@ fun NexaBatteryGlassBadge(
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 telemetry = NexaHomeTelemetry.readTelemetry(context, intent)
+                ai.nexa.personal.core.NexaBatteryIntelligence.evaluateAndAlertIfNeeded(
+                    context = context,
+                    batteryIntent = intent,
+                    isMuted = ai.nexa.personal.core.NexaBus.muted.value
+                )
             }
         }
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)

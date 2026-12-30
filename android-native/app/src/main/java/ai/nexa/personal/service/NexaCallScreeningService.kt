@@ -24,10 +24,12 @@ class NexaCallScreeningService : CallScreeningService() {
         } else {
             CallShieldVerdict.ALLOW
         }
+        val callerLabel = resolveCallerLabel(this, number)
 
         when (verdict) {
             CallShieldVerdict.BLOCK -> {
-                NexaBus.setStatus("Call Shield blocked: $number")
+                lastEventSummary = "Blocked: $callerLabel"
+                NexaBus.setStatus("Call Shield blocked: $callerLabel")
                 respondToCall(
                     callDetails,
                     CallResponse.Builder()
@@ -38,7 +40,15 @@ class NexaCallScreeningService : CallScreeningService() {
                 )
             }
             CallShieldVerdict.WARN_SILENCE -> {
-                NexaBus.setStatus("Call Shield warning (suspected spam): $number")
+                lastEventSummary = "Spam warning (silenced): $callerLabel"
+                NexaBus.setStatus("Call Shield warning (suspected spam): $callerLabel")
+                if (NexaPrefs.callAssistant) {
+                    ai.nexa.personal.audio.NexaMainVoice.speak(
+                        applicationContext,
+                        "Suspected spam call from $callerLabel",
+                        queueIfBusy = true
+                    )
+                }
                 respondToCall(
                     callDetails,
                     CallResponse.Builder()
@@ -47,8 +57,14 @@ class NexaCallScreeningService : CallScreeningService() {
                 )
             }
             CallShieldVerdict.ALLOW -> {
-                if (NexaPrefs.callAssistant && number.isNotBlank()) {
-                    NexaBus.setStatus("Incoming call: $number")
+                if (NexaPrefs.callAssistant) {
+                    lastEventSummary = "Incoming: $callerLabel"
+                    NexaBus.setStatus("Incoming call: $callerLabel")
+                    ai.nexa.personal.audio.NexaMainVoice.speak(
+                        applicationContext,
+                        "Incoming call from $callerLabel",
+                        queueIfBusy = true
+                    )
                 }
                 respondToCall(callDetails, CallResponse.Builder().build())
             }
@@ -56,7 +72,37 @@ class NexaCallScreeningService : CallScreeningService() {
     }
 
     companion object {
+        @Volatile var lastEventSummary: String = "No recent call events"
         private val emergencyNumbers = setOf("100", "101", "102", "108", "112", "911")
+
+        fun resolveCallerLabel(context: android.content.Context, rawNumber: String): String {
+            val clean = rawNumber.trim()
+            if (clean.isBlank() || clean.equals("private", true) || clean.equals("unknown", true)) {
+                return "Private or unavailable number"
+            }
+            val hasContacts = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.READ_CONTACTS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (hasContacts) {
+                val uri = android.net.Uri.withAppendedPath(
+                    android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                    android.net.Uri.encode(clean)
+                )
+                runCatching {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME),
+                        null, null, null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val name = cursor.getString(0)?.trim()
+                            if (!name.isNullOrBlank()) return name
+                        }
+                    }
+                }
+            }
+            return clean
+        }
 
         fun normalizeNumber(raw: String): String =
             raw.filter { it.isDigit() || it == '+' }.trim()

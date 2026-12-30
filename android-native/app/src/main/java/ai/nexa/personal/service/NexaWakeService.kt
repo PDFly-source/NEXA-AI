@@ -93,7 +93,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         NexaPrefs.init(this)
         callSession = NexaCallSession(this)
         paused = BubblePauseState.initial(NexaPrefs.bubblePaused)
-        tts = NexaTts(this).also { it.prepare() }
+        ai.nexa.personal.audio.NexaMainVoice.prepare(this)
         running = true
     }
 
@@ -797,13 +797,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         setState(NexaState.SPEAKING_WITH_BARGE_IN)
         speechStartedAt = System.currentTimeMillis()
         startBargeMonitor()
-        val engine = tts
-        if (engine == null) {
-            stopBargeMonitor()
-            scheduleFollowup()
-            return
-        }
-        engine.speak(answer, language, NexaPrefs.voiceGender) {
+        ai.nexa.personal.audio.NexaMainVoice.speak(this, answer, language, NexaPrefs.voiceGender) {
             main.post {
                 stopBargeMonitor()
                 scheduleFollowup()
@@ -831,7 +825,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     main.post {
                         if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
                             stopBargeMonitor()
-                            tts?.stop()
+                            ai.nexa.personal.audio.NexaMainVoice.stop(this)
                             startListening()
                         }
                     }
@@ -923,7 +917,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         audioRoute?.stop()
         audioRoute = null
         try {
-            tts?.stop()
+            ai.nexa.personal.audio.NexaMainVoice.stop(this)
         } catch (_: Exception) {
         }
         callSession?.end()
@@ -962,7 +956,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             stopPassive()
             audioRoute?.stop()
             audioRoute = null
-            try { tts?.stop() } catch (_: Exception) {}
+            try { ai.nexa.personal.audio.NexaMainVoice.stop(this) } catch (_: Exception) {}
             callSession?.end()
             muted = false
             NexaBus.setMuted(false)
@@ -994,7 +988,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             stopRecognizer()
             stopBargeMonitor()
             stopLiveMic()
-            tts?.stop()
+            ai.nexa.personal.audio.NexaMainVoice.stop(this)
             setState(NexaState.ACTIVE_LISTENING)
             NexaBus.setStatus("Muted")
         } else {
