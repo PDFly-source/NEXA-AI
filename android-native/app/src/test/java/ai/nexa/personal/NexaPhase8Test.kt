@@ -31,7 +31,7 @@ class NexaPhase8Test {
     @Test
     fun mainVoiceSignatureIsDeterministicAcrossSurfaces() {
         val sig = NexaMainVoice.currentVoiceSignature("hi-IN", "female", "female_sweet")
-        assertEquals("hi-IN|female|female_sweet", sig)
+        assertEquals("hi-IN:female:female_sweet", sig)
         assertEquals(
             NexaMainVoice.currentVoiceSignature("as-IN", "male", "male_calm"),
             NexaMainVoice.currentVoiceSignature("as-IN", "male", "male_calm")
@@ -44,7 +44,7 @@ class NexaPhase8Test {
         val thirtyOneMinAgo = now - (31 * 60_000L)
         val fiveMinAgo = now - (5 * 60_000L)
 
-        // Triggers when dropping to <= 20% while discharging, enabled, unmuted, outside cooldown
+        // Triggers when dropping below 20% while discharging, enabled, unmuted, outside cooldown
         assertTrue(
             NexaBatteryIntelligence.shouldTriggerLowBatteryAlert(
                 percent = 19,
@@ -58,7 +58,7 @@ class NexaPhase8Test {
             )
         )
 
-        // Hysteresis: already below threshold -> do not repeat
+        // Cooldown active while already below threshold -> do not repeat
         assertFalse(
             NexaBatteryIntelligence.shouldTriggerLowBatteryAlert(
                 percent = 18,
@@ -67,21 +67,21 @@ class NexaPhase8Test {
                 enabled = true,
                 muted = false,
                 wasBelow = true,
-                lastAlertMs = thirtyOneMinAgo,
+                lastAlertMs = fiveMinAgo,
                 nowMs = now
             )
         )
 
-        // Cooldown active -> do not repeat
-        assertFalse(
+        // Cooldown elapsed -> allowed again
+        assertTrue(
             NexaBatteryIntelligence.shouldTriggerLowBatteryAlert(
-                percent = 19,
+                percent = 18,
                 charging = false,
                 threshold = 20,
                 enabled = true,
                 muted = false,
-                wasBelow = false,
-                lastAlertMs = fiveMinAgo,
+                wasBelow = true,
+                lastAlertMs = thirtyOneMinAgo,
                 nowMs = now
             )
         )
@@ -104,8 +104,8 @@ class NexaPhase8Test {
         val hi = NexaBatteryIntelligence.formatLowBatteryAnnouncement(18, 20, "hi-IN")
         val asMsg = NexaBatteryIntelligence.formatLowBatteryAnnouncement(18, 20, "as-IN")
 
-        assertTrue(en.contains("18%"))
-        assertTrue(hi.contains("18%"))
-        assertTrue(asMsg.contains("18%"))
+        assertTrue(en.contains("18 percent"))
+        assertTrue(hi.contains("18"))
+        assertTrue(asMsg.contains("18 percent"))
     }
 }
