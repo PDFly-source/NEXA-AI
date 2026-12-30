@@ -146,7 +146,7 @@ class NexaPhase7Test {
 
     @Test
     fun routineEngineExposesAll18PresetsAndManualRetryMethod() {
-        val presets = NexaRoutineEngine.buildPresets()
+        val presets = NexaRoutineEngine.build18Presets()
         assertEquals(18, presets.size)
         assertEquals(18, presets.map { it.id }.distinct().size)
         assertTrue(presets.all { it.steps.isNotEmpty() })
