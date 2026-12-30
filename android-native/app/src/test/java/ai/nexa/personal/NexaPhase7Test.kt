@@ -126,14 +126,14 @@ class NexaPhase7Test {
 
     @Test
     fun orb2LivingStatesMapAllRuntimeStatesDeterministically() {
-        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.IDLE, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.IDLE, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.PASSIVE_WAKE))
         assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.LISTENING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.ACTIVE_LISTENING))
         assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.THINKING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.THINKING_OR_EXECUTING))
         assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.SPEAKING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.SPEAKING_WITH_BARGE_IN))
-        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.EXECUTING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, executing = true))
-        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.SUCCESS, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, isSuccess = true))
-        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.ERROR, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, isError = true))
-        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.OFFLINE, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.IDLE, isOffline = true))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.EXECUTING, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.PASSIVE_WAKE, executing = true))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.SUCCESS, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.PASSIVE_WAKE, isSuccess = true))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.ERROR, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.PASSIVE_WAKE, isError = true))
+        assertEquals(ai.nexa.personal.ui.NexaOrbLivingState.OFFLINE, ai.nexa.personal.ui.mapNexaStateToLivingState(ai.nexa.personal.core.NexaState.PASSIVE_WAKE, isOffline = true))
     }
 
     // --- Phase 7 Final Audit Regressions: Calendar Overlap & Routine Retry ---
