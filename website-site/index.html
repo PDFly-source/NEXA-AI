@@ -277,6 +277,47 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
 @media(max-width:680px){.hero-premium .hero__cta{flex-direction:column}.hero-premium .hero__cta .btn{width:100%;justify-content:center}.hero-proof{gap:9px 14px}.hero-device{min-height:380px}.hero-bottomline{letter-spacing:.08em}.manifesto-strip{gap:8px}.manifesto-strip p{line-height:1.5}}
 @media(prefers-reduced-motion:reduce){.hero-phone,.hero-orbit-two{animation:none!important}.hero-premium *{scroll-behavior:auto!important;transition:none!important}}
 
+/* NEXA ONE liquid-glass visual system */
+:root{
+  --bg:#070B18;--bg-elev:#0D1428;
+  --surface:rgba(17,27,52,.58);--surface-strong:rgba(24,37,69,.72);
+  --border:rgba(153,190,255,.16);--border-glow:rgba(66,211,255,.42);
+  --text:#F5F8FF;--muted:#AAB7D0;
+  --cyan:#39D8FF;--violet:#9674FF;--magenta:#D58CFF;
+  --ok:#55E0C0;--grad:linear-gradient(125deg,#39D8FF 0%,#9674FF 58%,#D58CFF 100%);
+  --grad-btn:linear-gradient(120deg,#18BDEB,#7656F5 58%,#B56BEF);
+}
+body{background:radial-gradient(ellipse at 12% 8%,rgba(83,95,255,.16),transparent 34%),radial-gradient(ellipse at 88% 24%,rgba(35,205,255,.11),transparent 32%),#070B18}
+.top{background:rgba(7,11,24,.58)!important;border-bottom:1px solid rgba(180,205,255,.12)!important;backdrop-filter:blur(28px) saturate(165%)}
+.top__row,.drawer,.nav,.card,.value-card,.compare-desktop,.compare-mobile .compare-row,.gallery-note,.faq-item,.download-card,.hero-proof,.floating-chip,.manifesto-strip{backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%)}
+.card,.value-card,.compare-desktop,.compare-mobile .compare-row,.download-card,.faq-item{background:linear-gradient(145deg,rgba(32,48,83,.64),rgba(12,20,42,.56));border:1px solid rgba(171,202,255,.17);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 18px 55px rgba(0,0,0,.18)}
+.card:hover,.value-card:hover{border-color:rgba(75,213,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 20px 60px rgba(30,100,190,.12)}
+.sec--alt{background:linear-gradient(180deg,rgba(18,28,54,.38),rgba(8,13,28,.22));border-color:rgba(160,190,255,.10)}
+.btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 12px 30px rgba(78,89,220,.22)}
+.chip,.tag-row .chip,.hero-proof span{background:rgba(130,160,220,.10);border:1px solid rgba(170,198,255,.17);backdrop-filter:blur(12px)}
+.phone-frame{background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(120,150,220,.06));border-color:rgba(195,218,255,.28);box-shadow:0 30px 85px rgba(0,0,0,.46),0 0 55px rgba(77,125,255,.15),inset 0 1px 0 rgba(255,255,255,.3)}
+.shots-gallery{max-width:100%;overflow:hidden;border-radius:30px;padding:clamp(14px,3vw,28px);background:linear-gradient(145deg,rgba(30,47,82,.52),rgba(11,19,39,.42));border:1px solid rgba(175,205,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 25px 70px rgba(0,0,0,.18);backdrop-filter:blur(26px) saturate(160%)}
+.shots-track{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;align-items:start}
+.shot-slide{margin:0;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0;padding:14px;border-radius:24px;background:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.025));border:1px solid rgba(170,200,255,.12);transition:transform .25s,border-color .25s,background .25s}
+.shot-slide:hover,.shot-slide.is-active{border-color:rgba(75,211,255,.32);background:linear-gradient(145deg,rgba(72,113,190,.16),rgba(255,255,255,.035))}
+.shot-slide .phone-frame{width:min(248px,100%)}
+.shot-slide figcaption{font-size:.88rem;font-weight:650;color:var(--text);text-align:center}
+.shot-slide figcaption span{color:var(--cyan);font-family:var(--display);margin-right:8px}
+.shots-controls{display:flex;justify-content:center;align-items:center;gap:9px;margin:22px auto 8px}
+.shot-page{width:40px;height:40px;border-radius:50%;border:1px solid rgba(170,200,255,.22);background:rgba(130,160,220,.09);color:var(--muted);font-weight:700;cursor:pointer;transition:.2s}
+.shot-page:hover,.shot-page.is-active{color:#fff;border-color:rgba(67,213,255,.55);background:linear-gradient(135deg,rgba(45,201,255,.30),rgba(139,103,255,.35));box-shadow:0 0 22px rgba(65,173,255,.18),inset 0 1px 0 rgba(255,255,255,.2)}
+.shot-more{color:var(--muted);letter-spacing:3px;font-size:1.2rem}
+.shot-hint{text-align:center;color:var(--muted);font-size:.78rem;margin:8px 0 0}
+.gallery-note{background:rgba(25,39,68,.46);border-color:rgba(165,195,255,.14)}
+@media(max-width:680px){
+ .shots-gallery{padding:12px;border-radius:24px}
+ .shots-track{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px 14px}
+ .shots-track::-webkit-scrollbar{display:none}
+ .shot-slide{flex:0 0 100%;scroll-snap-align:center;padding:14px}
+ .shot-slide .phone-frame{width:min(270px,76vw)}
+}
+@media(prefers-reduced-motion:reduce){.shot-slide,.shot-page{transition:none!important}}
+
 </style>
 </head>
 <body>
@@ -350,24 +391,25 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
   <section class="sec sec--alt" id="gallery">
     <div class="wrap">
       <div class="sec__head">
+        <p class="section-kicker">A CLOSER LOOK</p>
         <h2>See NEXA on Android.</h2>
-        <p>Verified screenshots captured from the native NEXA Android app.</p>
+        <p>Explore real screens from the native NEXA ONE app.</p>
       </div>
-      <div class="shots">
-        <figure>
-          <div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-home-orb.jpg" alt="NEXA Android home screen with the breathing orb" loading="lazy" width="720" height="1600"></div>
-          <figcaption>Home &amp; Breathing Orb</figcaption>
-        </figure>
-        <figure>
-          <div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-settings.jpg" alt="NEXA native Settings and Memory screen" loading="lazy" width="720" height="1600"></div>
-          <figcaption>Settings &amp; Memory</figcaption>
-        </figure>
-        <figure>
-          <div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-hey-nexa.jpg" alt="NEXA Hey NEXA controls screen" loading="lazy" width="720" height="1600"></div>
-          <figcaption>Hey NEXA Controls</figcaption>
-        </figure>
+      <div class="shots-gallery" aria-label="NEXA Android screenshots">
+        <div class="shots-track" id="shotsTrack">
+          <figure class="shot-slide is-active"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-home-orb.jpg" alt="NEXA ONE Android home screen with the breathing orb" loading="lazy" width="720" height="1600"></div><figcaption><span>01</span> Home &amp; Breathing Orb</figcaption></figure>
+          <figure class="shot-slide"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-settings.jpg" alt="NEXA ONE native Settings and Memory screen" loading="lazy" width="720" height="1600"></div><figcaption><span>02</span> Settings &amp; Memory</figcaption></figure>
+          <figure class="shot-slide"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-hey-nexa.jpg" alt="NEXA ONE Hey NEXA controls screen" loading="lazy" width="720" height="1600"></div><figcaption><span>03</span> Hey NEXA Controls</figcaption></figure>
+        </div>
+        <div class="shots-controls" aria-label="Choose screenshot">
+          <button class="shot-page is-active" type="button" data-shot="0" aria-label="Show screenshot 1" aria-current="true">1</button>
+          <button class="shot-page" type="button" data-shot="1" aria-label="Show screenshot 2">2</button>
+          <button class="shot-page" type="button" data-shot="2" aria-label="Show screenshot 3">3</button>
+          <span class="shot-more" aria-hidden="true">···</span>
+        </div>
+        <p class="shot-hint">Swipe to explore · More verified screens will be added as they are captured.</p>
       </div>
-      <p class="gallery-note"><strong>Honest note:</strong> Additional v1.1.6 screenshots (34-avatar 3D Studio, orb-tinted Type to NEXA chat, Profile &amp; Memory) will be added once captured directly on a physical Android 16 device — we never publish invented or mockup app screenshots.</p>
+      <p class="gallery-note"><strong>Real app captures.</strong> Screenshots are from the native NEXA ONE Android app. More screens will be added after they are captured on-device.</p>
     </div>
   </section>
 
@@ -750,6 +792,24 @@ footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;
           if(status) status.textContent = 'Offline/API fallback: showing last verified release metadata.';
         });
     });
+})();
+</script>
+<script>
+(() => {
+  const track=document.getElementById('shotsTrack');
+  if(!track) return;
+  const slides=[...track.querySelectorAll('.shot-slide')];
+  const pages=[...document.querySelectorAll('.shot-page')];
+  const show=(index)=>{
+    const i=Math.max(0,Math.min(slides.length-1,index));
+    slides.forEach((el,n)=>el.classList.toggle('is-active',n===i));
+    pages.forEach((el,n)=>{el.classList.toggle('is-active',n===i);if(n===i)el.setAttribute('aria-current','true');else el.removeAttribute('aria-current');});
+    if(window.matchMedia('(max-width: 680px)').matches) slides[i].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
+  };
+  pages.forEach((button)=>button.addEventListener('click',()=>show(Number(button.dataset.shot))));
+  let startX=0;
+  track.addEventListener('touchstart',e=>{startX=e.changedTouches[0].clientX},{passive:true});
+  track.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>45){const active=slides.findIndex(s=>s.classList.contains('is-active'));show(active+(dx<0?1:-1));}},{passive:true});
 })();
 </script>
 </body>
