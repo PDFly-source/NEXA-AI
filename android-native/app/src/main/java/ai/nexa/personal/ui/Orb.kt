@@ -428,23 +428,30 @@ fun NexaOrb(
                 val pulse = 0.94f + 0.08f * abs(sin(effPhase + nodes[idx].phaseOffset))
                 val r = core * (0.030f + 0.018f * depth01) * pulse
 
-                // Outer soft glow
-                drawCircle(
-                    color = nodeCol.copy(alpha = 0.32f * depth01 * energyBoost),
-                    radius = r * 1.75f,
-                    center = pos
-                )
-                // 3D shaded sphere body with top-left specular highlight
+                // Smooth radial volumetric glow (no hard ring edge)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.95f * energyBoost),
-                            lerp(nodeCol, Color.White, 0.35f).copy(alpha = 0.95f * energyBoost),
-                            nodeCol.copy(alpha = 0.90f * energyBoost),
-                            Color(0xFF0B1024).copy(alpha = 0.85f)
+                            nodeCol.copy(alpha = 0.45f * depth01 * energyBoost),
+                            Color.Transparent
                         ),
-                        center = Offset(pos.x - r * 0.32f, pos.y - r * 0.32f),
-                        radius = r * 1.35f
+                        center = pos,
+                        radius = r * 2.1f
+                    ),
+                    radius = r * 2.1f,
+                    center = pos
+                )
+                // 3D shaded sphere body with smooth top-left specular highlight
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.96f * energyBoost),
+                            lerp(nodeCol, Color.White, 0.38f).copy(alpha = 0.95f * energyBoost),
+                            nodeCol.copy(alpha = 0.92f * energyBoost),
+                            Color(0xFF0A1024).copy(alpha = 0.88f)
+                        ),
+                        center = Offset(pos.x - r * 0.30f, pos.y - r * 0.30f),
+                        radius = r * 1.38f
                     ),
                     radius = r,
                     center = pos
@@ -452,42 +459,34 @@ fun NexaOrb(
             }
         }
 
-        // 5. Curved top-left glass specular highlight arc (matches Screenshot 2 glass dome)
-        val glassArcSize = Size(core * 1.84f, core * 1.84f)
-        val glassArcTopLeft = Offset(center.x - core * 0.92f, center.y - core * 0.92f)
-        drawArc(
-            color = Color.White.copy(alpha = if (muted) 0.12f else 0.28f),
-            startAngle = 198f,
-            sweepAngle = 72f,
-            useCenter = false,
-            topLeft = glassArcTopLeft,
-            size = glassArcSize,
-            style = Stroke(width = core * 0.038f, cap = StrokeCap.Round)
+        // 5. Soft feathered glass rim (no harsh top-left white line)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.Transparent,
+                    primaryCol.copy(alpha = if (muted) 0.08f else 0.18f),
+                    secondaryCol.copy(alpha = if (muted) 0.10f else 0.22f)
+                ),
+                center = center,
+                radius = core
+            ),
+            radius = core,
+            center = center
         )
-        drawArc(
-            color = Color.White.copy(alpha = if (muted) 0.18f else 0.48f),
-            startAngle = 204f,
-            sweepAngle = 56f,
-            useCenter = false,
-            topLeft = glassArcTopLeft,
-            size = glassArcSize,
-            style = Stroke(width = core * 0.012f, cap = StrokeCap.Round)
-        )
-
-        // 6. Smooth cyan-to-violet glass rim
         drawCircle(
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    primaryCol.copy(alpha = if (muted) 0.40f else 0.78f),
-                    Color.White.copy(alpha = if (muted) 0.20f else 0.45f),
-                    secondaryCol.copy(alpha = if (muted) 0.40f else 0.78f)
+                    primaryCol.copy(alpha = if (muted) 0.28f else 0.52f),
+                    Color.White.copy(alpha = if (muted) 0.12f else 0.24f),
+                    secondaryCol.copy(alpha = if (muted) 0.28f else 0.52f)
                 ),
                 startX = center.x - core,
                 endX = center.x + core
             ),
             radius = core,
             center = center,
-            style = Stroke(width = radius * 0.014f)
+            style = Stroke(width = radius * 0.009f)
         )
 
         if (!muted && (livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING)) {
