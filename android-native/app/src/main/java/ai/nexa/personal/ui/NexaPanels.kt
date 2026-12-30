@@ -809,7 +809,7 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
     var notifications by remember(tick){mutableStateOf(NexaPerms.notificationAccess(context))}
     var fullScreen by remember(tick){mutableStateOf(NexaPerms.fullScreenIntent(context))}
     var callRole by remember(tick){mutableStateOf(NexaPerms.callScreeningRole(context))}
-    var batteryOk by remember(tick){mutableStateOf(NexaPerms.battery(context))}
+    var batteryOk by remember(tick){mutableStateOf(NexaPerms.batteryExempt(context))}
     var callEnabled by remember(tick){mutableStateOf(NexaPrefs.callAssistant)}
     var lastEvent by remember(tick){mutableStateOf(ai.nexa.personal.service.NexaCallScreeningService.lastEventSummary)}
 
@@ -823,7 +823,7 @@ internal fun CallAssistantModal(onClose:()->Unit,tick:Int,onRefresh:()->Unit) {
         notifications=NexaPerms.notificationAccess(context)
         fullScreen=NexaPerms.fullScreenIntent(context)
         callRole=NexaPerms.callScreeningRole(context)
-        batteryOk=NexaPerms.battery(context)
+        batteryOk=NexaPerms.batteryExempt(context)
         if (callEnabled && !((callRole || notifications) && postNotifications)) {
             callEnabled = false
             NexaPrefs.callAssistant = false
@@ -1619,9 +1619,9 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             Spacer(Modifier.height(14.dp))
             run {
                 val batteryAccent = LocalNexaAccent.current
-                var batReport by remember(tick) { mutableStateOf(ai.nexa.personal.core.NexaBatteryIntelligence.readReport(context)) }
+                var batReport by remember { mutableStateOf(ai.nexa.personal.core.NexaBatteryIntelligence.readReport(context)) }
                 var batAlertEnabled by remember { mutableStateOf(batReport.alertEnabled) }
-                var batThreshold by remember { mutableIntStateOf(batReport.thresholdPercent) }
+                var batThreshold by remember { mutableStateOf(batReport.thresholdPercent) }
                 var batTestStatus by remember { mutableStateOf("") }
                 Column(
                     modifier = Modifier
