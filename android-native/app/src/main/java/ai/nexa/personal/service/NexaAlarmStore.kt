@@ -145,10 +145,23 @@ data class NexaScheduledItem(
     }
 }
 
+enum class NexaSchedulingState {
+    SAVED,
+    SCHEDULED_EXACT,
+    SCHEDULED_INEXACT,
+    PERMISSION_REQUIRED,
+    FAILED,
+    DELIVERED
+}
+
 sealed class ScheduleResult {
-    data class Scheduled(val item: NexaScheduledItem, val message: String) : ScheduleResult()
-    data class PermissionRequired(val message: String) : ScheduleResult()
-    data class Failed(val message: String) : ScheduleResult()
+    data class Scheduled(
+        val item: NexaScheduledItem,
+        val message: String,
+        val state: NexaSchedulingState = NexaSchedulingState.SCHEDULED_EXACT
+    ) : ScheduleResult()
+    data class PermissionRequired(val message: String, val state: NexaSchedulingState = NexaSchedulingState.PERMISSION_REQUIRED) : ScheduleResult()
+    data class Failed(val message: String, val state: NexaSchedulingState = NexaSchedulingState.FAILED) : ScheduleResult()
 }
 
 object NexaAlarmStore {
@@ -229,9 +242,10 @@ object NexaAlarmEngine {
         hour: Int,
         minute: Int,
         tomorrow: Boolean = false,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        timezoneId: String = NexaReminderTimeCalculator.DEFAULT_TIMEZONE_ID
     ): Long {
-        val cal = Calendar.getInstance().apply {
+        val cal = Calendar.getInstance(NexaReminderTimeCalculator.safeTimeZone(timezoneId)).apply {
             timeInMillis = nowMillis
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
             set(Calendar.MINUTE, minute.coerceIn(0, 59))
@@ -357,7 +371,8 @@ object NexaAlarmEngine {
     }
 
     private fun scheduleWorkBackup(context: Context, item: NexaScheduledItem) {
-        val delayMs = (item.triggerAtMillis - System.currentTimeMillis()).coerceAtLeast(1_000L)
+        // Schedule recovery backup 45s AFTER target trigger so it never competes with exact AlarmManager delivery.
+        val delayMs = (item.triggerAtMillis - System.currentTimeMillis()).coerceAtLeast(1_000L) + 45_000L
         val req = OneTimeWorkRequestBuilder<NexaReminderBackupWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setInputData(workDataOf(EXTRA_ID to item.id))
@@ -801,8 +816,16 @@ class NexaAlarmReceiver : BroadcastReceiver() {
             else -> {
                 val item = NexaAlarmStore.listAll().firstOrNull { it.id == id } ?: return
                 if (!item.enabled || item.status != NexaReminderStatus.ACTIVE) return
+                val actualMs = System.currentTimeMillis()
+                val driftMs = actualMs - item.triggerAtMillis
+                runCatching {
+                    android.util.Log.i(
+                        "NexaAlarmTiming",
+                        "DELIVERED id=${item.id} title=\"${item.title}\" scheduled=${item.triggerAtMillis} actual=$actualMs driftMs=$driftMs"
+                    )
+                }
                 if (item.recurrence != NexaRecurrence.NONE) {
-                    val next = NexaAlarmEngine.nextRecurrenceMillis(item, System.currentTimeMillis() + 2_000L)
+                    val next = NexaAlarmEngine.nextRecurrenceMillis(item, actualMs + 2_000L)
                     if (next != null) NexaAlarmEngine.schedule(context, item.copy(triggerAtMillis = next))
                 } else {
                     NexaAlarmEngine.complete(context, id)
@@ -1197,9 +1220,9 @@ object NexaAlarmVoiceParser {
                 zoneId = tzId,
                 selectedWeekdayCalendar = matchedWeekday,
                 nowMillis = nowMs
-            ) ?: NexaAlarmEngine.computeNextTriggerMillis(time.first, time.second, tomorrow = tomorrow)
+            ) ?: NexaAlarmEngine.computeNextTriggerMillis(time.first, time.second, tomorrow = tomorrow, nowMillis = nowMs, timezoneId = tzId)
         } else {
-            NexaAlarmEngine.computeNextTriggerMillis(time.first, time.second, tomorrow = tomorrow)
+            NexaAlarmEngine.computeNextTriggerMillis(time.first, time.second, tomorrow = tomorrow, nowMillis = nowMs, timezoneId = tzId)
         }
         val anchorCal = Calendar.getInstance(NexaReminderTimeCalculator.safeTimeZone(tzId)).apply { timeInMillis = triggerAt }
         val item = NexaScheduledItem(

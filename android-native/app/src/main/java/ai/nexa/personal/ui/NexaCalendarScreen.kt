@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
@@ -26,14 +29,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.nexa.personal.core.NexaCapabilityId
@@ -42,13 +48,17 @@ import ai.nexa.personal.power.NexaCalendarActionResult
 import ai.nexa.personal.power.NexaCalendarEngine
 import ai.nexa.personal.power.NexaCalendarEvent
 import ai.nexa.personal.power.NexaCalendarEventRequest
+import ai.nexa.personal.service.NexaAlarmStore
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-private enum class CalendarFilter(val label: String) {
-    TODAY("Today"),
-    UPCOMING("Upcoming"),
-    GOOGLE_SYNC("Google Sync"),
-    WITH_ALARM("With Alarm")
+private enum class CalendarViewMode(val label: String) {
+    MONTH("Month"),
+    WEEK("Week"),
+    DAY("Day"),
+    AGENDA("Agenda")
 }
 
 @Composable
@@ -56,46 +66,123 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val accent = LocalNexaAccent.current
     val secondary = accent.copy(alpha = 0.78f)
+    val tz = remember { NexaCalendarEngine.safeTimeZone() }
 
     var hasReadPerm by remember { mutableStateOf(NexaCalendarEngine.hasReadPermission(context)) }
     var hasWritePerm by remember { mutableStateOf(NexaCalendarEngine.hasWritePermission(context)) }
-    var filter by remember { mutableStateOf(CalendarFilter.UPCOMING) }
-    var events by remember {
+    var viewMode by remember { mutableStateOf(CalendarViewMode.MONTH) }
+    var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var refreshTick by remember { mutableIntStateOf(0) }
+
+    val rangeWindow = remember(selectedDateMillis, viewMode) {
+        val c = Calendar.getInstance(tz).apply {
+            timeInMillis = selectedDateMillis
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val start = Calendar.getInstance(tz).apply {
+            timeInMillis = c.timeInMillis
+            add(Calendar.DAY_OF_YEAR, -35)
+        }.timeInMillis
+        val end = Calendar.getInstance(tz).apply {
+            timeInMillis = c.timeInMillis
+            add(Calendar.DAY_OF_YEAR, 45)
+        }.timeInMillis
+        start to end
+    }
+
+    var events by remember(refreshTick, hasReadPerm, rangeWindow) {
         mutableStateOf(
-            if (NexaCalendarEngine.hasReadPermission(context)) {
-                NexaCalendarEngine.listUpcomingEvents(context, 30).events
-            } else emptyList()
+            if (hasReadPerm) {
+                NexaCalendarEngine.listEvents(context, rangeWindow.first, rangeWindow.second)
+            } else {
+                // Keep local NEXA reminders visible when Calendar Provider permission is denied
+                NexaAlarmStore.listAll().mapIndexed { idx, it ->
+                    NexaCalendarEvent(
+                        eventId = -(idx + 1L),
+                        calendarId = 0L,
+                        calendarName = "NEXA Local",
+                        accountName = "",
+                        isGoogleCalendar = false,
+                        title = it.title,
+                        startMillis = it.triggerAtMillis,
+                        endMillis = it.triggerAtMillis + 1_800_000L,
+                        location = it.location,
+                        notes = it.remarks,
+                        linkedAlarmId = it.id,
+                        asAlarm = true
+                    )
+                }
+            }
         )
     }
+
     var statusBanner by remember { mutableStateOf<String?>(null) }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAddOrEditDialog by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<NexaCalendarEvent?>(null) }
+    var detailEvent by remember { mutableStateOf<NexaCalendarEvent?>(null) }
+    var pendingDeleteEvent by remember { mutableStateOf<NexaCalendarEvent?>(null) }
     var pendingConflictRequest by remember { mutableStateOf<NexaCalendarEventRequest?>(null) }
+    var pendingConflictEventId by remember { mutableStateOf<Long?>(null) }
     var conflictMessage by remember { mutableStateOf<String?>(null) }
 
     fun reloadEvents() {
         hasReadPerm = NexaCalendarEngine.hasReadPermission(context)
         hasWritePerm = NexaCalendarEngine.hasWritePermission(context)
-        if (hasReadPerm) {
-            events = when (filter) {
-                CalendarFilter.TODAY -> NexaCalendarEngine.listTodayEvents(context).events
-                else -> NexaCalendarEngine.listUpcomingEvents(context, 30).events
-            }
-        }
+        refreshTick++
     }
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        reloadEvents()
+    ) { reloadEvents() }
+
+    val selectedDayStartEnd = remember(selectedDateMillis) {
+        val c = Calendar.getInstance(tz).apply {
+            timeInMillis = selectedDateMillis
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val s = c.timeInMillis
+        c.add(Calendar.DAY_OF_YEAR, 1)
+        s to c.timeInMillis
     }
 
-    val visibleEvents = remember(events, filter) {
-        when (filter) {
-            CalendarFilter.TODAY -> events
-            CalendarFilter.UPCOMING -> events
-            CalendarFilter.GOOGLE_SYNC -> events.filter { it.isGoogleCalendar }
-            CalendarFilter.WITH_ALARM -> events.filter { it.linkedAlarmId != null }
+    val weekStartEnd = remember(selectedDateMillis) {
+        val c = Calendar.getInstance(tz).apply {
+            timeInMillis = selectedDateMillis
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
         }
+        val s = c.timeInMillis
+        c.add(Calendar.DAY_OF_YEAR, 7)
+        s to c.timeInMillis
+    }
+
+    val filteredEvents = remember(events, viewMode, selectedDayStartEnd, weekStartEnd, searchQuery) {
+        val q = searchQuery.trim().lowercase(Locale.US)
+        val base = if (q.isNotBlank()) {
+            events.filter {
+                it.title.lowercase(Locale.US).contains(q) ||
+                    it.location.lowercase(Locale.US).contains(q) ||
+                    it.notes.lowercase(Locale.US).contains(q)
+            }
+        } else {
+            when (viewMode) {
+                CalendarViewMode.MONTH, CalendarViewMode.DAY ->
+                    events.filter { it.startMillis < selectedDayStartEnd.second && it.endMillis > selectedDayStartEnd.first }
+                CalendarViewMode.WEEK ->
+                    events.filter { it.startMillis < weekStartEnd.second && it.endMillis > weekStartEnd.first }
+                CalendarViewMode.AGENDA ->
+                    events.filter { it.endMillis >= System.currentTimeMillis() - 86_400_000L }
+            }
+        }
+        base.sortedBy { it.startMillis }
+    }
+
+    val monthHeader = remember(selectedDateMillis) {
+        SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).apply { timeZone = tz }.format(Date(selectedDateMillis))
+    }
+    val selectedDayLabel = remember(selectedDateMillis) {
+        SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH).apply { timeZone = tz }.format(Date(selectedDateMillis))
     }
 
     Box(
@@ -109,9 +196,9 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top Header (Liquid Glass pills for Back/Close)
+            // Top Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -122,102 +209,157 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                         .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 16.dp)
                         .clickable { onBack() }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Text("Back", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
-                Text(
-                    "NEXA Calendar",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                ) { Text("Back", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                Text("NEXA Calendar", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Box(
                     modifier = Modifier
                         .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 16.dp)
                         .clickable { onClose() }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Text("Done", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
+                ) { Text("Done", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
             }
 
-            // Permission Recovery Card (Glassmorphism large card)
+            // Permission Recovery Card (never hides local NEXA schedule)
             if (!hasReadPerm || !hasWritePerm) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .nexaGlassPanel(accent = accent, secondary = secondary)
-                        .padding(16.dp),
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Text("External Calendar Sync Unavailable", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Calendar Permission Required",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "Allow READ_CALENDAR and WRITE_CALENDAR so NEXA can read your synced Google Calendar events and link reminders/alarms.",
+                        "Local NEXA reminders are still shown below. Grant READ_CALENDAR & WRITE_CALENDAR to sync Google & device events.",
                         color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             modifier = Modifier
                                 .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp, selected = true)
                                 .clickable {
-                                    permLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.READ_CALENDAR,
-                                            Manifest.permission.WRITE_CALENDAR
-                                        )
-                                    )
+                                    permLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                                 }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text("Grant Permission", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) { Text("Grant Permission", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                         Box(
                             modifier = Modifier
                                 .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp)
-                                .clickable {
-                                    NexaCapabilityRegistry.launchSettingsIntent(context, NexaCapabilityId.CALENDAR_READ)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text("Open Settings", color = Color.White, fontSize = 13.sp)
-                        }
+                                .clickable { NexaCapabilityRegistry.launchSettingsIntent(context, NexaCapabilityId.CALENDAR_READ) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) { Text("Settings", color = Color.White, fontSize = 12.sp) }
                     }
                 }
             }
 
-            // Filter Pills (Liquid Glass)
+            // View Mode Tabs (Month / Week / Day / Agenda)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CalendarFilter.entries.forEach { f ->
-                    val selected = filter == f
+                CalendarViewMode.entries.forEach { mode ->
+                    val sel = viewMode == mode
                     Box(
                         modifier = Modifier
-                            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 18.dp, selected = selected)
-                            .clickable {
-                                filter = f
-                                reloadEvents()
-                            }
+                            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 18.dp, selected = sel)
+                            .clickable { viewMode = mode }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            f.label,
-                            color = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
+                            mode.label,
+                            color = if (sel) Color.White else Color.White.copy(alpha = 0.78f),
                             fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
             }
+
+            // Prev / Month-Date / Today / Next Navigation
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nexaGlassRow(accent = accent, selected = false)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp)
+                        .clickable {
+                            val c = Calendar.getInstance(tz).apply { timeInMillis = selectedDateMillis }
+                            when (viewMode) {
+                                CalendarViewMode.MONTH -> c.add(Calendar.MONTH, -1)
+                                CalendarViewMode.WEEK -> c.add(Calendar.DAY_OF_YEAR, -7)
+                                else -> c.add(Calendar.DAY_OF_YEAR, -1)
+                            }
+                            selectedDateMillis = c.timeInMillis
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) { Text("< Prev", color = Color.White, fontSize = 12.sp) }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(monthHeader, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(selectedDayLabel, color = accent, fontSize = 11.sp)
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp, selected = true)
+                            .clickable { selectedDateMillis = System.currentTimeMillis() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) { Text("Today", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                    Box(
+                        modifier = Modifier
+                            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp)
+                            .clickable {
+                                val c = Calendar.getInstance(tz).apply { timeInMillis = selectedDateMillis }
+                                when (viewMode) {
+                                    CalendarViewMode.MONTH -> c.add(Calendar.MONTH, 1)
+                                    CalendarViewMode.WEEK -> c.add(Calendar.DAY_OF_YEAR, 7)
+                                    else -> c.add(Calendar.DAY_OF_YEAR, 1)
+                                }
+                                selectedDateMillis = c.timeInMillis
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) { Text("Next >", color = Color.White, fontSize = 12.sp) }
+                }
+            }
+
+            // Month Grid or Week Strip
+            if (viewMode == CalendarViewMode.MONTH) {
+                MonthGridCard(
+                    selectedDateMillis = selectedDateMillis,
+                    events = events,
+                    accent = accent,
+                    secondary = secondary,
+                    tz = tz,
+                    onSelectDay = { selectedDateMillis = it }
+                )
+            } else if (viewMode == CalendarViewMode.WEEK) {
+                WeekStripCard(
+                    selectedDateMillis = selectedDateMillis,
+                    events = events,
+                    accent = accent,
+                    secondary = secondary,
+                    tz = tz,
+                    onSelectDay = { selectedDateMillis = it }
+                )
+            }
+
+            // Event Search Bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Search events, location, notes...", color = Color.White.copy(alpha = 0.7f)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             statusBanner?.let { msg ->
                 Box(
@@ -225,12 +367,10 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                         .fillMaxWidth()
                         .nexaGlassRow(accent = accent, selected = true)
                         .padding(12.dp)
-                ) {
-                    Text(msg, color = Color.White, fontSize = 13.sp)
-                }
+                ) { Text(msg, color = Color.White, fontSize = 13.sp) }
             }
 
-            // Event List (Glassmorphism large cards)
+            // Events List Card (Glassmorphism)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -244,41 +384,34 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${filter.label} Events (${visibleEvents.size})",
+                        if (searchQuery.isNotBlank()) "Search Results (${filteredEvents.size})"
+                        else "${viewMode.label} Schedule (${filteredEvents.size})",
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        "IST (Asia/Calcutta)",
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Text("IST (Asia/Calcutta)", color = accent, fontSize = 11.sp)
                 }
 
-                if (visibleEvents.isEmpty()) {
+                if (filteredEvents.isEmpty()) {
                     Text(
-                        "No calendar events found for this filter. Try voice: \"Kalile puwa 10 tat meeting calendar-t add kora\".",
+                        "No events in this view. Tap + Add Event or ask NEXA by voice.",
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 13.sp
                     )
                 } else {
-                    visibleEvents.forEach { ev ->
+                    filteredEvents.forEach { ev ->
                         CalendarEventRow(
                             event = ev,
                             accent = accent,
-                            onDelete = {
-                                val res = NexaCalendarEngine.deleteEvent(context, ev.eventId)
-                                statusBanner = res.message
-                                reloadEvents()
-                            }
+                            onClick = { detailEvent = ev },
+                            onDelete = { pendingDeleteEvent = ev }
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(76.dp))
+            Spacer(Modifier.height(78.dp))
         }
 
         // Floating Liquid Glass Add Event Button
@@ -287,27 +420,134 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 .align(Alignment.BottomEnd)
                 .padding(20.dp)
                 .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 24.dp, selected = true)
-                .clickable { showAddDialog = true }
+                .clickable {
+                    editingEvent = null
+                    showAddOrEditDialog = true
+                }
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             Text("+ Add Event", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
 
-        // Add Event Liquid Glass Modal
-        if (showAddDialog) {
-            AddCalendarEventModal(
+        // Event Details Modal
+        detailEvent?.let { ev ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable(enabled = false, onClick = {}),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 24.dp, selected = true)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(ev.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(NexaCalendarEngine.formatDateTime(ev.startMillis), color = accent, fontSize = 13.sp)
+                    if (ev.location.isNotBlank()) Text("Location: ${ev.location}", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    if (ev.notes.isNotBlank()) Text("Notes: ${ev.notes}", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Text(
+                        if (ev.isGoogleCalendar) "Source: Google Calendar (${ev.accountName})" else "Source: ${ev.calendarName}",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 12.sp
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Box(
+                            modifier = Modifier
+                                .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp)
+                                .clickable { detailEvent = null }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) { Text("Close", color = Color.White, fontSize = 13.sp) }
+                        if (ev.eventId > 0L) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp, selected = true)
+                                    .clickable {
+                                        editingEvent = ev
+                                        detailEvent = null
+                                        showAddOrEditDialog = true
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) { Text("Edit", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Delete Confirmation Modal
+        pendingDeleteEvent?.let { ev ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable(enabled = false, onClick = {}),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 24.dp, selected = true)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Cancel Event?", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Delete \"${ev.title}\" from Calendar and cancel any linked reminder/alarm?",
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontSize = 13.sp
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Box(
+                            modifier = Modifier
+                                .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp)
+                                .clickable { pendingDeleteEvent = null }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) { Text("Keep", color = Color.White, fontSize = 13.sp) }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0x55EF4444), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    val res = NexaCalendarEngine.deleteEvent(context, ev.eventId)
+                                    statusBanner = res.message
+                                    pendingDeleteEvent = null
+                                    reloadEvents()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) { Text("Delete", color = Color(0xFFFCA5A5), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+
+        // Add / Edit Event Liquid Glass Modal
+        if (showAddOrEditDialog) {
+            AddOrEditCalendarEventModal(
                 accent = accent,
                 secondary = secondary,
-                onDismiss = { showAddDialog = false },
-                onSave = { req ->
-                    val res: NexaCalendarActionResult = NexaCalendarEngine.createEvent(context, req)
+                initialDateMillis = selectedDateMillis,
+                editingEvent = editingEvent,
+                onDismiss = { showAddOrEditDialog = false; editingEvent = null },
+                onSave = { req, editId ->
+                    val res: NexaCalendarActionResult = if (editId != null && editId > 0L) {
+                        NexaCalendarEngine.updateEvent(context, editId, req)
+                    } else {
+                        NexaCalendarEngine.createEvent(context, req)
+                    }
                     if (res.requiresConflictConfirmation) {
                         pendingConflictRequest = req
+                        pendingConflictEventId = editId
                         conflictMessage = res.message
-                        showAddDialog = false
+                        showAddOrEditDialog = false
                     } else {
                         statusBanner = res.message
-                        showAddDialog = false
+                        showAddOrEditDialog = false
+                        editingEvent = null
                         reloadEvents()
                     }
                 }
@@ -332,36 +572,139 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 ) {
                     Text("Schedule Conflict", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(conflictMessage.orEmpty(), color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Box(
                             modifier = Modifier
                                 .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp)
                                 .clickable {
                                     pendingConflictRequest = null
+                                    pendingConflictEventId = null
                                     conflictMessage = null
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text("Cancel", color = Color.White, fontSize = 13.sp)
-                        }
+                        ) { Text("Cancel", color = Color.White, fontSize = 13.sp) }
                         Spacer(Modifier.width(10.dp))
                         Box(
                             modifier = Modifier
                                 .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp, selected = true)
                                 .clickable {
                                     val req = pendingConflictRequest!!
-                                    val res = NexaCalendarEngine.createEvent(context, req, conflictConfirmed = true)
+                                    val editId = pendingConflictEventId
+                                    val res = if (editId != null && editId > 0L) {
+                                        NexaCalendarEngine.updateEvent(context, editId, req, conflictConfirmed = true)
+                                    } else {
+                                        NexaCalendarEngine.createEvent(context, req, conflictConfirmed = true)
+                                    }
                                     statusBanner = res.message
                                     pendingConflictRequest = null
+                                    pendingConflictEventId = null
                                     conflictMessage = null
+                                    editingEvent = null
                                     reloadEvents()
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) { Text("Save Anyway", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthGridCard(
+    selectedDateMillis: Long,
+    events: List<NexaCalendarEvent>,
+    accent: Color,
+    secondary: Color,
+    tz: java.util.TimeZone,
+    onSelectDay: (Long) -> Unit
+) {
+    val selCal = Calendar.getInstance(tz).apply { timeInMillis = selectedDateMillis }
+    val todayCal = Calendar.getInstance(tz)
+    val firstOfMonth = Calendar.getInstance(tz).apply {
+        timeInMillis = selectedDateMillis
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    val daysInMonth = firstOfMonth.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val startOffset = (firstOfMonth.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceAtLeast(0)
+    val dayHeaders = listOf("S", "M", "T", "W", "T", "F", "S")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nexaGlassPanel(accent = accent, secondary = secondary)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            dayHeaders.forEach { d ->
+                Text(
+                    d,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        val totalCells = ((startOffset + daysInMonth + 6) / 7) * 7
+        for (rowStart in 0 until totalCells step 7) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                for (col in 0 until 7) {
+                    val dayNum = rowStart + col - startOffset + 1
+                    if (dayNum < 1 || dayNum > daysInMonth) {
+                        Spacer(Modifier.weight(1f).height(34.dp))
+                    } else {
+                        val cellCal = Calendar.getInstance(tz).apply {
+                            timeInMillis = firstOfMonth.timeInMillis
+                            set(Calendar.DAY_OF_MONTH, dayNum)
+                        }
+                        val cellStart = cellCal.timeInMillis
+                        val cellEnd = cellStart + 86_400_000L
+                        val hasEvent = events.any { it.startMillis < cellEnd && it.endMillis > cellStart }
+                        val isSelected = selCal.get(Calendar.YEAR) == cellCal.get(Calendar.YEAR) &&
+                            selCal.get(Calendar.DAY_OF_YEAR) == cellCal.get(Calendar.DAY_OF_YEAR)
+                        val isToday = todayCal.get(Calendar.YEAR) == cellCal.get(Calendar.YEAR) &&
+                            todayCal.get(Calendar.DAY_OF_YEAR) == cellCal.get(Calendar.DAY_OF_YEAR)
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    when {
+                                        isSelected -> accent.copy(alpha = 0.34f)
+                                        isToday -> Color.White.copy(alpha = 0.10f)
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .then(
+                                    if (isToday && !isSelected) Modifier.border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                    else Modifier
+                                )
+                                .clickable { onSelectDay(cellStart) },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text("Add Anyway", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    "$dayNum",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal
+                                )
+                                if (hasEvent) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -371,15 +714,68 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
+private fun WeekStripCard(
+    selectedDateMillis: Long,
+    events: List<NexaCalendarEvent>,
+    accent: Color,
+    secondary: Color,
+    tz: java.util.TimeZone,
+    onSelectDay: (Long) -> Unit
+) {
+    val selCal = Calendar.getInstance(tz).apply { timeInMillis = selectedDateMillis }
+    val weekStart = Calendar.getInstance(tz).apply {
+        timeInMillis = selectedDateMillis
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+    }
+    val fmtDay = remember { SimpleDateFormat("EEE", Locale.ENGLISH).apply { timeZone = tz } }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nexaGlassPanel(accent = accent, secondary = secondary)
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        for (i in 0 until 7) {
+            val c = Calendar.getInstance(tz).apply {
+                timeInMillis = weekStart.timeInMillis
+                add(Calendar.DAY_OF_YEAR, i)
+            }
+            val start = c.timeInMillis
+            val end = start + 86_400_000L
+            val count = events.count { it.startMillis < end && it.endMillis > start }
+            val isSel = selCal.get(Calendar.YEAR) == c.get(Calendar.YEAR) &&
+                selCal.get(Calendar.DAY_OF_YEAR) == c.get(Calendar.DAY_OF_YEAR)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSel) accent.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.05f))
+                    .clickable { onSelectDay(start) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(fmtDay.format(Date(start)), color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
+                Text("${c.get(Calendar.DAY_OF_MONTH)}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (count > 0) Text("$count", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun CalendarEventRow(
     event: NexaCalendarEvent,
     accent: Color,
+    onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .nexaGlassRow(accent = accent, selected = event.linkedAlarmId != null)
+            .clickable { onClick() }
             .padding(12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -387,47 +783,58 @@ private fun CalendarEventRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(event.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                NexaCalendarEngine.formatDateTime(event.startMillis),
+                if (event.allDay) "All Day" else NexaCalendarEngine.formatDateTime(event.startMillis),
                 color = Color.White.copy(alpha = 0.82f),
                 fontSize = 12.sp
             )
             val tags = buildList {
                 if (event.isGoogleCalendar) add("Google Sync")
                 if (event.location.isNotBlank()) add(event.location)
-                if (event.linkedAlarmId != null) {
-                    add(if (event.asAlarm) "Alarm Linked" else "Reminder Linked")
-                }
+                if (event.linkedAlarmId != null) add(if (event.asAlarm) "Alarm Linked" else "Reminder Linked")
                 if (event.rrule != null) add("Repeating")
             }.joinToString(" • ")
             if (tags.isNotBlank()) {
                 Text(tags, color = accent, fontSize = 11.sp)
             }
         }
-        Box(
-            modifier = Modifier
-                .background(Color(0x33EF4444), RoundedCornerShape(10.dp))
-                .clickable { onDelete() }
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Text("Cancel", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        if (event.eventId > 0L) {
+            Box(
+                modifier = Modifier
+                    .background(Color(0x33EF4444), RoundedCornerShape(10.dp))
+                    .clickable { onDelete() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) { Text("Cancel", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Medium) }
         }
     }
 }
 
 @Composable
-private fun AddCalendarEventModal(
+private fun AddOrEditCalendarEventModal(
     accent: Color,
     secondary: Color,
+    initialDateMillis: Long,
+    editingEvent: NexaCalendarEvent?,
     onDismiss: () -> Unit,
-    onSave: (NexaCalendarEventRequest) -> Unit
+    onSave: (NexaCalendarEventRequest, Long?) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var hour12 by remember { mutableIntStateOf(10) }
-    var isPm by remember { mutableStateOf(false) }
-    var isTomorrow by remember { mutableStateOf(true) }
-    var asAlarm by remember { mutableStateOf(true) }
-    var repeatDaily by remember { mutableStateOf(false) }
+    val tz = remember { NexaCalendarEngine.safeTimeZone() }
+    val initCal = remember(editingEvent, initialDateMillis) {
+        Calendar.getInstance(tz).apply {
+            timeInMillis = editingEvent?.startMillis ?: initialDateMillis
+        }
+    }
+    var title by remember { mutableStateOf(editingEvent?.title ?: "") }
+    var notes by remember { mutableStateOf(editingEvent?.notes ?: "") }
+    var location by remember { mutableStateOf(editingEvent?.location ?: "") }
+    var hour12 by remember {
+        val h24 = initCal.get(Calendar.HOUR_OF_DAY)
+        mutableIntStateOf(if (h24 % 12 == 0) 12 else h24 % 12)
+    }
+    var isPm by remember { mutableStateOf(initCal.get(Calendar.HOUR_OF_DAY) >= 12) }
+    var durationHours by remember { mutableIntStateOf(1) }
+    var allDay by remember { mutableStateOf(editingEvent?.allDay ?: false) }
+    var asAlarm by remember { mutableStateOf(editingEvent?.asAlarm ?: true) }
+    var repeatDaily by remember { mutableStateOf(editingEvent?.rrule?.contains("DAILY") == true) }
 
     Box(
         modifier = Modifier
@@ -441,13 +848,25 @@ private fun AddCalendarEventModal(
                 .fillMaxWidth(0.92f)
                 .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 24.dp, selected = true)
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("New Calendar Event", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (editingEvent != null) "Edit Calendar Event" else "New Calendar Event",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text("Title", color = Color.White.copy(alpha = 0.75f)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Description / Purpose", color = Color.White.copy(alpha = 0.75f)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -465,18 +884,6 @@ private fun AddCalendarEventModal(
             ) {
                 Box(
                     modifier = Modifier
-                        .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp, selected = !isTomorrow)
-                        .clickable { isTomorrow = false }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) { Text("Today", color = Color.White, fontSize = 12.sp) }
-                Box(
-                    modifier = Modifier
-                        .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp, selected = isTomorrow)
-                        .clickable { isTomorrow = true }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) { Text("Tomorrow", color = Color.White, fontSize = 12.sp) }
-                Box(
-                    modifier = Modifier
                         .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp)
                         .clickable { hour12 = if (hour12 >= 12) 1 else hour12 + 1 }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -487,6 +894,18 @@ private fun AddCalendarEventModal(
                         .clickable { isPm = !isPm }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) { Text(if (isPm) "PM" else "AM", color = Color.White, fontSize = 12.sp) }
+                Box(
+                    modifier = Modifier
+                        .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp)
+                        .clickable { durationHours = if (durationHours >= 4) 1 else durationHours + 1 }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) { Text("${durationHours}h", color = Color.White, fontSize = 12.sp) }
+                Box(
+                    modifier = Modifier
+                        .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 12.dp, selected = allDay)
+                        .clickable { allDay = !allDay }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) { Text("All Day", color = Color.White, fontSize = 12.sp) }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -504,10 +923,7 @@ private fun AddCalendarEventModal(
                 Text("Repeat Daily", color = Color.White, fontSize = 13.sp)
                 Switch(checked = repeatDaily, onCheckedChange = { repeatDaily = it })
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     modifier = Modifier
                         .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp)
@@ -519,9 +935,10 @@ private fun AddCalendarEventModal(
                     modifier = Modifier
                         .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 14.dp, selected = true)
                         .clickable {
-                            val cal = Calendar.getInstance(NexaCalendarEngine.safeTimeZone()).apply {
-                                if (isTomorrow) add(Calendar.DAY_OF_YEAR, 1)
+                            val cal = Calendar.getInstance(tz).apply {
+                                timeInMillis = initialDateMillis
                                 val h24 = when {
+                                    allDay -> 0
                                     isPm && hour12 < 12 -> hour12 + 12
                                     !isPm && hour12 == 12 -> 0
                                     else -> hour12
@@ -531,16 +948,19 @@ private fun AddCalendarEventModal(
                                 set(Calendar.SECOND, 0)
                                 set(Calendar.MILLISECOND, 0)
                             }
+                            val durMs = if (allDay) 86_400_000L else durationHours * 3_600_000L
                             onSave(
                                 NexaCalendarEventRequest(
                                     title = title.ifBlank { "Meeting" },
                                     startMillis = cal.timeInMillis,
-                                    endMillis = cal.timeInMillis + 3_600_000L,
+                                    endMillis = cal.timeInMillis + durMs,
                                     location = location,
+                                    notes = notes,
                                     rrule = if (repeatDaily) "FREQ=DAILY" else null,
                                     reminderMinutesBefore = 10,
                                     asAlarm = asAlarm
-                                )
+                                ),
+                                editingEvent?.eventId
                             )
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp)

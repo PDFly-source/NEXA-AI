@@ -19,18 +19,24 @@ object NexaReminderAnnouncementCoordinator {
     private const val ANNOUNCE_DEDUP_MS = 15_000L
 
     fun formatAnnouncement(item: NexaScheduledItem, language: String = NexaPrefs.language): String {
-        val timeStr = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.triggerAtMillis))
+        val tz = NexaReminderTimeCalculator.safeTimeZone(item.timezoneId)
+        val fmt = java.text.SimpleDateFormat("h:mm a", Locale.ENGLISH).apply { timeZone = tz }
+        val timeStr = fmt.format(Date(item.triggerAtMillis))
         val cleanTitle = item.title.trim().ifBlank { "your scheduled reminder" }
+        val purpose = item.remarks.trim()
         val lang = language.lowercase(Locale.US)
         return when {
             lang.startsWith("as") -> {
-                "তোমাৰ ৰিমাইণ্ডাৰটোৰ সময় হৈছে। এতিয়া $timeStr বাজিছে। $cleanTitle কৰাৰ সময় হৈছে।"
+                val base = "তোমাৰ ৰিমাইণ্ডাৰ। $cleanTitle-ৰ সময় $timeStr।"
+                if (purpose.isNotBlank()) "$base উদ্দেশ্য: $purpose।" else base
             }
             lang.startsWith("hi") -> {
-                "आपका रिमाइंडर पूरा करने का समय हो गया है। अभी $timeStr बजे हैं। $cleanTitle का समय है।"
+                val base = "आपका रिमाइंडर। $cleanTitle का समय $timeStr है।"
+                if (purpose.isNotBlank()) "$base उद्देश्य: $purpose।" else base
             }
             else -> {
-                "Your reminder is due. It is $timeStr. Time for $cleanTitle."
+                val base = "Your reminder. $cleanTitle is scheduled for $timeStr."
+                if (purpose.isNotBlank()) "$base Purpose: $purpose." else base
             }
         }
     }

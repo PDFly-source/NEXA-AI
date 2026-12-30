@@ -79,8 +79,14 @@ data class NexaCalendarActionResult(
 enum class CalendarVoiceAction {
     CREATE,
     LIST_TODAY,
+    LIST_TOMORROW,
+    LIST_WEEK,
     LIST_UPCOMING,
     NEXT_EVENT,
+    NEXT_REMINDER,
+    CHECK_FREE_BUSY,
+    CHECK_OVERLAPS,
+    SEARCH_EVENTS,
     UPDATE,
     DELETE,
     OPEN_CALENDAR
@@ -250,6 +256,31 @@ object NexaCalendarEngine {
             if (ev.allDay) return@filter false
             ev.startMillis < safeEnd && ev.endMillis > candidateStart
         }
+    }
+
+    /** Pure-JVM free/busy check for Calendar Intelligence ("Am I free at 3 PM?"). */
+    fun isSlotFree(
+        slotStart: Long,
+        slotEnd: Long,
+        existingEvents: List<NexaCalendarEvent>
+    ): Boolean = detectOverlaps(slotStart, slotEnd, existingEvents).isEmpty()
+
+    /** Pure-JVM overlap scanner ("Do I have any events that overlap?"). */
+    fun findOverlappingPairs(events: List<NexaCalendarEvent>): List<Pair<NexaCalendarEvent, NexaCalendarEvent>> {
+        val sorted = events.filter { !it.allDay }.sortedBy { it.startMillis }
+        val pairs = mutableListOf<Pair<NexaCalendarEvent, NexaCalendarEvent>>()
+        for (i in 0 until sorted.size) {
+            for (j in i + 1 until sorted.size) {
+                val a = sorted[i]
+                val b = sorted[j]
+                if (b.startMillis < a.endMillis) {
+                    pairs.add(a to b)
+                } else {
+                    break
+                }
+            }
+        }
+        return pairs
     }
 
     /** Privacy guard: never leak private event details externally. */
@@ -439,6 +470,130 @@ object NexaCalendarEngine {
             message = "Next event: ${next.title} — ${formatDateTime(next.startMillis)}$syncTag.",
             events = listOf(next),
             event = next
+        )
+    }
+
+    fun listTomorrowEvents(context: Context, timezoneId: String = DEFAULT_TIMEZONE_ID): NexaCalendarActionResult {
+        if (!hasReadPermission(context)) {
+            return NexaCalendarActionResult(
+                ok = false,
+                message = "Calendar permission (READ_CALENDAR) lage.",
+                missingPermission = Manifest.permission.READ_CALENDAR
+            )
+        }
+        val tz = safeTimeZone(timezoneId)
+        val startCal = Calendar.getInstance(tz).apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val endCal = Calendar.getInstance(tz).apply {
+            timeInMillis = startCal.timeInMillis
+            add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val events = listEvents(context, startCal.timeInMillis, endCal.timeInMillis)
+        val msg = if (events.isEmpty()) {
+            "Kalile calendar-t kunu event nai."
+        } else {
+            val summary = events.take(5).joinToString("; ") { "${it.title} (${formatTimeOnly(it.startMillis, timezoneId)})" }
+            "Kalile ${events.size} ta event ase: $summary."
+        }
+        return NexaCalendarActionResult(ok = true, verified = true, message = msg, events = events)
+    }
+
+    fun listWeekEvents(context: Context, timezoneId: String = DEFAULT_TIMEZONE_ID): NexaCalendarActionResult {
+        if (!hasReadPermission(context)) {
+            return NexaCalendarActionResult(
+                ok = false,
+                message = "Calendar permission (READ_CALENDAR) lage.",
+                missingPermission = Manifest.permission.READ_CALENDAR
+            )
+        }
+        val now = System.currentTimeMillis()
+        val end = now + 7L * 86_400_000L
+        val events = listEvents(context, now, end)
+        val msg = if (events.isEmpty()) {
+            "Ei soptahot calendar-t kunu event nai."
+        } else {
+            val summary = events.take(6).joinToString("; ") { "${it.title} (${formatDateTime(it.startMillis, timezoneId)})" }
+            "This week (${events.size} events): $summary."
+        }
+        return NexaCalendarActionResult(ok = true, verified = true, message = msg, events = events)
+    }
+
+    fun checkFreeAt(context: Context, slotStart: Long, slotEnd: Long, timezoneId: String = DEFAULT_TIMEZONE_ID): NexaCalendarActionResult {
+        if (!hasReadPermission(context)) {
+            return NexaCalendarActionResult(
+                ok = false,
+                message = "Calendar permission (READ_CALENDAR) lage. Free/busy check koribo nuwaru.",
+                missingPermission = Manifest.permission.READ_CALENDAR
+            )
+        }
+        val nearby = listEvents(context, slotStart - 12 * 3_600_000L, slotEnd + 12 * 3_600_000L)
+        val busy = detectOverlaps(slotStart, slotEnd, nearby)
+        val timeLabel = formatDateTime(slotStart, timezoneId)
+        val msg = if (busy.isEmpty()) {
+            "Hoi, $timeLabel-t tumi free asa (no conflicting events)."
+        } else {
+            val conflictStr = busy.joinToString(", ") { "${it.title} (${formatTimeOnly(it.startMillis, timezoneId)})" }
+            "Nohoi, $timeLabel-t $conflictStr scheduled ase."
+        }
+        return NexaCalendarActionResult(ok = true, verified = true, message = msg, events = busy)
+    }
+
+    fun checkOverlaps(context: Context): NexaCalendarActionResult {
+        if (!hasReadPermission(context)) {
+            return NexaCalendarActionResult(
+                ok = false,
+                message = "Calendar permission (READ_CALENDAR) lage.",
+                missingPermission = Manifest.permission.READ_CALENDAR
+            )
+        }
+        val now = System.currentTimeMillis()
+        val upcoming = listEvents(context, now, now + 14L * 86_400_000L)
+        val pairs = findOverlappingPairs(upcoming)
+        val msg = if (pairs.isEmpty()) {
+            "Ahonte 14 din-t kunu overlapping event nai."
+        } else {
+            val desc = pairs.take(3).joinToString("; ") { (a, b) ->
+                "${a.title} & ${b.title} (${formatDateTime(b.startMillis)})"
+            }
+            "${pairs.size} overlapping event(s) found: $desc."
+        }
+        return NexaCalendarActionResult(ok = true, verified = true, message = msg, events = pairs.flatMap { listOf(it.first, it.second) }.distinctBy { it.eventId })
+    }
+
+    fun searchEvents(context: Context, query: String): NexaCalendarActionResult {
+        if (!hasReadPermission(context)) {
+            return NexaCalendarActionResult(
+                ok = false,
+                message = "Calendar permission (READ_CALENDAR) lage.",
+                missingPermission = Manifest.permission.READ_CALENDAR
+            )
+        }
+        val now = System.currentTimeMillis()
+        val all = listEvents(context, now - 30L * 86_400_000L, now + 90L * 86_400_000L)
+        val q = query.trim().lowercase(Locale.US)
+        val hits = all.filter {
+            it.title.lowercase(Locale.US).contains(q) ||
+                it.location.lowercase(Locale.US).contains(q) ||
+                it.notes.lowercase(Locale.US).contains(q)
+        }
+        val msg = if (hits.isEmpty()) {
+            "\"$query\"-r kunu calendar event pua najai."
+        } else {
+            val summary = hits.take(5).joinToString("; ") { "${it.title} (${formatDateTime(it.startMillis)})" }
+            "Found ${hits.size} event(s): $summary."
+        }
+        return NexaCalendarActionResult(ok = true, verified = true, message = msg, events = hits)
+    }
+
+    fun getNextReminderSummary(): NexaCalendarActionResult {
+        val next = NexaAlarmStore.nextUpcoming()
+            ?: return NexaCalendarActionResult(ok = true, verified = true, message = "No upcoming reminder or alarm scheduled.")
+        return NexaCalendarActionResult(
+            ok = true,
+            verified = true,
+            message = "Next reminder: ${next.title} — ${formatDateTime(next.triggerAtMillis, next.timezoneId)}."
         )
     }
 
@@ -782,6 +937,50 @@ object NexaCalendarEngine {
         val lower = rawText.trim().lowercase(Locale.US)
         val tz = safeTimeZone(timezoneId)
 
+        if (lower.contains("next reminder") || lower.contains("agla reminder") || lower.contains("poroborti reminder")) {
+            return ParsedCalendarVoiceCommand(action = CalendarVoiceAction.NEXT_REMINDER, timezoneId = timezoneId)
+        }
+
+        if (lower.contains("overlap")) {
+            return ParsedCalendarVoiceCommand(action = CalendarVoiceAction.CHECK_OVERLAPS, timezoneId = timezoneId)
+        }
+
+        if (lower.contains("this week") || lower.contains("soptahot") || lower.contains("hafte") || lower.contains("week schedule")) {
+            return ParsedCalendarVoiceCommand(action = CalendarVoiceAction.LIST_WEEK, timezoneId = timezoneId)
+        }
+
+        if (lower.contains("tomorrow") && (lower.contains("event") || lower.contains("schedule") || lower.contains("what do i have")) ||
+            lower.contains("kalile ki ki event") || lower.contains("kal kya") && lower.contains("event")
+        ) {
+            return ParsedCalendarVoiceCommand(action = CalendarVoiceAction.LIST_TOMORROW, timezoneId = timezoneId)
+        }
+
+        if (lower.contains("free") && (lower.contains("am i") || lower.contains("asu") || lower.contains("hoon") || lower.contains("at "))) {
+            val tm = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""").find(lower)
+            val h = tm?.groupValues?.get(1)?.toIntOrNull() ?: 15
+            val min = tm?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            val ap = tm?.groupValues?.get(3)?.lowercase(Locale.US)
+            val h24 = when {
+                ap == "pm" && h < 12 -> h + 12
+                ap == "am" && h == 12 -> 0
+                else -> h
+            }
+            val cal = Calendar.getInstance(tz).apply {
+                timeInMillis = nowMillis
+                if (lower.contains("tomorrow") || lower.contains("kalile")) add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, h24.coerceIn(0, 23))
+                set(Calendar.MINUTE, min.coerceIn(0, 59))
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            return ParsedCalendarVoiceCommand(
+                action = CalendarVoiceAction.CHECK_FREE_BUSY,
+                startMillis = cal.timeInMillis,
+                endMillis = cal.timeInMillis + 3_600_000L,
+                timezoneId = timezoneId
+            )
+        }
+
         if (lower.contains("next event") || lower.contains("agla event") || lower.contains("poroborti event") ||
             (lower.contains("next") && (lower.contains("meeting") || lower.contains("schedule")))
         ) {
@@ -790,7 +989,7 @@ object NexaCalendarEngine {
 
         if (lower.contains("aaji ki ki event") || lower.contains("aaj kya") || lower.contains("today's event") ||
             lower.contains("today event") || lower.contains("events today") || lower.contains("aaji ki ase") ||
-            (lower.contains("aaji") && lower.contains("event"))
+            lower.contains("what do i have today") || (lower.contains("aaji") && lower.contains("event"))
         ) {
             return ParsedCalendarVoiceCommand(action = CalendarVoiceAction.LIST_TODAY, timezoneId = timezoneId)
         }
@@ -947,8 +1146,14 @@ object NexaCalendarEngine {
     ): NexaCalendarActionResult {
         return when (parsed.action) {
             CalendarVoiceAction.LIST_TODAY -> listTodayEvents(context)
+            CalendarVoiceAction.LIST_TOMORROW -> listTomorrowEvents(context, parsed.timezoneId)
+            CalendarVoiceAction.LIST_WEEK -> listWeekEvents(context, parsed.timezoneId)
             CalendarVoiceAction.LIST_UPCOMING -> listUpcomingEvents(context)
             CalendarVoiceAction.NEXT_EVENT -> getNextEvent(context)
+            CalendarVoiceAction.NEXT_REMINDER -> getNextReminderSummary()
+            CalendarVoiceAction.CHECK_FREE_BUSY -> checkFreeAt(context, parsed.startMillis, parsed.endMillis, parsed.timezoneId)
+            CalendarVoiceAction.CHECK_OVERLAPS -> checkOverlaps(context)
+            CalendarVoiceAction.SEARCH_EVENTS -> searchEvents(context, parsed.title)
             CalendarVoiceAction.DELETE -> cancelEventByQuery(context, parsed.title)
             CalendarVoiceAction.OPEN_CALENDAR -> listTodayEvents(context)
             CalendarVoiceAction.UPDATE -> {

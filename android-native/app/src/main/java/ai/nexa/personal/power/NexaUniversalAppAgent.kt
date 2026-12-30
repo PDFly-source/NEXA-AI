@@ -126,7 +126,8 @@ object NexaUniversalAppAgent {
 
     fun isNewsSearchIntent(rawText: String): Boolean {
         val lower = rawText.lowercase(Locale.US)
-        return Regex("""\b(news|khabar|khobor|samachar|headlines)\b""").containsMatchIn(lower)
+        return Regex("""\b(news|khabar|khobor|samachar|headlines)\b""").containsMatchIn(lower) ||
+            listOf("खबर", "खबरें", "समाचार", "খবৰ", "বাতৰি").any { lower.contains(it) }
     }
 
     fun buildGoogleSearchUrl(query: String, isNews: Boolean): String {
@@ -141,19 +142,28 @@ object NexaUniversalAppAgent {
     fun extractGoogleSearchQuery(rawText: String): GoogleSearchQuery {
         val isNews = isNewsSearchIntent(rawText)
         var cleaned = rawText.trim().lowercase(Locale.US)
-            // Strip Assamese/Hindi/English Google suffixes & prepositions first
+            // Normalize Hindi/Assamese/Devanagari/Assamese-script news & temporal tokens
             .replace(Regex("""\bgoogle[-']?(?:t|or|s|me|mein|par|pe)?\b"""), " ")
-            .replace(Regex("""\b(aji|aaj|today's|today)\b"""), "today")
+            .replace(Regex("""\b(aj|aji|aaj|today's|today)\b"""), "today")
+            .replace("आज", "today")
+            .replace("आजि", "today")
+            .replace("আজিৰ", "today")
+            .replace("আজি", "today")
+            .replace("खबरें", "news")
+            .replace("खबर", "news")
+            .replace("খবৰ", "news")
+            .replace("বাতৰি", "news")
             .replace(
                 Regex(
-                    """\b(search|bisara|bisari|find|open|khul|khuli|kholo|dekhao|dekhuwa|kori|kora|karo|koro|diba|de|koribo|lagibo|koriya|ki|kya|aisi|ahe|ase|ho|hai|me|mein|par|pe|on|in|to|for|about|please|pls|nexa)\b"""
+                    """\b(search|bisara|bisari|find|open|khul|khuli|kholo|dekhao|dekhuwa|kori|kora|karo|koro|kardo|kar|do|diba|de|koribo|lagibo|koriya|ki|ka|ke|kya|aisi|ahe|ase|ho|hai|me|mein|par|pe|t|on|in|to|for|about|the|latest|please|pls|nexa)\b"""
                 ),
                 " "
             )
+            .replace(Regex("""(खोजो|की|पर|में|কৰা|বিচাৰি|দিয়া|ত)"""), " ")
             .replace(Regex("""[^\p{L}\p{N}\s'-]"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
-        if (cleaned.isBlank()) {
+        if (cleaned.isBlank() || (isNews && cleaned == "today")) {
             cleaned = if (isNews) "today news" else rawText.trim()
         }
         return GoogleSearchQuery(
@@ -420,6 +430,7 @@ object NexaUniversalAppAgent {
             val intentDesc = "${intent.action ?: "VIEW"}:${resolved.packageName}"
             try {
                 context.startActivity(intent)
+                NexaBus.clearPendingGoogleSearch()
                 recordRouteTrace(
                     capability = if (parsed.isNews) "google_news_search" else "google_search",
                     rawInput = rawInput,
@@ -440,6 +451,13 @@ object NexaUniversalAppAgent {
             isNews = parsed.isNews,
             targetUrl = parsed.searchUrl,
             launchedIntent = "FAILED:$lastError"
+        )
+        NexaBus.setPendingGoogleSearch(
+            NexaBus.PendingGoogleSearchCard(
+                query = parsed.query,
+                searchUrl = parsed.searchUrl,
+                reason = lastError
+            )
         )
         postGoogleSearchRetryNotification(context, parsed.query, parsed.searchUrl)
         return false to lastError

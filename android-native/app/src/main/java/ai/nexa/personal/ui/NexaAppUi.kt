@@ -764,6 +764,64 @@ fun NexaApp() {
                 }
             }
         }
+        val pendingGoogleCard by NexaBus.pendingGoogleSearch.collectAsState()
+        if (pendingGoogleCard != null && !showOnboarding) {
+            val card = pendingGoogleCard!!
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .systemBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                    .fillMaxWidth()
+                    .nexaGlassPanel(accent = accent, secondary = accent.copy(alpha = 0.78f), radius = 22.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Google Search Ready",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Query: \"${card.query}\" (${card.reason})",
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 12.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .nexaLiquidGlass(accent = accent, secondary = accent.copy(alpha = 0.78f), radius = 16.dp, selected = true)
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(card.searchUrl))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                                NexaBus.clearPendingGoogleSearch()
+                            }
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Google pe kholo", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .nexaLiquidGlass(accent = accent, secondary = accent.copy(alpha = 0.78f), radius = 16.dp)
+                            .clickable { NexaBus.clearPendingGoogleSearch() }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Dismiss", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    }
+                }
+            }
+        }
         val syncUi by ai.nexa.personal.auth.NexaCloudAccountSync.uiState.collectAsState()
         LaunchedEffect(syncUi.restoreRevision) {
             if (syncUi.restoreRevision > 0) activeThemeId = NexaPrefs.themeId

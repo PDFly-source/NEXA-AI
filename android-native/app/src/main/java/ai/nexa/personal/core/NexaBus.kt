@@ -195,4 +195,21 @@ object NexaBus {
     fun clear() {
         _messages.value = emptyList()
     }
+
+    data class PendingGoogleSearchCard(
+        val query: String,
+        val searchUrl: String,
+        val reason: String
+    )
+
+    private val _pendingGoogleSearch = MutableStateFlow<PendingGoogleSearchCard?>(null)
+    val pendingGoogleSearch: StateFlow<PendingGoogleSearchCard?> = _pendingGoogleSearch.asStateFlow()
+
+    fun setPendingGoogleSearch(card: PendingGoogleSearchCard) {
+        _pendingGoogleSearch.value = card
+    }
+
+    fun clearPendingGoogleSearch() {
+        _pendingGoogleSearch.value = null
+    }
 }

@@ -175,7 +175,8 @@ object NexaRouter {
         return listOf(
             "search", "news", "bisara", "bisari", "find", "khabar", "khobor",
             "samachar", "khul", "khuli", "kholo", "dekhao", "dekhuwa",
-            "batao", "kuwa", "bolo", "karo", "kora", "diba"
+            "batao", "kuwa", "bolo", "karo", "kora", "diba", "kardo", "kar do",
+            "खोजो", "खबर", "खबरें", "খবৰ", "বিচাৰি", "সন্ধান"
         ).any { lower.contains(it) }
     }
 
@@ -190,7 +191,14 @@ object NexaRouter {
         if (ai.nexa.personal.power.NexaCalendarEngine.isPendingFollowUpReply(text)) return true
         val lower = text.lowercase(Locale.US)
         if (lower.contains("calendar")) return true
-        if (listOf("aaji ki ki event", "aaj kya", "today's event", "today event", "events today", "aaji ki ase", "next event", "agla event", "poroborti event").any { lower.contains(it) }) {
+        if (listOf(
+                "aaji ki ki event", "aaj kya", "today's event", "today event", "events today",
+                "aaji ki ase", "next event", "agla event", "poroborti event",
+                "what do i have today", "events tomorrow", "kalile ki ki event", "what is my next meeting",
+                "scheduled this week", "this week", "am i free at", "free asu", "free hoon",
+                "overlap", "when is my next reminder"
+            ).any { lower.contains(it) }
+        ) {
             return true
         }
         val hasEventWord = listOf("meeting", "appointment", "event").any { lower.contains(it) }
