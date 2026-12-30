@@ -13,6 +13,7 @@ import ai.nexa.personal.service.NexaRecurrence
 import ai.nexa.personal.service.NexaReminderStyle
 import ai.nexa.personal.service.NexaScheduleKind
 import ai.nexa.personal.service.NexaScheduledItem
+import ai.nexa.personal.service.ScheduleResult
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -741,7 +742,7 @@ object NexaCalendarEngine {
             remarks = event.notes
         )
         val res = NexaAlarmEngine.schedule(context, item)
-        if (res.ok) {
+        if (res is ScheduleResult.Scheduled) {
             saveLinkedAlarmId(context, event.eventId, alarmId)
             return alarmId
         }
