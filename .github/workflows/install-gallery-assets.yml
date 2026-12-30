@@ -57,3 +57,5 @@ jobs:
           fi
           git commit -m "Add six NEXA ONE website gallery screenshots"
           git push origin HEAD:main
+
+# Trigger extraction after the uploaded archive is present on main.
