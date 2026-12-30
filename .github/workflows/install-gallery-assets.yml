@@ -1,0 +1,59 @@
+name: Install NEXA website gallery assets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "NEXA-ONE-gallery-assets.zip"
+      - ".github/workflows/install-gallery-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  install-gallery:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract and validate gallery assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f NEXA-ONE-gallery-assets.zip
+          mkdir -p /tmp/nexa-gallery
+          unzip -o NEXA-ONE-gallery-assets.zip -d /tmp/nexa-gallery
+          expected=(
+            nexa-home-orb.webp
+            nexa-meet-nexa.webp
+            nexa-privacy-safety.webp
+            nexa-sign-in.webp
+            nexa-avatar-studio.webp
+            nexa-smart-features.webp
+          )
+          for name in "${expected[@]}"; do
+            file="/tmp/nexa-gallery/website-site/images/$name"
+            test -s "$file"
+            install -D "$file" "website-site/images/$name"
+          done
+          echo "Validated all six gallery screenshots."
+          find website-site/images -maxdepth 1 -name 'nexa-*.webp' -printf '%f %s bytes\\n'
+
+      - name: Commit extracted website images
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add website-site/images/nexa-home-orb.webp website-site/images/nexa-meet-nexa.webp website-site/images/nexa-privacy-safety.webp website-site/images/nexa-sign-in.webp website-site/images/nexa-avatar-studio.webp website-site/images/nexa-smart-features.webp
+          if git diff --cached --quiet; then
+            echo "Gallery assets already installed; no commit needed."
+            exit 0
+          fi
+          git commit -m "Add six NEXA ONE website gallery screenshots"
+          git push origin HEAD:main
