@@ -2700,9 +2700,9 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                                             is ai.nexa.personal.service.ScheduleResult.Scheduled ->
                                                 "Scheduled ${er.name} for ${String.format("%02d:%02d", er.triggerHour, er.triggerMinute)}."
                                             is ai.nexa.personal.service.ScheduleResult.PermissionRequired ->
-                                                "Permission required to schedule ${er.name}: ${res.missingPermission}"
+                                                "Permission required to schedule ${er.name}: ${res.message}"
                                             is ai.nexa.personal.service.ScheduleResult.Failed ->
-                                                "Schedule failed for ${er.name}: ${res.reason}"
+                                                "Schedule failed for ${er.name}: ${res.message}"
                                         }
                                         presetRefresh++
                                     }

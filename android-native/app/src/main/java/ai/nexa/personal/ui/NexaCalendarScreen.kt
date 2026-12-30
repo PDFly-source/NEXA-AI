@@ -586,9 +586,9 @@ internal fun NexaCalendarScreen(onBack: () -> Unit, onClose: () -> Unit) {
                             is ScheduleResult.Scheduled ->
                                 "Saved locally in NEXA (${NexaCalendarEngine.formatDateTime(req.startMillis)}) — grant Calendar permission for system sync."
                             is ScheduleResult.PermissionRequired ->
-                                "Calendar permission denied & exact alarm permission required: ${localRes.missingPermission}"
+                                "Calendar permission denied & exact alarm permission required: ${localRes.message}"
                             is ScheduleResult.Failed ->
-                                "Local calendar save failed: ${localRes.reason}"
+                                "Local calendar save failed: ${localRes.message}"
                         }
                         showAddOrEditDialog = false
                         editingEvent = null
