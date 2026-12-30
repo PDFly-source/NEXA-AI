@@ -1,0 +1,114 @@
+package ai.nexa.personal
+
+import ai.nexa.personal.ai.LocalOnlyExecutionPolicy
+import ai.nexa.personal.ai.NexaTools
+import ai.nexa.personal.audio.NexaTts
+import ai.nexa.personal.core.NexaBatteryTelemetry
+import ai.nexa.personal.power.NexaRoutineEngine
+import ai.nexa.personal.power.NexaRoutineRunRecord
+import ai.nexa.personal.power.NexaStepRunResult
+import ai.nexa.personal.power.NexaWeatherEngine
+import ai.nexa.personal.power.NexaWeatherSnapshot
+import ai.nexa.personal.power.RoutineStepState
+import ai.nexa.personal.service.NexaReminderAnnouncementCoordinator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NexaPhase7Test {
+
+    // --- P1: Multilingual Primary Voice Language Resolution ---
+
+    @Test
+    fun announcementLanguageResolvesHindiAssameseEnglishDeterministically() {
+        assertEquals("hi-IN", NexaReminderAnnouncementCoordinator.resolveAnnouncementLanguage("hi-IN", emptySet()))
+        assertEquals("hi-IN", NexaReminderAnnouncementCoordinator.resolveAnnouncementLanguage("hindi", emptySet()))
+        assertEquals("hi-IN", NexaReminderAnnouncementCoordinator.resolveAnnouncementLanguage("", setOf("hi-IN")))
+        assertEquals("as-IN", NexaReminderAnnouncementCoordinator.resolveAnnouncementLanguage("assamese", emptySet()))
+        assertEquals("en-IN", NexaReminderAnnouncementCoordinator.resolveAnnouncementLanguage("en-IN", emptySet()))
+
+        val hiLoc = NexaTts.localeOf("hi-IN")
+        assertEquals("hi", hiLoc.language)
+        assertEquals("IN", hiLoc.country)
+    }
+
+    // --- P2: Routine Engine (18 Presets + Voice Creation + Report) ---
+
+    @Test
+    fun routineEngineProvidesAll18PresetsAndVoiceParsing() {
+        val presets = NexaRoutineEngine.build18Presets()
+        assertEquals(18, presets.size)
+        assertTrue(presets.any { it.name == "Morning Brief" })
+        assertTrue(presets.any { it.name == "Weekly Review" })
+
+        val hi = NexaRoutineEngine.parseRoutineVoiceCommand("Kal subah 7 baje Morning Routine bana do")
+        assertNotNull(hi)
+        assertEquals(7, hi!!.triggerHour)
+        assertEquals(0, hi.triggerMinute)
+
+        val asCmd = NexaRoutineEngine.parseRoutineVoiceCommand("কাইলৈ পুৱা ৭ বজাত Morning Routine বনাই দিয়া")
+        assertNotNull(asCmd)
+        assertEquals(7, asCmd!!.triggerHour)
+
+        val mb = NexaRoutineEngine.parseRoutineVoiceCommand("Tomorrow morning, prepare my Morning Brief")
+        assertNotNull(mb)
+        assertEquals("Morning Brief", mb!!.name)
+    }
+
+    @Test
+    fun routineRunReportFormatsPartialExecutionHonestly() {
+        val rec = NexaRoutineRunRecord(
+            runId = "r1",
+            routineId = "preset_morning_brief",
+            routineName = "Morning Brief",
+            timestamp = 1000L,
+            finalStatus = RoutineStepState.PARTIAL,
+            stepResults = listOf(
+                NexaStepRunResult("s1", "Weather", RoutineStepState.PASS, "25C Clear"),
+                NexaStepRunResult("s2", "News", RoutineStepState.BLOCKED, "Offline", "internet unavailable")
+            )
+        )
+        val txt = rec.formatReport()
+        assertTrue(txt.contains("Morning Brief — PARTIAL"))
+        assertTrue(txt.contains("Weather: PASS"))
+        assertTrue(txt.contains("News: BLOCKED — internet unavailable"))
+    }
+
+    // --- P6: Strict Local-Only Boundary ---
+
+    @Test
+    fun localOnlyPolicyBlocksOnlineWeatherAndGoogleSearch() {
+        assertTrue(LocalOnlyExecutionPolicy.isToolBlocked("open_google_search", localOnlyMode = true))
+        assertTrue(LocalOnlyExecutionPolicy.isToolBlocked("weather_query", localOnlyMode = true))
+        assertTrue(LocalOnlyExecutionPolicy.isToolBlocked("web_search", localOnlyMode = true))
+        assertFalse(LocalOnlyExecutionPolicy.isToolBlocked("calendar_query", localOnlyMode = true))
+        assertTrue(LocalOnlyExecutionPolicy.isHostBlocked("https://generativelanguage.googleapis.com", localOnlyMode = true))
+    }
+
+    // --- P7: Weather + Battery Mismatch Fix ---
+
+    @Test
+    fun multilingualWeatherQueriesDetectedAndFormatted() {
+        assertTrue(NexaWeatherEngine.isWeatherQuery("आज मौसम कैसा है?"))
+        assertTrue(NexaWeatherEngine.isWeatherQuery("आজি বতৰ কেনেকুৱা?"))
+        assertTrue(NexaWeatherEngine.isWeatherQuery("আজি বতৰ কেনেকুৱা?"))
+        assertTrue(NexaWeatherEngine.isTomorrowRainQuery("कल बारिश होगी क्या?"))
+        assertTrue(NexaWeatherEngine.isTomorrowRainQuery("কাইলৈ বৰষুণ হ'ব নেকি?"))
+        assertTrue(NexaWeatherEngine.isTomorrowRainQuery("Will it rain tomorrow?"))
+        assertTrue(NexaTools.names().contains(NexaTools.WEATHER_QUERY))
+
+        val snap = NexaWeatherSnapshot("Guwahati", 24.0, "Clear sky", 8.0, 62, 30, 1000L, isCached = true)
+        val hiReply = NexaWeatherEngine.formatWeatherReply(snap, tomorrowRain = true, rawText = "कल बारिश होगी क्या?")
+        assertTrue(hiReply.contains("Guwahati"))
+        assertTrue(hiReply.contains("30%"))
+        assertTrue(hiReply.contains("cached"))
+    }
+
+    @Test
+    fun canonicalBatteryUsesSystemCapacityPropertyFirstToFix76Vs75Mismatch() {
+        assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = 75, intentLevel = 76, intentScale = 100))
+        assertEquals(75, NexaBatteryTelemetry.computeCanonicalPercent(propCapacity = -1, intentLevel = 75, intentScale = 100))
+    }
+}

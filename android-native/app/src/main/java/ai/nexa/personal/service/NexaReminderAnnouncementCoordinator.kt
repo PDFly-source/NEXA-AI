@@ -18,13 +18,27 @@ object NexaReminderAnnouncementCoordinator {
     private val recentlyAnnounced = ConcurrentHashMap<String, Long>()
     private const val ANNOUNCE_DEDUP_MS = 15_000L
 
-    fun formatAnnouncement(item: NexaScheduledItem, language: String = NexaPrefs.language): String {
+    fun resolveAnnouncementLanguage(
+        prefLang: String = NexaPrefs.language,
+        enabledLangs: Set<String> = NexaPrefs.enabledLanguages
+    ): String {
+        val raw = prefLang.trim().ifBlank { enabledLangs.firstOrNull().orEmpty() }.lowercase(Locale.US)
+        return when {
+            raw.startsWith("hi") || raw.contains("hindi") || raw.contains("हिन्दी") -> "hi-IN"
+            raw.startsWith("as") || raw.contains("assamese") || raw.contains("অসমীয়া") -> "as-IN"
+            raw.startsWith("en") || raw.contains("english") -> "en-IN"
+            else -> enabledLangs.firstOrNull()?.takeIf { it.isNotBlank() } ?: "en-IN"
+        }
+    }
+
+    fun formatAnnouncement(item: NexaScheduledItem, language: String = resolveAnnouncementLanguage()): String {
+        val resolvedLang = resolveAnnouncementLanguage(language, emptySet())
         val tz = NexaReminderTimeCalculator.safeTimeZone(item.timezoneId)
         val fmt = java.text.SimpleDateFormat("h:mm a", Locale.ENGLISH).apply { timeZone = tz }
         val timeStr = fmt.format(Date(item.triggerAtMillis))
         val cleanTitle = item.title.trim().ifBlank { "your scheduled reminder" }
         val purpose = item.remarks.trim()
-        val lang = language.lowercase(Locale.US)
+        val lang = resolvedLang.lowercase(Locale.US)
         return when {
             lang.startsWith("as") -> {
                 val base = "তোমাৰ ৰিমাইণ্ডাৰ। $cleanTitle-ৰ সময় $timeStr।"
@@ -61,11 +75,12 @@ object NexaReminderAnnouncementCoordinator {
         if (!shouldAnnounce(item.id, item.triggerAtMillis)) return
 
         val appCtx = context.applicationContext
-        val text = formatAnnouncement(item, NexaPrefs.language)
+        val lang = resolveAnnouncementLanguage()
+        val text = formatAnnouncement(item, lang)
 
         // Primary path: route through NexaWakeService (single owner of NEXA primary voice & audio focus)
         val serviceDispatched = runCatching {
-            NexaWakeService.speakText(appCtx, text, NexaPrefs.language)
+            NexaWakeService.speakText(appCtx, text, lang)
             true
         }.getOrDefault(false)
 
@@ -73,7 +88,7 @@ object NexaReminderAnnouncementCoordinator {
             // Background fallback if OS blocks FGS start from BroadcastReceiver
             runCatching {
                 val fallbackTts = ai.nexa.personal.audio.NexaTts(appCtx)
-                fallbackTts.speak(text, NexaPrefs.language, NexaPrefs.voiceGender) {
+                fallbackTts.speak(text, lang, NexaPrefs.voiceGender) {
                     fallbackTts.shutdown()
                 }
             }

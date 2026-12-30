@@ -26,7 +26,9 @@ object LocalOnlyExecutionPolicy {
 
     private val BLOCKED_LOCAL_ONLY_TOOLS = setOf(
         "web_search",
+        "open_google_search",
         "weather",
+        "weather_query",
         "news",
         "exchange_rate",
         "stock_price",

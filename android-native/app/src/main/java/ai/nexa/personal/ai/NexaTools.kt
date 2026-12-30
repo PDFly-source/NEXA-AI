@@ -79,6 +79,7 @@ object NexaTools {
     const val CAMERA_CONTROL = "camera_control"
     const val OPEN_GOOGLE_SEARCH = "open_google_search"
     const val CALENDAR_QUERY = "calendar_query"
+    const val WEATHER_QUERY = "weather_query"
 
     fun names(): List<String> = listOf(
         OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG,
@@ -86,7 +87,7 @@ object NexaTools {
         OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
         RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, TAP_COORDINATE, SWIPE_SCREEN, DOUBLE_TAP, LONG_PRESS, OPEN_URL, WEB_SEARCH,
         MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION,
-        OPEN_NEXA_CAMERA, ASK_LIVE_CAMERA_VISION, CAMERA_CONTROL, OPEN_GOOGLE_SEARCH, CALENDAR_QUERY
+        OPEN_NEXA_CAMERA, ASK_LIVE_CAMERA_VISION, CAMERA_CONTROL, OPEN_GOOGLE_SEARCH, CALENDAR_QUERY, WEATHER_QUERY
     )
 
     /** Gemini function declarations for every action NEXA can really perform. */
@@ -126,6 +127,7 @@ object NexaTools {
         tools.put(fn(WEB_SEARCH, "Runs a live web research query and returns text summaries. NEVER use this when the user asks to open Google or search on Google/Chrome; use open_google_search instead.", obj("query" to str("What to research")), listOf("query")))
         tools.put(fn(OPEN_GOOGLE_SEARCH, "Opens Google Search or Google News (tbm=nws) directly in the Google app or Chrome on the phone. Always use this when the user says 'Google pe search kar do', 'search on Google', 'Google-t bisara', or asks to open Google results.", obj("query" to str("User's search query or full command")), listOf("query")))
         tools.put(fn(CALENDAR_QUERY, "Creates, reads, checks free/busy, reschedules, or cancels Calendar events (including synced Google Calendar & linked reminders). Use for any calendar, schedule, meeting, or free-slot question.", obj("command" to str("Full calendar command or question in English, Hindi, or Assamese")), listOf("command")))
+        tools.put(fn(WEATHER_QUERY, "Gets real live/cached weather and rain probability for the user's location or city.", obj("command" to str("Weather question or city name")), listOf("command")))
         tools.put(fn(MAP_LOCATION, "Opens a place in the maps app.", obj("place" to str("Place or address")), listOf("place")))
         tools.put(fn(DRAFT_SMS, "Opens the SMS composer with a number and text.", obj("number" to str("Phone number"), "message" to str("Message text")), listOf("number")))
         tools.put(fn(FIND_CONTACT, "Looks up a saved contact and returns the number.", obj("name" to str("Contact name")), listOf("name")))
@@ -425,6 +427,10 @@ object NexaTools {
                     rawInput = a.optString("query")
                 ).message
                 CALENDAR_QUERY -> ai.nexa.personal.power.NexaCalendarEngine.handleVoiceCommand(
+                    app,
+                    a.optString("command")
+                ).message
+                WEATHER_QUERY -> ai.nexa.personal.power.NexaWeatherEngine.handleVoiceWeather(
                     app,
                     a.optString("command")
                 ).message

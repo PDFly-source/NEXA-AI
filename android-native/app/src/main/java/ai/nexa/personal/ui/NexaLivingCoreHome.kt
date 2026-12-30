@@ -129,17 +129,9 @@ object NexaHomeTelemetry {
     }
 
     fun readTelemetry(context: Context): NexaDeviceTelemetry {
-        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val pctFromIntent = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
-        val pctFromProp = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-        val batteryPct = (if (pctFromIntent in 0..100) pctFromIntent else pctFromProp).coerceIn(0, 100)
-        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL ||
-            (bm?.isCharging == true)
+        val battery = ai.nexa.personal.core.NexaBatteryTelemetry.read(context)
+        val batteryPct = battery.percent
+        val charging = battery.charging
 
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val netCaps = cm?.getNetworkCapabilities(cm.activeNetwork)

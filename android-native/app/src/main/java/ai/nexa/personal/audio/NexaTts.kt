@@ -107,8 +107,12 @@ class NexaTts(context: Context) {
     private fun applyVoice(lang: String, gender: String) {
         val engine = tts ?: return
         val locale = localeOf(lang)
-        val result = engine.setLanguage(locale)
+        var result = engine.setLanguage(locale)
+        if ((result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) && locale.country.isNotBlank()) {
+            result = engine.setLanguage(Locale(locale.language))
+        }
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            lastAvailabilityNote = "TTS voice data for ${locale.displayLanguage} is not installed on this device."
             engine.setLanguage(Locale.getDefault())
         }
         try {

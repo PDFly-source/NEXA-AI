@@ -41,6 +41,8 @@ object NexaRouter {
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, resolvedRaw)?.let { return it }
         googleSearchRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
         calendarRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
+        weatherRoute(ctx, resolvedRaw)?.let { return it }
+        ai.nexa.personal.power.NexaRoutineEngine.handleVoiceCommand(ctx, resolvedRaw)?.let { return it }
         NexaAutomation.route(ctx, resolvedText)?.let { return it }
         powerSystemRoute(ctx, resolvedText)?.let { return it }
         cameraVisionRoute(ctx, resolvedText)?.let { return it }
@@ -209,6 +211,11 @@ object NexaRouter {
     private fun calendarRoute(ctx: Context, raw: String, text: String): String? {
         if (!isCalendarCommand(text)) return null
         return ai.nexa.personal.power.NexaCalendarEngine.handleVoiceCommand(ctx, raw).message
+    }
+
+    private fun weatherRoute(ctx: Context, raw: String): String? {
+        if (!ai.nexa.personal.power.NexaWeatherEngine.isWeatherQuery(raw)) return null
+        return ai.nexa.personal.power.NexaWeatherEngine.handleVoiceWeather(ctx, raw).message
     }
 
     private fun cameraVisionRoute(ctx: Context, text: String): String? {

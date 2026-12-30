@@ -2259,16 +2259,54 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
             Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
                 SheetHeader("NEXA Mission Studio", LocalNexaAccent.current, onClose)
                 Spacer(Modifier.height(8.dp))
+                var studioSearchQuery by remember { mutableStateOf("") }
+                val studioRoutines = remember(historyRevision) { ai.nexa.personal.power.NexaRoutineEngine.listRoutines(context) }
+                val activeRoutineCount = studioRoutines.count { it.enabled && !it.paused }
+                val enabledToolCount = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.capabilities.size
+                val wakeOn by NexaBus.wakeRunning.collectAsState()
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
                     .background(Brush.linearGradient(listOf(LocalNexaAccent.current.copy(alpha = .18f), Color(0xFF112B30).copy(alpha = .88f), Color.White.copy(alpha = .025f))))
                     .border(1.dp, LocalNexaAccent.current.copy(alpha = .24f), RoundedCornerShape(19.dp)).padding(14.dp)) {
                     Text("AUTOMATE YOUR DAY", color = LocalNexaAccent.current, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(5.dp))
                     Text("One command. Multiple actions.", color = NexaText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Use voice commands, build routines and manage your local AI tools.", color = NexaMuted, fontSize = 11.sp)
+                    Text(
+                        "$activeRoutineCount active routines · $enabledToolCount unified tools · ${if (wakeOn) "Hey NEXA ON" else "Tap mic"}",
+                        color = NexaMuted,
+                        fontSize = 11.sp
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = studioSearchQuery,
+                    onValueChange = { studioSearchQuery = it },
+                    label = { Text("Search tools, routines, voice examples...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (studioSearchQuery.isNotBlank()) {
+                    val q = studioSearchQuery.trim().lowercase()
+                    val capHits = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.capabilities.filter {
+                        it.displayName.lowercase().contains(q) ||
+                            it.category.lowercase().contains(q) ||
+                            it.voiceExamples.any { ex -> ex.lowercase().contains(q) }
+                    }.take(4)
+                    val routineHits = studioRoutines.filter {
+                        it.name.lowercase().contains(q) || it.description.lowercase().contains(q)
+                    }.take(4)
+                    if (capHits.isNotEmpty() || routineHits.isNotEmpty()) {
+                        Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            capHits.forEach { cap ->
+                                Text("Tool: ${cap.displayName} — Try: \"${cap.voiceExamples.firstOrNull().orEmpty()}\"", color = LocalNexaAccent.current, fontSize = 11.sp)
+                            }
+                            routineHits.forEach { r ->
+                                Text("Routine: ${r.name} (${r.steps.size} steps)", color = NexaText, fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Say “Hey NEXA” and give a command. English, Hindi and Hinglish are supported by the offline command router.", color = NexaMuted, fontSize = 12.sp)
+                Text("Say “Hey NEXA” and give a command. English, Hindi and Assamese are supported by the unified command router.", color = NexaMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
                 Text("Settings, automations and tools", color = NexaMuted, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
@@ -2584,8 +2622,52 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                Text("18 ROUTINE PRESETS (REAL VERIFIED EXECUTION)", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                var presetRefresh by remember { mutableStateOf(0) }
+                val engineRoutines = remember(presetRefresh) { ai.nexa.personal.power.NexaRoutineEngine.listRoutines(context) }
+                var lastPresetReport by remember { mutableStateOf<String?>(null) }
+                lastPresetReport?.let { rep ->
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LocalNexaAccent.current.copy(alpha = 0.14f)).padding(10.dp)) {
+                        Text(rep, color = NexaText, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                engineRoutines.forEach { er ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(1.dp, LocalNexaAccent.current.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${er.name} · ${if (er.paused) "Paused" else er.lastStatus}", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${er.steps.size} steps · ${er.description}", color = NexaMuted, fontSize = 10.sp)
+                        }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp)).background(LocalNexaAccent.current.copy(alpha = 0.20f))
+                                .clickable {
+                                    val rec = ai.nexa.personal.power.NexaRoutineEngine.runRoutineNow(context, er.id)
+                                    lastPresetReport = rec.formatReport()
+                                    presetRefresh++
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) { Text("Run", color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+                                .clickable {
+                                    ai.nexa.personal.power.NexaRoutineEngine.setPaused(context, er.id, !er.paused)
+                                    presetRefresh++
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) { Text(if (er.paused) "Resume" else "Pause", color = NexaMuted, fontSize = 11.sp) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("ROUTINES", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Text("Routines", color = NexaText, fontWeight = FontWeight.SemiBold)
+                Text("Custom Routines", color = NexaText, fontWeight = FontWeight.SemiBold)
                 Text("Create a routine with a name and simple phone actions. Say “run good night” to execute it.", color = NexaMuted, fontSize = 12.sp)
                 OutlinedTextField(value = routineName, onValueChange = { routineName = it }, label = { Text("Routine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))

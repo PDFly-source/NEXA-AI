@@ -125,10 +125,10 @@ class NexaWakeService : Service(), NexaBubble.Host {
             }
             ACTION_SPEAK -> {
                 val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
+                val lang = intent.getStringExtra(EXTRA_LANGUAGE).orEmpty().ifBlank { NexaPrefs.language }
                 if (text.isNotBlank()) {
-                    // Vision output must use NEXA's natural Gemini Live call voice.
-                    // Never fall back to the secondary Android TTS voice for camera actions.
-                    speakWithPrimaryVoice(text)
+                    // Vision & reminder announcements must use NEXA's primary voice in the configured language.
+                    speakWithPrimaryVoice(text, lang)
                 }
             }
             else -> {
@@ -355,7 +355,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
      * Camera Explain/Speak is deliberately pinned to the same Gemini Live speech-to-speech
      * voice used by the primary NEXA call. It must never invoke the local Android TTS fallback.
      */
-    private fun speakWithPrimaryVoice(text: String) {
+    private fun speakWithPrimaryVoice(text: String, language: String = NexaPrefs.language) {
         if (!NexaBus.sessionActive) {
             callSession?.begin()
             startedAt = System.currentTimeMillis()
@@ -363,7 +363,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         if (live?.isReady == true) {
             NexaBus.add(NexaMessage("owner", text))
             persistMemoryTurn("owner", text)
-            live?.sendText("Read the following text aloud verbatim in your primary NEXA voice. Do not summarize, translate, explain, or add any words. Text: ${text}")
+            live?.sendText("Read the following text aloud verbatim in $language using your primary NEXA voice. Do not translate into English, summarize, explain, or add any words. Text: ${text}")
             setState(NexaState.THINKING_OR_EXECUTING)
             NexaBus.setStatus("NEXA is speaking with primary voice")
             return
@@ -371,7 +371,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         pendingPrimarySpeech = text
         if (!startLive()) {
             pendingPrimarySpeech = null
-            speakAnswer(text)
+            speakAnswer(text, language)
         } else {
             NexaBus.setStatus("Connecting primary NEXA voice…")
         }
@@ -793,7 +793,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         speakAnswer(answer)
     }
 
-    private fun speakAnswer(answer: String) {
+    private fun speakAnswer(answer: String, language: String = NexaPrefs.language) {
         setState(NexaState.SPEAKING_WITH_BARGE_IN)
         speechStartedAt = System.currentTimeMillis()
         startBargeMonitor()
@@ -803,7 +803,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             scheduleFollowup()
             return
         }
-        engine.speak(answer, NexaPrefs.language, NexaPrefs.voiceGender) {
+        engine.speak(answer, language, NexaPrefs.voiceGender) {
             main.post {
                 stopBargeMonitor()
                 scheduleFollowup()
