@@ -799,8 +799,8 @@ fun NexaApp() {
                             .clickable {
                                 runCatching {
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(card.searchUrl))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(card.searchUrl))
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                     )
                                 }
                                 NexaBus.clearPendingGoogleSearch()
