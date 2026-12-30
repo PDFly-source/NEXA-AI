@@ -630,7 +630,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Model: ${kwsStatus.modelId} (~3.6 MB, ${kwsStatus.license}, v${kwsStatus.version}). Local-only analysis; no hidden recording or raw audio storage.",
+                "Model: ${kwsStatus.modelId} (~16.8 MB, ${kwsStatus.license}, v${kwsStatus.version}). Local-only analysis; no hidden recording or raw audio storage.",
                 color = NexaMuted,
                 fontSize = 11.sp
             )
@@ -639,7 +639,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             // STEP 1 — Download & SHA-256 Verification
             WakeSetupRow(
                 "1",
-                "Step 1 · Download & Verify (~3.6 MB)",
+                "Step 1 · Download & Verify (~16.8 MB)",
                 if (modelReady) "Ready & SHA-256 verified (${kwsStatus.sha256Prefix}…)" else dlState.message,
                 modelReady,
                 forceAction = true,

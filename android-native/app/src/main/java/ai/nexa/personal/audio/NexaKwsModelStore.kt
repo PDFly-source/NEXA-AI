@@ -47,13 +47,13 @@ data class NexaKwsVerificationResult(
 )
 
 data class NexaKwsManifest(
-    val modelId: String = "sherpa-kws-zipformer-gigaspeech-3.3m-mobile",
+    val modelId: String = "sherpa-kws-zipformer-gigaspeech-3.3m",
     val version: String = "2024-01-01",
     val license: String = "Apache-2.0",
     val runtimeCompatibility: String = "sherpa-onnx-2.0.4/onnxruntime-1.28.2",
-    val expectedSizeMb: Float = 3.6f,
-    val url: String = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2",
-    val archiveSha256: String = "2e6ac2577310bfa2f4b6b5fab0478b868c9d0b2cb2c51b3e13b50581b588864d",
+    val expectedSizeMb: Float = 16.8f,
+    val url: String = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+    val archiveSha256: String = "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
     val encoderFile: String = "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
     val decoderFile: String = "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
     val joinerFile: String = "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
@@ -61,8 +61,8 @@ data class NexaKwsManifest(
     val requiredFiles: List<NexaKwsFileSpec> = listOf(
         NexaKwsFileSpec(
             fileName = "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-            expectedBytes = 4_000_908L,
-            sha256 = "7d5a25fbc14b423074fe0c58e1be388ccf3f1a815c649980232a0c47f81875e4"
+            expectedBytes = 4_807_159L,
+            sha256 = "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678"
         ),
         NexaKwsFileSpec(
             fileName = "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
