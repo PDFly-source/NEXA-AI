@@ -151,11 +151,12 @@ class NexaV1110LivingCoreTest {
         )
         val en = ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.formatAnnouncement(item, "en-IN")
         assertTrue(en.contains("Take medicine"))
-        assertTrue(en.contains("Your reminder is due"))
+        assertTrue(en.contains("Your reminder."))
+        assertTrue(en.contains("is scheduled for"))
 
         val asText = ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.formatAnnouncement(item, "as-IN")
         assertTrue(asText.contains("Take medicine"))
-        assertTrue(asText.contains("তোমাৰ ৰিমাইণ্ডাৰটোৰ সময় হৈছে"))
+        assertTrue(asText.contains("তোমাৰ ৰিমাইণ্ডাৰ"))
 
         val hiText = ai.nexa.personal.service.NexaReminderAnnouncementCoordinator.formatAnnouncement(item, "hi-IN")
         assertTrue(hiText.contains("Take medicine"))
