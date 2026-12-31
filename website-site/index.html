@@ -335,7 +335,7 @@ body{background:radial-gradient(ellipse at 12% 8%,rgba(83,95,255,.16),transparen
 .gallery-note{background:rgba(25,39,68,.46);border-color:rgba(165,195,255,.14)}
 @media(max-width:680px){
  .shots-gallery{padding:12px;border-radius:24px}
- .shots-track{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px 14px}
+ .shots-track{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px 14px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
  .shots-track::-webkit-scrollbar{display:none}
  .shot-slide{flex:0 0 100%;scroll-snap-align:center;padding:14px}
  .shot-slide .phone-frame{width:min(270px,76vw)}
@@ -591,7 +591,7 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 .meta-links{display:flex;flex-wrap:wrap;gap:8px 16px}
 .meta-links>a{min-height:42px;display:inline-flex;align-items:center}
 #relDate{font-variant-numeric:tabular-nums}
-.shots-track{touch-action:pan-y;cursor:grab}
+.shots-track{touch-action:auto;cursor:grab;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .shots-track.is-dragging{cursor:grabbing;scroll-behavior:auto;scroll-snap-type:none;user-select:none}
 .shots-track.is-dragging img{pointer-events:none}
 .shot-dots{display:flex;justify-content:center;align-items:center;gap:9px;margin:12px auto}
