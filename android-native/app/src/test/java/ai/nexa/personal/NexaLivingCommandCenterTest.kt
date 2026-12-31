@@ -62,20 +62,18 @@ class NexaLivingCommandCenterTest {
     fun briefingPagesUseRealWeatherEventMissionAndMemory() {
         val weather = NexaWeatherSnapshot(
             city = "Guwahati",
-            latitude = 26.14,
-            longitude = 91.73,
             temperatureC = 24.0,
-            feelsLikeC = 25.0,
             condition = "Clear",
+            windKmh = 8.0,
+            humidityPct = 60,
+            tomorrowRainProbPct = 20,
+            updatedAtMillis = 1_700_000_000_000L,
+            isCached = true,
+            feelsLikeC = 25.0,
             weatherCode = 0,
             todayRainProbPct = 10,
-            tomorrowRainProbPct = 20,
-            humidityPct = 60,
-            windKmh = 8.0,
             sunrise = "06:00",
-            sunset = "17:00",
-            updatedAtMillis = 1_700_000_000_000L,
-            isCached = true
+            sunset = "17:00"
         )
         val mission = NexaMission(
             id = "m1",
