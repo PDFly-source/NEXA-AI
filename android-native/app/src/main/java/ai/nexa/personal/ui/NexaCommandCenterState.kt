@@ -348,6 +348,119 @@ object NexaCommandCenterLogic {
         )
     }
 
+    /** Clean, non-intrusive 5-page auto-swiping carousel for the Home screen bottom (Screenshot 2 style). */
+    fun buildHomeCarouselPages(
+        weather: NexaWeatherSnapshot?,
+        nextReminder: NexaScheduledItem?,
+        nextCalendarEvent: NexaCalendarEvent?,
+        activeMission: NexaMission?,
+        routinesCount: Int,
+        batteryPct: Int,
+        isCharging: Boolean
+    ): List<BriefingCardItem> {
+        val reminderPage = if (nextReminder != null) {
+            val timeStr = String.format(Locale.US, "%02d:%02d", nextReminder.hour, nextReminder.minute)
+            BriefingCardItem(
+                kind = BriefingPageKind.NEXT_EVENT,
+                title = "Upcoming Reminder",
+                headline = nextReminder.title,
+                detail = "Scheduled at $timeStr",
+                badge = "",
+                isRealData = true,
+                actionLabel = "View",
+                actionCommand = "open_reminders"
+            )
+        } else {
+            BriefingCardItem(
+                kind = BriefingPageKind.NEXT_EVENT,
+                title = "Reminders",
+                headline = "No upcoming reminders",
+                detail = "Tap to schedule a reminder or alarm",
+                badge = "",
+                isRealData = false,
+                actionLabel = "Add",
+                actionCommand = "open_reminders"
+            )
+        }
+
+        val eventPage = if (nextCalendarEvent != null) {
+            val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(nextCalendarEvent.startMillis))
+            BriefingCardItem(
+                kind = BriefingPageKind.NEXT_EVENT,
+                title = "Next Event",
+                headline = nextCalendarEvent.title,
+                detail = "$timeStr · ${nextCalendarEvent.calendarName}",
+                badge = "",
+                isRealData = true,
+                actionLabel = "Calendar",
+                actionCommand = "open_calendar"
+            )
+        } else {
+            BriefingCardItem(
+                kind = BriefingPageKind.NEXT_EVENT,
+                title = "Calendar",
+                headline = "Schedule is clear",
+                detail = "Tap to view or add events",
+                badge = "",
+                isRealData = false,
+                actionLabel = "Open",
+                actionCommand = "open_calendar"
+            )
+        }
+
+        val briefingPage = BriefingCardItem(
+            kind = BriefingPageKind.BRIEFING,
+            title = "Briefing",
+            headline = if (activeMission != null) activeMission.goal else "NEXA Core Ready",
+            detail = buildString {
+                if (batteryPct >= 0) append("Battery $batteryPct%${if (isCharging) " charging" else ""}")
+                if (isNotEmpty()) append(" · ")
+                append("$routinesCount routines ready")
+            },
+            badge = "",
+            isRealData = batteryPct >= 0 || activeMission != null,
+            actionLabel = "Hub",
+            actionCommand = "open_hub"
+        )
+
+        val weatherPage = if (weather != null) {
+            BriefingCardItem(
+                kind = BriefingPageKind.SUGGESTION,
+                title = "Weather",
+                headline = "${weather.city} · ${weather.temperatureC.toInt()}°C · ${weather.condition}",
+                detail = "Rain ${weather.todayRainProbPct}% · Feels like ${weather.feelsLikeC.toInt()}°C",
+                badge = "",
+                isRealData = true,
+                actionLabel = "Forecast",
+                actionCommand = "open_weather"
+            )
+        } else {
+            BriefingCardItem(
+                kind = BriefingPageKind.SUGGESTION,
+                title = "Weather",
+                headline = "Local forecast",
+                detail = "Tap to refresh live weather",
+                badge = "",
+                isRealData = false,
+                actionLabel = "Check",
+                actionCommand = "open_weather"
+            )
+        }
+
+        val routinePage = BriefingCardItem(
+            kind = BriefingPageKind.MISSION,
+            title = "Routines",
+            headline = "$routinesCount smart routines ready",
+            detail = "Tap to run or customize automations",
+            badge = "",
+            isRealData = true,
+            actionLabel = "Studio",
+            actionCommand = "open_missions"
+        )
+
+        return listOf(reminderPage, eventPage, briefingPage, weatherPage, routinePage)
+    }
+
     fun buildContextSuggestionChips(
         hour24: Int,
         batteryPct: Int,
@@ -522,6 +635,30 @@ object NexaCommandCenterLogic {
             activeMission = activeMission,
             memoryCount = facts.size,
             latestMemoryPreview = facts.firstOrNull()?.let { "${it.first}: ${it.second}" },
+            routinesCount = routinesCount,
+            batteryPct = battery?.percent ?: -1,
+            isCharging = battery?.charging ?: false
+        )
+    }
+
+    suspend fun loadHomeCarouselPages(context: Context): List<BriefingCardItem> {
+        val weather = NexaWeatherEngine.getCachedSnapshot(context)
+        val nextReminder = NexaAlarmStore.nextUpcoming()
+        val calGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+        val calEvents = if (calGranted) {
+            val now = System.currentTimeMillis()
+            runCatching { NexaCalendarEngine.listEvents(context, now, now + 86_400_000L) }.getOrDefault(emptyList())
+        } else emptyList()
+        val activeMission = runCatching {
+            MissionAgentEngine.listAll().firstOrNull { it.status == MissionStatus.ACTIVE }
+        }.getOrNull()
+        val routinesCount = runCatching { NexaRoutineEngine.listRoutines(context).size }.getOrDefault(18)
+        val battery = runCatching { NexaBatteryTelemetry.read(context) }.getOrNull()
+        return buildHomeCarouselPages(
+            weather = weather,
+            nextReminder = nextReminder,
+            nextCalendarEvent = calEvents.firstOrNull(),
+            activeMission = activeMission,
             routinesCount = routinesCount,
             batteryPct = battery?.percent ?: -1,
             isCharging = battery?.charging ?: false

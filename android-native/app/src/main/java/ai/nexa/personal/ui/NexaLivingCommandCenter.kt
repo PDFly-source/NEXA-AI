@@ -11,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +37,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -135,6 +139,15 @@ fun NexaBriefingCarouselCard(
 ) {
     if (pages.isEmpty()) return
     val pagerState = rememberPagerState(pageCount = { pages.size })
+    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
+    val cardInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val isPressed by cardInteraction.collectIsPressedAsState()
+    LaunchedEffect(pagerState, pages.size, isDragged, isPressed, pagerState.isScrollInProgress) {
+        if (pages.size <= 1 || isDragged || isPressed || pagerState.isScrollInProgress) return@LaunchedEffect
+        delay(4500L)
+        val next = (pagerState.currentPage + 1) % pages.size
+        pagerState.animateScrollToPage(next)
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pagerState,
@@ -155,7 +168,7 @@ fun NexaBriefingCarouselCard(
                         )
                     )
                     .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
-                    .clickable { onAction(item) }
+                    .clickable(interactionSource = cardInteraction, indication = null) { onAction(item) }
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)

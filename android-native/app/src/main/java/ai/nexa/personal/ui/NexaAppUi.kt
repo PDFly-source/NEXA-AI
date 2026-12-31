@@ -192,7 +192,7 @@ fun NexaApp() {
 
     fun refreshCommandCenterData() {
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val pages = NexaCommandCenterLogic.loadBriefingPages(context)
+            val pages = NexaCommandCenterLogic.loadHomeCarouselPages(context)
             val missions = runCatching { ai.nexa.personal.power.MissionAgentEngine.listAll() }.getOrDefault(emptyList())
             val active = missions.firstOrNull { it.status == ai.nexa.personal.power.MissionStatus.ACTIVE }
             val guardian = NexaCommandCenterLogic.loadGuardianState(context)
@@ -622,8 +622,8 @@ fun NexaApp() {
                         livingState = livingState,
                         reducedMotion = reducedMotion,
                         batterySaver = batterySaver,
-                        orbSizeDp = 280f,
-                        hudSizeDp = 306f,
+                        orbSizeDp = 290f,
+                        hudSizeDp = 316f,
                         taskProgress = missionProgress,
                         onLongPress = {
                             visionInitialMode = "auto"
@@ -654,7 +654,8 @@ fun NexaApp() {
                 }
             }
 
-            if (NexaPrefs.showWhatNexaHeard && recognizedSpeech.isNotBlank()) {
+            val isSpokenGreetingSpeech = recognizedSpeech.contains("Core mode:", ignoreCase = true)
+            if (NexaPrefs.showWhatNexaHeard && recognizedSpeech.isNotBlank() && !isSpokenGreetingSpeech) {
                 Text(
                     "Heard: $recognizedSpeech",
                     color = NexaText,
@@ -680,9 +681,9 @@ fun NexaApp() {
                 )
                 Spacer(Modifier.height(4.dp))
             }
-            StatusRow(status = status, accent = accent, state = state)
+            StatusRow(status = status, accent = accent, state = state, wakeRunning = wakeRunning)
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
             val runningMission = activeMission
             if (runningMission != null) {
@@ -701,7 +702,7 @@ fun NexaApp() {
                 )
             } else if (briefingPages.isNotEmpty()) {
                 NexaBriefingCarouselCard(
-                    pages = briefingPages.filter { it.kind != BriefingPageKind.BRIEFING },
+                    pages = briefingPages,
                     accent = accent,
                     secondaryAccent = secondaryAccent,
                     onAction = { item ->
@@ -729,52 +730,15 @@ fun NexaApp() {
 
             Spacer(Modifier.height(8.dp))
 
-            NexaUnifiedSmartActionRow(
-                chips = suggestionChips,
-                quickOrder = quickActionOrder,
+            WaveformPill(
+                amplitude = amplitude,
+                state = state,
                 accent = accent,
                 secondaryAccent = secondaryAccent,
-                onChipClick = { chip -> executeHomeCommand(chip.command) },
-                onPillClick = { pill ->
-                    when (pill) {
-                        QuickActionPillId.VISION_EYE -> {
-                            visionInitialMode = "auto"
-                            showVisionModal = true
-                        }
-                        QuickActionPillId.TYPE_TO_NEXA -> showType = true
-                        QuickActionPillId.ROUTINES -> showAutomations = true
-                        QuickActionPillId.TOOLS -> showAutomations = true
-                        QuickActionPillId.TRANSLATE -> {
-                            typed = "Translate: "
-                            showType = true
-                        }
-                    }
-                },
-                onReorder = { fromIdx, toIdx ->
-                    val updated = NexaCommandCenterLogic.moveQuickActionPill(quickActionOrder, fromIdx, toIdx)
-                    quickActionOrder = updated
-                    NexaCommandCenterLogic.saveQuickActionOrder(context, updated)
-                }
+                muted = muted
             )
 
-            AnimatedVisibility(
-                visible = !muted && state != NexaState.PASSIVE_WAKE,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Column {
-                    Spacer(Modifier.height(8.dp))
-                    WaveformPill(
-                        amplitude = amplitude,
-                        state = state,
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        muted = muted
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
             BottomControls(
                 live = live,
@@ -799,37 +763,40 @@ fun NexaApp() {
                 }
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
-            NexaHeyNexaStatusPill(
-                statusUi = heyNexaStatusUi,
-                accent = accent,
-                onClick = {
-                    when {
-                        !micGranted -> askPermissions()
-                        wakeRunning -> showHeyModal = true
-                        !NexaPrefs.heyNexa -> {
-                            NexaPrefs.heyNexa = true
-                            NexaWakeService.start(context)
-                            tick++
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        when {
+                            !micGranted -> askPermissions()
+                            wakeRunning -> showHeyModal = true
+                            !NexaPrefs.heyNexa -> {
+                                NexaPrefs.heyNexa = true
+                                NexaWakeService.start(context)
+                                tick++
+                            }
+                            else -> showHeyModal = true
                         }
-                        else -> showHeyModal = true
                     }
-                },
-                onOpenCommandCenterDrawer = { showProactiveHub = true }
-            )
-            if (NexaPrefs.heyNexa && !wakeRunning) {
-                Spacer(Modifier.height(8.dp))
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
                 Text(
-                    if (NexaPrefs.wakeModelReady) "Starting offline Hey NEXA listener…"
-                    else "Passive wake is unavailable until the verified KWS pack is installed. Tap the mic to start an active session.",
-                    color = NexaMuted,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                    text = when {
+                        !micGranted -> "Microphone permission needed"
+                        wakeRunning -> "Hey NEXA is on"
+                        NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Wake-word pack not installed"
+                        NexaPrefs.heyNexa -> "Starting wake listener"
+                        else -> "Hey NEXA is off"
+                    },
+                    color = if (wakeRunning) accent else NexaMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
         }
 
         val motionPolicy = rememberNexaMotionPolicy()
@@ -1349,19 +1316,24 @@ private fun OrbHalo(
 }
 
 @Composable
-private fun StatusRow(status: String, accent: Color, state: NexaState) {
+private fun StatusRow(status: String, accent: Color, state: NexaState, wakeRunning: Boolean = false) {
     val dot = when (state) {
         NexaState.SPEAKING_WITH_BARGE_IN -> accent
         NexaState.THINKING_OR_EXECUTING -> LocalNexaTheme.current.secondaryColor
         NexaState.PASSIVE_WAKE -> NexaMuted
         else -> accent
     }
+    val isGreetingText = status.contains("Core mode:", ignoreCase = true) ||
+        status.startsWith("Good morning.", ignoreCase = true) ||
+        status.startsWith("Good afternoon.", ignoreCase = true) ||
+        status.startsWith("Good evening.", ignoreCase = true) ||
+        status.startsWith("Good night.", ignoreCase = true)
     val displayStatus = when {
-        state == NexaState.PASSIVE_WAKE && status.contains("hey nexa", ignoreCase = true) ->
-            "Tap mic or say \"Hey NEXA\" to talk"
-        state == NexaState.ACTIVE_LISTENING && status.isBlank() -> "Listening…"
-        state == NexaState.THINKING_OR_EXECUTING && status.isBlank() -> "Thinking…"
-        state == NexaState.SPEAKING_WITH_BARGE_IN && status.isBlank() -> "Speaking…"
+        state == NexaState.PASSIVE_WAKE && (isGreetingText || status.isBlank() || status.contains("hey nexa", ignoreCase = true)) ->
+            if (wakeRunning) "Hey NEXA is listening offline" else "Tap mic to talk"
+        state == NexaState.ACTIVE_LISTENING && (status.isBlank() || isGreetingText) -> "Listening…"
+        state == NexaState.THINKING_OR_EXECUTING && (status.isBlank() || isGreetingText) -> "Thinking…"
+        state == NexaState.SPEAKING_WITH_BARGE_IN && (status.isBlank() || isGreetingText) -> "Speaking…"
         status.isBlank() -> "Tap mic to talk"
         else -> status
     }

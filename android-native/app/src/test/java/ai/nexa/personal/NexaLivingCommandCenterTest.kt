@@ -259,4 +259,20 @@ class NexaLivingCommandCenterTest {
         assertEquals(4, pages.size)
         assertFalse(pages.any { it.kind == BriefingPageKind.BRIEFING })
     }
+
+    @Test
+    fun homeCarouselPagesRotateCleanlyWithoutPermissionErrors() {
+        val pages = NexaCommandCenterLogic.buildHomeCarouselPages(
+            weather = null,
+            nextReminder = null,
+            nextCalendarEvent = null,
+            activeMission = null,
+            routinesCount = 18,
+            batteryPct = 40,
+            isCharging = false
+        )
+        assertEquals(5, pages.size)
+        assertFalse(pages.any { it.headline.contains("permission", ignoreCase = true) })
+        assertEquals("No upcoming reminders", pages[0].headline)
+    }
 }
