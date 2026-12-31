@@ -200,4 +200,45 @@ class NexaLivingCommandCenterTest {
         val masked = NexaNotificationListener.maskSensitiveOtp("Your OTP is 482910 for login")
         assertFalse(masked.contains("482910"))
     }
+
+    @Test
+    fun greetingUsesReminderAndBatteryWithoutWeatherDuplication() {
+        val greeting = NexaCommandCenterLogic.buildLivingGreeting(
+            languageCode = "en",
+            hour24 = 17,
+            batteryPct = 56,
+            isCharging = false,
+            activeRemindersCount = 2
+        )
+        assertEquals("Good evening", greeting.headline)
+        assertEquals("2 reminders today · Battery 56%", greeting.contextLine)
+    }
+
+    @Test
+    fun suggestionCardHasSingleOfferAndMatchingButton() {
+        val pages = NexaCommandCenterLogic.buildBriefingPagesFromData(
+            weather = null,
+            nextReminder = null,
+            nextCalendarEvent = null,
+            calendarGranted = true,
+            activeMission = null,
+            memoryCount = 0,
+            latestMemoryPreview = null,
+            routinesCount = 18,
+            batteryPct = 56,
+            isCharging = false
+        )
+        val suggestion = pages.first { it.kind == BriefingPageKind.SUGGESTION }
+        assertEquals("Try Live Vision", suggestion.headline)
+        assertEquals("Open Vision", suggestion.actionLabel)
+        assertEquals("open_vision", suggestion.actionCommand)
+        assertEquals("", suggestion.badge)
+    }
+
+    @Test
+    fun weatherEmojiRespectsTimeOfDay() {
+        assertEquals("☀️", ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(0, 12))
+        assertEquals("🌆", ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(0, 17))
+        assertEquals("🌙", ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(0, 22))
+    }
 }

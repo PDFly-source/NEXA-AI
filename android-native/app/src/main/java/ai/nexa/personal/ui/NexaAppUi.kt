@@ -544,14 +544,13 @@ fun NexaApp() {
             )
         }
         val currentHour = remember(tick) { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-        val greeting = remember(NexaPrefs.language, currentHour, guardianState.batteryPct, guardianState.isCharging, briefingPages) {
-            val firstHeadline = briefingPages.firstOrNull()?.headline
+        val greeting = remember(NexaPrefs.language, currentHour, guardianState.batteryPct, guardianState.isCharging, dayTimeline) {
             NexaCommandCenterLogic.buildLivingGreeting(
                 languageCode = NexaPrefs.language,
                 hour24 = currentHour,
                 batteryPct = guardianState.batteryPct,
                 isCharging = guardianState.isCharging,
-                weatherSummary = firstHeadline
+                activeRemindersCount = dayTimeline.count { !it.isNowMarker }
             )
         }
         val suggestionChips = remember(currentHour, guardianState.batteryPct, guardianState.isCharging) {
@@ -587,7 +586,8 @@ fun NexaApp() {
                 onHistory = { showAutomations = true },
                 onType = { showType = !showType },
                 onSettings = { showSettings = !showSettings },
-                onProfile = { showProfile = true }
+                onProfile = { showProfile = true },
+                onTooltip = { label -> commandResultBanner = label }
             )
 
             NexaLivingGreetingHeader(
@@ -595,8 +595,7 @@ fun NexaApp() {
                 activeMode = activeCommandMode,
                 accent = accent,
                 secondaryAccent = secondaryAccent,
-                onOpenModeSwitcher = { showProactiveHub = true },
-                onOpenAmbientMode = { showAmbientDesk = true }
+                onOpenModeSwitcher = { showProactiveHub = true }
             )
 
             Spacer(Modifier.height(4.dp))
@@ -604,21 +603,15 @@ fun NexaApp() {
             NexaHomeWeatherCard(
                 context = context,
                 accent = accent,
-                secondaryAccent = secondaryAccent
+                secondaryAccent = secondaryAccent,
+                batteryPct = guardianState.batteryPct,
+                isCharging = guardianState.isCharging
             )
 
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                NexaBatteryGlassBadge(
-                    context = context,
-                    accent = accent,
-                    secondaryAccent = secondaryAccent,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 4.dp)
-                )
                 Box(contentAlignment = Alignment.Center) {
                     OrbHalo(
                         accent = accent,
@@ -637,7 +630,7 @@ fun NexaApp() {
                         livingState = livingState,
                         reducedMotion = reducedMotion,
                         batterySaver = batterySaver,
-                        orbSizeDp = 228f,
+                        orbSizeDp = 244f,
                         hudSizeDp = 268f,
                         taskProgress = missionProgress,
                         onLongPress = {
@@ -726,6 +719,10 @@ fun NexaApp() {
                             "open_missions" -> showAutomations = true
                             "open_memory" -> showSavedMemoryDetail = true
                             "open_type" -> showType = true
+                            "open_vision" -> {
+                                visionInitialMode = "auto"
+                                showVisionModal = true
+                            }
                             else -> showProactiveHub = true
                         }
                     }
@@ -740,18 +737,12 @@ fun NexaApp() {
 
             Spacer(Modifier.height(6.dp))
 
-            NexaSuggestionChipsRow(
+            NexaUnifiedSmartActionRow(
                 chips = suggestionChips,
-                accent = accent,
-                onChipClick = { chip -> executeHomeCommand(chip.command) }
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            NexaQuickActionPillsRow(
-                order = quickActionOrder,
+                quickOrder = quickActionOrder,
                 accent = accent,
                 secondaryAccent = secondaryAccent,
+                onChipClick = { chip -> executeHomeCommand(chip.command) },
                 onPillClick = { pill ->
                     when (pill) {
                         QuickActionPillId.VISION_EYE -> {
@@ -1030,6 +1021,10 @@ fun NexaApp() {
                     CommandCenterMode.CREATOR -> { typed = "Draft: "; showType = true }
                 }
             },
+            onOpenAmbientDesk = {
+                showProactiveHub = false
+                showAmbientDesk = true
+            },
             onForgetLatestMemory = {
                 val key = latestMemoryKey ?: return@NexaProactiveHubModal
                 appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -1185,15 +1180,28 @@ private fun NexaTopBar(
     onHistory: () -> Unit,
     onType: () -> Unit,
     onSettings: () -> Unit,
-    onProfile: () -> Unit
+    onProfile: () -> Unit,
+    onTooltip: (String) -> Unit = {}
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(56.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NexaGlassButton(NexaGlyphKind.MENU, NexaText, onClick = onHistory)
+        NexaGlassButton(
+            kind = NexaGlyphKind.MENU,
+            tint = NexaText,
+            contentDescription = "Mission Studio & Automations",
+            onLongClick = { onTooltip("Menu: Mission Studio & Automations") },
+            onClick = onHistory
+        )
         Spacer(Modifier.width(10.dp))
-        NexaGlassButton(NexaGlyphKind.KEYBOARD, NexaText, onClick = onType)
+        NexaGlassButton(
+            kind = NexaGlyphKind.KEYBOARD,
+            tint = NexaText,
+            contentDescription = "Type to NEXA",
+            onLongClick = { onTooltip("Keyboard: Type to NEXA (Local-Only)") },
+            onClick = onType
+        )
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -1216,10 +1224,18 @@ private fun NexaTopBar(
             kind = NexaGlyphKind.DOTS,
             tint = NexaText,
             badge = if (wakeRunning) accent else null,
+            contentDescription = "Settings",
+            onLongClick = { onTooltip("More: Settings & Appearance") },
             onClick = onSettings
         )
         Spacer(Modifier.width(10.dp))
-        NexaGlassButton(NexaGlyphKind.PROFILE, NexaText, onClick = onProfile)
+        NexaGlassButton(
+            kind = NexaGlyphKind.PROFILE,
+            tint = NexaText,
+            contentDescription = "Profile & Memory",
+            onLongClick = { onTooltip("Profile: Identity, Memory & Privacy") },
+            onClick = onProfile
+        )
     }
 }
 
@@ -1335,18 +1351,29 @@ private fun StatusRow(status: String, accent: Color, state: NexaState) {
         NexaState.PASSIVE_WAKE -> NexaMuted
         else -> accent
     }
+    val displayStatus = when {
+        state == NexaState.PASSIVE_WAKE && status.contains("hey nexa", ignoreCase = true) ->
+            "Tap mic or say \"Hey NEXA\" to talk"
+        state == NexaState.ACTIVE_LISTENING && status.isBlank() -> "Listening…"
+        state == NexaState.THINKING_OR_EXECUTING && status.isBlank() -> "Thinking…"
+        state == NexaState.SPEAKING_WITH_BARGE_IN && status.isBlank() -> "Speaking…"
+        status.isBlank() -> "Tap mic to talk"
+        else -> status
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 26.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-        Spacer(Modifier.width(9.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
-            text = status,
-            color = NexaText,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center
+            text = displayStatus,
+            color = if (state == NexaState.PASSIVE_WAKE) Color(0xFFCBD5E1) else NexaText,
+            fontSize = 13.5.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1363,7 +1390,7 @@ private fun WaveformPill(
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
     val bars = 48
@@ -1371,50 +1398,63 @@ private fun WaveformPill(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 28.dp)
-            .height(22.dp)
+            .height(24.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
-                        accent.copy(alpha = if (muted) 0.04f else 0.10f),
-                        secondaryAccent.copy(alpha = if (muted) 0.03f else 0.08f),
+                        accent.copy(alpha = if (muted) 0.04f else 0.12f),
+                        secondaryAccent.copy(alpha = if (muted) 0.03f else 0.10f),
                         Color(0x99070C1D)
                     )
                 )
             )
-            .border(1.dp, (if (muted) NexaMuted else accent).copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 14.dp, vertical = 3.dp),
+            .border(1.dp, (if (muted) NexaMuted else accent).copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(14.dp)) {
-            val gap = size.width / bars
+        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
             val isThinking = state == NexaState.THINKING_OR_EXECUTING || state == NexaState.HANDOFF_150MS
             val isAudioLive = !muted && (state == NexaState.ACTIVE_LISTENING || state == NexaState.SPEAKING_WITH_BARGE_IN || state == NexaState.FOLLOWUP_4S || state == NexaState.WAKE_DETECTED)
-            val energy = when {
-                muted -> 0.10f
-                isAudioLive -> 0.25f + amplitude.coerceIn(0f, 1f) * 0.85f
-                isThinking -> 0.52f
-                else -> 0.12f
-            }
-            val mid = (bars - 1) / 2f
-            for (i in 0 until bars) {
-                val distFromCenter = abs(i - mid) / mid
-                val envelope = (1f - distFromCenter * 0.82f).coerceIn(0.18f, 1f)
-                val wave = when {
-                    muted || (!isAudioLive && !isThinking) -> 0.22f
-                    isThinking -> (abs(sin(phase + i * 0.28f)) * 0.65f + 0.35f) * envelope
-                    else -> (0.20f + amplitude.coerceIn(0f, 1f) * 0.80f * abs(sin(phase + i * 0.48f))) * envelope
-                }
-                val h = (size.height * wave * energy).coerceIn(2f, size.height)
-                val x = gap * i + gap / 2f
-                val barColor = if (muted) NexaMuted else if (i < bars / 2) accent else secondaryAccent
+            if (muted || (!isAudioLive && !isThinking)) {
+                val y = size.height / 2f
                 drawLine(
-                    color = barColor.copy(alpha = if (muted) 0.40f else 0.45f + envelope * 0.48f),
-                    start = Offset(x, (size.height - h) / 2f),
-                    end = Offset(x, (size.height + h) / 2f),
-                    strokeWidth = (gap * 0.40f).coerceIn(1.5f, 2.8f),
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            (if (muted) NexaMuted else accent).copy(alpha = if (muted) 0.30f else 0.55f),
+                            (if (muted) NexaMuted else secondaryAccent).copy(alpha = if (muted) 0.30f else 0.55f),
+                            Color.Transparent
+                        )
+                    ),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 2.0f,
                     cap = StrokeCap.Round
                 )
+            } else {
+                val gap = size.width / bars
+                val energy = if (isAudioLive) 0.35f + amplitude.coerceIn(0f, 1f) * 0.90f else 0.60f
+                val mid = (bars - 1) / 2f
+                for (i in 0 until bars) {
+                    val distFromCenter = abs(i - mid) / mid
+                    val envelope = (1f - distFromCenter * 0.78f).coerceIn(0.22f, 1f)
+                    val wave = if (isThinking) {
+                        (abs(sin(phase + i * 0.28f)) * 0.70f + 0.30f) * envelope
+                    } else {
+                        (0.25f + amplitude.coerceIn(0f, 1f) * 0.75f * abs(sin(phase + i * 0.48f))) * envelope
+                    }
+                    val h = (size.height * wave * energy).coerceIn(3f, size.height)
+                    val x = gap * i + gap / 2f
+                    val barColor = if (i < bars / 2) accent else secondaryAccent
+                    drawLine(
+                        color = barColor.copy(alpha = (0.72f + envelope * 0.28f).coerceAtMost(1f)),
+                        start = Offset(x, (size.height - h) / 2f),
+                        end = Offset(x, (size.height + h) / 2f),
+                        strokeWidth = (gap * 0.44f).coerceIn(1.8f, 3.2f),
+                        cap = StrokeCap.Round
+                    )
+                }
             }
         }
     }
@@ -1751,6 +1791,8 @@ internal fun NexaHomeWeatherCard(
     context: android.content.Context,
     accent: Color,
     secondaryAccent: Color,
+    batteryPct: Int = -1,
+    isCharging: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var snapshot by remember { mutableStateOf(ai.nexa.personal.power.NexaWeatherEngine.getCachedSnapshot(context)) }
@@ -1892,18 +1934,36 @@ internal fun NexaHomeWeatherCard(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = "City",
-            color = accent,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(secondaryAccent.copy(alpha = 0.16f))
-                .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                .clickable { showCityDialog = true }
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (batteryPct >= 0) {
+                Text(
+                    text = if (isCharging) "⚡$batteryPct%" else "$batteryPct%",
+                    color = if (batteryPct <= 15 && !isCharging) NexaAmber else Color(0xFFCBD5E1),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(0.8.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                )
+            }
+            Text(
+                text = "City",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(secondaryAccent.copy(alpha = 0.16f))
+                    .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .clickable { showCityDialog = true }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
     }
 
     if (showWeatherDetails && snapshot != null) {

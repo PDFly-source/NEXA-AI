@@ -144,6 +144,7 @@ object NexaCommandCenterLogic {
         batteryPct: Int = -1,
         isCharging: Boolean = false,
         nextReminderTitle: String? = null,
+        activeRemindersCount: Int = 0,
         weatherSummary: String? = null
     ): LivingGreeting {
         val lang = languageCode.lowercase(Locale.US)
@@ -171,8 +172,13 @@ object NexaCommandCenterLogic {
         val contextLine = when {
             batteryPct in 1..15 && !isCharging -> "Battery at $batteryPct% · Consider Battery Saver"
             !nextReminderTitle.isNullOrBlank() -> "Next: $nextReminderTitle"
+            activeRemindersCount > 0 && batteryPct >= 0 ->
+                "$activeRemindersCount ${if (activeRemindersCount == 1) "reminder" else "reminders"} today · Battery $batteryPct%"
+            activeRemindersCount > 0 ->
+                "$activeRemindersCount ${if (activeRemindersCount == 1) "reminder" else "reminders"} active"
+            batteryPct >= 0 -> "Battery $batteryPct%${if (isCharging) " charging" else ""} · Local-first AI"
             !weatherSummary.isNullOrBlank() -> weatherSummary
-            else -> "Ready · Local-first AI core"
+            else -> "Local-first AI core ready"
         }
         return LivingGreeting(headline = headline, dateLine = dateLine, contextLine = contextLine)
     }
@@ -312,16 +318,16 @@ object NexaCommandCenterLogic {
         val suggestionCard = BriefingCardItem(
             kind = BriefingPageKind.SUGGESTION,
             title = "Smart Suggestion",
-            headline = if (batteryPct in 1..20 && !isCharging) "Battery is at $batteryPct%" else "Try Live Vision or Local Type",
+            headline = if (batteryPct in 1..20 && !isCharging) "Battery is at $batteryPct%" else "Try Live Vision",
             detail = if (batteryPct in 1..20 && !isCharging) {
-                "Tap Battery usage check or enable Battery Saver to extend standby."
+                "Open Command Hub to check battery health or enable Battery Saver."
             } else {
-                "Long-press the Orb for Vision Eye, or swipe left/right to switch modes."
+                "Long-press the Orb or tap Open Vision to scan text and scenes locally."
             },
-            badge = "Tip",
+            badge = "",
             isRealData = false,
-            actionLabel = "Open Type",
-            actionCommand = "open_type"
+            actionLabel = if (batteryPct in 1..20 && !isCharging) "Open Hub" else "Open Vision",
+            actionCommand = if (batteryPct in 1..20 && !isCharging) "open_hub" else "open_vision"
         )
 
         return listOf(

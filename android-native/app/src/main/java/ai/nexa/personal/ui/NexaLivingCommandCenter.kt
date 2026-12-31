@@ -65,8 +65,7 @@ fun NexaLivingGreetingHeader(
     activeMode: CommandCenterMode,
     accent: Color,
     secondaryAccent: Color,
-    onOpenModeSwitcher: () -> Unit,
-    onOpenAmbientMode: () -> Unit
+    onOpenModeSwitcher: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -75,69 +74,50 @@ fun NexaLivingGreetingHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = greeting.headline,
                     color = NexaText,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = greeting.dateLine,
-                    color = NexaMuted,
+                    color = Color(0xFFCBD5E1),
                     fontSize = 11.5.sp,
                     maxLines = 1
                 )
             }
             Text(
                 text = greeting.contextLine,
-                color = accent.copy(alpha = 0.88f),
+                color = accent.copy(alpha = 0.90f),
                 fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
-                    .clickable(onClick = onOpenModeSwitcher)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = activeMode.title,
-                    color = NexaText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(secondaryAccent.copy(alpha = 0.12f))
-                    .border(1.dp, secondaryAccent.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
-                    .clickable(onClick = onOpenAmbientMode)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Desk",
-                    color = NexaText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+        Box(
+            modifier = Modifier
+                .heightIn(min = 32.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(accent.copy(alpha = 0.12f))
+                .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                .clickable(onClick = onOpenModeSwitcher)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "${activeMode.title} ▾",
+                color = NexaText,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -160,23 +140,23 @@ fun NexaBriefingCarouselCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 58.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(
                         Brush.horizontalGradient(
                             listOf(
-                                accent.copy(alpha = 0.13f),
-                                secondaryAccent.copy(alpha = 0.10f)
+                                accent.copy(alpha = 0.14f),
+                                secondaryAccent.copy(alpha = 0.11f)
                             )
                         )
                     )
-                    .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+                    .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
                     .clickable { onAction(item) }
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -188,20 +168,22 @@ fun NexaBriefingCarouselCard(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    (if (item.isRealData) accent else NexaMuted).copy(alpha = 0.16f)
+                        if (item.badge.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        (if (item.isRealData) accent else NexaMuted).copy(alpha = 0.18f)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = item.badge,
+                                    color = if (item.isRealData) accent else Color(0xFFCBD5E1),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = item.badge,
-                                color = if (item.isRealData) accent else NexaMuted,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            }
                         }
                     }
                     Text(
@@ -214,10 +196,10 @@ fun NexaBriefingCarouselCard(
                     )
                     Text(
                         text = item.detail,
-                        color = NexaMuted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.5.sp,
+                        maxLines = 2
                     )
                 }
                 if (item.actionLabel.isNotBlank()) {
@@ -228,8 +210,9 @@ fun NexaBriefingCarouselCard(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(accent.copy(alpha = 0.14f))
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .background(accent.copy(alpha = 0.16f))
+                            .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 9.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -247,9 +230,9 @@ fun NexaBriefingCarouselCard(
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 3.dp)
-                            .size(width = if (selected) 14.dp else 5.dp, height = 4.dp)
+                            .size(width = if (selected) 16.dp else 6.dp, height = 5.dp)
                             .clip(CircleShape)
-                            .background(if (selected) accent else NexaMuted.copy(alpha = 0.40f))
+                            .background(if (selected) accent else Color(0xFF64748B).copy(alpha = 0.55f))
                     )
                 }
             }
@@ -470,6 +453,60 @@ fun NexaQuickActionPillsRow(
 }
 
 @Composable
+fun NexaUnifiedSmartActionRow(
+    chips: List<ContextSuggestionChip>,
+    quickOrder: List<QuickActionPillId>,
+    accent: Color,
+    secondaryAccent: Color,
+    onChipClick: (ContextSuggestionChip) -> Unit,
+    onPillClick: (QuickActionPillId) -> Unit,
+    onReorder: (Int, Int) -> Unit
+) {
+    var showQuickTools by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .heightIn(min = 42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (showQuickTools) secondaryAccent.copy(alpha = 0.22f) else accent.copy(alpha = 0.16f))
+                .border(1.dp, (if (showQuickTools) secondaryAccent else accent).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .clickable { showQuickTools = !showQuickTools }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (showQuickTools) "Quick ⇄" else "For You ⇄",
+                color = NexaText,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            if (showQuickTools) {
+                NexaQuickActionPillsRow(
+                    order = quickOrder,
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    onPillClick = onPillClick,
+                    onReorder = onReorder
+                )
+            } else {
+                NexaSuggestionChipsRow(
+                    chips = chips,
+                    accent = accent,
+                    onChipClick = onChipClick
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun NexaHeyNexaStatusPill(
     statusUi: HeyNexaStatusUi,
     accent: Color,
@@ -543,7 +580,7 @@ fun NexaHeyNexaStatusPill(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Command Hub",
+                text = "✦ Command Hub",
                 color = accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
@@ -564,6 +601,7 @@ fun NexaProactiveHubModal(
     memoryCount: Int,
     latestMemory: String?,
     onSelectMode: (CommandCenterMode) -> Unit,
+    onOpenAmbientDesk: () -> Unit,
     onForgetLatestMemory: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenCallShield: () -> Unit,
@@ -582,12 +620,19 @@ fun NexaProactiveHubModal(
             onDismissRequest = onDismiss,
             containerColor = Color(0xFF0A1022),
             title = {
-                Text(
-                    text = "Living Command Hub",
-                    color = NexaText,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Column {
+                    Text(
+                        text = "Living Command Hub",
+                        color = NexaText,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Modes · Guardian · Memory · Timeline",
+                        color = NexaMuted,
+                        fontSize = 11.sp
+                    )
+                }
             },
             text = {
                 Column(
@@ -597,7 +642,7 @@ fun NexaProactiveHubModal(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. Mode Switcher
+                    // 1. Mode Switcher (including Ambient Desk Mode)
                     Text("MODES", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -615,6 +660,16 @@ fun NexaProactiveHubModal(
                             ) {
                                 Text(mode.title, color = NexaText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                             }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(secondaryAccent.copy(alpha = 0.16f))
+                                .border(1.dp, secondaryAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .clickable(onClick = onOpenAmbientDesk)
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text("Desk", color = NexaText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 

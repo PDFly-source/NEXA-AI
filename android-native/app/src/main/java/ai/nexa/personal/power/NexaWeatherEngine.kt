@@ -239,15 +239,26 @@ object NexaWeatherEngine {
         else -> "Clear"
     }
 
-    fun weatherCodeToEmoji(code: Int): String = when (code) {
-        0 -> "☀️"
-        1, 2 -> "⛅"
-        3 -> "☁️"
-        45, 48 -> "🌫️"
-        51, 53, 55, 61, 63, 65, 80, 81, 82 -> "🌧️"
-        71, 73, 75 -> "❄️"
-        95, 96, 99 -> "⛈️"
-        else -> "🌤️"
+    fun weatherCodeToEmoji(
+        code: Int,
+        hour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    ): String {
+        val isEvening = hour24 in 17..18
+        val isNight = hour24 >= 19 || hour24 < 6
+        return when (code) {
+            0 -> when {
+                isEvening -> "🌆"
+                isNight -> "🌙"
+                else -> "☀️"
+            }
+            1, 2 -> if (isNight) "☁️" else "⛅"
+            3 -> "☁️"
+            45, 48 -> "🌫️"
+            51, 53, 55, 61, 63, 65, 80, 81, 82 -> "🌧️"
+            71, 73, 75 -> "❄️"
+            95, 96, 99 -> "⛈️"
+            else -> if (isNight) "🌙" else "🌤️"
+        }
     }
 
     private fun deriveAlert(code: Int, tempC: Double, windKmh: Double, rainPct: Int): String? = when {

@@ -1,9 +1,11 @@
 package ai.nexa.personal.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -16,6 +18,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -27,21 +33,41 @@ import androidx.compose.ui.unit.dp
  */
 enum class NexaGlyphKind { MENU, KEYBOARD, DOTS, PROFILE, CLOSE, MIC, MIC_OFF, CALL, CAMERA, SEND }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NexaGlassButton(
     kind: NexaGlyphKind,
     tint: Color,
     size: Dp = 40.dp,
     badge: Color? = null,
+    contentDescription: String? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val accent = LocalNexaAccent.current
     val secondary = LocalNexaTheme.current.secondaryColor
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .size(size)
+            .semantics {
+                if (!contentDescription.isNullOrBlank()) {
+                    this.contentDescription = contentDescription
+                }
+            }
             .nexaLiquidGlass(accent = accent, secondary = secondary, radius = size / 2f)
-            .clickable { onClick() },
+            .combinedClickable(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+                onLongClick = onLongClick?.let { cb ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        cb()
+                    }
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         NexaGlyph(kind = kind, tint = tint, size = size * 0.46f)

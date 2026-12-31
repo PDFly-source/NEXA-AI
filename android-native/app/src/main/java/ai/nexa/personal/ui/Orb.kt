@@ -225,7 +225,7 @@ fun NexaOrb(
     Canvas(modifier = modifier.clickable(onClick = onTap)) {
         val radius = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
-        val core = radius * 0.70f * scale
+        val core = radius * 0.90f * scale
         val effPhase = if (reducedMotion || muted) 0f else neuralPhase
         val effSwirl = if (reducedMotion || muted) 0.5f else swirl
 
@@ -233,12 +233,12 @@ fun NexaOrb(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    primaryCol.copy(alpha = (if (muted) 0.14f else 0.40f) + amplitude * 0.22f),
-                    secondaryCol.copy(alpha = if (muted) 0.08f else 0.18f),
+                    primaryCol.copy(alpha = (if (muted) 0.14f else 0.44f) + amplitude * 0.24f),
+                    secondaryCol.copy(alpha = if (muted) 0.08f else 0.22f),
                     Color.Transparent
                 ),
                 center = center,
-                radius = radius * 1.08f
+                radius = radius * 1.12f
             ),
             radius = radius,
             center = center
@@ -267,9 +267,9 @@ fun NexaOrb(
             drawCircle(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
-                        primaryCol.copy(alpha = if (muted) 0.14f else 0.28f),
+                        primaryCol.copy(alpha = if (muted) 0.14f else 0.30f),
                         Color.Transparent,
-                        secondaryCol.copy(alpha = if (muted) 0.14f else 0.30f)
+                        secondaryCol.copy(alpha = if (muted) 0.14f else 0.32f)
                     ),
                     startX = center.x - core,
                     endX = center.x + core
@@ -277,6 +277,43 @@ fun NexaOrb(
                 radius = core,
                 center = center
             )
+
+            // 2b. Living Plasma / Energy Filaments reactive to state and audio amplitude
+            if (!muted) {
+                val filamentCount = 3
+                val energyAmp = when (livingState) {
+                    NexaOrbLivingState.LISTENING, NexaOrbLivingState.SPEAKING -> 0.20f + amplitude.coerceIn(0f, 1f) * 0.28f
+                    NexaOrbLivingState.THINKING, NexaOrbLivingState.EXECUTING -> 0.26f
+                    NexaOrbLivingState.OFFLINE -> 0.08f
+                    else -> 0.14f
+                }
+                val filamentAlpha = when (livingState) {
+                    NexaOrbLivingState.LISTENING, NexaOrbLivingState.SPEAKING -> (0.42f + amplitude * 0.45f).coerceAtMost(0.90f)
+                    NexaOrbLivingState.THINKING, NexaOrbLivingState.EXECUTING -> 0.65f
+                    NexaOrbLivingState.OFFLINE -> 0.25f
+                    else -> 0.38f
+                }
+                for (f in 0 until filamentCount) {
+                    val fPhase = effPhase * (1.2f + f * 0.35f) + f * 2.1f
+                    val path = Path()
+                    val steps = 20
+                    for (s in 0..steps) {
+                        val t = s.toFloat() / steps.toFloat()
+                        val x = center.x - core + t * (core * 2f)
+                        val env = sin(t * PI.toFloat())
+                        val yOff = sin(t * 5.2f + fPhase) * core * energyAmp * env +
+                            cos(t * 3.1f - fPhase * 0.8f) * core * (energyAmp * 0.45f) * env
+                        val y = center.y + (f - 1) * core * 0.18f + yOff
+                        if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    val fColor = if (f % 2 == 0) primaryCol else secondaryCol
+                    drawPath(
+                        path = path,
+                        color = fColor.copy(alpha = filamentAlpha),
+                        style = Stroke(width = if (f == 1) 3.2f else 2.0f, cap = StrokeCap.Round)
+                    )
+                }
+            }
 
             // Audio-reactive concentric ripples when LISTENING
             if (!muted && livingState == NexaOrbLivingState.LISTENING) {
