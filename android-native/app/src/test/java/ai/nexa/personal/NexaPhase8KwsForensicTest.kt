@@ -31,16 +31,22 @@ class NexaPhase8KwsForensicTest {
         tokens.writeText(
             """
             <blk> 0
+            S 3
+            E 10
             N 9
             Y 17
             A 25
             ▁HE 49
+            K 54
             NE 102
             H 105
+            CK 122
             ▁EX 146
             X 193
+            ▁NA 268
             HE 270
             ▁NE 304
+            ▁HI 397
             """.trimIndent() + "\n",
             Charsets.UTF_8
         )
@@ -141,13 +147,36 @@ class NexaPhase8KwsForensicTest {
         val repaired = store.verifyPackDetailed(verifyChecksums = true, repairLegacyKeywords = true)
         assertTrue(repaired.ok)
         assertTrue(repaired.repairedKeywords)
-        assertEquals("▁HE Y ▁NE X A @HEY_NEXA\n", kwFile.readText(Charsets.UTF_8))
+        assertEquals(NexaKwsModelStore.buildKeywordsContent(), kwFile.readText(Charsets.UTF_8))
 
         // Missing keywords file without repair
         kwFile.delete()
         val missingKw = store.verifyPackDetailed(verifyChecksums = true, repairLegacyKeywords = false)
         assertFalse(missingKw.ok)
         assertEquals("MISSING_KEYWORDS", missingKw.errorCategory)
+    }
+
+    @Test
+    fun trailingSilenceFrameAfterRecentSpeechStillTriggersWake() {
+        val now = 10_000L
+        // Recent speech 250ms ago -> trailing blank frame (rms=0.0001f) MUST trigger
+        assertTrue(
+            ai.nexa.personal.audio.NexaSherpaKwsEngine.shouldTrigger(
+                rms = 0.0001f,
+                nowMs = now,
+                lastTriggerMs = 0L,
+                lastSpeechAtMs = now - 250L
+            )
+        )
+        // Pure silence with no recent speech -> must NOT trigger
+        assertFalse(
+            ai.nexa.personal.audio.NexaSherpaKwsEngine.shouldTrigger(
+                rms = 0.0001f,
+                nowMs = now,
+                lastTriggerMs = 0L,
+                lastSpeechAtMs = 0L
+            )
+        )
     }
 
     @Test

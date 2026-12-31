@@ -215,7 +215,13 @@ class NexaKwsModelStore(
             }
         }
 
-        var kwCheck = validateKeywordsContent(keywordsFile.readText(Charsets.UTF_8), validTokens)
+        var kwText = keywordsFile.readText(Charsets.UTF_8)
+        if (repairLegacyKeywords && kwText != buildKeywordsContent()) {
+            keywordsFile.writeText(buildKeywordsContent(), Charsets.UTF_8)
+            kwText = keywordsFile.readText(Charsets.UTF_8)
+            repaired = true
+        }
+        var kwCheck = validateKeywordsContent(kwText, validTokens)
         if (!kwCheck.valid && repairLegacyKeywords) {
             keywordsFile.writeText(buildKeywordsContent(), Charsets.UTF_8)
             repaired = true
@@ -392,11 +398,20 @@ class NexaKwsModelStore(
         const val KEYWORDS_FILE = "keywords.txt"
 
         /**
-         * Every token here is verified against sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile/tokens.txt:
-         * ▁HE (49), Y (17), ▁NE (304), X (193), A (25).
+         * Every token here is verified against sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/tokens.txt:
+         * ▁HE (49), Y (17), ▁NE (304), X (193), A (25), CK (122), K (54), S (3), ▁NA (268), ▁HI (397).
          * Legacy tokens ▁N, EX, and ▁HEY do NOT exist in tokens.txt and caused Sherpa C++ abort() (SIGABRT).
          */
-        fun buildKeywordsContent(): String = "▁HE Y ▁NE X A @HEY_NEXA\n"
+        fun buildKeywordsContent(): String = listOf(
+            "▁HE Y ▁NE X A @HEY_NEXA",
+            "▁HE Y ▁NE CK S A @HEY_NEXA",
+            "▁HE Y ▁NE K S A @HEY_NEXA",
+            "▁HE Y ▁NE S A @HEY_NEXA",
+            "▁HE Y ▁NA X A @HEY_NEXA",
+            "▁HE Y ▁NA K S A @HEY_NEXA",
+            "▁HI ▁NE X A @HEY_NEXA",
+            "▁HI ▁NE CK S A @HEY_NEXA"
+        ).joinToString("\n") + "\n"
 
         fun parseTokensFile(tokensFile: File): Set<String> {
             if (!tokensFile.isFile || tokensFile.length() <= 0L) return emptySet()

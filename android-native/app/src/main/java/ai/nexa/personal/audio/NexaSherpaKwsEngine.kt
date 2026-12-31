@@ -30,6 +30,7 @@ class NexaSherpaKwsEngine(
     private var onFailureCallback: ((Throwable) -> Unit)? = null
     @Volatile private var running = false
     @Volatile private var lastTriggerMs = 0L
+    @Volatile private var lastSpeechAtMs = 0L
     @Volatile private var tracedFirstPcm = false
     @Volatile private var tracedFirstDecode = false
 
@@ -98,6 +99,11 @@ class NexaSherpaKwsEngine(
                 onTrace?.invoke("FIRST_PCM_ACCEPT")
             }
             val samples = FloatArray(read) { i -> pcm[i] / 32768.0f }
+            val now = System.currentTimeMillis()
+            val rms = rmsOf(samples)
+            if (rms >= MIN_SPEECH_RMS) {
+                lastSpeechAtMs = now
+            }
             activeStream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
             while (activeSpotter.isReady(activeStream)) {
                 if (!tracedFirstDecode) {
@@ -110,8 +116,7 @@ class NexaSherpaKwsEngine(
                 if (detected.isNotEmpty()) {
                     onTrace?.invoke("WAKE_RESET")
                     activeSpotter.reset(activeStream)
-                    val now = System.currentTimeMillis()
-                    if (shouldTrigger(rmsOf(samples), now, lastTriggerMs)) {
+                    if (shouldTrigger(rms, now, lastTriggerMs, lastSpeechAtMs)) {
                         lastTriggerMs = now
                         onWakeCallback?.invoke()
                         break
@@ -138,13 +143,24 @@ class NexaSherpaKwsEngine(
         const val SAMPLE_RATE = 16_000
         const val FEATURE_DIM = 80
         const val COOLDOWN_MS = 1_800L
-        const val MIN_SPEECH_RMS = 0.008f
+        const val MIN_SPEECH_RMS = 0.0025f
+        const val RECENT_SPEECH_WINDOW_MS = 1_500L
 
-        internal fun sensitivityParams(sensitivity: String): Pair<Float, Float> =
-            if (sensitivity == "high") 1.8f to 0.15f else 1.5f to 0.25f
+        internal fun sensitivityParams(sensitivity: String): Pair<Float, Float> = when (sensitivity) {
+            "high" -> 2.4f to 0.06f
+            "low" -> 1.6f to 0.22f
+            else -> 2.0f to 0.12f
+        }
 
-        internal fun shouldTrigger(rms: Float, nowMs: Long, lastTriggerMs: Long): Boolean =
-            rms >= MIN_SPEECH_RMS && (nowMs - lastTriggerMs) >= COOLDOWN_MS
+        internal fun shouldTrigger(
+            rms: Float,
+            nowMs: Long,
+            lastTriggerMs: Long,
+            lastSpeechAtMs: Long = nowMs
+        ): Boolean {
+            val hadRecentSpeech = rms >= MIN_SPEECH_RMS || (nowMs - lastSpeechAtMs) in 0L..RECENT_SPEECH_WINDOW_MS
+            return hadRecentSpeech && (nowMs - lastTriggerMs) >= COOLDOWN_MS
+        }
 
         internal fun rmsOf(samples: FloatArray): Float {
             if (samples.isEmpty()) return 0f
