@@ -95,13 +95,13 @@ class NexaVoice2AndBrandingTest {
     @Test
     fun `speech style resolves distinct prosody for serious warm and playful moods`() {
         val serious = NexaSpeechStyle.resolve("My bank OTP was hacked.", NexaSpeechDelivery.CALL_STYLE, "en-IN")
-        val warm = NexaSpeechStyle.resolve("Congratulations! Tumi parila!", NexaSpeechDelivery.CALL_STYLE, "as-IN")
-        val playful = NexaSpeechStyle.resolve("Aww... moi yatei asu.", NexaSpeechDelivery.CALL_STYLE, "as-IN")
+        val joyful = NexaSpeechStyle.resolve("Congratulations! Exam pass korilu!", NexaSpeechDelivery.CALL_STYLE, "as-IN")
+        val playful = NexaSpeechStyle.resolve("Miss you NEXA", NexaSpeechDelivery.CALL_STYLE, "as-IN")
 
         assertEquals(NexaSpeechMood.CALM_SERIOUS, serious.mood)
-        assertEquals(NexaSpeechMood.WARM, warm.mood)
+        assertEquals(NexaSpeechMood.JOYFUL, joyful.mood)
         assertEquals(NexaSpeechMood.PLAYFUL, playful.mood)
-        assertTrue(warm.pitch > serious.pitch)
+        assertTrue(joyful.pitch > serious.pitch)
     }
 
     @Test
