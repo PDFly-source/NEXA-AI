@@ -27,6 +27,27 @@ data class CloudAutomationIntent(
  */
 object NexaRouter {
 
+    /** Pure intent classification for unit testing Assamese, Hindi, and English home commands. */
+    fun classifyHomeCommandIntent(raw: String?): String? {
+        val text = raw?.lowercase(Locale.US)?.trim()?.trimEnd('.', '!', '?') ?: return null
+        if (text.isEmpty()) return null
+        return when {
+            isGoogleSearchCommand(text) -> "google_search"
+            ai.nexa.personal.power.NexaWeatherEngine.isWeatherQuery(raw) -> "weather"
+            text.contains("hey nexa on") || text.contains("turn on hey nexa") -> "hey_nexa_on"
+            text.contains("hey nexa off") || text.contains("turn off hey nexa") -> "hey_nexa_off"
+            text.contains("vision khula") || text == "open vision" || text == "start live vision" -> "open_vision"
+            text.contains("type korim") || text == "open type" || text == "type to nexa" -> "open_type"
+            text.contains("blocked call") || text.contains("call shield") -> "blocked_calls"
+            text.contains("dinor plan") || text.contains("aaj ka plan") || text.contains("morning briefing") || text.contains("daily briefing") -> "day_plan"
+            text.contains("battery") || text.contains("kitni charge") -> "battery_status"
+            text.contains("next reminder") || isCalendarCommand(text) -> "calendar_or_reminder"
+            text.contains("good night routine") -> "routine"
+            text.contains("alarm") || text.contains("remind me") || text.startsWith("reminder ") -> "alarm_or_reminder"
+            else -> null
+        }
+    }
+
     /** Returns the spoken confirmation, or null when the model should handle it. */
     fun route(ctx: Context, raw: String?): String? {
         val text = raw?.lowercase(Locale.US)?.trim()?.trimEnd('.', '!', '?') ?: return null
@@ -38,6 +59,7 @@ object NexaRouter {
         NexaDiagnosticAssistant.handleIfDiagnosticQuery(ctx, text)?.let { return it }
         val resolvedRaw = ai.nexa.personal.power.SelfImprovingEngine.resolveLearnedCommand(raw) ?: raw
         val resolvedText = resolvedRaw.lowercase(Locale.US).trim().trimEnd('.', '!', '?')
+        homeCommandFastRoute(ctx, resolvedText)?.let { return it }
         ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, resolvedRaw)?.let { return it }
         googleSearchRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
         calendarRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
@@ -88,8 +110,43 @@ object NexaRouter {
         return null
     }
 
+    private fun homeCommandFastRoute(ctx: Context, text: String): String? {
+        if (text.contains("hey nexa on") || text.contains("turn on hey nexa")) {
+            if (!ai.nexa.personal.core.NexaPerms.mic(ctx)) {
+                return "Microphone permission is required to enable Hey NEXA."
+            }
+            ai.nexa.personal.core.NexaPrefs.heyNexa = true
+            ai.nexa.personal.service.NexaWakeService.start(ctx)
+            return "Hey NEXA is now turned on."
+        }
+        if (text.contains("hey nexa off") || text.contains("turn off hey nexa")) {
+            ai.nexa.personal.core.NexaPrefs.heyNexa = false
+            return "Hey NEXA is turned off."
+        }
+        if (text.contains("vision khula")) {
+            ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+            return "Opening NEXA Live Vision."
+        }
+        if (text.contains("type korim") || text == "open type" || text == "type to nexa") {
+            ai.nexa.personal.core.NexaBus.requestDeepLink("nexa://type")
+            return "Opening Type to NEXA."
+        }
+        if (text.contains("blocked call")) {
+            val blocked = ai.nexa.personal.service.NexaCallScreeningService.listBlockedNumbers()
+            ai.nexa.personal.core.NexaBus.requestDeepLink("nexa://call_shield")
+            return if (blocked.isEmpty()) {
+                "Call Shield: 0 numbers are currently blocked."
+            } else {
+                "Call Shield has ${blocked.size} blocked number(s): ${blocked.take(3).joinToString(", ")}."
+            }
+        }
+        return null
+    }
+
     private fun powerSystemRoute(ctx: Context, text: String): String? {
-        if (text.contains("morning briefing") || text.contains("daily briefing") || text.contains("phone context")) {
+        if (text.contains("morning briefing") || text.contains("daily briefing") || text.contains("phone context") ||
+            text.contains("dinor plan") || text.contains("aaj ka plan")
+        ) {
             return ai.nexa.personal.power.ContextAndAnticipatoryEngine.buildMorningBriefing(ctx)
         }
         if (text.contains("improvement report")) {
@@ -198,7 +255,7 @@ object NexaRouter {
                 "aaji ki ase", "next event", "agla event", "poroborti event",
                 "what do i have today", "events tomorrow", "kalile ki ki event", "what is my next meeting",
                 "scheduled this week", "this week", "am i free at", "free asu", "free hoon",
-                "overlap", "when is my next reminder"
+                "overlap", "when is my next reminder", "next reminder"
             ).any { lower.contains(it) }
         ) {
             return true

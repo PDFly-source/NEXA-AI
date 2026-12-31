@@ -7,14 +7,19 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,6 +32,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,7 +54,9 @@ enum class NexaOrbLivingState {
     EXECUTING,
     SUCCESS,
     ERROR,
-    OFFLINE
+    OFFLINE,
+    ALERT,
+    ONLINE
 }
 
 fun mapNexaStateToLivingState(
@@ -54,15 +64,19 @@ fun mapNexaStateToLivingState(
     executing: Boolean = false,
     isOffline: Boolean = false,
     isError: Boolean = false,
-    isSuccess: Boolean = false
+    isSuccess: Boolean = false,
+    isAlert: Boolean = false,
+    isOnline: Boolean = false
 ): NexaOrbLivingState = when {
     isError -> NexaOrbLivingState.ERROR
+    isAlert -> NexaOrbLivingState.ALERT
     isSuccess -> NexaOrbLivingState.SUCCESS
     executing -> NexaOrbLivingState.EXECUTING
     state == NexaState.ACTIVE_LISTENING || state == NexaState.FOLLOWUP_4S || state == NexaState.WAKE_DETECTED -> NexaOrbLivingState.LISTENING
     state == NexaState.THINKING_OR_EXECUTING || state == NexaState.HANDOFF_150MS -> NexaOrbLivingState.THINKING
     state == NexaState.SPEAKING_WITH_BARGE_IN -> NexaOrbLivingState.SPEAKING
     isOffline -> NexaOrbLivingState.OFFLINE
+    isOnline -> NexaOrbLivingState.ONLINE
     else -> NexaOrbLivingState.IDLE
 }
 
@@ -554,6 +568,7 @@ fun NexaOrb(
  * Orb 2.0 HUD Stage: wraps [NexaOrb] with a clean, label-free holographic precision ring
  * (sweeping luminous arcs, 72 fine radial ticks, counter-rotating constellation dots, and 4 glowing nodes).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NexaOrb2HudStage(
     state: NexaState,
@@ -566,9 +581,14 @@ fun NexaOrb2HudStage(
     batterySaver: Boolean = false,
     orbSizeDp: Float = 228f,
     hudSizeDp: Float = 286f,
+    taskProgress: Float? = null,
     modifier: Modifier = Modifier,
+    onLongPress: (() -> Unit)? = null,
+    onSwipeLeft: (() -> Unit)? = null,
+    onSwipeRight: (() -> Unit)? = null,
     onTap: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val calmMotion = reducedMotion || batterySaver
     val inf = rememberInfiniteTransition(label = "orb2_hud")
     val hudRot by inf.animateFloat(
@@ -591,24 +611,64 @@ fun NexaOrb2HudStage(
     val effectiveRot = if (reducedMotion || muted) 0f else hudRot
     val hudAccent = when {
         livingState == NexaOrbLivingState.ERROR -> Color(0xFFEF4444)
+        livingState == NexaOrbLivingState.ALERT -> Color(0xFFF59E0B)
         livingState == NexaOrbLivingState.SUCCESS -> Color(0xFF34D399)
         muted -> Color(0xFF64748B)
         else -> accent
     }
     val hudSecondary = when {
         livingState == NexaOrbLivingState.ERROR -> Color(0xFFF97316)
+        livingState == NexaOrbLivingState.ALERT -> Color(0xFFFBBF24)
         muted -> Color(0xFF475569)
         else -> secondaryAccent
     }
     val hudAlpha = when {
         muted -> 0.35f
         livingState == NexaOrbLivingState.THINKING || livingState == NexaOrbLivingState.EXECUTING -> 0.95f
+        livingState == NexaOrbLivingState.ALERT -> 0.92f
+        livingState == NexaOrbLivingState.ONLINE -> 0.88f
+        livingState == NexaOrbLivingState.OFFLINE -> 0.56f
         livingState == NexaOrbLivingState.LISTENING || livingState == NexaOrbLivingState.SPEAKING -> (0.72f + amplitude * 0.28f).coerceAtMost(1f)
         else -> 0.72f
     }
 
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    val swipeModifier = if (onSwipeLeft != null || onSwipeRight != null) {
+        Modifier.pointerInput(onSwipeLeft, onSwipeRight) {
+            detectHorizontalDragGestures(
+                onDragStart = { dragAccum = 0f },
+                onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
+                onDragEnd = {
+                    if (dragAccum > 64f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSwipeRight?.invoke()
+                    } else if (dragAccum < -64f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSwipeLeft?.invoke()
+                    }
+                    dragAccum = 0f
+                }
+            )
+        }
+    } else {
+        Modifier
+    }
+
     Box(
-        modifier = modifier,
+        modifier = modifier
+            .then(swipeModifier)
+            .combinedClickable(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onTap()
+                },
+                onLongClick = {
+                    if (onLongPress != null) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongPress()
+                    }
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -650,6 +710,31 @@ fun NexaOrb2HudStage(
                         topLeft = arcTopLeft,
                         size = arcSize,
                         style = Stroke(width = 2.6f, cap = StrokeCap.Round)
+                    )
+                }
+
+                // 2b. Real Mission / Task progress ring when a live multi-step task is running
+                if (taskProgress != null) {
+                    val clamped = taskProgress.coerceIn(0f, 1f)
+                    val pSize = Size(innerR * 2f, innerR * 2f)
+                    val pTopLeft = Offset(c.x - innerR, c.y - innerR)
+                    drawArc(
+                        color = hudAccent.copy(alpha = 0.22f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = pTopLeft,
+                        size = pSize,
+                        style = Stroke(width = 4.0f, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        brush = Brush.sweepGradient(listOf(hudAccent, hudSecondary, hudAccent), center = c),
+                        startAngle = -90f,
+                        sweepAngle = 360f * clamped,
+                        useCenter = false,
+                        topLeft = pTopLeft,
+                        size = pSize,
+                        style = Stroke(width = 4.5f, cap = StrokeCap.Round)
                     )
                 }
 

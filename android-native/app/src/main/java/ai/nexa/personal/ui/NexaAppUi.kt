@@ -172,9 +172,78 @@ fun NexaApp() {
     var tick by remember { mutableIntStateOf(0) }
     var showReactionTray by remember { mutableStateOf(false) }
     var reactionNote by remember { mutableStateOf("") }
+    var showProactiveHub by remember { mutableStateOf(false) }
+    var showAmbientDesk by remember { mutableStateOf(false) }
+    var activeCommandMode by remember { mutableStateOf(CommandCenterMode.TALK) }
+    var quickActionOrder by remember { mutableStateOf(NexaCommandCenterLogic.loadQuickActionOrder(context)) }
+    var briefingPages by remember { mutableStateOf<List<BriefingCardItem>>(emptyList()) }
+    var activeMission by remember { mutableStateOf<ai.nexa.personal.power.NexaMission?>(null) }
+    var guardianState by remember { mutableStateOf(NexaCommandCenterLogic.loadGuardianState(context)) }
+    var stage3Snapshot by remember { mutableStateOf(NexaCommandCenterLogic.loadStage3Snapshot(context)) }
+    var dayTimeline by remember { mutableStateOf<List<DayTimelineEntry>>(emptyList()) }
+    var memoryCount by remember { mutableIntStateOf(0) }
+    var latestMemoryText by remember { mutableStateOf<String?>(null) }
+    var latestMemoryKey by remember { mutableStateOf<String?>(null) }
+    var commandResultBanner by remember { mutableStateOf<String?>(null) }
+    var isOnlineVerified by remember { mutableStateOf(false) }
     val appScope = rememberCoroutineScope()
     val centralAuthState by ai.nexa.personal.auth.NexaAuthManager.authState.collectAsState()
     var wasSignedIn by remember { mutableStateOf(centralAuthState.isSignedIn) }
+
+    fun refreshCommandCenterData() {
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val pages = NexaCommandCenterLogic.loadBriefingPages(context)
+            val missions = runCatching { ai.nexa.personal.power.MissionAgentEngine.listAll() }.getOrDefault(emptyList())
+            val active = missions.firstOrNull { it.status == ai.nexa.personal.power.MissionStatus.ACTIVE }
+            val guardian = NexaCommandCenterLogic.loadGuardianState(context)
+            val s3 = NexaCommandCenterLogic.loadStage3Snapshot(context)
+            val reminders = runCatching { ai.nexa.personal.service.NexaAlarmStore.listAll() }.getOrDefault(emptyList())
+            val calGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, Manifest.permission.READ_CALENDAR
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val calEvents = if (calGranted) {
+                val now = System.currentTimeMillis()
+                runCatching { ai.nexa.personal.power.NexaCalendarEngine.listEvents(context, now, now + 86_400_000L) }.getOrDefault(emptyList())
+            } else emptyList()
+            val tl = NexaCommandCenterLogic.buildDayTimelineFromData(reminders, calEvents)
+            val facts = runCatching { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context).factsList() }.getOrDefault(emptyList())
+            val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val netCaps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            val online = netCaps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                netCaps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                briefingPages = pages
+                activeMission = active
+                guardianState = guardian
+                stage3Snapshot = s3
+                dayTimeline = tl
+                memoryCount = facts.size
+                latestMemoryKey = facts.firstOrNull()?.key
+                latestMemoryText = facts.firstOrNull()?.let { "${it.key}: ${it.value}" }
+                isOnlineVerified = online
+            }
+        }
+    }
+
+    LaunchedEffect(tick, showProactiveHub, showAutomations, showSavedMemoryDetail, showReminderDetail, showCalendar) {
+        refreshCommandCenterData()
+    }
+
+    fun executeHomeCommand(rawCommand: String) {
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val routed = ai.nexa.personal.ai.NexaRouter.route(context, rawCommand)
+            val reply = routed ?: "Command not matched locally. Opening Type to NEXA."
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                commandResultBanner = reply
+                NexaBus.setStatus(reply.take(72))
+                if (routed == null) {
+                    typed = rawCommand
+                    showType = true
+                }
+                refreshCommandCenterData()
+            }
+        }
+    }
 
     fun navigateToSignInAfterSignOut() {
         showSettings = false
@@ -298,15 +367,34 @@ fun NexaApp() {
                 link.contains("reminder") -> {
                     showReminderDetail = true
                 }
+                link.contains("calendar") -> {
+                    showCalendar = true
+                }
                 link.contains("plugin") -> {
                     showPluginCenter = true
                 }
-                link.contains("automation") -> {
+                link.contains("automation") || link.contains("mission") -> {
                     showAutomations = true
                 }
                 link.contains("vision") || link.contains("camera") -> {
                     visionInitialMode = "auto"
                     showVisionModal = true
+                }
+                link.contains("translate") -> {
+                    typed = "Translate: "
+                    showType = true
+                }
+                link.contains("type") -> {
+                    showType = true
+                }
+                link.contains("memory") -> {
+                    showSavedMemoryDetail = true
+                }
+                link.contains("call_shield") -> {
+                    showCallModal = true
+                }
+                link.contains("talk") -> {
+                    NexaWakeService.talk(context)
                 }
             }
             NexaBus.consumeDeepLinkRequest()
@@ -316,9 +404,12 @@ fun NexaApp() {
     // Keep Android system Back consistent with the visible in-app navigation.
     val hasOverlay = !showOnboarding && (showSettings || showType || showProfile || showSelfTest ||
         showPermissions || showReport || showProfileSettings || showSavedMemoryDetail ||
-        showReminderDetail || showCalendar || showPluginCenter || showAutomations || showHeyModal || showCallModal || showVisionModal || showReactionTray)
+        showReminderDetail || showCalendar || showPluginCenter || showAutomations || showHeyModal ||
+        showCallModal || showVisionModal || showReactionTray || showProactiveHub || showAmbientDesk)
     BackHandler(enabled = hasOverlay) {
         when {
+            showAmbientDesk -> showAmbientDesk = false
+            showProactiveHub -> showProactiveHub = false
             showVisionModal -> showVisionModal = false
             showCalendar -> showCalendar = false
             showPluginCenter -> { showPluginCenter = false; showSettings = false }
@@ -440,13 +531,48 @@ fun NexaApp() {
         val reducedMotion = remember(context) { NexaHomeTelemetry.isReducedMotion(context) }
         val powerManager = remember(context) { context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager }
         val batterySaver = powerManager?.isPowerSaveMode == true
-        val livingState = remember(state, executing, taskOutcome) {
+        val batteryRestricted = remember(context, tick) { NexaCommandCenterLogic.isBatteryRestricted(context) }
+        val livingState = remember(state, executing, taskOutcome, isOnlineVerified, guardianState.thermalWarning) {
             mapNexaStateToLivingState(
                 state = state,
                 executing = executing,
+                isOffline = !isOnlineVerified,
                 isError = taskOutcome == NexaBus.NexaTaskOutcome.FAILED,
-                isSuccess = taskOutcome == NexaBus.NexaTaskOutcome.SUCCESS
+                isSuccess = taskOutcome == NexaBus.NexaTaskOutcome.SUCCESS,
+                isAlert = guardianState.thermalWarning != null,
+                isOnline = isOnlineVerified
             )
+        }
+        val currentHour = remember(tick) { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+        val greeting = remember(NexaPrefs.spokenLang, currentHour, guardianState.batteryPct, guardianState.isCharging, briefingPages) {
+            val firstHeadline = briefingPages.firstOrNull()?.headline
+            NexaCommandCenterLogic.buildLivingGreeting(
+                languageCode = NexaPrefs.spokenLang,
+                hour24 = currentHour,
+                batteryPct = guardianState.batteryPct,
+                isCharging = guardianState.isCharging,
+                weatherSummary = firstHeadline
+            )
+        }
+        val suggestionChips = remember(currentHour, guardianState.batteryPct, guardianState.isCharging) {
+            NexaCommandCenterLogic.buildContextSuggestionChips(
+                hour24 = currentHour,
+                batteryPct = guardianState.batteryPct,
+                isCharging = guardianState.isCharging
+            )
+        }
+        val heyNexaStatusUi = remember(micGranted, wakeRunning, NexaPrefs.heyNexa, NexaPrefs.wakeModelReady, batteryRestricted) {
+            NexaCommandCenterLogic.evaluateHeyNexaStatus(
+                micGranted = micGranted,
+                wakeRunning = wakeRunning,
+                heyNexaEnabled = NexaPrefs.heyNexa,
+                wakeModelReady = NexaPrefs.wakeModelReady,
+                batteryRestricted = batteryRestricted
+            )
+        }
+        val missionProgress = activeMission?.let { m ->
+            val total = m.steps.size.coerceAtLeast(1)
+            m.completedSteps.toFloat() / total.toFloat()
         }
 
         Column(
@@ -464,7 +590,16 @@ fun NexaApp() {
                 onProfile = { showProfile = true }
             )
 
-            Spacer(Modifier.height(6.dp))
+            NexaLivingGreetingHeader(
+                greeting = greeting,
+                activeMode = activeCommandMode,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                onOpenModeSwitcher = { showProactiveHub = true },
+                onOpenAmbientMode = { showAmbientDesk = true }
+            )
+
+            Spacer(Modifier.height(4.dp))
 
             NexaHomeWeatherCard(
                 context = context,
@@ -482,7 +617,7 @@ fun NexaApp() {
                     secondaryAccent = secondaryAccent,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 6.dp)
+                        .padding(top = 4.dp)
                 )
                 Box(contentAlignment = Alignment.Center) {
                     OrbHalo(
@@ -502,63 +637,35 @@ fun NexaApp() {
                         livingState = livingState,
                         reducedMotion = reducedMotion,
                         batterySaver = batterySaver,
-                        orbSizeDp = 216f,
-                        hudSizeDp = 276f,
-                        onTap = { showReactionTray = !showReactionTray }
-                    )
-                    if (showReactionTray || reactionNote.isNotBlank()) {
-                        Column(
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            if (reactionNote.isNotBlank()) {
-                                Text(
-                                    "$reactionEmoji  NEXA · $reactionNote",
-                                    color = NexaText,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.nexaGlassRow(accent, selected = true)
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                            }
-                            if (showReactionTray) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().nexaGlassRow(accent, selected = false)
-                                        .padding(7.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
-                                ) {
-                                    listOf("❤️ Love", "🤗 Hug", "👍 Like", "🙏 Thanks", "🎉 Yay").forEach { reaction ->
-                                        Text(
-                                            reaction,
-                                            color = NexaText,
-                                            fontSize = 10.sp,
-                                            modifier = Modifier.clip(RoundedCornerShape(14.dp))
-                                                .clickable {
-                                                    reactionEmoji = reaction.substringBefore(" ")
-                                                    reactionNote = when (reaction.substringAfter(" ", "")) {
-                                                        "Love" -> "Sending you warmth."
-                                                        "Hug" -> "A big virtual hug for you."
-                                                        "Like" -> "That gets my approval!"
-                                                        "Thanks" -> "Always happy to help."
-                                                        else -> "Let’s celebrate!"
-                                                    }
-                                                    showReactionTray = false
-                                                }
-                                                .padding(horizontal = 5.dp, vertical = 9.dp)
-                                        )
-                                    }
-                                }
+                        orbSizeDp = 228f,
+                        hudSizeDp = 268f,
+                        taskProgress = missionProgress,
+                        onLongPress = {
+                            visionInitialMode = "auto"
+                            showVisionModal = true
+                        },
+                        onSwipeLeft = {
+                            val modes = CommandCenterMode.entries
+                            val next = modes[(modes.indexOf(activeCommandMode) + 1) % modes.size]
+                            activeCommandMode = next
+                            NexaBus.setStatus("Mode: ${next.title}")
+                        },
+                        onSwipeRight = {
+                            val modes = CommandCenterMode.entries
+                            val prevIdx = (modes.indexOf(activeCommandMode) - 1 + modes.size) % modes.size
+                            val prev = modes[prevIdx]
+                            activeCommandMode = prev
+                            NexaBus.setStatus("Mode: ${prev.title}")
+                        },
+                        onTap = {
+                            if (!micGranted) {
+                                askPermissions()
                             } else {
-                                Text(
-                                    "Tap orb for reactions",
-                                    color = NexaMuted,
-                                    fontSize = 10.sp,
-                                    modifier = Modifier.clickable { showReactionTray = true }
-                                )
+                                ai.nexa.personal.audio.NexaSoundFeedback.playCue(context, ai.nexa.personal.audio.NexaCueType.LISTENING)
+                                NexaWakeService.talk(context)
                             }
                         }
-                    }
+                    )
                 }
             }
 
@@ -566,29 +673,112 @@ fun NexaApp() {
                 Text(
                     "Heard: $recognizedSpeech",
                     color = NexaText,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                         .nexaGlassRow(accent, selected = false, radius = 14.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
+            }
+            if (!commandResultBanner.isNullOrBlank()) {
+                Text(
+                    text = commandResultBanner!!,
+                    color = NexaText,
+                    fontSize = 11.5.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                        .nexaGlassRow(accent, selected = true, radius = 14.dp)
+                        .clickable { commandResultBanner = null }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+                Spacer(Modifier.height(4.dp))
             }
             StatusRow(status = status, accent = accent, state = state)
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
-            NexaUpcomingReminderGlassPanel(
+            val runningMission = activeMission
+            if (runningMission != null) {
+                NexaActiveMissionLiveCard(
+                    mission = runningMission,
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    onStop = {
+                        ai.nexa.personal.power.MissionAgentEngine.setStatus(
+                            runningMission.id,
+                            ai.nexa.personal.power.MissionStatus.CANCELLED
+                        )
+                        refreshCommandCenterData()
+                    },
+                    onOpenStudio = { showAutomations = true }
+                )
+            } else if (briefingPages.isNotEmpty()) {
+                NexaBriefingCarouselCard(
+                    pages = briefingPages,
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    onAction = { item ->
+                        when (item.actionCommand) {
+                            "open_calendar" -> showCalendar = true
+                            "open_reminders" -> showReminderDetail = true
+                            "open_missions" -> showAutomations = true
+                            "open_memory" -> showSavedMemoryDetail = true
+                            "open_type" -> showType = true
+                            else -> showProactiveHub = true
+                        }
+                    }
+                )
+            } else {
+                NexaUpcomingReminderGlassPanel(
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    onClick = { showReminderDetail = true }
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            NexaSuggestionChipsRow(
+                chips = suggestionChips,
                 accent = accent,
-                secondaryAccent = secondaryAccent,
-                onClick = { showReminderDetail = true }
+                onChipClick = { chip -> executeHomeCommand(chip.command) }
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
+
+            NexaQuickActionPillsRow(
+                order = quickActionOrder,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                onPillClick = { pill ->
+                    when (pill) {
+                        QuickActionPillId.VISION_EYE -> {
+                            visionInitialMode = "auto"
+                            showVisionModal = true
+                        }
+                        QuickActionPillId.TYPE_TO_NEXA -> showType = true
+                        QuickActionPillId.ROUTINES -> showAutomations = true
+                        QuickActionPillId.TOOLS -> showAutomations = true
+                        QuickActionPillId.TRANSLATE -> {
+                            typed = "Translate: "
+                            showType = true
+                        }
+                    }
+                },
+                onReorder = { fromIdx, toIdx ->
+                    val updated = NexaCommandCenterLogic.moveQuickActionPill(quickActionOrder, fromIdx, toIdx)
+                    quickActionOrder = updated
+                    NexaCommandCenterLogic.saveQuickActionOrder(context, updated)
+                }
+            )
+
+            Spacer(Modifier.height(6.dp))
 
             WaveformPill(amplitude = amplitude, state = state, accent = accent, secondaryAccent = secondaryAccent, muted = muted)
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
 
             BottomControls(
                 live = live,
@@ -613,24 +803,28 @@ fun NexaApp() {
                 }
             )
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = when {
-                        !micGranted -> "Microphone permission needed"
-                        wakeRunning -> "Hey NEXA is on"
-                        NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Wake-word pack not installed"
-                        NexaPrefs.heyNexa -> "Starting wake listener"
-                        else -> "Hey NEXA is off"
-                    },
-                    color = if (wakeRunning) accent else NexaMuted,
-                    fontSize = 12.sp
-                )
-            }
+            NexaHeyNexaStatusPill(
+                statusUi = heyNexaStatusUi,
+                accent = accent,
+                onClick = {
+                    when {
+                        !micGranted -> askPermissions()
+                        wakeRunning -> {
+                            NexaWakeService.startWakeTest(context)
+                            showHeyModal = true
+                        }
+                        !NexaPrefs.heyNexa -> {
+                            NexaPrefs.heyNexa = true
+                            NexaWakeService.start(context)
+                            tick++
+                        }
+                        else -> showHeyModal = true
+                    }
+                },
+                onOpenCommandCenterDrawer = { showProactiveHub = true }
+            )
             if (NexaPrefs.heyNexa && !wakeRunning) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -817,6 +1011,53 @@ fun NexaApp() {
                 }
             }
         }
+        NexaProactiveHubModal(
+            visible = showProactiveHub,
+            accent = accent,
+            secondaryAccent = secondaryAccent,
+            activeMode = activeCommandMode,
+            guardian = guardianState,
+            stage3 = stage3Snapshot,
+            timeline = dayTimeline,
+            memoryCount = memoryCount,
+            latestMemory = latestMemoryText,
+            onSelectMode = { mode ->
+                activeCommandMode = mode
+                showProactiveHub = false
+                when (mode) {
+                    CommandCenterMode.TALK -> if (micGranted) NexaWakeService.talk(context) else askPermissions()
+                    CommandCenterMode.VISION -> { visionInitialMode = "auto"; showVisionModal = true }
+                    CommandCenterMode.TYPE -> showType = true
+                    CommandCenterMode.MISSION -> showAutomations = true
+                    CommandCenterMode.STUDY -> { typed = "Study note: "; showType = true }
+                    CommandCenterMode.CREATOR -> { typed = "Draft: "; showType = true }
+                }
+            },
+            onForgetLatestMemory = {
+                val key = latestMemoryKey ?: return@NexaProactiveHubModal
+                appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context).deleteFact(key) }
+                    refreshCommandCenterData()
+                }
+            },
+            onOpenPermissions = { showProactiveHub = false; showPermissions = true },
+            onOpenCallShield = { showProactiveHub = false; showCallModal = true },
+            onOpenVisionHistory = { showProactiveHub = false; visionInitialMode = "auto"; showVisionModal = true },
+            onOpenMissions = { showProactiveHub = false; showAutomations = true },
+            onOpenTypeWithPrompt = { prefix -> showProactiveHub = false; typed = prefix; showType = true },
+            onDismiss = { showProactiveHub = false }
+        )
+        NexaAmbientDeskOverlay(
+            visible = showAmbientDesk,
+            accent = accent,
+            greeting = greeting,
+            weatherLine = briefingPages.firstOrNull()?.headline ?: "Ready",
+            onTalk = {
+                showAmbientDesk = false
+                if (micGranted) NexaWakeService.talk(context) else askPermissions()
+            },
+            onExit = { showAmbientDesk = false }
+        )
         val pendingGoogleCard by NexaBus.pendingGoogleSearch.collectAsState()
         if (pendingGoogleCard != null && !showOnboarding) {
             val card = pendingGoogleCard!!
@@ -1150,17 +1391,23 @@ private fun WaveformPill(
     ) {
         Canvas(modifier = Modifier.fillMaxWidth().height(14.dp)) {
             val gap = size.width / bars
-            val active = !muted && state != NexaState.PASSIVE_WAKE
+            val isThinking = state == NexaState.THINKING_OR_EXECUTING || state == NexaState.HANDOFF_150MS
+            val isAudioLive = !muted && (state == NexaState.ACTIVE_LISTENING || state == NexaState.SPEAKING_WITH_BARGE_IN || state == NexaState.FOLLOWUP_4S || state == NexaState.WAKE_DETECTED)
             val energy = when {
-                muted -> 0.16f
-                active -> 0.55f + amplitude * 0.70f
-                else -> 0.62f
+                muted -> 0.10f
+                isAudioLive -> 0.25f + amplitude.coerceIn(0f, 1f) * 0.85f
+                isThinking -> 0.52f
+                else -> 0.12f
             }
             val mid = (bars - 1) / 2f
             for (i in 0 until bars) {
                 val distFromCenter = abs(i - mid) / mid
                 val envelope = (1f - distFromCenter * 0.82f).coerceIn(0.18f, 1f)
-                val wave = if (muted) 0.30f else (abs(sin(phase + i * 0.48f)) * 0.55f + 0.45f) * envelope
+                val wave = when {
+                    muted || (!isAudioLive && !isThinking) -> 0.22f
+                    isThinking -> (abs(sin(phase + i * 0.28f)) * 0.65f + 0.35f) * envelope
+                    else -> (0.20f + amplitude.coerceIn(0f, 1f) * 0.80f * abs(sin(phase + i * 0.48f))) * envelope
+                }
                 val h = (size.height * wave * energy).coerceIn(2f, size.height)
                 val x = gap * i + gap / 2f
                 val barColor = if (muted) NexaMuted else if (i < bars / 2) accent else secondaryAccent
@@ -1538,6 +1785,20 @@ internal fun NexaHomeWeatherCard(
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
+    androidx.compose.runtime.DisposableEffect(context) {
+        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                if (snapshot?.isCached == true || snapshot == null) {
+                    forceRefresh = true
+                    refreshTick++
+                }
+            }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+    }
+
     LaunchedEffect(refreshTick) {
         loading = snapshot == null
         val doForce = forceRefresh
@@ -1604,12 +1865,12 @@ internal fun NexaHomeWeatherCard(
                         ai.nexa.personal.power.NexaWeatherEngine.formatUpdatedTime(snap.updatedAtMillis)
                     }
                     val statusTag = when {
-                        snap.isCached -> "Cached / Offline ($timeStr)"
+                        snap.isCached -> "Updated $timeStr · Offline cache"
                         else -> "Live ($timeStr)"
                     }
                     Text(
-                        text = "Rain ${snap.todayRainProbPct}% · $statusTag",
-                        color = if (snap.isCached) NexaAmber else accent,
+                        text = if (snap.isCached) "Rain ${snap.todayRainProbPct}% · $statusTag" else "Rain ${snap.todayRainProbPct}% · $statusTag",
+                        color = if (snap.isCached) NexaMuted else accent,
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
