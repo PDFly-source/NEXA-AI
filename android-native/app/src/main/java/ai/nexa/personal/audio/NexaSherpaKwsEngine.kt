@@ -21,7 +21,8 @@ class NexaSherpaKwsEngine(
     private val modelDir: File,
     private val sensitivity: String = "normal",
     private val manifest: NexaKwsManifest = NexaKwsManifest(),
-    private val onTrace: ((String) -> Unit)? = null
+    private val onTrace: ((String) -> Unit)? = null,
+    private val onStats: ((frames: Long, decodes: Long, lastKeyword: String) -> Unit)? = null
 ) : NexaKwsEngine {
 
     private var spotter: KeywordSpotter? = null
@@ -33,6 +34,9 @@ class NexaSherpaKwsEngine(
     @Volatile private var lastSpeechAtMs = 0L
     @Volatile private var tracedFirstPcm = false
     @Volatile private var tracedFirstDecode = false
+    @Volatile private var framesCount = 0L
+    @Volatile private var decodesCount = 0L
+    @Volatile private var lastKeyword = ""
 
     @Synchronized
     override fun start(onWake: () -> Unit, onFailure: (Throwable) -> Unit) {
@@ -83,6 +87,9 @@ class NexaSherpaKwsEngine(
         val createdStream = instance.createStream()
         spotter = instance
         stream = createdStream
+        framesCount = 0L
+        decodesCount = 0L
+        lastKeyword = ""
         running = true
         onTrace?.invoke("SPOTTER_READY")
     }
@@ -98,6 +105,7 @@ class NexaSherpaKwsEngine(
                 tracedFirstPcm = true
                 onTrace?.invoke("FIRST_PCM_ACCEPT")
             }
+            framesCount++
             val samples = FloatArray(read) { i -> pcm[i] / 32768.0f }
             val now = System.currentTimeMillis()
             val rms = rmsOf(samples)
@@ -110,11 +118,14 @@ class NexaSherpaKwsEngine(
                     tracedFirstDecode = true
                     onTrace?.invoke("FIRST_DECODE")
                 }
+                decodesCount++
                 activeSpotter.decode(activeStream)
                 val result = activeSpotter.getResult(activeStream)
                 val detected = result.keyword.trim()
                 if (detected.isNotEmpty()) {
+                    lastKeyword = detected
                     onTrace?.invoke("WAKE_RESET")
+                    onStats?.invoke(framesCount, decodesCount, lastKeyword)
                     activeSpotter.reset(activeStream)
                     if (shouldTrigger(rms, now, lastTriggerMs, lastSpeechAtMs)) {
                         lastTriggerMs = now
@@ -122,6 +133,9 @@ class NexaSherpaKwsEngine(
                         break
                     }
                 }
+            }
+            if (framesCount % 5L == 0L) {
+                onStats?.invoke(framesCount, decodesCount, lastKeyword)
             }
         } catch (t: Throwable) {
             onFailureCallback?.invoke(t)
@@ -147,9 +161,9 @@ class NexaSherpaKwsEngine(
         const val RECENT_SPEECH_WINDOW_MS = 1_500L
 
         internal fun sensitivityParams(sensitivity: String): Pair<Float, Float> = when (sensitivity) {
-            "high" -> 2.4f to 0.06f
-            "low" -> 1.6f to 0.22f
-            else -> 2.0f to 0.12f
+            "high" -> 2.6f to 0.03f
+            "low" -> 1.6f to 0.18f
+            else -> 2.2f to 0.08f
         }
 
         internal fun shouldTrigger(

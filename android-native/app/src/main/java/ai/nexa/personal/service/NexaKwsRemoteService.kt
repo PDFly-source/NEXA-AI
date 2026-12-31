@@ -64,7 +64,18 @@ class NexaKwsRemoteService : Service() {
             val candidate = NexaSherpaKwsEngine(
                 modelDir = dir,
                 sensitivity = sensitivity,
-                onTrace = { stage -> runCatching { traceFile.writeText(stage, Charsets.UTF_8) } }
+                onTrace = { stage -> runCatching { traceFile.writeText(stage, Charsets.UTF_8) } },
+                onStats = { frames, decodes, keyword ->
+                    sendReply(
+                        MSG_STATS,
+                        gen,
+                        Bundle().apply {
+                            putLong(KEY_FRAMES, frames)
+                            putLong(KEY_DECODES, decodes)
+                            putString(KEY_KEYWORD, keyword)
+                        }
+                    )
+                }
             )
             candidate.start(
                 onWake = {
@@ -146,6 +157,7 @@ class NexaKwsRemoteService : Service() {
         const val MSG_INITIALIZED = 10
         const val MSG_WAKE = 11
         const val MSG_FAILED = 12
+        const val MSG_STATS = 13
 
         const val KEY_MODEL_DIR = "model_dir"
         const val KEY_SENSITIVITY = "sensitivity"
@@ -155,5 +167,8 @@ class NexaKwsRemoteService : Service() {
         const val KEY_STAGE = "stage"
         const val KEY_CATEGORY = "category"
         const val KEY_ERROR = "error"
+        const val KEY_FRAMES = "frames"
+        const val KEY_DECODES = "decodes"
+        const val KEY_KEYWORD = "keyword"
     }
 }

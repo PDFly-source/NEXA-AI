@@ -78,6 +78,20 @@ object NexaBus {
     private val _kwsTestDetectedAt = MutableStateFlow(0L)
     val kwsTestDetectedAt: StateFlow<Long> = _kwsTestDetectedAt.asStateFlow()
 
+    data class NexaKwsTelemetry(
+        val micFrames: Long = 0L,
+        val remoteFrames: Long = 0L,
+        val decodeCount: Long = 0L,
+        val lastRms: Float = 0f,
+        val peakRms: Float = 0f,
+        val lastKeyword: String = "",
+        val audioSourceLabel: String = "MIC",
+        val lastDetectionAtMs: Long = 0L
+    )
+
+    private val _kwsTelemetry = MutableStateFlow(NexaKwsTelemetry())
+    val kwsTelemetry: StateFlow<NexaKwsTelemetry> = _kwsTelemetry.asStateFlow()
+
     // A model/tool can ask the orb to react without ending the live voice session.
     private val _orbReaction = MutableStateFlow("")
     val orbReaction: StateFlow<String> = _orbReaction.asStateFlow()
@@ -233,5 +247,9 @@ object NexaBus {
     fun recordKwsTestDetected() {
         _kwsTestActive.value = false
         _kwsTestDetectedAt.value = System.currentTimeMillis()
+    }
+
+    fun updateKwsTelemetry(transform: (NexaKwsTelemetry) -> NexaKwsTelemetry) {
+        _kwsTelemetry.value = transform(_kwsTelemetry.value)
     }
 }

@@ -701,6 +701,20 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
                         }
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                var micSource by remember { mutableStateOf(NexaPrefs.wakeAudioSource) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mic Source:", color = NexaMuted, fontSize = 11.sp)
+                    listOf("mic" to "Primary Mic", "voice_recognition" to "Voice Recog").forEach { (srcKey, srcLabel) ->
+                        Choice(srcLabel, micSource == srcKey) {
+                            micSource = srcKey
+                            NexaPrefs.wakeAudioSource = srcKey
+                            if (wakeRunning) {
+                                NexaWakeService.restartPassive(context)
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 val canStart = ai.nexa.personal.audio.NexaKwsDownloadManager.activationAllowed(modelReady, mic, notices)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -738,6 +752,7 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             Spacer(Modifier.height(8.dp))
             val kwsTestActive by NexaBus.kwsTestActive.collectAsState()
             val kwsTestDetectedAt by NexaBus.kwsTestDetectedAt.collectAsState()
+            val kwsTel by NexaBus.kwsTelemetry.collectAsState()
             var testStartedAt by remember { mutableStateOf(0L) }
             LaunchedEffect(kwsTestDetectedAt, kwsTestActive) {
                 if (testStartedAt > 0L && kwsTestDetectedAt >= testStartedAt) {
@@ -758,6 +773,22 @@ internal fun HeyNexaModal(onClose: () -> Unit, tick: Int) {
             Column(Modifier.fillMaxWidth().nexaGlassRow(accent, selected = voiceTesting).padding(12.dp)) {
                 Text("Step 4 · Say \"Hey NEXA\" Voice Test", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(voiceTestStatus, color = if (voiceTestStatus.contains("Detected", true)) NexaGreen else NexaMuted, fontSize = 11.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    String.format(
+                        java.util.Locale.US,
+                        "Live Meter (%s) · Mic: %d | :kws: %d | Decodes: %d | RMS: %.4f (peak %.4f) | Match: %s",
+                        kwsTel.audioSourceLabel,
+                        kwsTel.micFrames,
+                        kwsTel.remoteFrames,
+                        kwsTel.decodeCount,
+                        kwsTel.lastRms,
+                        kwsTel.peakRms,
+                        kwsTel.lastKeyword.ifBlank { "none" }
+                    ),
+                    color = accent,
+                    fontSize = 10.sp
+                )
                 Spacer(Modifier.height(6.dp))
                 Box(
                     modifier = Modifier

@@ -221,12 +221,27 @@ class NexaWakeService : Service(), NexaBubble.Host {
                         stopPassive()
                         return
                     }
+                    val useVoiceRec = NexaPrefs.wakeAudioSource == "voice_recognition"
+                    val audioSource = if (useVoiceRec) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.MIC
+                    val sourceLabel = if (useVoiceRec) "VOICE_REC" else "MIC"
+                    NexaBus.updateKwsTelemetry {
+                        NexaBus.NexaKwsTelemetry(audioSourceLabel = sourceLabel)
+                    }
                     val audio = NexaAudio(
-                        onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level) },
+                        onRms = { level ->
+                            if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level)
+                            NexaBus.updateKwsTelemetry { cur ->
+                                cur.copy(
+                                    lastRms = level,
+                                    peakRms = maxOf(cur.peakRms, level)
+                                )
+                            }
+                        },
                         onPcm = { frame, read ->
                             if (gen == kwsLifecycle.currentGeneration()) {
                                 val target = kwsRemoteMessenger
                                 if (target != null && read > 0) {
+                                    NexaBus.updateKwsTelemetry { cur -> cur.copy(micFrames = cur.micFrames + 1L) }
                                     val copy = frame.copyOf(read)
                                     val pcmMsg = android.os.Message.obtain(null, NexaKwsRemoteService.MSG_PCM).apply {
                                         data = android.os.Bundle().apply {
@@ -239,7 +254,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                                 }
                             }
                         },
-                        source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                        source = audioSource,
                         frameSamples = 1600
                     )
                     if (!audio.start()) {
@@ -260,7 +275,20 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     NexaBus.setStatus("Hey NEXA is listening offline")
                     refreshNotification()
                 }
+                NexaKwsRemoteService.MSG_STATS -> {
+                    val frames = msg.data.getLong(NexaKwsRemoteService.KEY_FRAMES, 0L)
+                    val decodes = msg.data.getLong(NexaKwsRemoteService.KEY_DECODES, 0L)
+                    val kw = msg.data.getString(NexaKwsRemoteService.KEY_KEYWORD).orEmpty()
+                    NexaBus.updateKwsTelemetry { cur ->
+                        cur.copy(
+                            remoteFrames = frames,
+                            decodeCount = decodes,
+                            lastKeyword = kw.ifBlank { cur.lastKeyword }
+                        )
+                    }
+                }
                 NexaKwsRemoteService.MSG_WAKE -> {
+                    NexaBus.updateKwsTelemetry { cur -> cur.copy(lastDetectionAtMs = System.currentTimeMillis()) }
                     if (kwsLifecycle.currentState() == NexaKwsLifecycleState.LISTENING) {
                         onWakeDetected()
                     }

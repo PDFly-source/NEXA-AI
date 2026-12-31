@@ -237,8 +237,17 @@ object NexaPrefs {
         get() = p().getInt("bubble_auto_close_minutes", 0)
         set(value) = p().edit().putInt("bubble_auto_close_minutes", value.coerceIn(0, 120)).apply()
     var wakeSensitivity: String
-        get() = p().getString("wake_sensitivity", "normal").orEmpty()
-        set(value) = p().edit().putString("wake_sensitivity", if (value == "high") "high" else "normal").apply()
+        get() = p().getString("wake_sensitivity", "normal").orEmpty().ifBlank { "normal" }
+        set(value) {
+            val clean = if (value in setOf("low", "normal", "high")) value else "normal"
+            p().edit().putString("wake_sensitivity", clean).apply()
+        }
+    var wakeAudioSource: String
+        get() = p().getString("wake_audio_source", "mic").orEmpty().ifBlank { "mic" }
+        set(value) {
+            val clean = if (value == "voice_recognition") "voice_recognition" else "mic"
+            p().edit().putString("wake_audio_source", clean).apply()
+        }
     var continuousLearningEnabled: Boolean
         get() = p().getBoolean("continuous_learning_enabled", true)
         set(value) = p().edit().putBoolean("continuous_learning_enabled", value).apply()
