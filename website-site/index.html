@@ -584,7 +584,7 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 #androidDownloadCard dl dd{overflow-wrap:anywhere}
 .sha-box{align-items:flex-start;gap:10px}
 .sha-box code{white-space:normal;overflow-wrap:anywhere;word-break:break-all;line-height:1.55;min-width:0}
-.advanced-download{margin-top:14px;padding:12px 14px;border:1px solid rgba(139,116,255,.24);border-radius:16px;background:rgba(22,23,55,.36)}
+.download-warning{margin:14px 0;padding:14px 15px;border:1px solid rgba(255,190,92,.38);border-radius:15px;background:linear-gradient(135deg,rgba(126,77,24,.22),rgba(76,52,31,.18));color:#ffe3b6}.download-warning strong{display:block;font-size:.94rem;margin-bottom:6px;color:#ffd18b}.download-warning p{margin:0;font-size:.86rem;line-height:1.55;color:#f6dfc3}.advanced-download{margin-top:14px;padding:12px 14px;border:1px solid rgba(139,116,255,.24);border-radius:16px;background:rgba(22,23,55,.36)}
 .advanced-download summary{cursor:pointer;color:var(--muted);font-weight:700;min-height:42px;display:flex;align-items:center}
 .advanced-download p{font-size:.86rem;color:var(--muted);margin:6px 0 10px}
 .advanced-download a{display:inline-flex;min-height:42px;align-items:center}
@@ -766,10 +766,10 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 
       <div id="panel-android" role="tabpanel" aria-labelledby="tab-android" class="dl__grid">
         <ol class="steps">
-          <li><div><h3>Tap Download APK</h3><p>Use the highlighted Android card to download the verified APK directly from GitHub Releases.</p></div></li>
-          <li><div><h3>Allow unknown apps if prompted</h3><p>Open the downloaded APK and allow your browser or Files app to install apps.</p></div></li>
-          <li><div><h3>Verify SHA-256 (optional)</h3><p>Compare the downloaded file checksum with the SHA-256 hash shown on the card.</p></div></li>
-          <li><div><h3>Install &amp; Sign in</h3><p>Install the production APK directly, or if upgrading from an older debug-signed build, sign in with Google first to sync your data, uninstall the debug app, and install this release.</p></div></li>
+          <li><div><h3>Check the installed version first</h3><p>Open NEXA ONE → Settings/About and compare its version with the release shown on this page.</p></div></li>
+          <li><div><h3>Download the published APK</h3><p>Use the Android download button to get the official production APK from GitHub Releases.</p></div></li>
+          <li><div><h3>Verify the download</h3><p>Compare the downloaded APK SHA-256 with the checksum shown on this page before installing.</p></div></li>
+          <li><div><h3>Install only as a fresh install or valid upgrade</h3><p>Android cannot install an older version over a newer one. Do not uninstall your current NEXA or erase its data just to install this older release.</p></div></li>
         </ol>
 
         <aside class="getcard" id="androidDownloadCard">
@@ -779,6 +779,10 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
               <span class="latest-badge" id="latestBadge">● Latest Release</span>
               <h3>NEXA ONE for Android</h3>
             </div>
+          </div>
+          <div class="download-warning" role="note" aria-label="Important installation compatibility notice">
+            <strong>Important · Check before installing</strong>
+            <p>This page currently offers the published production release <b>v1.1.9 (versionCode 10109)</b>. If your phone already has a newer NEXA version installed (for example, v1.1.10), Android will block this older APK as a downgrade. Keep your current app installed and do not uninstall it to force this download.</p>
           </div>
           <dl>
             <div><dt>Version</dt><dd data-version>v1.1.9</dd></div>
