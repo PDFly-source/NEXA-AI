@@ -38,20 +38,20 @@ data class NexaDailyForecast(
 data class NexaWeatherSnapshot(
     val city: String,
     val temperatureC: Double,
-    val feelsLikeC: Double = temperatureC,
     val condition: String,
-    val weatherCode: Int = 0,
     val windKmh: Double,
     val humidityPct: Int,
-    val todayRainProbPct: Int = 0,
     val tomorrowRainProbPct: Int,
+    val updatedAtMillis: Long,
+    val isCached: Boolean = false,
+    val feelsLikeC: Double = temperatureC,
+    val weatherCode: Int = 0,
+    val todayRainProbPct: Int = 0,
     val sunrise: String = "",
     val sunset: String = "",
     val hourly: List<NexaHourlyForecast> = emptyList(),
     val daily: List<NexaDailyForecast> = emptyList(),
-    val alertText: String? = null,
-    val updatedAtMillis: Long,
-    val isCached: Boolean = false
+    val alertText: String? = null
 )
 
 data class NexaWeatherResult(
