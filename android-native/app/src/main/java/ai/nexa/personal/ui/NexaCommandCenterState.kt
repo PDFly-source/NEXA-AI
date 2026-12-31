@@ -785,13 +785,13 @@ object NexaCommandCenterLogic {
                 smoothWave * envelope
             }
             NexaWaveformMode.CHARGING_IDLE -> {
-                val breath = 0.26f + 0.20f * (0.5f + 0.5f * kotlin.math.sin(effPhase * 0.7f - distFromCenter * 2f))
+                val breath = 0.42f + 0.34f * (0.5f + 0.5f * kotlin.math.sin(effPhase * 0.8f - distFromCenter * 2.4f))
                 breath * envelope
             }
             NexaWaveformMode.IDLE_BREATHING -> {
-                val breath = 0.24f + 0.18f * (0.5f + 0.5f * kotlin.math.sin(effPhase * 0.6f + barIndex * 0.22f))
+                val breath = 0.38f + 0.36f * (0.5f + 0.5f * kotlin.math.sin(effPhase * 0.7f + barIndex * 0.24f))
                 breath * envelope
             }
-        }.coerceIn(0.12f, 1f)
+        }.coerceIn(0.14f, 1f)
     }
 }

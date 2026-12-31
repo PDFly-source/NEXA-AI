@@ -1403,37 +1403,90 @@ private fun WaveformPill(
         ),
         label = "phase"
     )
-    val bars = 48
-    val pillBorderColor = when (mode) {
+    val bars = 36
+    val pillAccent = when (mode) {
         NexaCommandCenterLogic.NexaWaveformMode.ERROR -> Color(0xFFEF4444)
         NexaCommandCenterLogic.NexaWaveformMode.SUCCESS -> Color(0xFF34D399)
         NexaCommandCenterLogic.NexaWaveformMode.MUTED -> NexaMuted
-        NexaCommandCenterLogic.NexaWaveformMode.CHARGING_IDLE -> accent
         else -> accent
+    }
+    val pillSecondary = when (mode) {
+        NexaCommandCenterLogic.NexaWaveformMode.ERROR -> Color(0xFFF97316)
+        NexaCommandCenterLogic.NexaWaveformMode.SUCCESS -> accent
+        NexaCommandCenterLogic.NexaWaveformMode.MUTED -> Color(0xFF475569)
+        else -> secondaryAccent
     }
     NexaErrorShakeContainer(errorKey = if (mode == NexaCommandCenterLogic.NexaWaveformMode.ERROR) mode else null) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp)
-                .height(22.dp)
+                .padding(horizontal = 24.dp)
+                .height(32.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(
-                    Brush.linearGradient(
+                    Brush.horizontalGradient(
                         listOf(
-                            pillBorderColor.copy(alpha = if (muted) 0.04f else 0.12f),
-                            secondaryAccent.copy(alpha = if (muted) 0.03f else 0.09f),
-                            Color(0xB3070C1D)
+                            pillAccent.copy(alpha = if (muted) 0.05f else 0.16f),
+                            Color(0xCC0A1329),
+                            pillSecondary.copy(alpha = if (muted) 0.04f else 0.16f)
                         )
                     )
                 )
-                .border(1.dp, pillBorderColor.copy(alpha = if (muted) 0.24f else 0.38f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (muted) 0.14f else 0.38f),
+                            pillAccent.copy(alpha = if (muted) 0.22f else 0.62f),
+                            pillSecondary.copy(alpha = if (muted) 0.18f else 0.52f),
+                            Color.White.copy(alpha = if (muted) 0.10f else 0.22f)
+                        )
+                    ),
+                    RoundedCornerShape(999.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxWidth().height(14.dp)) {
+            // Liquid Glass top specular sheen
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(11.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (muted) 0.05f else 0.20f),
+                                pillAccent.copy(alpha = if (muted) 0.02f else 0.06f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            // Soft center Glassmorphism radial bloom
+            if (!muted) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    pillAccent.copy(alpha = 0.16f),
+                                    pillSecondary.copy(alpha = 0.08f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+            }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .padding(horizontal = 16.dp)
+            ) {
                 val gap = size.width / bars
                 val mid = (bars - 1) / 2f
+                val strokeW = (gap * 0.46f).coerceIn(2.4f, 3.6f)
                 for (i in 0 until bars) {
                     val t = i.toFloat() / (bars - 1).coerceAtLeast(1)
                     val factor = NexaCommandCenterLogic.computeWaveformBarFactor(
@@ -1444,7 +1497,7 @@ private fun WaveformPill(
                         amplitude = amplitude,
                         reducedMotion = reducedMotion
                     )
-                    val h = (size.height * factor).coerceIn(2.5f, size.height)
+                    val h = (size.height * factor).coerceIn(3.5f, size.height)
                     val x = gap * i + gap / 2f
                     val baseColor = when (mode) {
                         NexaCommandCenterLogic.NexaWaveformMode.MUTED -> NexaMuted
@@ -1455,17 +1508,35 @@ private fun WaveformPill(
                             androidx.compose.ui.graphics.lerp(accent, Color(0xFF34D399), 0.25f + 0.35f * t)
                         else -> androidx.compose.ui.graphics.lerp(accent, secondaryAccent, t)
                     }
-                    val centerWeight = 1f - (abs(i - mid) / mid) * 0.35f
+                    val centerWeight = 1f - (abs(i - mid) / mid) * 0.38f
                     val barAlpha = when (mode) {
-                        NexaCommandCenterLogic.NexaWaveformMode.MUTED -> 0.35f
-                        NexaCommandCenterLogic.NexaWaveformMode.IDLE_BREATHING -> (0.58f * centerWeight).coerceIn(0.32f, 0.85f)
-                        else -> (0.65f + 0.35f * factor).coerceIn(0.45f, 1f)
+                        NexaCommandCenterLogic.NexaWaveformMode.MUTED -> 0.34f
+                        NexaCommandCenterLogic.NexaWaveformMode.IDLE_BREATHING -> (0.72f * centerWeight + 0.16f).coerceIn(0.42f, 0.94f)
+                        else -> (0.72f + 0.28f * factor).coerceIn(0.55f, 1f)
                     }
+                    val startY = (size.height - h) / 2f
+                    val endY = (size.height + h) / 2f
+                    // Outer soft glow aura
+                    if (!muted) {
+                        drawLine(
+                            color = baseColor.copy(alpha = barAlpha * 0.28f),
+                            start = Offset(x, startY),
+                            end = Offset(x, endY),
+                            strokeWidth = strokeW * 2.2f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    // Crisp inner bar with subtle liquid-white peak highlight
+                    val peakTint = if (muted) baseColor else androidx.compose.ui.graphics.lerp(
+                        baseColor,
+                        Color.White,
+                        (factor * 0.32f * centerWeight).coerceIn(0f, 0.34f)
+                    )
                     drawLine(
-                        color = baseColor.copy(alpha = barAlpha),
-                        start = Offset(x, (size.height - h) / 2f),
-                        end = Offset(x, (size.height + h) / 2f),
-                        strokeWidth = (gap * 0.42f).coerceIn(1.8f, 2.9f),
+                        color = peakTint.copy(alpha = barAlpha),
+                        start = Offset(x, startY),
+                        end = Offset(x, endY),
+                        strokeWidth = strokeW,
                         cap = StrokeCap.Round
                     )
                 }
