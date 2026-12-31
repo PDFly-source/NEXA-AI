@@ -24,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
@@ -586,6 +587,7 @@ fun NexaApp() {
             BottomControls(
                 live = live,
                 muted = muted,
+                cameraActive = showVisionModal,
                 accent = accent,
                 secondaryAccent = secondaryAccent,
                 onMic = {
@@ -637,13 +639,18 @@ fun NexaApp() {
             Spacer(Modifier.height(10.dp))
         }
 
-        val navMs = if (lowEndDevice) 1 else 280
-        val sheetEnter = fadeIn(tween(navMs)) + slideInVertically(tween(navMs)) { it / 14 }
-        val sheetExit = fadeOut(tween(navMs)) + slideOutVertically(tween(navMs)) { it / 14 }
+        val motionPolicy = rememberNexaMotionPolicy()
+        val navMs = motionPolicy.normalDurationMs
+        val sheetEnter = NexaMotionTransitions.missionSheetEnter(motionPolicy)
+        val sheetExit = NexaMotionTransitions.missionSheetExit(motionPolicy)
         val modalEnter = fadeIn(tween(navMs)) + scaleIn(tween(navMs), initialScale = 0.96f)
         val modalExit = fadeOut(tween(navMs)) + scaleOut(tween(navMs), targetScale = 0.96f)
 
-        AnimatedVisibility(visible = showType, enter = sheetEnter, exit = sheetExit) {
+        AnimatedVisibility(
+            visible = showType,
+            enter = NexaMotionTransitions.orbToChatEnter(motionPolicy),
+            exit = NexaMotionTransitions.orbToChatExit(motionPolicy)
+        ) {
             NexaChatGlassScreen(
                 onClose = { showType = false },
                 onOpenProfile = { showType = false; showProfile = true },
@@ -651,7 +658,11 @@ fun NexaApp() {
             )
         }
 
-        AnimatedVisibility(visible = showAutomations, enter = sheetEnter, exit = sheetExit) {
+        AnimatedVisibility(
+            visible = showAutomations,
+            enter = NexaMotionTransitions.missionSheetEnter(motionPolicy),
+            exit = NexaMotionTransitions.missionSheetExit(motionPolicy)
+        ) {
             NexaAutomationsPanel(onClose = { showAutomations = false })
         }
 
@@ -683,7 +694,11 @@ fun NexaApp() {
             CallAssistantModal(onClose = { showCallModal = false }, tick = tick, onRefresh = { tick++ })
         }
 
-        AnimatedVisibility(visible = showProfile, enter = sheetEnter, exit = sheetExit) {
+        AnimatedVisibility(
+            visible = showProfile,
+            enter = NexaMotionTransitions.drillInEnter(motionPolicy),
+            exit = NexaMotionTransitions.drillInExit(motionPolicy)
+        ) {
             ProfileScreen(
                 onClose = { showProfile = false },
                 onSelfTest = {
@@ -750,7 +765,11 @@ fun NexaApp() {
                 }
             )
         }
-        if (showSavedMemoryDetail) {
+        AnimatedVisibility(
+            visible = showSavedMemoryDetail,
+            enter = NexaMotionTransitions.drillInEnter(motionPolicy),
+            exit = NexaMotionTransitions.drillInExit(motionPolicy)
+        ) {
             SavedByNexaScreen(
                 onBack = { showSavedMemoryDetail = false; showProfileSettings = true },
                 onClose = { showSavedMemoryDetail = false; showProfileSettings = false; showProfile = false }
@@ -775,7 +794,11 @@ fun NexaApp() {
                 onClose = { showPluginCenter = false }
             )
         }
-        AnimatedVisibility(visible = showVisionModal, enter = modalEnter, exit = modalExit) {
+        AnimatedVisibility(
+            visible = showVisionModal,
+            enter = NexaMotionTransitions.cameraFadeEnter(motionPolicy),
+            exit = NexaMotionTransitions.cameraFadeExit(motionPolicy)
+        ) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -1151,6 +1174,7 @@ private fun WaveformPill(
 private fun BottomControls(
     live: Boolean,
     muted: Boolean,
+    cameraActive: Boolean,
     accent: Color,
     secondaryAccent: Color,
     onMic: () -> Unit,
@@ -1164,8 +1188,17 @@ private fun BottomControls(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (live) {
-            CircleAction(NexaGlyphKind.MIC_OFF, if (muted) NexaAmber else NexaText, 48.dp, onMute)
-            Spacer(Modifier.width(14.dp))
+            LiquidGlassSideControl(
+                kind = if (muted) NexaGlyphKind.MIC_OFF else NexaGlyphKind.MIC,
+                active = muted,
+                activeTint = NexaAmber,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                contentLabel = if (muted) "Unmute microphone" else "Mute microphone",
+                stateLabel = if (muted) "Muted" else "Unmuted",
+                onClick = onMute
+            )
+            Spacer(Modifier.width(16.dp))
         }
         val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
@@ -1327,24 +1360,123 @@ private fun BottomControls(
             }
         }
         if (live) {
-            Spacer(Modifier.width(14.dp))
-            CircleAction(NexaGlyphKind.CAMERA, NexaText, 48.dp, onCamera)
+            Spacer(Modifier.width(16.dp))
+            LiquidGlassSideControl(
+                kind = NexaGlyphKind.CAMERA,
+                active = cameraActive,
+                activeTint = accent,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                contentLabel = if (cameraActive) "CameraX active" else "Open CameraX",
+                stateLabel = if (cameraActive) "Active" else "Inactive",
+                onClick = onCamera
+            )
         }
     }
 }
 
 @Composable
-private fun CircleAction(kind: NexaGlyphKind, tint: Color, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun LiquidGlassSideControl(
+    kind: NexaGlyphKind,
+    active: Boolean,
+    activeTint: Color,
+    accent: Color,
+    secondaryAccent: Color,
+    contentLabel: String,
+    stateLabel: String,
+    onClick: () -> Unit
+) {
+    val policy = rememberNexaMotionPolicy()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed && !policy.disableMotion) 0.91f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(if (policy.disableMotion) 0 else 110),
+        label = "side_control_scale"
+    )
+    val rimColor = if (active) activeTint else accent
+    val glyphTint = if (active) activeTint else Color.White.copy(alpha = 0.94f)
+
     Box(
         modifier = Modifier
-            .size(size)
+            .size(54.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, NexaGlassTokens.BorderWhite, CircleShape)
-            .clickable { onClick() },
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        rimColor.copy(alpha = if (active) 0.30f else 0.14f),
+                        secondaryAccent.copy(alpha = if (active) 0.24f else 0.10f),
+                        Color(0xB80A1128)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(120f, 120f)
+                )
+            )
+            .border(
+                width = if (active) 1.4.dp else 1.dp,
+                brush = Brush.sweepGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (active) 0.72f else 0.42f),
+                        rimColor.copy(alpha = if (active) 0.85f else 0.52f),
+                        secondaryAccent.copy(alpha = if (active) 0.75f else 0.42f),
+                        Color.White.copy(alpha = if (active) 0.72f else 0.42f)
+                    )
+                ),
+                shape = CircleShape
+            )
+            .androidx.compose.ui.semantics.semantics {
+                this.contentDescription = contentLabel
+                this.stateDescription = stateLabel
+                this.role = androidx.compose.ui.semantics.Role.Button
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
-        NexaGlyph(kind = kind, tint = tint, size = size * 0.42f)
+        // Liquid glass top specular sheen & subtle caustic highlight
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            drawOval(
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (active) 0.36f else 0.24f),
+                        Color.Transparent
+                    )
+                ),
+                topLeft = Offset(w * 0.16f, h * 0.06f),
+                size = androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.36f)
+            )
+            if (active || pressed) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(rimColor.copy(alpha = 0.26f), Color.Transparent)
+                    ),
+                    radius = w * 0.44f
+                )
+            }
+        }
+        NexaGlyph(kind = kind, tint = glyphTint, size = 21.dp)
+        if (active) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 5.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(activeTint)
+            )
+        }
     }
 }
 
@@ -1374,14 +1506,18 @@ internal fun NexaHomeWeatherCard(
     var snapshot by remember { mutableStateOf(ai.nexa.personal.power.NexaWeatherEngine.getCachedSnapshot(context)) }
     var loading by remember { mutableStateOf(snapshot == null) }
     var missingPerm by remember { mutableStateOf(false) }
+    var locationDisabled by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var forceRefresh by remember { mutableStateOf(false) }
     var showCityDialog by remember { mutableStateOf(false) }
+    var showWeatherDetails by remember { mutableStateOf(false) }
     var cityInput by remember { mutableStateOf(ai.nexa.personal.power.NexaWeatherEngine.getSavedCity(context)) }
 
     val locLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
+        forceRefresh = true
         refreshTick++
     }
 
@@ -1398,17 +1534,21 @@ internal fun NexaHomeWeatherCard(
 
     LaunchedEffect(refreshTick) {
         loading = snapshot == null
+        val doForce = forceRefresh
+        forceRefresh = false
         val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            ai.nexa.personal.power.NexaWeatherEngine.fetchWeather(context)
+            ai.nexa.personal.power.NexaWeatherEngine.fetchWeather(context, forceRefresh = doForce)
         }
         loading = false
-        if (res.ok && res.snapshot != null) {
+        if (res.snapshot != null) {
             snapshot = res.snapshot
-            missingPerm = false
-            errorMsg = null
+            missingPerm = res.missingLocationPermission
+            locationDisabled = res.locationDisabled
+            errorMsg = if (res.ok) null else res.message
         } else {
             missingPerm = res.missingLocationPermission
-            errorMsg = if (snapshot == null) res.message else null
+            locationDisabled = res.locationDisabled
+            errorMsg = res.message
         }
     }
 
@@ -1416,24 +1556,34 @@ internal fun NexaHomeWeatherCard(
         modifier = modifier
             .fillMaxWidth()
             .nexaGlassRow(accent = accent, selected = snapshot != null, radius = 16.dp)
-            .clickable {
-                if (missingPerm) {
-                    locLauncher.launch(
+            .nexaInteractivePress(accent = accent, pressedScale = 0.985f) {
+                when {
+                    snapshot != null -> showWeatherDetails = true
+                    missingPerm -> locLauncher.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_COARSE_LOCATION,
                             Manifest.permission.ACCESS_FINE_LOCATION
                         )
                     )
-                } else {
-                    refreshTick++
+                    else -> {
+                        forceRefresh = true
+                        refreshTick++
+                    }
                 }
             }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        val snap = snapshot
+        if (snap != null) {
+            Text(
+                text = ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(snap.weatherCode),
+                fontSize = 20.sp,
+                modifier = Modifier.padding(end = 8.dp)
+            )
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val snap = snapshot
             when {
                 snap != null -> {
                     Text(
@@ -1441,16 +1591,22 @@ internal fun NexaHomeWeatherCard(
                         color = NexaText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     val timeStr = remember(snap.updatedAtMillis) {
-                        java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date(snap.updatedAtMillis))
+                        ai.nexa.personal.power.NexaWeatherEngine.formatUpdatedTime(snap.updatedAtMillis)
+                    }
+                    val statusTag = when {
+                        snap.isCached -> "Cached / Offline ($timeStr)"
+                        else -> "Live ($timeStr)"
                     }
                     Text(
-                        text = "Rain ${snap.tomorrowRainProbPct}% · ${if (snap.isCached) "Cached" else "Live"} ($timeStr)",
-                        color = accent,
+                        text = "Rain ${snap.todayRainProbPct}% · $statusTag",
+                        color = if (snap.isCached) NexaAmber else accent,
                         fontSize = 10.sp,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 loading -> {
@@ -1461,9 +1617,13 @@ internal fun NexaHomeWeatherCard(
                     Text("Weather: Location needed", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text("Tap to grant location or set city", color = accent, fontSize = 10.sp)
                 }
+                locationDisabled -> {
+                    Text("Weather: Location (GPS) off", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Enable GPS or tap City to set manually", color = NexaAmber, fontSize = 10.sp, maxLines = 1)
+                }
                 else -> {
                     Text("Weather unavailable", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text(errorMsg ?: "Offline — tap to retry", color = NexaMuted, fontSize = 10.sp, maxLines = 1)
+                    Text(errorMsg ?: "Offline — tap to retry", color = NexaMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1476,20 +1636,133 @@ internal fun NexaHomeWeatherCard(
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
                 .background(secondaryAccent.copy(alpha = 0.16f))
+                .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                 .clickable { showCityDialog = true }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+
+    if (showWeatherDetails && snapshot != null) {
+        val snap = snapshot!!
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showWeatherDetails = false },
+            containerColor = Color(0xFF0E1324),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(snap.weatherCode), fontSize = 24.sp)
+                    Column {
+                        Text("${snap.city} · ${snap.temperatureC.toInt()}°C", color = NexaText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${snap.condition} · Feels like ${snap.feelsLikeC.toInt()}°C",
+                            color = NexaMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (snap.isCached) {
+                        Text(
+                            "Offline / Cached data from ${ai.nexa.personal.power.NexaWeatherEngine.formatUpdatedTime(snap.updatedAtMillis)}",
+                            color = NexaAmber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (!snap.alertText.isNullOrBlank()) {
+                        Text(
+                            "⚠️ ${snap.alertText}",
+                            color = Color(0xFFFCA5A5),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(NexaRed.copy(alpha = 0.16f))
+                                .padding(8.dp)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Humidity: ${snap.humidityPct}%", color = NexaText, fontSize = 12.sp)
+                        Text("Wind: ${snap.windKmh.toInt()} km/h", color = NexaText, fontSize = 12.sp)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Today Rain: ${snap.todayRainProbPct}%", color = accent, fontSize = 12.sp)
+                        Text("Tomorrow: ${snap.tomorrowRainProbPct}%", color = secondaryAccent, fontSize = 12.sp)
+                    }
+                    if (snap.sunrise.isNotBlank() || snap.sunset.isNotBlank()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Sunrise: ${snap.sunrise}", color = NexaMuted, fontSize = 11.5.sp)
+                            Text("Sunset: ${snap.sunset}", color = NexaMuted, fontSize = 11.5.sp)
+                        }
+                    }
+                    if (snap.hourly.isNotEmpty()) {
+                        Text("HOURLY", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            snap.hourly.forEach { h ->
+                                Column(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(h.timeLabel, color = NexaMuted, fontSize = 10.sp)
+                                    Text(ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(h.weatherCode), fontSize = 14.sp)
+                                    Text("${h.temperatureC.toInt()}°", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${h.rainProbPct}%", color = accent, fontSize = 9.5.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (snap.daily.isNotEmpty()) {
+                        Text("5-DAY FORECAST", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        snap.daily.forEach { d ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(d.weatherCode)} ${d.dayLabel}", color = NexaText, fontSize = 12.sp)
+                                Text("${d.rainProbPct}% rain", color = accent, fontSize = 11.sp)
+                                Text("${d.minTempC.toInt()}° / ${d.maxTempC.toInt()}°", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    forceRefresh = true
+                    refreshTick++
+                    showWeatherDetails = false
+                }) { Text("Refresh", color = accent) }
+            },
+            dismissButton = {
+                Row {
+                    androidx.compose.material3.TextButton(onClick = {
+                        showWeatherDetails = false
+                        showCityDialog = true
+                    }) { Text("City", color = secondaryAccent) }
+                    androidx.compose.material3.TextButton(onClick = { showWeatherDetails = false }) { Text("Close", color = NexaMuted) }
+                }
+            }
         )
     }
 
     if (showCityDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showCityDialog = false },
-            title = { Text("Weather City") },
+            containerColor = Color(0xFF0E1324),
+            title = { Text("Weather City", color = NexaText) },
             text = {
                 androidx.compose.material3.OutlinedTextField(
                     value = cityInput,
                     onValueChange = { cityInput = it },
-                    label = { Text("City name (e.g. Guwahati)") },
+                    label = { Text("City name (leave blank for GPS)") },
                     singleLine = true
                 )
             },
@@ -1497,11 +1770,12 @@ internal fun NexaHomeWeatherCard(
                 androidx.compose.material3.TextButton(onClick = {
                     ai.nexa.personal.power.NexaWeatherEngine.saveManualCity(context, cityInput)
                     showCityDialog = false
+                    forceRefresh = true
                     refreshTick++
-                }) { Text("Save") }
+                }) { Text("Save", color = accent) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showCityDialog = false }) { Text("Cancel") }
+                androidx.compose.material3.TextButton(onClick = { showCityDialog = false }) { Text("Cancel", color = NexaMuted) }
             }
         )
     }

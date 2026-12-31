@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import ai.nexa.personal.ai.LocalChatMessage
 import ai.nexa.personal.ai.NexaLocalChatEngine
 import ai.nexa.personal.core.NexaPrefs
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sin
@@ -119,9 +120,10 @@ internal fun NexaChatGlassScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
-    // Dynamic colors pulled straight from the user's selected Orb colors
-    val orbPrimary = remember(NexaPrefs.orbColor) { Color(NexaPrefs.orbColor) }
-    val orbSecondary = remember(NexaPrefs.orbSecondaryColor) { Color(NexaPrefs.orbSecondaryColor) }
+    // Dynamic colors pulled straight from the user's selected Appearance theme
+    val orbPrimary = LocalNexaAccent.current
+    val orbSecondary = LocalNexaTheme.current.secondaryColor
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val messages = remember { mutableStateListOf<LocalChatMessage>() }
     var nextId by remember { mutableLongStateOf(1L) }
@@ -129,6 +131,8 @@ internal fun NexaChatGlassScreen(
     var sheetOpen by remember { mutableStateOf(false) }
     var micActive by remember { mutableStateOf(false) }
     var attachedLabel by remember { mutableStateOf<String?>(null) }
+    var attachedUri by remember { mutableStateOf<Uri?>(null) }
+    var attachedBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var copiedId by remember { mutableStateOf<Long?>(null) }
     var toastText by remember { mutableStateOf<String?>(null) }
 
@@ -136,12 +140,24 @@ internal fun NexaChatGlassScreen(
         ai.nexa.personal.audio.NexaMainVoice.prepare(context)
     }
 
-    // Native Photo Picker & SAF document picker (zero broad storage permissions)
+    // Native Camera capture, Photo Picker & SAF document picker (zero broad storage permissions)
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bmp ->
+        if (bmp != null) {
+            attachedBitmap = bmp
+            attachedUri = null
+            attachedLabel = "Camera capture (${bmp.width}x${bmp.height})"
+            sheetOpen = false
+        }
+    }
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            attachedLabel = "Photo selected (${uri.lastPathSegment?.takeLast(18) ?: "image"})"
+            attachedUri = uri
+            attachedBitmap = null
+            attachedLabel = "Photo (${uri.lastPathSegment?.takeLast(18) ?: "image"})"
             sheetOpen = false
         }
     }
@@ -149,7 +165,9 @@ internal fun NexaChatGlassScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            attachedLabel = "File selected (${uri.lastPathSegment?.takeLast(18) ?: "document"})"
+            attachedUri = uri
+            attachedBitmap = null
+            attachedLabel = "File (${uri.lastPathSegment?.takeLast(18) ?: "document"})"
             sheetOpen = false
         }
     }
@@ -170,8 +188,10 @@ internal fun NexaChatGlassScreen(
     fun sendMessage(raw: String) {
         val text = raw.trim()
         val attach = attachedLabel
+        val uriSnapshot = attachedUri
+        val bmpSnapshot = attachedBitmap
         if (text.isEmpty() && attach == null) return
-        val display = if (text.isNotEmpty()) text else "Analyze attached item"
+        val display = if (text.isNotEmpty()) text else "Scan & analyze attached item"
         messages.add(
             LocalChatMessage(
                 id = nextId++,
@@ -182,26 +202,36 @@ internal fun NexaChatGlassScreen(
             )
         )
         attachedLabel = null
+        attachedUri = null
+        attachedBitmap = null
         inputText = ""
         sheetOpen = false
 
-        val response = NexaLocalChatEngine.processWithContext(
-            context = context,
-            rawInput = display,
-            localOnlyMode = true,
-            onOpenReminders = onOpenReminders,
-            onOpenAutomations = onOpenAutomations,
-            onOpenProfile = onOpenProfile
-        )
-        messages.add(
-            LocalChatMessage(
-                id = nextId++,
-                isUser = false,
-                text = response.text,
-                timestampLabel = NexaLocalChatEngine.nowTimeLabel(),
-                sourceTag = response.sourceTag
+        scope.launch {
+            val response = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                NexaLocalChatEngine.processWithAttachments(
+                    context = context,
+                    rawInput = display,
+                    attachedUri = uriSnapshot,
+                    attachedBitmap = bmpSnapshot,
+                    localOnlyMode = true,
+                    onOpenReminders = onOpenReminders,
+                    onOpenAutomations = onOpenAutomations,
+                    onOpenProfile = onOpenProfile
+                )
+            }
+            messages.add(
+                LocalChatMessage(
+                    id = nextId++,
+                    isUser = false,
+                    text = response.text,
+                    timestampLabel = NexaLocalChatEngine.nowTimeLabel(),
+                    sourceTag = response.sourceTag,
+                    blockedOnline = response.blockedOnline,
+                    originalQuery = response.originalQuery
+                )
             )
-        )
+        }
     }
 
     // Continuous ambient animation matching HTML drifting orbs + breathing hero + waveform
@@ -483,6 +513,35 @@ internal fun NexaChatGlassScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(msg.text, color = Color(0xFFF3F1FA), fontSize = 13.sp, lineHeight = 19.sp)
+                                        if (msg.blockedOnline && msg.originalQuery.isNotBlank()) {
+                                            Text(
+                                                "🌐 Switch to Online for this query",
+                                                color = Color(0xFF060916),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(Brush.linearGradient(listOf(orbPrimary, orbSecondary)))
+                                                    .clickable {
+                                                        val q = msg.originalQuery
+                                                        scope.launch {
+                                                            val onlineRes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                                NexaLocalChatEngine.executeExplicitOnlineQuery(context, q)
+                                                            }
+                                                            messages.add(
+                                                                LocalChatMessage(
+                                                                    id = nextId++,
+                                                                    isUser = false,
+                                                                    text = onlineRes.text,
+                                                                    timestampLabel = NexaLocalChatEngine.nowTimeLabel(),
+                                                                    sourceTag = onlineRes.sourceTag
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -619,7 +678,11 @@ internal fun NexaChatGlassScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text("📎 $att", color = Color.White, fontSize = 10.5.sp)
-                    Text("✕", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, modifier = Modifier.clickable { attachedLabel = null })
+                    Text("✕", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, modifier = Modifier.clickable {
+                        attachedLabel = null
+                        attachedUri = null
+                        attachedBitmap = null
+                    })
                 }
             }
 
@@ -716,8 +779,7 @@ internal fun NexaChatGlassScreen(
                 // Attachments row: Camera, Photos, Files
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     SheetAttachCircle("📷", "Camera", orbPrimary, orbSecondary) {
-                        sheetOpen = false
-                        sendMessage("Scan text")
+                        cameraLauncher.launch(null)
                     }
                     SheetAttachCircle("🖼️", "Photos", orbPrimary, orbSecondary) {
                         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

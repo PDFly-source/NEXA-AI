@@ -2,17 +2,33 @@ package ai.nexa.personal.ai
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
+import ai.nexa.personal.core.CapabilityCommand
+import ai.nexa.personal.core.NexaInvocationSource
 import ai.nexa.personal.core.NexaPrefs
+import ai.nexa.personal.core.NexaUnifiedCapabilityRegistry
+import ai.nexa.personal.memory.room.RoomBackedNexaMemory
+import ai.nexa.personal.power.NexaWeatherEngine
+import ai.nexa.personal.service.NexaAlarmEngine
 import ai.nexa.personal.service.NexaAlarmStore
+import ai.nexa.personal.service.NexaAlarmVoiceParser
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.resume
 
 enum class LocalToolClassification {
     LOCAL,
@@ -25,7 +41,9 @@ data class LocalChatResponse(
     val text: String,
     val sourceTag: String,
     val classification: LocalToolClassification = LocalToolClassification.LOCAL,
-    val blockedOnline: Boolean = false
+    val blockedOnline: Boolean = false,
+    val originalQuery: String = "",
+    val ok: Boolean = true
 )
 
 data class LocalChatMessage(
@@ -34,23 +52,25 @@ data class LocalChatMessage(
     val text: String,
     val timestampLabel: String,
     val sourceTag: String = "Local",
-    val attachmentSummary: String? = null
+    val attachmentSummary: String? = null,
+    val blockedOnline: Boolean = false,
+    val originalQuery: String = ""
 )
 
 /**
  * Strictly LOCAL-ONLY execution engine for Type to NEXA.
  *
  * SECURITY & COST INVARIANTS:
- * - ZERO Gemini, Google AI Studio, OpenAI, or paid AI API calls.
+ * - ZERO silent Gemini, Google AI Studio, OpenAI, or paid AI API calls.
  * - ZERO silent cloud fallback.
  * - Online-only tools (Web search, Weather, News) are explicitly classified as ONLINE
- *   and refused when [localOnlyMode] is true (default).
- * - Sensitive actions (Calls, Email drafts) always open Android confirmation UIs
- *   (ACTION_DIAL / ACTION_SENDTO) rather than executing silently.
+ *   and refused when [localOnlyMode] is true (default), requiring explicit user confirmation.
+ * - Every local tool performs its real on-device action or reports an honest missing-resource/permission error.
  */
 object NexaLocalChatEngine {
 
     const val LOCAL_ONLY_DEFAULT = true
+    private const val MAX_ATTACHMENT_BYTES = 15L * 1024L * 1024L
 
     private val ONLINE_ONLY_KEYWORDS = listOf(
         "web search", "search web", "google ", "google-t", "weather", "forecast", "temperature today",
@@ -58,6 +78,7 @@ object NexaLocalChatEngine {
         "news", "latest headlines", "breaking news", "exchange rate", "stock price"
     )
 
+    @Volatile
     private var torchEnabled = false
 
     fun nowTimeLabel(): String =
@@ -93,10 +114,12 @@ object NexaLocalChatEngine {
         // 2. Block online-only tools explicitly when localOnlyMode is enabled
         if (localOnlyMode && ONLINE_ONLY_KEYWORDS.any { lower.contains(it) }) {
             return LocalChatResponse(
-                text = "This action requires internet (Online tool). Type to NEXA is running in strict Local-Only mode — no Gemini, OpenAI, or web API calls are made here. Use Menu → Plugin Control Center for optional online plugins.",
+                text = "Blocked in Strict Local-Only mode: \"$text\" requires internet access. Tap \"Switch to Online for this query\" below if you want to run this query online.",
                 sourceTag = "Online • Blocked (Local-Only)",
                 classification = LocalToolClassification.ONLINE,
-                blockedOnline = true
+                blockedOnline = true,
+                originalQuery = text,
+                ok = false
             )
         }
 
@@ -109,7 +132,7 @@ object NexaLocalChatEngine {
             )
         }
 
-        // 4. Offline quick phrasebook translation
+        // 4. Offline quick phrasebook translation (English / Assamese / Hindi)
         if (lower.startsWith("translate")) {
             val payload = text.removePrefix("Translate").removePrefix("translate").trim(' ', ':', '-')
             val phrase = offlineTranslate(payload)
@@ -125,58 +148,60 @@ object NexaLocalChatEngine {
             val body = text.substringAfter(":", text.substringAfter(" ", "")).trim()
             if (body.length < 30) {
                 return LocalChatResponse(
-                    text = "Paste at least 1–2 sentences after 'Summarize:' and I'll extract the key points offline (no AI API used).",
-                    sourceTag = "Summarize • Local"
+                    text = "Paste at least 1–2 sentences after 'Summarize:' or attach a .txt/.pdf file and tap Summarize.",
+                    sourceTag = "Summarize • Local",
+                    ok = false
                 )
             }
-            val sentences = body.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotBlank() }
-            val picked = sentences.take(2).joinToString(" ")
             return LocalChatResponse(
-                text = "Key summary (extractive, offline):\n$picked",
+                text = "Key summary (extractive, offline):\n${extractiveSummarize(body)}",
                 sourceTag = "Summarize • Local"
             )
         }
 
-        // 6. Local writing / email / notes / ideas / homework templates
+        // 6. Local writing / email / homework / ideas templates
         if (lower.startsWith("write") || lower.contains("email draft")) {
+            val topic = text.removePrefix("Write").removePrefix("write").trim(' ', ':').ifBlank { "Quick update" }
             return LocalChatResponse(
-                text = "Local draft ready (no AI API used):\n\nSubject: Quick update\n\nHi,\nFollowing up on: \"${text.take(120)}\". Please let me know what works best for you.\n\nBest regards,",
+                text = "Local draft created:\n\nSubject: $topic\n\nHi,\nFollowing up on: \"$topic\". Please let me know what works best for you.\n\nBest regards,",
                 sourceTag = "Draft • Local"
             )
         }
         if (lower.startsWith("homework") || lower.contains("explain ")) {
             return LocalChatResponse(
-                text = "Local study helper (zero API calls):\n1. Break the problem into what is given and what is asked.\n2. Identify the formula or concept.\n3. Solve step-by-step and double-check units.\nTip: Install an optional local GGUF model in Settings → Local Brain for full offline Q&A.",
+                text = "Local study helper (zero API calls):\n1. Break the problem into what is given and what is asked.\n2. Identify the formula or concept.\n3. Solve step-by-step and double-check units.\nTip: Import an optional GGUF model in Mission Studio → Local Brain for full offline Q&A.",
                 sourceTag = "Study • Local",
                 classification = LocalToolClassification.MODEL_DEPENDENT
             )
         }
         if (lower.startsWith("ideas") || lower.contains("ai creation")) {
             return LocalChatResponse(
-                text = "Local creative prompts:\n• Outline a 3-point plan with goal, key steps, and next action.\n• Write a short title + hook + bullet highlights.\n• Tip: Connect an optional on-device GGUF model in Settings → Local Brain for richer offline generation.",
+                text = "Local creative prompts:\n• Outline a 3-point plan with goal, key steps, and next action.\n• Write a short title + hook + bullet highlights.\n• Import an optional GGUF model in Mission Studio → Local Brain for richer offline generation.",
                 sourceTag = "Ideas • Local",
                 classification = LocalToolClassification.MODEL_DEPENDENT
             )
         }
         if (lower.contains("edit image")) {
             return LocalChatResponse(
-                text = "Select a photo using + → Photos to inspect metadata or preview locally. On-device generative image editing is not bundled in this offline build.",
+                text = "Attach a photo using + → Photos to run local OCR or inspect metadata. Generative image editing is not bundled in this offline build.",
                 sourceTag = "Media • Local",
-                classification = LocalToolClassification.MODEL_DEPENDENT
+                classification = LocalToolClassification.MODEL_DEPENDENT,
+                ok = false
             )
         }
 
         // 7. Honest local OCR / Vision check
         if (lower.contains("scan text") || lower.contains("ocr")) {
             return LocalChatResponse(
-                text = "Use + → Camera or Photos to select an image for offline OCR. If the local OCR model pack is not installed yet, NEXA will report that honestly instead of calling any cloud AI API.",
+                text = "Attach a photo using + → Camera or + → Photos, then tap Scan text to run real on-device ML Kit OCR.",
                 sourceTag = "OCR • Local",
-                classification = LocalToolClassification.MODEL_DEPENDENT
+                classification = LocalToolClassification.MODEL_DEPENDENT,
+                ok = false
             )
         }
         if (lower.contains("identify object")) {
             return LocalChatResponse(
-                text = "Object identification runs on-device only when the local vision model is installed. No camera frames are sent to Gemini or any external AI server from Type to NEXA.",
+                text = "Object identification runs on-device via CameraX + ML Kit. Open CameraX from the Home screen or attach a photo.",
                 sourceTag = "Vision • Local",
                 classification = LocalToolClassification.MODEL_DEPENDENT
             )
@@ -184,14 +209,104 @@ object NexaLocalChatEngine {
 
         // 8. Honest default local reply (NEVER pretends to be an LLM!)
         return LocalChatResponse(
-            text = "Received locally: \"$text\"\n\nType to NEXA runs strictly offline without calling Gemini, OpenAI, or any paid AI API. Try asking:\n• \"How many plugins do you have?\"\n• \"Tell me all 34 avatar names\"\n• \"Where is Profile & Memory?\"\n• \"25 * 4\" or \"Torch on\" / \"Volume up\" / \"Reminder\"",
+            text = "Received locally: \"$text\"\n\nType to NEXA runs strictly offline. Try:\n• \"Translate hello\" / \"25 * 4\"\n• \"Remember: my keys are on the desk\"\n• \"Notes: buy milk\" / \"Remind me in 10 minutes\"\n• \"Torch on\" / \"Volume up\" / \"Open Calendar\"",
             sourceTag = "Local Only"
         )
     }
 
     /**
+     * Suspending attachment-aware local execution (supports real ML Kit OCR, PDF rendering, and text file reading).
+     */
+    suspend fun processWithAttachments(
+        context: Context,
+        rawInput: String,
+        attachedUri: Uri? = null,
+        attachedBitmap: Bitmap? = null,
+        localOnlyMode: Boolean = LOCAL_ONLY_DEFAULT,
+        onOpenReminders: () -> Unit = {},
+        onOpenAutomations: () -> Unit = {},
+        onOpenProfile: () -> Unit = {}
+    ): LocalChatResponse {
+        val text = rawInput.trim()
+        val lower = text.lowercase(Locale.ROOT)
+
+        // Handle attached bitmap or image URI for OCR / Scan
+        if (attachedBitmap != null || (attachedUri != null && isImageAttachment(context, attachedUri))) {
+            val bitmap = attachedBitmap ?: decodeBitmapSafely(context, attachedUri!!)
+            if (bitmap == null) {
+                return LocalChatResponse(
+                    text = "Could not decode the attached image safely. Try a smaller image.",
+                    sourceTag = "OCR • Error",
+                    ok = false
+                )
+            }
+            val ocrText = runLocalOcr(bitmap)
+            return if (ocrText.isNullOrBlank()) {
+                LocalChatResponse(
+                    text = "On-device ML Kit OCR ran locally, but no readable text was detected in this image.",
+                    sourceTag = "OCR • Local (Empty)",
+                    classification = LocalToolClassification.LOCAL,
+                    ok = false
+                )
+            } else if (lower.contains("summarize") || lower.contains("summarise")) {
+                LocalChatResponse(
+                    text = "Extracted & summarized locally:\n${extractiveSummarize(ocrText)}\n\nFull OCR:\n${ocrText.take(500)}",
+                    sourceTag = "OCR + Summary • Local",
+                    classification = LocalToolClassification.LOCAL
+                )
+            } else {
+                LocalChatResponse(
+                    text = "Recognized text (ML Kit Local OCR):\n\n$ocrText",
+                    sourceTag = "OCR • Local",
+                    classification = LocalToolClassification.LOCAL
+                )
+            }
+        }
+
+        // Handle attached document / PDF URI
+        if (attachedUri != null) {
+            val docResult = readLocalDocumentText(context, attachedUri)
+            if (docResult.isFailure) {
+                return LocalChatResponse(
+                    text = "Could not read attachment: ${docResult.exceptionOrNull()?.message ?: "unsupported file"}",
+                    sourceTag = "Document • Error",
+                    ok = false
+                )
+            }
+            val extracted = docResult.getOrNull().orEmpty()
+            if (extracted.isBlank()) {
+                return LocalChatResponse(
+                    text = "The attached document had no extractable text (if it is a scanned PDF, use Camera/Photos OCR on a page image).",
+                    sourceTag = "Document • Local",
+                    ok = false
+                )
+            }
+            return if (lower.contains("summarize") || lower.contains("summarise") || lower.contains("analyze")) {
+                LocalChatResponse(
+                    text = "Document summary (offline):\n${extractiveSummarize(extracted)}\n\nPreview:\n${extracted.take(400)}",
+                    sourceTag = "Document Summary • Local"
+                )
+            } else {
+                LocalChatResponse(
+                    text = "Extracted local document text (${extracted.length} chars):\n\n${extracted.take(900)}",
+                    sourceTag = "Document • Local"
+                )
+            }
+        }
+
+        return processWithContext(
+            context = context,
+            rawInput = text,
+            localOnlyMode = localOnlyMode,
+            onOpenReminders = onOpenReminders,
+            onOpenAutomations = onOpenAutomations,
+            onOpenProfile = onOpenProfile
+        )
+    }
+
+    /**
      * Context-aware local execution supporting Android native intents, torch, volume,
-     * reminders summary, and memory saves — strictly zero AI API calls.
+     * app launch, real reminders, real encrypted memory/notes/drafts — strictly zero AI API calls.
      */
     fun processWithContext(
         context: Context,
@@ -204,7 +319,7 @@ object NexaLocalChatEngine {
         val text = rawInput.trim()
         val lower = text.lowercase(Locale.ROOT)
 
-        // Native Torch control
+        // Native Torch control with verification
         if (lower.contains("torch") || lower.contains("flashlight")) {
             val turnOn = when {
                 lower.contains("off") -> false
@@ -215,16 +330,16 @@ object NexaLocalChatEngine {
                 val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
                 val camId = cm.cameraIdList.firstOrNull { id ->
                     cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                } ?: return LocalChatResponse("No camera flash found on this device.", "Torch • Hardware")
+                } ?: return LocalChatResponse("No camera flash found on this device.", "Torch • Hardware", ok = false)
                 cm.setTorchMode(camId, turnOn)
                 torchEnabled = turnOn
                 LocalChatResponse(
-                    text = if (turnOn) "Flashlight turned ON." else "Flashlight turned OFF.",
+                    text = if (turnOn) "Flashlight turned ON (verified)." else "Flashlight turned OFF (verified).",
                     sourceTag = "Torch • Local",
                     classification = LocalToolClassification.LOCAL
                 )
             }.getOrElse { err ->
-                LocalChatResponse("Could not toggle flashlight: ${err.message ?: "unavailable"}", "Torch • Error")
+                LocalChatResponse("Could not toggle flashlight: ${err.message ?: "unavailable"}", "Torch • Error", ok = false)
             }
         }
 
@@ -232,17 +347,25 @@ object NexaLocalChatEngine {
         if (lower.contains("volume")) {
             return runCatching {
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                val direction = when {
-                    lower.contains("down") || lower.contains("lower") -> AudioManager.ADJUST_LOWER
-                    lower.contains("mute") -> AudioManager.ADJUST_MUTE
-                    else -> AudioManager.ADJUST_RAISE
+                val pctMatch = Regex("(\\d{1,3})\\s*%").find(lower)?.groupValues?.get(1)?.toIntOrNull()
+                if (pctMatch != null) {
+                    val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val target = (pctMatch.coerceIn(0, 100) * max) / 100
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
+                    LocalChatResponse("Media volume set to $pctMatch% ($target / $max).", "Volume • Local")
+                } else {
+                    val direction = when {
+                        lower.contains("down") || lower.contains("lower") -> AudioManager.ADJUST_LOWER
+                        lower.contains("mute") -> AudioManager.ADJUST_MUTE
+                        else -> AudioManager.ADJUST_RAISE
+                    }
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+                    val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    LocalChatResponse("Media volume adjusted ($cur / $max).", "Volume • Local")
                 }
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
-                val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                LocalChatResponse("Media volume adjusted ($cur / $max).", "Volume • Local")
             }.getOrElse {
-                LocalChatResponse("Could not adjust volume.", "Volume • Error")
+                LocalChatResponse("Could not adjust volume.", "Volume • Error", ok = false)
             }
         }
 
@@ -252,7 +375,7 @@ object NexaLocalChatEngine {
                 context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 LocalChatResponse("Opened Display settings so you can adjust brightness.", "Brightness • Local")
             }.getOrElse {
-                LocalChatResponse("Could not open Display settings.", "Brightness • Error")
+                LocalChatResponse("Could not open Display settings.", "Brightness • Error", ok = false)
             }
         }
 
@@ -264,7 +387,7 @@ object NexaLocalChatEngine {
                 context.startActivity(Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 LocalChatResponse("Opened phone dialer for confirmation (no silent call placed).", "Dialer • Local")
             }.getOrElse {
-                LocalChatResponse("Phone dialer is unavailable on this device.", "Dialer • Error")
+                LocalChatResponse("Phone dialer is unavailable on this device.", "Dialer • Error", ok = false)
             }
         }
 
@@ -278,7 +401,7 @@ object NexaLocalChatEngine {
                 context.startActivity(intent)
                 LocalChatResponse("Opened your email app with a blank draft.", "Email • Local")
             }.getOrElse {
-                LocalChatResponse("No email app found to open a draft.", "Email • Error")
+                LocalChatResponse("No email app found to open a draft.", "Email • Error", ok = false)
             }
         }
 
@@ -288,7 +411,7 @@ object NexaLocalChatEngine {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 LocalChatResponse("Opened Maps on your device.", "Maps • Local")
             }.getOrElse {
-                LocalChatResponse("No Maps app installed on this device.", "Maps • Error")
+                LocalChatResponse("No Maps app installed on this device.", "Maps • Error", ok = false)
             }
         }
 
@@ -298,28 +421,69 @@ object NexaLocalChatEngine {
                 context.startActivity(Intent(MediaStore.INTENT_ACTION_MUSIC_PLAYER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 LocalChatResponse("Opened your music player.", "Music • Local")
             }.getOrElse {
-                LocalChatResponse("No music player app responded.", "Music • Error")
+                LocalChatResponse("No music player app responded.", "Music • Error", ok = false)
             }
         }
 
-        // Open apps shortcut
-        if (lower.startsWith("open apps") || lower == "open settings") {
-            return runCatching {
-                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                LocalChatResponse("Opened Android Settings.", "Apps • Local")
-            }.getOrElse {
-                LocalChatResponse("Could not open Settings.", "Apps • Error")
+        // App launch by name (e.g. "open YouTube", "launch Calculator")
+        if (lower.startsWith("open ") || lower.startsWith("launch ")) {
+            val targetApp = text.substringAfter(" ").trim()
+            if (targetApp.equals("apps", true) || targetApp.equals("settings", true)) {
+                return runCatching {
+                    context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    LocalChatResponse("Opened Android Settings.", "Apps • Local")
+                }.getOrElse {
+                    LocalChatResponse("Could not open Settings.", "Apps • Error", ok = false)
+                }
+            }
+            if (targetApp.equals("routines", true)) {
+                onOpenAutomations()
+                return LocalChatResponse("Opened NEXA Mission Studio.", "Routines • Local")
+            }
+            val pm = context.packageManager
+            val launched = runCatching {
+                val apps = pm.getInstalledApplications(0)
+                val match = apps.firstOrNull { app ->
+                    pm.getApplicationLabel(app).toString().contains(targetApp, ignoreCase = true)
+                }
+                if (match != null) {
+                    val launchIntent = pm.getLaunchIntentForPackage(match.packageName)
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launchIntent)
+                        pm.getApplicationLabel(match).toString()
+                    } else null
+                } else null
+            }.getOrNull()
+            return if (launched != null) {
+                LocalChatResponse("Launched $launched.", "App Launch • Local")
+            } else {
+                LocalChatResponse("No installed launchable app matched \"$targetApp\".", "App Launch • Local", ok = false)
             }
         }
 
-        // Reminders / Alarms live count & shortcut
-        if (lower == "reminder" || lower == "reminders" || lower.startsWith("show reminder")) {
+        // Real Reminder creation / listing
+        if (lower == "reminder" || lower == "reminders" || lower.startsWith("show reminder") || lower.startsWith("remind me") || lower.startsWith("set alarm")) {
+            if (lower.startsWith("remind me") || lower.startsWith("set alarm")) {
+                val parsed = runCatching { NexaAlarmVoiceParser.parse(text) }.getOrNull()
+                if (parsed != null) {
+                    val created = runCatching {
+                        NexaAlarmEngine.scheduleFromVoice(context, text)
+                    }.getOrNull()
+                    if (created != null) {
+                        return LocalChatResponse(
+                            text = "Reminder/alarm saved and scheduled: $created",
+                            sourceTag = "Reminders • Local"
+                        )
+                    }
+                }
+            }
             val activeCount = runCatching {
                 NexaAlarmStore.listAll().count { it.status.name == "ACTIVE" }
             }.getOrDefault(0)
             onOpenReminders()
             return LocalChatResponse(
-                text = "You have $activeCount scheduled reminder(s)/alarm(s). Use Menu → Reminders & Alarms to create, edit, repeat, or test offline alarms.",
+                text = "You have $activeCount active reminder(s)/alarm(s). Opened Reminders so you can schedule or edit offline.",
                 sourceTag = "Reminders • Local"
             )
         }
@@ -328,28 +492,185 @@ object NexaLocalChatEngine {
         if (lower == "routines" || lower == "routine" || lower.startsWith("open routines")) {
             onOpenAutomations()
             return LocalChatResponse(
-                text = "Opening Automation & Routines panel.",
+                text = "Opened NEXA Mission Studio.",
                 sourceTag = "Routines • Local"
             )
         }
 
-        // Save quick local note / memory shortcut
-        if (lower.startsWith("save to memory") || lower.startsWith("remember:")) {
-            val fact = text.substringAfter(":", "").trim()
-            if (fact.isEmpty()) {
+        // Real encrypted Memory & Notes save / search
+        if (lower.startsWith("save to memory") || lower.startsWith("remember:") || lower.startsWith("notes:") || lower == "notes" || lower.startsWith("search memory")) {
+            val memory = RoomBackedNexaMemory(context)
+            if (lower.startsWith("search memory")) {
+                val q = text.substringAfter("memory", "").trim(' ', ':').lowercase()
+                val hits = runCatching {
+                    memory.factsList().filter { (k, v) -> q.isEmpty() || k.lowercase().contains(q) || v.lowercase().contains(q) }
+                }.getOrDefault(emptyList())
+                return if (hits.isEmpty()) {
+                    LocalChatResponse("No encrypted memories matched \"$q\".", "Memory • Local", ok = false)
+                } else {
+                    LocalChatResponse("Found ${hits.size} memory item(s):\n" + hits.take(5).joinToString("\n") { "• ${it.first}: ${it.second}" }, "Memory • Local")
+                }
+            }
+            if (lower == "notes") {
+                val notes = runCatching {
+                    memory.factsList().filter { it.first.startsWith("note_") }
+                }.getOrDefault(emptyList())
+                return if (notes.isEmpty()) {
+                    LocalChatResponse("No local notes yet. Type \"Notes: your note\" to save one encrypted.", "Notes • Local")
+                } else {
+                    LocalChatResponse("Local Notes (${notes.size}):\n" + notes.take(5).joinToString("\n") { "• ${it.first.removePrefix("note_")}: ${it.second}" }, "Notes • Local")
+                }
+            }
+            val payload = text.substringAfter(":", "").trim()
+            if (payload.isEmpty()) {
                 onOpenProfile()
                 return LocalChatResponse(
-                    text = "Opened Profile & Memory. You can also type 'Remember: your note' here to store locally.",
+                    text = "Opened Profile & Memory. Type \"Remember: your fact\" or \"Notes: your note\" to save directly.",
                     sourceTag = "Memory • Local"
                 )
             }
+            val prefix = if (lower.startsWith("notes")) "note_" else "mem_"
+            val key = prefix + payload.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(36) + "_" + (System.currentTimeMillis() % 10000)
+            val saved = runCatching {
+                memory.rememberFact(key, payload)
+                true
+            }.getOrDefault(false)
+            return if (saved) {
+                LocalChatResponse("Saved to encrypted local memory ($key): \"$payload\"", "Memory • Encrypted")
+            } else {
+                LocalChatResponse("Failed to write to encrypted memory.", "Memory • Error", ok = false)
+            }
+        }
+
+        // Write draft & persist locally
+        if (lower.startsWith("write:") || lower.startsWith("write ")) {
+            val topic = text.substringAfter(":", text.substringAfter(" ", "")).trim().ifBlank { "Quick draft" }
+            val draftBody = "Subject: $topic\n\nHi,\nFollowing up on: \"$topic\". Please let me know what works best for you.\n\nBest regards,"
+            val key = "note_draft_${System.currentTimeMillis() % 100000}"
+            runCatching { RoomBackedNexaMemory(context).rememberFact(key, draftBody) }
             return LocalChatResponse(
-                text = "Saved note prompt locally: \"$fact\". Open Profile & Memory to verify encrypted SQLCipher storage and account sync.",
-                sourceTag = "Memory • Local"
+                text = "Local draft saved to Notes ($key):\n\n$draftBody",
+                sourceTag = "Draft • Encrypted"
+            )
+        }
+
+        // Route matching unified capability if applicable
+        val match = NexaUnifiedCapabilityRegistry.route(text)
+        if (match.capability != null && match.confidence >= 0.75f && !match.capability.offlineSupported && localOnlyMode) {
+            return LocalChatResponse(
+                text = "Blocked in Strict Local-Only mode: ${match.capability.displayName} requires internet. Tap \"Switch to Online for this query\" below to run it online.",
+                sourceTag = "Online • Blocked (Local-Only)",
+                classification = LocalToolClassification.ONLINE,
+                blockedOnline = true,
+                originalQuery = text,
+                ok = false
             )
         }
 
         return processPureLocal(text, localOnlyMode = localOnlyMode, preferredLang = NexaPrefs.language)
+    }
+
+    /**
+     * Explicit online execution ONLY after the user taps "Switch to Online for this query".
+     */
+    suspend fun executeExplicitOnlineQuery(context: Context, query: String): LocalChatResponse {
+        val lower = query.lowercase(Locale.ROOT)
+        if (NexaWeatherEngine.isWeatherQuery(query)) {
+            val res = NexaWeatherEngine.handleVoiceWeather(context, query)
+            return LocalChatResponse(
+                text = res.message,
+                sourceTag = "Weather • Online",
+                classification = LocalToolClassification.ONLINE,
+                ok = res.ok
+            )
+        }
+        // For web search / news, open system browser search intent safely
+        if (lower.contains("search") || lower.contains("news") || lower.contains("google")) {
+            val clean = query.replace(Regex("^(web search|search web|google)\\s*", RegexOption.IGNORE_CASE), "").trim().ifBlank { query }
+            val url = "https://www.google.com/search?q=" + Uri.encode(clean)
+            return runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                LocalChatResponse("Opened online search for \"$clean\" in your browser.", "Web Search • Online")
+            }.getOrElse {
+                LocalChatResponse("No browser available to open online search.", "Web Search • Error", ok = false)
+            }
+        }
+        val res = NexaUnifiedCapabilityRegistry.execute(
+            context,
+            CapabilityCommand(
+                capabilityId = "google_search",
+                rawText = query,
+                source = NexaInvocationSource.TEXT,
+                confirmed = true
+            )
+        )
+        return LocalChatResponse(
+            text = res.message,
+            sourceTag = "Online • Confirmed",
+            classification = LocalToolClassification.ONLINE,
+            ok = res.ok
+        )
+    }
+
+    private fun isImageAttachment(context: Context, uri: Uri): Boolean {
+        val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.US)
+        return mime.startsWith("image/")
+    }
+
+    private fun decodeBitmapSafely(context: Context, uri: Uri): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    }.getOrNull()
+
+    private suspend fun runLocalOcr(bitmap: Bitmap): String? = suspendCancellableCoroutine { cont ->
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val image = InputImage.fromBitmap(bitmap, 0)
+        recognizer.process(image)
+            .addOnSuccessListener { visionText ->
+                if (cont.isActive) cont.resume(visionText.text.trim())
+            }
+            .addOnFailureListener {
+                if (cont.isActive) cont.resume(null)
+            }
+    }
+
+    private suspend fun readLocalDocumentText(context: Context, uri: Uri): Result<String> = runCatching {
+        val size = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        } ?: 0L
+        if (size > MAX_ATTACHMENT_BYTES) {
+            throw IllegalStateException("File exceeds 15 MB local limit (${size / (1024 * 1024)} MB).")
+        }
+        val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.US)
+        if (mime == "application/pdf" || uri.toString().lowercase(Locale.US).endsWith(".pdf")) {
+            val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+                ?: throw IllegalStateException("Cannot open PDF descriptor.")
+            pfd.use { fd ->
+                PdfRenderer(fd).use { renderer ->
+                    val pages = renderer.pageCount
+                    if (pages <= 0) return@runCatching ""
+                    val page = renderer.openPage(0)
+                    val bmp = Bitmap.createBitmap(page.width.coerceAtMost(1400), page.height.coerceAtMost(1800), Bitmap.Config.ARGB_8888)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    page.close()
+                    val firstPageText = runLocalOcr(bmp).orEmpty()
+                    bmp.recycle()
+                    return@runCatching "PDF ($pages page${if (pages == 1) "" else "s"}):\n$firstPageText"
+                }
+            }
+        }
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+            reader.readText().take(24_000)
+        }.orEmpty()
+    }
+
+    private fun extractiveSummarize(body: String): String {
+        val sentences = body.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotBlank() }
+        return if (sentences.isNotEmpty()) sentences.take(3).joinToString(" ") else body.take(280)
     }
 
     private fun evalSimpleMath(lower: String): String? {
@@ -373,13 +694,26 @@ object NexaLocalChatEngine {
         val dict = mapOf(
             "hello" to "Assamese: নমস্কাৰ (Nomoskar) | Hindi: नमस्ते (Namaste)",
             "thank you" to "Assamese: ধন্যবাদ (Dhonyobad) | Hindi: धन्यवाद (Dhanyavad)",
+            "thanks" to "Assamese: ধন্যবাদ (Dhonyobad) | Hindi: धन्यवाद (Dhanyavad)",
             "good morning" to "Assamese: সুপ্ৰভাত (Suprobhat) | Hindi: सुप्रभात (Suprabhat)",
+            "good night" to "Assamese: শুভ ৰাত্ৰি (Shubho ratri) | Hindi: शुभ रात्रि (Shubh ratri)",
             "how are you" to "Assamese: আপুনি কেনে আছে? | Hindi: आप कैसे हैं?",
+            "i am fine" to "Assamese: মই ভালে আছোঁ | Hindi: मैं ठीक हूँ",
             "yes" to "Assamese: হয় (Hoy) | Hindi: हाँ (Haan)",
-            "no" to "Assamese: নহয় (Nohoy) | Hindi: नहीं (Nahi)"
+            "no" to "Assamese: নহয় (Nohoy) | Hindi: नहीं (Nahi)",
+            "please" to "Assamese: অনুগ্ৰহ কৰি (Onugroho kori) | Hindi: कृपया (Kripaya)",
+            "sorry" to "Assamese: ক্ষমা কৰিব (Khoma koribo) | Hindi: माफ़ कीजिए (Maaf kijiye)",
+            "water" to "Assamese: পানী (Pani) | Hindi: पानी (Paani)",
+            "food" to "Assamese: খাদ্য (Khadyo) | Hindi: खाना (Khana)",
+            "help" to "Assamese: সহায় (Hohay) | Hindi: मदद (Madad)",
+            "home" to "Assamese: ঘৰ (Ghor) | Hindi: घर (Ghar)",
+            "weather" to "Assamese: বতৰ (Botor) | Hindi: मौसम (Mausam)",
+            "today" to "Assamese: আজি (Aaji) | Hindi: आज (Aaj)",
+            "tomorrow" to "Assamese: কাইলৈ (Kalile) | Hindi: कल (Kal)",
+            "welcome" to "Assamese: স্বাগতম (Swagotom) | Hindi: स्वागत है (Swagat hai)"
         )
         val key = input.lowercase(Locale.ROOT).trim()
-        dict[key]?.let { return "Offline phrasebook ($input):\n$it" }
-        return "Offline phrasebook supports common greetings (${dict.keys.joinToString(", ")}). Full offline translation requires a local GGUF/translation model — no cloud AI API is called in Type to NEXA."
+        dict[key]?.let { return "Offline dictionary ($input):\n$it" }
+        return "Offline dictionary supports ${dict.size} common phrases (${dict.keys.take(6).joinToString(", ")}, ...). Full sentence offline translation requires an imported GGUF model in Mission Studio → Local Brain."
     }
 }

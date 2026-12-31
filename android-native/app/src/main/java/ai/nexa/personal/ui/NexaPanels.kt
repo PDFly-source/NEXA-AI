@@ -1311,7 +1311,72 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+            val profileAccent = LocalNexaAccent.current
+            val profileSecondary = LocalNexaTheme.current.secondaryColor
+            val profileThemeLabel = LocalNexaTheme.current.label
+            val deviceTelemetry = remember(context) { NexaHomeTelemetry.readTelemetry(context) }
+            val fullName = listOf(firstName.trim(), lastName.trim()).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Local Profile" }
+            val accountLabel = syncUi.signedInEmail?.takeIf { it.isNotBlank() } ?: "Local Encrypted Device"
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nexaGlassRow(accent = profileAccent, selected = false, radius = 18.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("NEXA IDENTITY · PKD", color = profileAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(fullName, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("$accountLabel · ${deviceTelemetry.brainLabel}", color = NexaMuted, fontSize = 11.sp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(profileAccent.copy(alpha = 0.14f))
+                            .border(1.dp, profileAccent.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(profileAccent, profileSecondary)))
+                        )
+                        Text(profileThemeLabel, color = NexaText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf(
+                        Triple("⚙️", "Settings", onSettings),
+                        Triple("🛡️", "Privacy", onPermissions),
+                        Triple("🧪", "Self-Test", onSelfTest),
+                        Triple("🧩", "Plugins", onOpenPlugins)
+                    ).forEach { (icon, label, action) ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.nexaInteractivePress(profileAccent) { action() }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(profileAccent.copy(alpha = 0.20f), profileSecondary.copy(alpha = 0.14f), Color(0xAA0A1128))))
+                                    .border(1.dp, profileAccent.copy(alpha = 0.45f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(icon, fontSize = 17.sp)
+                            }
+                            Text(label, color = NexaMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
             Label("Your name")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NexaField(
@@ -2460,313 +2525,568 @@ private fun NexaQuickTools(context: Context, onStatus: (String) -> Unit) {
 internal fun NexaAutomationsPanel(onClose: () -> Unit) {
     val context = LocalContext.current
     val routineScope = rememberCoroutineScope()
+    val accent = LocalNexaAccent.current
+    val secondary = LocalNexaTheme.current.secondaryColor
     var routineName by remember { mutableStateOf("") }
     var routineSteps by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var routines by remember { mutableStateOf(NexaPrefs.routineList) }
     var routineJob by remember { mutableStateOf<Job?>(null) }
     var routineRunReport by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selectedTab by remember { mutableStateOf("Automations") }
+    var selectedTab by remember { mutableStateOf("Control Center") }
     var smartRuleName by remember { mutableStateOf("") }
     var smartThreshold by remember { mutableStateOf("30") }
     var smartTrigger by remember { mutableStateOf(ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW) }
     var smartAction by remember { mutableStateOf("Mute media") }
     var smartRules by remember { mutableStateOf(NexaPrefs.smartRuleList) }
+    var disabledRules by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var builderStep by remember { mutableStateOf(1) }
+    var builderTestResult by remember { mutableStateOf("") }
     var historyRevision by remember { mutableStateOf(0) }
     var showNativeCamera by remember { mutableStateOf(false) }
-    SheetScrim(onClose = onClose) {
-        GlassCard(modifier = Modifier.fillMaxWidth(0.94f), accent = LocalNexaAccent.current) {
-            Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState())) {
-                SheetHeader("NEXA Mission Studio", LocalNexaAccent.current, onClose)
-                Spacer(Modifier.height(8.dp))
-                var studioSearchQuery by remember { mutableStateOf("") }
-                val studioRoutines = remember(historyRevision) { ai.nexa.personal.power.NexaRoutineEngine.listRoutines(context) }
-                val activeRoutineCount = studioRoutines.count { it.enabled && !it.paused }
-                val enabledToolCount = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.capabilities.size
-                val wakeOn by NexaBus.wakeRunning.collectAsState()
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
-                    .background(Brush.linearGradient(listOf(LocalNexaAccent.current.copy(alpha = .18f), Color(0xFF112B30).copy(alpha = .88f), Color.White.copy(alpha = .025f))))
-                    .border(1.dp, LocalNexaAccent.current.copy(alpha = .24f), RoundedCornerShape(19.dp)).padding(14.dp)) {
-                    Text("AUTOMATE YOUR DAY", color = LocalNexaAccent.current, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Spacer(Modifier.height(5.dp))
-                    Text("One command. Multiple actions.", color = NexaText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "$activeRoutineCount active routines · $enabledToolCount unified tools · ${if (wakeOn) "Hey NEXA ON" else "Tap mic"}",
-                        color = NexaMuted,
-                        fontSize = 11.sp
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = studioSearchQuery,
-                    onValueChange = { studioSearchQuery = it },
-                    label = { Text("Search tools, routines, voice examples...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+    var studioSearchQuery by remember { mutableStateOf("") }
+    var selectedToolCategory by remember { mutableStateOf("All") }
+
+    val tabList = remember { listOf("Control Center", "Automations", "Tools", "Routines", "Local Brain") }
+    val scrollStates = remember { tabList.associateWith { androidx.compose.foundation.ScrollState(0) } }
+    val activeScroll = scrollStates[selectedTab] ?: rememberScrollState()
+
+    val studioRoutines = remember(historyRevision) { ai.nexa.personal.power.NexaRoutineEngine.listRoutines(context) }
+    val activeRoutineCount = studioRoutines.count { it.enabled && !it.paused }
+    val enabledToolCount = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.capabilities.size
+    val wakeOn by NexaBus.wakeRunning.collectAsState()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050814))
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.22f), secondary.copy(alpha = 0.12f), Color(0xFF050814)),
+                    radius = 1200f
                 )
-                if (studioSearchQuery.isNotBlank()) {
-                    val q = studioSearchQuery.trim().lowercase()
-                    val capHits = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.capabilities.filter {
-                        it.displayName.lowercase().contains(q) ||
-                            it.category.lowercase().contains(q) ||
-                            it.voiceExamples.any { ex -> ex.lowercase().contains(q) }
-                    }.take(4)
-                    val routineHits = studioRoutines.filter {
-                        it.name.lowercase().contains(q) || it.description.lowercase().contains(q)
-                    }.take(4)
-                    if (capHits.isNotEmpty() || routineHits.isNotEmpty()) {
-                        Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            capHits.forEach { cap ->
-                                Text("Tool: ${cap.displayName} — Try: \"${cap.voiceExamples.firstOrNull().orEmpty()}\"", color = LocalNexaAccent.current, fontSize = 11.sp)
-                            }
-                            routineHits.forEach { r ->
-                                Text("Routine: ${r.name} (${r.steps.size} steps)", color = NexaText, fontSize = 11.sp)
-                            }
+            )
+            .systemBarsPadding()
+            .imePadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            // Top drag handle
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.28f))
+            )
+
+            // Header with Liquid Glass close button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("NEXA Mission Studio", color = NexaText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Unified device control, automations, tools & local AI", color = NexaMuted, fontSize = 11.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.20f), Color.White.copy(alpha = 0.08f))))
+                        .border(1.dp, accent.copy(alpha = 0.45f), CircleShape)
+                        .nexaInteractivePress(accent) { onClose() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("×", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Compact live status chips
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    if (wakeOn) "Hey NEXA ON" else "Hey NEXA OFF",
+                    "$activeRoutineCount/${studioRoutines.size} routines",
+                    "$enabledToolCount tools"
+                ).forEachIndexed { i, chip ->
+                    val chipColor = if (i == 0 && wakeOn) NexaGreen else accent
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(chipColor.copy(alpha = 0.14f))
+                            .border(0.8.dp, chipColor.copy(alpha = 0.42f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(chip, color = NexaText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Compact sticky search bar
+            NexaField(
+                value = studioSearchQuery,
+                onValueChange = { studioSearchQuery = it },
+                placeholder = "Search tools, routines, voice examples…",
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (studioSearchQuery.isNotBlank()) {
+                val q = studioSearchQuery.trim().lowercase()
+                val capHits = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.capabilities.filter {
+                    it.displayName.lowercase().contains(q) ||
+                        it.category.lowercase().contains(q) ||
+                        it.voiceExamples.any { ex -> ex.lowercase().contains(q) }
+                }.take(4)
+                val routineHits = studioRoutines.filter {
+                    it.name.lowercase().contains(q) || it.description.lowercase().contains(q)
+                }.take(3)
+                if (capHits.isNotEmpty() || routineHits.isNotEmpty()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .nexaGlassRow(accent = accent, selected = true, radius = 12.dp)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        capHits.forEach { cap ->
+                            Text("Tool: ${cap.displayName} — \"${cap.voiceExamples.firstOrNull().orEmpty()}\"", color = accent, fontSize = 11.sp)
+                        }
+                        routineHits.forEach { r ->
+                            Text("Routine: ${r.name} (${r.steps.size} steps)", color = NexaText, fontSize = 11.sp)
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text("Say “Hey NEXA” and give a command. English, Hindi and Assamese are supported by the unified command router.", color = NexaMuted, fontSize = 12.sp)
-                Spacer(Modifier.height(14.dp))
-                Text("Settings, automations and tools", color = NexaMuted, fontSize = 11.sp)
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Control Center", "Automations", "Tools", "Routines", "Local Brain").forEach { tab ->
-                        Box(Modifier.clip(RoundedCornerShape(22.dp))
-                            .background(if (selectedTab == tab) Brush.linearGradient(listOf(LocalNexaAccent.current, Color(0xFF0E9FAF))) else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))))
-                            .border(1.dp, if (selectedTab == tab) LocalNexaAccent.current else Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
-                            .clickable { selectedTab = tab }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                            Text(tab, color = if (selectedTab == tab) Color(0xFF071317) else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Non-clipped Liquid Glass Tab Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                tabList.forEach { tab ->
+                    val selected = selectedTab == tab
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) Brush.linearGradient(listOf(accent, secondary))
+                                else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.03f)))
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) Color.White.copy(alpha = 0.55f) else accent.copy(alpha = 0.25f),
+                                CircleShape
+                            )
+                            .nexaInteractivePress(accent) { selectedTab = tab }
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            tab,
+                            color = if (selected) Color(0xFF060916) else NexaText,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Scrollable workspace body (scroll position preserved per tab)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(activeScroll)
+                    .padding(bottom = 24.dp)
+            ) {
                 if (selectedTab == "Control Center") {
-                    val controlAccent = LocalNexaAccent.current
-                    Text("DEVICE CONTROL CENTER", color = controlAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Text("Quick access to your phone's system controls", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("NEXA opens the relevant Android settings page. System-level changes remain under your control and are confirmed on your device.", color = NexaMuted, fontSize = 11.sp)
-                    val controlShortcuts = listOf(
-                        "Wi-Fi" to Intent(android.provider.Settings.ACTION_WIFI_SETTINGS),
-                        "Bluetooth" to Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS),
-                        "Display" to Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS),
-                        "Sound" to Intent(android.provider.Settings.ACTION_SOUND_SETTINGS),
-                        "Battery" to Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS),
-                        "Privacy" to Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS),
-                        "Location" to Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
-                        "Notifications" to Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
-                        "App permissions" to Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:" + context.packageName)),
-                        "Accessibility" to Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS),
-                        "Storage" to Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS),
-                        "Network" to Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+                    Text("DEVICE CONTROL CENTER", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Real hardware & privacy state on this device", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+
+                    val wifiOn = remember(selectedTab, historyRevision) {
+                        runCatching {
+                            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                            wm?.isWifiEnabled == true
+                        }.getOrDefault(false)
+                    }
+                    val btState = remember(selectedTab, historyRevision) {
+                        val hasBtPerm = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        } else true
+                        if (!hasBtPerm) "Permission needed"
+                        else runCatching {
+                            val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+                            if (bm?.adapter?.isEnabled == true) "Active" else "Off"
+                        }.getOrDefault("Unavailable")
+                    }
+                    val brightnessPct = remember(selectedTab, historyRevision) {
+                        runCatching {
+                            val raw = android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS)
+                            "${(raw * 100 / 255).coerceIn(1, 100)}%"
+                        }.getOrDefault("Auto")
+                    }
+                    val soundState = remember(selectedTab, historyRevision) {
+                        runCatching {
+                            val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                            val vol = am?.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0
+                            val max = am?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
+                            val mode = when (am?.ringerMode) {
+                                android.media.AudioManager.RINGER_MODE_SILENT -> "Silent"
+                                android.media.AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+                                else -> "Normal"
+                            }
+                            "$mode · ${(vol * 100 / max)}%"
+                        }.getOrDefault("Normal")
+                    }
+                    val batterySnap = remember(selectedTab, historyRevision) {
+                        ai.nexa.personal.core.NexaBatteryTelemetry.read(context)
+                    }
+                    val a11yActive = remember(selectedTab, historyRevision) {
+                        NexaPerms.hasAccessibility(context)
+                    }
+
+                    data class CtrlCard(val name: String, val statusText: String, val isActive: Boolean, val intent: Intent)
+                    val controls = listOf(
+                        CtrlCard("Wi-Fi", if (wifiOn) "Active" else "Off", wifiOn, Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)),
+                        CtrlCard("Bluetooth", btState, btState == "Active", Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)),
+                        CtrlCard("Display", "Brightness $brightnessPct", true, Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)),
+                        CtrlCard("Sound", soundState, !soundState.startsWith("Silent"), Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)),
+                        CtrlCard("Battery", "${batterySnap.percent}%${if (batterySnap.charging) " · Charging" else ""}", batterySnap.charging || batterySnap.percent > 20, Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)),
+                        CtrlCard("Privacy", if (a11yActive) "Accessibility ON" else "Accessibility OFF", a11yActive, Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS))
                     )
-                    controlShortcuts.chunked(2).forEach { pair ->
+                    controls.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { (label, intent) ->
+                            pair.forEach { card ->
                                 Column(
-                                    Modifier.weight(1f).padding(vertical = 4.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Brush.linearGradient(listOf(controlAccent.copy(alpha = .13f), Color.White.copy(alpha = .045f))))
-                                        .border(1.dp, controlAccent.copy(alpha = .22f), RoundedCornerShape(14.dp))
-                                        .clickable { status = launchNexaTool(context, intent) }
+                                    Modifier
+                                        .weight(1f)
+                                        .padding(vertical = 4.dp)
+                                        .nexaGlassRow(accent = if (card.isActive) accent else NexaMuted, selected = card.isActive, radius = 14.dp)
+                                        .nexaInteractivePress(accent) { status = launchNexaTool(context, card.intent) }
                                         .padding(12.dp)
                                 ) {
-                                    Text(label, color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Open system settings", color = NexaMuted, fontSize = 10.sp)
+                                    Text(card.name, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(card.statusText, color = if (card.isActive) accent else NexaAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .nexaGlassRow(accent = accent, selected = a11yActive, radius = 13.dp)
+                            .nexaInteractivePress(accent) { NexaPerms.openAccessibility(context) }
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (a11yActive) "Accessibility Access Active · Manage" else "Enable Accessibility for Screen Control",
+                            color = NexaText,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                if (selectedTab == "Automations") {
+                    LaunchedEffect(smartRules) { ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context) }
+                    Text("AUTOMATION BUILDER · STEP $builderStep OF 6", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("1.Trigger", "2.Condition", "3.Action", "4.Preview", "5.Test", "6.Save").forEachIndexed { idx, label ->
+                            val step = idx + 1
+                            Choice(label, builderStep == step) { builderStep = step }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("NEXA ACCESS", color = controlAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Text("Screen reading and screen control require Android Accessibility access. Review or enable them in system settings.", color = NexaMuted, fontSize = 11.sp)
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                        .background(controlAccent.copy(alpha = .14f))
-                        .border(1.dp, controlAccent.copy(alpha = .28f), RoundedCornerShape(13.dp))
-                        .clickable { NexaPerms.openAccessibility(context) }.padding(12.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text("Manage accessibility access", color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    }
-                }
-                if (selectedTab == "Automations") {
-                LaunchedEffect(smartRules) { ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context) }
-                val ruleAccent = LocalNexaAccent.current
-                Text("SMART AUTOMATION ENGINE", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Text("Build event-based phone automations", color = NexaText, fontWeight = FontWeight.SemiBold)
-                Text("Choose a device event, set a condition where needed, and select a local action. Rules run on this phone; Android may defer background checks, and only safe audio actions execute automatically.", color = NexaMuted, fontSize = 11.sp)
-                OutlinedTextField(value = smartRuleName, onValueChange = { smartRuleName = it.take(40) }, label = { Text("Automation name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("WHEN THIS HAPPENS", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-                val triggerOptions = listOf(
-                    ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW to "Battery below",
-                    ai.nexa.personal.ai.NexaAutomationRules.BATTERY_ABOVE to "Battery above",
-                    ai.nexa.personal.ai.NexaAutomationRules.CHARGING to "Starts charging",
-                    ai.nexa.personal.ai.NexaAutomationRules.UNPLUGGED to "Unplugged"
-                )
-                triggerOptions.chunked(2).forEach { group ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        group.forEach { (value, label) ->
-                            val selected = smartTrigger == value
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) ruleAccent.copy(alpha = .18f) else Color.White.copy(alpha = .04f))
-                                .border(1.dp, if (selected) ruleAccent.copy(alpha = .52f) else Color.White.copy(alpha = .08f), RoundedCornerShape(12.dp))
-                                .clickable { smartTrigger = value }.padding(10.dp), contentAlignment = Alignment.Center) {
-                                Text(label, color = if (selected) ruleAccent else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-                if (smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW ||
-                    smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_ABOVE) {
-                    OutlinedTextField(value = smartThreshold, onValueChange = { smartThreshold = it.filter(Char::isDigit).take(3) },
-                        label = { Text(if (smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW) "Battery threshold below (%)" else "Battery threshold above (%)") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-                Text("THEN DO THIS", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-                ai.nexa.personal.ai.NexaAutomationRules.actions.chunked(2).forEach { group ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        group.forEach { action ->
-                            val selected = smartAction == action
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) ruleAccent.copy(alpha = .18f) else Color.White.copy(alpha = .04f))
-                                .border(1.dp, if (selected) ruleAccent.copy(alpha = .52f) else Color.White.copy(alpha = .08f), RoundedCornerShape(12.dp))
-                                .clickable { smartAction = action }.padding(10.dp), contentAlignment = Alignment.Center) {
-                                Text(action, color = if (selected) ruleAccent else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(13.dp))
-                    .background(ruleAccent.copy(alpha = .16f))
-                    .border(1.dp, ruleAccent.copy(alpha = .34f), RoundedCornerShape(13.dp))
-                    .clickable {
-                        val threshold = smartThreshold.toIntOrNull()
-                        val needsThreshold = smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW ||
-                            smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_ABOVE
-                        val encoded = ai.nexa.personal.ai.NexaAutomationRules.encode(smartRuleName, smartTrigger,
-                            if (needsThreshold) threshold else null, smartAction)
-                        when {
-                            smartRuleName.isBlank() -> status = "Enter an automation name."
-                            needsThreshold && (threshold == null || threshold !in 1..99) -> status = "Enter a battery threshold from 1 to 99."
-                            smartRules.any { ai.nexa.personal.ai.NexaAutomationRules.parse(it)?.name?.equals(smartRuleName.trim(), true) == true } -> status = "An automation with this name already exists."
-                            encoded == null -> status = "This automation configuration is invalid."
-                            else -> {
-                                smartRules = (smartRules + encoded).takeLast(30)
-                                NexaPrefs.smartRuleList = smartRules
-                                ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
-                                smartRuleName = ""
-                                status = "Automation saved on this device."
-                            }
-                        }
-                    }.padding(12.dp), contentAlignment = Alignment.Center) {
-                    Text("Save automation", color = NexaText, fontWeight = FontWeight.SemiBold)
-                }
-                val executionHistory = remember(historyRevision) { NexaPrefs.smartRuleHistory.reversed() }
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("RECENT EXECUTION HISTORY", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f))
-                    Text("Refresh", color = ruleAccent, fontSize = 10.sp, modifier = Modifier.clickable {
-                        historyRevision++
-                    }.padding(6.dp))
-                }
-                if (executionHistory.isEmpty()) {
-                    Text("No automation runs recorded yet.", color = NexaMuted, fontSize = 11.sp)
-                } else {
-                    executionHistory.take(8).forEach { record ->
-                        val parts = record.split("|", limit = 4)
-                        if (parts.size == 4) {
-                            val timeLabel = runCatching {
-                                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
-                                    .format(java.util.Date(parts[0].toLong()))
-                            }.getOrDefault("Recent")
-                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(parts[1], color = NexaText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("$timeLabel · ${parts[3]}", color = NexaMuted, fontSize = 9.sp, maxLines = 2)
-                                }
-                                Text(parts[2].uppercase(), color = if (parts[2] == "success") Color(0xFF63D9A0) else NexaAmber,
-                                    fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    Text("Clear history", color = NexaMuted, fontSize = 10.sp, modifier = Modifier.clickable {
-                        NexaPrefs.smartRuleHistory = emptyList()
-                        historyRevision++
-                        status = "Automation history cleared."
-                    }.padding(vertical = 6.dp))
-                }
-                if (smartRules.isNotEmpty()) {
-                    Text("SAVED AUTOMATIONS · BACKGROUND EVALUATION", color = ruleAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 12.dp))
-                    smartRules.forEach { encoded ->
-                        val rule = ai.nexa.personal.ai.NexaAutomationRules.parse(encoded)
-                        if (rule != null) {
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = .045f))
-                                .border(1.dp, ruleAccent.copy(alpha = .14f), RoundedCornerShape(13.dp))
-                                .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(rule.name, color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                    Text("IF ${rule.conditionLabel()} THEN ${rule.action}", color = NexaMuted, fontSize = 10.sp)
-                                }
-                                Text("Check", color = ruleAccent, fontSize = 10.sp, modifier = Modifier.clickable {
-                                    val sticky = runCatching { context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
-                                    val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(context, sticky)
-                                    val level = snap.percent
-                                    val charging = snap.charging
-                                    val pluggedFlags = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1) ?: -1
-                                    val plugged = pluggedFlags > 0
-                                    val matches = ai.nexa.personal.ai.NexaAutomationRules.matches(rule,
-                                        ai.nexa.personal.ai.NexaRuleSnapshot(level, charging, plugged))
-                                    if (!matches) status = "Condition not met. Battery: $level%; charging: $charging; plugged in: $plugged."
-                                    else {
-                                        val result = runCatching { ai.nexa.personal.ai.NexaAutomation.route(context, rule.action) }.getOrNull()
-                                        status = result ?: "Condition matched, but the action is unsupported."
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .nexaGlassRow(accent = accent, selected = true, radius = 16.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        when (builderStep) {
+                            1 -> {
+                                Text("1. Choose Trigger", color = NexaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                val triggerOptions = listOf(
+                                    ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW to "Battery below",
+                                    ai.nexa.personal.ai.NexaAutomationRules.BATTERY_ABOVE to "Battery above",
+                                    ai.nexa.personal.ai.NexaAutomationRules.CHARGING to "Starts charging",
+                                    ai.nexa.personal.ai.NexaAutomationRules.UNPLUGGED to "Unplugged"
+                                )
+                                triggerOptions.chunked(2).forEach { group ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        group.forEach { (value, label) ->
+                                            val sel = smartTrigger == value
+                                            Box(
+                                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                                    .background(if (sel) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.05f))
+                                                    .border(1.dp, if (sel) accent else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                                    .clickable { smartTrigger = value }.padding(10.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) { Text(label, color = if (sel) accent else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                                        }
                                     }
-                                }.padding(horizontal = 6.dp, vertical = 8.dp))
-                                Text("×", color = NexaAmber, modifier = Modifier.clickable {
-                                    smartRules = smartRules.filterNot { it == encoded }
-                                    NexaPrefs.smartRuleList = smartRules
-                                    NexaPrefs.smartRuleFiredList = NexaPrefs.smartRuleFiredList.filterNot { it == encoded }
-                                    ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
-                                }.padding(6.dp))
+                                }
+                                Choice("Next: Condition →", true) { builderStep = 2 }
+                            }
+                            2 -> {
+                                Text("2. Set Condition & Name", color = NexaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                NexaField(value = smartRuleName, onValueChange = { smartRuleName = it.take(40) }, label = "Automation name", placeholder = "e.g. Night Battery Saver", modifier = Modifier.fillMaxWidth())
+                                if (smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW ||
+                                    smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_ABOVE) {
+                                    NexaField(value = smartThreshold, onValueChange = { smartThreshold = it.filter(Char::isDigit).take(3) }, label = "Battery threshold (%)", placeholder = "30", modifier = Modifier.fillMaxWidth())
+                                } else {
+                                    Text("No numeric threshold needed for $smartTrigger.", color = NexaMuted, fontSize = 11.sp)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Choice("← Back", false) { builderStep = 1 }
+                                    Choice("Next: Action →", true) { builderStep = 3 }
+                                }
+                            }
+                            3 -> {
+                                Text("3. Choose Action", color = NexaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                ai.nexa.personal.ai.NexaAutomationRules.actions.chunked(2).forEach { group ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        group.forEach { action ->
+                                            val sel = smartAction == action
+                                            Box(
+                                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                                    .background(if (sel) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.05f))
+                                                    .border(1.dp, if (sel) accent else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                                    .clickable { smartAction = action }.padding(10.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) { Text(action, color = if (sel) accent else NexaMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Choice("← Back", false) { builderStep = 2 }
+                                    Choice("Next: Preview →", true) { builderStep = 4 }
+                                }
+                            }
+                            4 -> {
+                                Text("4. Preview Rule", color = NexaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Name: ${smartRuleName.ifBlank { "(unnamed)" }}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("WHEN $smartTrigger (${smartThreshold}%) → THEN $smartAction", color = NexaText, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Choice("← Back", false) { builderStep = 3 }
+                                    Choice("Next: Test →", true) { builderStep = 5 }
+                                }
+                            }
+                            5 -> {
+                                Text("5. Test Against Live Device State", color = NexaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Choice("Run Live Test", true) {
+                                    val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(context)
+                                    val encoded = ai.nexa.personal.ai.NexaAutomationRules.encode(
+                                        smartRuleName.ifBlank { "TestRule" },
+                                        smartTrigger,
+                                        smartThreshold.toIntOrNull(),
+                                        smartAction
+                                    )
+                                    val parsed = encoded?.let { ai.nexa.personal.ai.NexaAutomationRules.parse(it) }
+                                    if (parsed == null) {
+                                        builderTestResult = "Invalid configuration."
+                                    } else {
+                                        val matched = ai.nexa.personal.ai.NexaAutomationRules.matches(
+                                            parsed,
+                                            ai.nexa.personal.ai.NexaRuleSnapshot(snap.percent, snap.charging, snap.charging)
+                                        )
+                                        builderTestResult = if (matched) {
+                                            val exec = runCatching { ai.nexa.personal.ai.NexaAutomation.route(context, parsed.action) }.getOrNull()
+                                            "Matched (Battery ${snap.percent}%) · Executed: ${exec ?: "OK"}"
+                                        } else {
+                                            "Condition not met right now (Battery ${snap.percent}%, charging=${snap.charging}). Rule syntax valid."
+                                        }
+                                    }
+                                }
+                                if (builderTestResult.isNotBlank()) {
+                                    Text(builderTestResult, color = accent, fontSize = 11.5.sp)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Choice("← Back", false) { builderStep = 4 }
+                                    Choice("Next: Save →", true) { builderStep = 6 }
+                                }
+                            }
+                            else -> {
+                                Text("6. Save Automation", color = NexaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Choice("Save to Device", true) {
+                                    val threshold = smartThreshold.toIntOrNull()
+                                    val needsThreshold = smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW ||
+                                        smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_ABOVE
+                                    val encoded = ai.nexa.personal.ai.NexaAutomationRules.encode(
+                                        smartRuleName, smartTrigger, if (needsThreshold) threshold else null, smartAction
+                                    )
+                                    when {
+                                        smartRuleName.isBlank() -> status = "Enter an automation name in Step 2."
+                                        needsThreshold && (threshold == null || threshold !in 1..99) -> status = "Enter a battery threshold from 1 to 99."
+                                        smartRules.any { ai.nexa.personal.ai.NexaAutomationRules.parse(it)?.name?.equals(smartRuleName.trim(), true) == true } -> status = "An automation with this name already exists."
+                                        encoded == null -> status = "This automation configuration is invalid."
+                                        else -> {
+                                            smartRules = (smartRules + encoded).takeLast(30)
+                                            NexaPrefs.smartRuleList = smartRules
+                                            ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
+                                            smartRuleName = ""
+                                            builderStep = 1
+                                            status = "Automation saved and scheduled."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (smartRules.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("SAVED AUTOMATIONS (${smartRules.size})", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        smartRules.forEach { encoded ->
+                            val rule = ai.nexa.personal.ai.NexaAutomationRules.parse(encoded)
+                            if (rule != null) {
+                                val enabled = encoded !in disabledRules
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                        .nexaGlassRow(accent = accent, selected = enabled, radius = 13.dp)
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(rule.name, color = NexaText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        Text("IF ${rule.conditionLabel()} THEN ${rule.action}", color = NexaMuted, fontSize = 10.sp)
+                                    }
+                                    NexaLiquidToggle(
+                                        checked = enabled,
+                                        onCheckedChange = { on ->
+                                            disabledRules = if (on) disabledRules - encoded else disabledRules + encoded
+                                        },
+                                        accent = accent,
+                                        secondaryAccent = secondary
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Test", color = accent, fontSize = 10.sp, modifier = Modifier.clickable {
+                                        val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(context)
+                                        val matches = ai.nexa.personal.ai.NexaAutomationRules.matches(
+                                            rule, ai.nexa.personal.ai.NexaRuleSnapshot(snap.percent, snap.charging, snap.charging)
+                                        )
+                                        status = if (!matches) "Condition not met (Battery ${snap.percent}%)."
+                                        else runCatching { ai.nexa.personal.ai.NexaAutomation.route(context, rule.action) }.getOrNull() ?: "Executed."
+                                    }.padding(horizontal = 6.dp, vertical = 6.dp))
+                                    Text("×", color = NexaAmber, modifier = Modifier.clickable {
+                                        smartRules = smartRules.filterNot { it == encoded }
+                                        NexaPrefs.smartRuleList = smartRules
+                                        ai.nexa.personal.service.NexaSmartRuleScheduler.sync(context)
+                                    }.padding(6.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    val executionHistory = remember(historyRevision) { NexaPrefs.smartRuleHistory.reversed() }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("RUN HISTORY", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Refresh", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { historyRevision++ }.padding(4.dp))
+                    }
+                    if (executionHistory.isEmpty()) {
+                        Text("No automation runs recorded yet.", color = NexaMuted, fontSize = 11.sp)
+                    } else {
+                        executionHistory.take(6).forEach { record ->
+                            val parts = record.split("|", limit = 4)
+                            if (parts.size == 4) {
+                                Text("• ${parts[1]} (${parts[2].uppercase()}): ${parts[3]}", color = NexaMuted, fontSize = 10.5.sp)
                             }
                         }
                     }
                 }
-                if (status.isNotBlank()) Text(status, color = ruleAccent, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-                Text("On this phone · Local", color = LocalNexaAccent.current, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                val localActions = listOf(
-                    "Volume" to "“Volume 30 percent kar do” · “volume badhao” · “phone mute karo”",
-                    "Flashlight" to "“Flashlight on karo” · “torch band karo”",
-                    "Open apps" to "“YouTube kholo” · “open Calendar”",
-                    "Time, date, battery" to "“Kitne baje hain?” · “aaj ki date” · “battery kitni hai”",
-                    "Timers and alarms" to "“5 minute ka timer” · “subah 6:30 ka alarm”"
-                )
-                localActions.forEach { (title, description) ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                        Text(title, color = NexaText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text(description, color = NexaMuted, fontSize = 12.sp)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Spacer(Modifier.height(12.dp))
-                }
+
                 if (showNativeCamera) NexaNativeCamera { showNativeCamera = false }
                 if (selectedTab == "Tools") {
-                Text("TOOLS", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-                    .background(LocalNexaAccent.current.copy(alpha = .10f))
-                    .border(1.dp, LocalNexaAccent.current.copy(alpha = .28f), RoundedCornerShape(15.dp))
-                    .clickable { showNativeCamera = true }.padding(12.dp)) {
-                    Text("NEXA LIVE CAMERA", color = LocalNexaAccent.current, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Open native in-app camera preview", color = NexaMuted, fontSize = 10.sp)
-                }
-                NexaQuickTools(context) { status = it }
-                Spacer(Modifier.height(14.dp))
+                    Text("UNIFIED CAPABILITY TOOLS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(6.dp))
+                    val allCaps = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.capabilities
+                    val categories = remember(allCaps) { listOf("All") + allCaps.map { it.category }.distinct() }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        categories.forEach { cat ->
+                            Choice(cat, selectedToolCategory == cat) { selectedToolCategory = cat }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .nexaGlassRow(accent = accent, selected = true, radius = 14.dp)
+                            .nexaInteractivePress(accent) { showNativeCamera = true }
+                            .padding(12.dp)
+                    ) {
+                        Text("NEXA LIVE CAMERA (CameraX)", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Open native in-app CameraX preview + ML Kit vision", color = NexaMuted, fontSize = 10.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    val filteredCaps = allCaps.filter { selectedToolCategory == "All" || it.category == selectedToolCategory }
+                    filteredCaps.forEach { cap ->
+                        val missingPerms = cap.requiredPermissions.filter { !NexaCapabilityRegistry.isGranted(context, it) }
+                        val available = missingPerms.isEmpty()
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .nexaGlassRow(accent = if (available) accent else NexaAmber, selected = available, radius = 14.dp)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(cap.displayName, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "${cap.category} · ${if (cap.offlineSupported) "Offline" else "Online"} · ${cap.riskLevel.name}",
+                                        color = NexaMuted,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                Choice(if (available) "Run" else "Needs Perm", available) {
+                                    val res = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.execute(
+                                        context,
+                                        ai.nexa.personal.core.CapabilityCommand(
+                                            capabilityId = cap.id,
+                                            rawText = cap.voiceExamples.firstOrNull().orEmpty(),
+                                            source = ai.nexa.personal.core.NexaInvocationSource.PLUGIN_CENTER,
+                                            confirmed = true
+                                        )
+                                    )
+                                    status = res.message
+                                }
+                            }
+                            if (missingPerms.isNotEmpty()) {
+                                Text("Missing: ${missingPerms.joinToString { it.label }}", color = NexaAmber, fontSize = 10.sp)
+                            }
+                            cap.voiceExamples.firstOrNull()?.let { ex ->
+                                Text("Try saying: \"$ex\"", color = accent, fontSize = 10.5.sp)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    NexaQuickTools(context) { status = it }
                 }
                 if (selectedTab == "Routines") {
                 Text("AUTOMATIONS", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
@@ -3047,18 +3367,59 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(16.dp))
                 if (selectedTab == "Local Brain") {
-                Text("LOCAL BRAIN", color = LocalNexaAccent.current, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Text("Local Brain · On this phone", color = LocalNexaAccent.current, fontWeight = FontWeight.SemiBold)
-                Text("Import a GGUF model. NEXA stores it privately and runs it with embedded llama.cpp; no Ollama server is required.", color = NexaMuted, fontSize = 12.sp)
-                NexaLocalModelManagerPanel()
-                Spacer(Modifier.height(12.dp))
-                }
-                if (selectedTab == "Automations") {
-                    Text("Tasks with your OK", color = NexaText, fontWeight = FontWeight.SemiBold)
-                    Text("WhatsApp messages open a draft; calls open the dialler; ticket searches open a browser. NEXA never sends, calls or pays without your confirmation.", color = NexaMuted, fontSize = 12.sp)
+                    Text("LOCAL BRAIN", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("On-device GGUF runtime (llama.cpp) & encrypted memory", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    val localModels = remember(historyRevision) { NexaLocalModelStore.list(context) }
+                    val localTotalMb = remember(localModels) { localModels.sumOf { it.sizeBytes } / (1024L * 1024L) }
+                    val localEnabled = NexaLocalModelRuntimeManager.isEnabled(context)
+                    val freeMb = remember { context.filesDir.usableSpace / (1024L * 1024L) }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .nexaGlassRow(accent = accent, selected = localEnabled, radius = 14.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Model Status: ${if (localEnabled && localModels.isNotEmpty()) "Active (${localModels.size} imported)" else if (localModels.isNotEmpty()) "Imported (disabled)" else "No GGUF model imported"}", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Offline Capability: Local commands, OCR & SQLCipher work offline; GGUF required for offline LLM chat", color = NexaMuted, fontSize = 10.5.sp)
+                        Text("Local Storage: ${localTotalMb} MB used by models · ${freeMb} MB free", color = accent, fontSize = 10.5.sp)
+                        Text("Memory & Privacy: Encrypted SQLCipher · Zero silent cloud fallback", color = NexaGreen, fontSize = 10.5.sp)
+                    }
                     Spacer(Modifier.height(10.dp))
-                    Text("With Gemini / online AI", color = NexaText, fontWeight = FontWeight.SemiBold)
-                    Text("Songs, screen questions, research and reminders can use connected services. Internet and configured provider access may be required.", color = NexaMuted, fontSize = 12.sp)
+                    NexaLocalModelManagerPanel()
+                    Spacer(Modifier.height(12.dp))
+                    var localCmdInput by remember { mutableStateOf("") }
+                    var localCmdOutput by remember { mutableStateOf("") }
+                    Text("LOCAL COMMAND TEST", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NexaField(
+                            value = localCmdInput,
+                            onValueChange = { localCmdInput = it },
+                            placeholder = "Test local command (e.g. 25 * 4, Translate hello)",
+                            modifier = Modifier.weight(1f)
+                        )
+                        Choice("Test", true) {
+                            val res = ai.nexa.personal.ai.NexaLocalChatEngine.processWithContext(
+                                context = context,
+                                rawInput = localCmdInput,
+                                localOnlyMode = true
+                            )
+                            localCmdOutput = "[${res.sourceTag}] ${res.text}"
+                        }
+                    }
+                    if (localCmdOutput.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            localCmdOutput,
+                            color = NexaText,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.fillMaxWidth().nexaGlassRow(accent = accent, selected = false, radius = 12.dp).padding(10.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
                 if (status.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
@@ -3904,6 +4265,9 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val memory = remember(context) { ai.nexa.personal.memory.room.RoomBackedNexaMemory(context) }
     val scope = rememberCoroutineScope()
+    val accent = LocalNexaAccent.current
+    val secondary = LocalNexaTheme.current.secondaryColor
+
     var facts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var learned by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var factDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -3911,17 +4275,30 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var newFactKey by remember { mutableStateOf("") }
     var newFactValue by remember { mutableStateOf("") }
+    var newFactTag by remember { mutableStateOf("Personal") }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("All") }
+    var detailItem by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) } // key, value, isFact
     var status by remember { mutableStateOf("Loading encrypted memory…") }
+    var isErrorStatus by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
+
+    fun classifyTag(key: String, isFact: Boolean): String {
+        val k = key.lowercase()
+        return when {
+            !isFact -> "Preferences"
+            k.startsWith("work_") || k.contains("meeting") || k.contains("project") -> "Work"
+            k.startsWith("note_") || k.contains("note") || k.contains("draft") -> "Notes"
+            else -> "Personal"
+        }
+    }
 
     fun refreshMemory() {
         scope.launch {
             loading = true
+            isErrorStatus = false
             try {
                 val snapshot = withContext(Dispatchers.IO) {
-                    if (memory.fact("app_feature_preferences").isBlank()) {
-                        memory.rememberFact("app_feature_preferences", "User likes app features: rich text, images, drawing, voice notes, categories/tags, search, passkey, local backup, markdown, custom layouts, export, and more.")
-                    }
                     memory.factsList() to memory.learnedPreferences()
                 }
                 facts = snapshot.first
@@ -3930,6 +4307,7 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 drafts = learned.associate { it.first to it.second }
                 status = ""
             } catch (error: Exception) {
+                isErrorStatus = true
                 status = "Encrypted memory could not be opened: ${error.message ?: "unknown error"}"
             } finally {
                 loading = false
@@ -3937,26 +4315,99 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
         }
     }
 
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val jsonText = withContext(Dispatchers.IO) {
+                        val root = org.json.JSONObject()
+                        root.put("exportedAtMillis", System.currentTimeMillis())
+                        root.put("appVersion", "1.1.10")
+                        val factsObj = org.json.JSONObject()
+                        facts.forEach { (k, v) -> factsObj.put(k, v) }
+                        val prefsObj = org.json.JSONObject()
+                        learned.forEach { (k, v) -> prefsObj.put(k, v) }
+                        root.put("facts", factsObj)
+                        root.put("learnedPreferences", prefsObj)
+                        root.toString(2)
+                    }
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(jsonText.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    isErrorStatus = false
+                    status = "Exported ${facts.size + learned.size} encrypted memories to JSON."
+                } catch (e: Exception) {
+                    isErrorStatus = true
+                    status = "Export failed: ${e.message ?: "unable to write file"}"
+                }
+            }
+        }
+    }
+
     LaunchedEffect(memory) { refreshMemory() }
 
-    Column(Modifier.fillMaxSize().background(Color(0xF20A0812))
-            .background(Brush.radialGradient(listOf(LocalNexaAccent.current.copy(alpha = 0.32f), LocalNexaAccent.current.copy(alpha = 0.12f), Color(0xFF0D1214)), radius = 1250f)).systemBarsPadding()
-        .padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Choice("← Back", false, onBack); Spacer(Modifier.weight(1f))
-            Text("Saved by NEXA", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f)); Choice("×", false, onClose)
+    val q = searchQuery.trim().lowercase()
+    val filteredFacts = remember(facts, q, selectedFilter) {
+        facts.filter { (k, v) ->
+            val tag = classifyTag(k, true)
+            val tagMatch = selectedFilter == "All" || selectedFilter == "Facts" || selectedFilter == tag
+            val queryMatch = q.isEmpty() || k.lowercase().contains(q) || v.lowercase().contains(q)
+            tagMatch && queryMatch
         }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    }
+    val filteredLearned = remember(learned, q, selectedFilter) {
+        learned.filter { (k, v) ->
+            val tagMatch = selectedFilter == "All" || selectedFilter == "Preferences"
+            val queryMatch = q.isEmpty() || k.lowercase().contains(q) || v.lowercase().contains(q)
+            tagMatch && queryMatch
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF060916))
+            .background(
+                Brush.radialGradient(
+                    listOf(accent.copy(alpha = 0.24f), secondary.copy(alpha = 0.12f), Color(0xFF060916)),
+                    radius = 1250f
+                )
+            )
+            .systemBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .verticalScroll(rememberScrollState())
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Choice("← Back", false, onBack)
+            Spacer(Modifier.weight(1f))
+            Text("Memory Vault", color = NexaText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Choice("×", false, onClose)
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // Status & Actions bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .nexaGlassRow(accent = accent, selected = true, radius = 16.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(Modifier.weight(1f)) {
-                Text("Things NEXA remembers for you", color = NexaMuted, fontSize = 12.sp)
-                Text("${learned.size + facts.size} saved items", color = NexaGreen, fontSize = 11.sp)
+                Text("SQLCipher Local Persistence", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("${learned.size + facts.size} saved items", color = NexaText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Choice(if (editing) "Save" else "✎ Edit", editing) {
                 if (editing) {
-                    if (drafts.values.any { it.isBlank() } || factDrafts.values.any { it.isBlank() }) status = "Saved items cannot be empty."
-                    else scope.launch {
+                    if (drafts.values.any { it.isBlank() } || factDrafts.values.any { it.isBlank() }) {
+                        isErrorStatus = true
+                        status = "Saved items cannot be empty."
+                    } else scope.launch {
                         loading = true
                         try {
                             val saved = withContext(Dispatchers.IO) {
@@ -3971,9 +4422,21 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                                 }
                                 ok
                             }
-                            if (saved) { refreshMemory(); editing = false; status = "Memory updates saved." }
-                            else { status = "Some changes could not be saved. Try again."; loading = false }
-                        } catch (error: Exception) { status = "Save failed: ${error.message ?: "unknown error"}"; loading = false }
+                            if (saved) {
+                                refreshMemory()
+                                editing = false
+                                isErrorStatus = false
+                                status = "Memory updates saved."
+                            } else {
+                                isErrorStatus = true
+                                status = "Some changes could not be saved. Try again."
+                                loading = false
+                            }
+                        } catch (error: Exception) {
+                            isErrorStatus = true
+                            status = "Save failed: ${error.message ?: "unknown error"}"
+                            loading = false
+                        }
                     }
                 } else {
                     factDrafts = facts.associate { it.first to it.second }
@@ -3982,62 +4445,206 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                     editing = true
                 }
             }
+            Spacer(Modifier.width(6.dp))
+            Choice("Export", false) {
+                exportLauncher.launch("nexa_memory_backup.json")
+            }
         }
+
+        Spacer(Modifier.height(10.dp))
+        NexaField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = "Search memories, tags, preferences…",
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("All", "Facts", "Preferences", "Personal", "Work", "Notes").forEach { tag ->
+                Choice(tag, selectedFilter == tag) { selectedFilter = tag }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
         SettingsInfoCard {
-            Text("ADD A MEMORY", color = NexaMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
+            Text("ADD A MEMORY", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
             Spacer(Modifier.height(7.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Personal", "Work", "Notes").forEach { t ->
+                    Choice(t, newFactTag == t) { newFactTag = t }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             NexaField(value = newFactKey, onValueChange = { newFactKey = it }, placeholder = "Memory title", modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
             NexaField(value = newFactValue, onValueChange = { newFactValue = it }, placeholder = "What should NEXA remember?", modifier = Modifier.fillMaxWidth(), singleLine = false)
             Spacer(Modifier.height(8.dp))
-            Choice("＋ Add memory", false) {
-                val key = newFactKey.trim().lowercase().replace(Regex("[^a-z0-9_ -]"), "").replace(Regex("[ -]+"), "_").take(60)
+            Choice("＋ Save memory", false) {
+                val baseKey = newFactKey.trim().lowercase().replace(Regex("[^a-z0-9_ -]"), "").replace(Regex("[ -]+"), "_").take(50)
+                val prefix = when (newFactTag) {
+                    "Work" -> if (baseKey.startsWith("work_")) "" else "work_"
+                    "Notes" -> if (baseKey.startsWith("note_")) "" else "note_"
+                    else -> ""
+                }
+                val key = (prefix + baseKey).take(60)
                 val value = newFactValue.trim()
                 when {
-                    key.isBlank() || value.isBlank() -> status = "Enter both a title and memory."
-                    value.length > 1000 -> status = "Memory text must be 1,000 characters or fewer."
-                    facts.any { it.first == key } -> status = "A memory with that title already exists."
-                    facts.size >= 100 -> status = "Memory limit reached. Delete an item first."
+                    baseKey.isBlank() || value.isBlank() -> { isErrorStatus = true; status = "Enter both a title and memory." }
+                    value.length > 1000 -> { isErrorStatus = true; status = "Memory text must be 1,000 characters or fewer." }
+                    facts.any { it.first == key } -> { isErrorStatus = true; status = "A memory with that title already exists." }
+                    facts.size >= 100 -> { isErrorStatus = true; status = "Memory limit reached. Delete an item first." }
                     else -> scope.launch {
-                        try { withContext(Dispatchers.IO) { memory.rememberFact(key, value); ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.MEMORIES) }; newFactKey = ""; newFactValue = ""; refreshMemory(); status = "Memory added." }
-                        catch (error: Exception) { status = "Memory could not be saved: ${error.message ?: "unknown error"}" }
+                        try {
+                            withContext(Dispatchers.IO) {
+                                memory.rememberFact(key, value)
+                                ai.nexa.personal.auth.NexaCloudAccountSync.markDirtyAndSaveVault(context, ai.nexa.personal.auth.SyncCategory.MEMORIES)
+                            }
+                            newFactKey = ""
+                            newFactValue = ""
+                            refreshMemory()
+                            isErrorStatus = false
+                            status = "Memory saved locally."
+                        } catch (error: Exception) {
+                            isErrorStatus = true
+                            status = "Memory could not be saved: ${error.message ?: "unknown error"}"
+                        }
                     }
                 }
             }
         }
+
         if (loading) Text("Loading encrypted memory…", color = NexaMuted, fontSize = 12.sp)
-        if (facts.isEmpty() && learned.isEmpty() && !loading) SettingsInfoCard { Text("Nothing saved yet. Add a memory above or tell NEXA what to remember.", color = NexaMuted, fontSize = 13.sp) }
-        if (facts.isNotEmpty()) {
-            Text("SAVED FACTS", color = NexaMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
-            for ((key, value) in facts) SettingsInfoCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(key.replace('_', ' '), color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Choice("Delete", false) { scope.launch {
-                        try { val deleted = withContext(Dispatchers.IO) { val ok = memory.deleteFact(key); if (ok) ai.nexa.personal.auth.NexaCloudAccountSync.recordMemoryDeleted(context, key); ok }; refreshMemory(); status = if (deleted) "Memory deleted." else "Could not delete memory." }
-                        catch (error: Exception) { status = "Delete failed: ${error.message ?: "unknown error"}" }
-                    } }
-                }
-                if (editing) { Spacer(Modifier.height(6.dp)); NexaField(value = factDrafts[key].orEmpty(), onValueChange = { factDrafts = factDrafts + (key to it) }, placeholder = "Edit saved fact", modifier = Modifier.fillMaxWidth(), singleLine = false) }
-                else Text(value, color = NexaMuted, fontSize = 12.sp)
+        if (filteredFacts.isEmpty() && filteredLearned.isEmpty() && !loading) {
+            SettingsInfoCard {
+                Text(
+                    if (q.isNotEmpty() || selectedFilter != "All") "No memories match your filter."
+                    else "Nothing saved yet. Add a memory above or tell NEXA what to remember.",
+                    color = NexaMuted,
+                    fontSize = 13.sp
+                )
             }
         }
-        if (learned.isNotEmpty()) {
-            Text("LEARNED PREFERENCES", color = NexaMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
-            for ((key, value) in learned) SettingsInfoCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(key.replace('_', ' '), color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Choice("Delete", false) { scope.launch {
-                        try { val deleted = withContext(Dispatchers.IO) { memory.deleteLearnedPreference(key) }; refreshMemory(); status = if (deleted) "Learned preference deleted." else "Preference was not found." }
-                        catch (error: Exception) { status = "Delete failed: ${error.message ?: "unknown error"}" }
-                    } }
+
+        if (filteredFacts.isNotEmpty()) {
+            Text("SAVED MEMORIES (${filteredFacts.size})", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(6.dp))
+            filteredFacts.forEachIndexed { idx, (key, value) ->
+                NexaStaggeredItem(index = idx) {
+                    val tag = classifyTag(key, true)
+                    SettingsInfoCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { detailItem = Triple(key, value, true) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(key.removePrefix("work_").removePrefix("note_").replace('_', ' '), color = NexaText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tag, color = accent, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Choice("Delete", false) {
+                                scope.launch {
+                                    try {
+                                        val deleted = withContext(Dispatchers.IO) {
+                                            val ok = memory.deleteFact(key)
+                                            if (ok) ai.nexa.personal.auth.NexaCloudAccountSync.recordMemoryDeleted(context, key)
+                                            ok
+                                        }
+                                        refreshMemory()
+                                        isErrorStatus = !deleted
+                                        status = if (deleted) "Memory deleted." else "Could not delete memory."
+                                    } catch (error: Exception) {
+                                        isErrorStatus = true
+                                        status = "Delete failed: ${error.message ?: "unknown error"}"
+                                    }
+                                }
+                            }
+                        }
+                        if (editing) {
+                            Spacer(Modifier.height(6.dp))
+                            NexaField(value = factDrafts[key].orEmpty(), onValueChange = { factDrafts = factDrafts + (key to it) }, placeholder = "Edit saved fact", modifier = Modifier.fillMaxWidth(), singleLine = false)
+                        } else {
+                            Spacer(Modifier.height(4.dp))
+                            Text(value, color = NexaMuted, fontSize = 12.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
                 }
-                if (editing) { Spacer(Modifier.height(6.dp)); NexaField(value = drafts[key].orEmpty(), onValueChange = { drafts = drafts + (key to it) }, placeholder = "Edit saved preference", modifier = Modifier.fillMaxWidth(), singleLine = false) }
-                else Text(value, color = NexaMuted, fontSize = 12.sp)
             }
         }
-        if (status.isNotBlank()) Text(status, color = if (status.contains("failed", true) || status.contains("could not", true)) NexaRed else NexaGreen, fontSize = 12.sp)
+
+        if (filteredLearned.isNotEmpty()) {
+            Text("LEARNED PREFERENCES (${filteredLearned.size})", color = secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(6.dp))
+            filteredLearned.forEachIndexed { idx, (key, value) ->
+                NexaStaggeredItem(index = idx) {
+                    SettingsInfoCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { detailItem = Triple(key, value, false) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(key.replace('_', ' '), color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Choice("Delete", false) {
+                                scope.launch {
+                                    try {
+                                        val deleted = withContext(Dispatchers.IO) { memory.deleteLearnedPreference(key) }
+                                        refreshMemory()
+                                        isErrorStatus = !deleted
+                                        status = if (deleted) "Learned preference deleted." else "Preference was not found."
+                                    } catch (error: Exception) {
+                                        isErrorStatus = true
+                                        status = "Delete failed: ${error.message ?: "unknown error"}"
+                                    }
+                                }
+                            }
+                        }
+                        if (editing) {
+                            Spacer(Modifier.height(6.dp))
+                            NexaField(value = drafts[key].orEmpty(), onValueChange = { drafts = drafts + (key to it) }, placeholder = "Edit saved preference", modifier = Modifier.fillMaxWidth(), singleLine = false)
+                        } else {
+                            Spacer(Modifier.height(4.dp))
+                            Text(value, color = NexaMuted, fontSize = 12.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (status.isNotBlank()) {
+            NexaErrorShakeContainer(errorKey = if (isErrorStatus) status else null) {
+                Text(status, color = if (isErrorStatus) NexaRed else NexaGreen, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Choice("↻ Refresh", false) { refreshMemory() }
+    }
+
+    detailItem?.let { (key, value, isFact) ->
+        AlertDialog(
+            onDismissRequest = { detailItem = null },
+            containerColor = Color(0xFF0E1324),
+            title = {
+                Column {
+                    Text(classifyTag(key, isFact).uppercase(), color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(key.replace('_', ' '), color = NexaText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(value, color = NexaText, fontSize = 13.sp)
+                    Text("${value.length} characters · Encrypted SQLCipher", color = NexaMuted, fontSize = 10.5.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    detailItem = null
+                    editing = true
+                }) { Text("Edit", color = accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { detailItem = null }) { Text("Close", color = NexaMuted) }
+            }
+        )
     }
 }
 
