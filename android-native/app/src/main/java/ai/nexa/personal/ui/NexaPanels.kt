@@ -1250,6 +1250,29 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
         NexaGlassColorWash(Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SheetHeader("Profile & Memory", LocalNexaAccent.current, onClose)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, LocalNexaAccent.current.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(ai.nexa.personal.R.drawable.nexa_brand_logo),
+                    contentDescription = "NEXA ONE",
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                )
+                Column(Modifier.weight(1f)) {
+                    Text("NEXA ONE", color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Created & developed by Prasanta (PKD)", color = NexaMuted, fontSize = 11.sp)
+                }
+            }
             Spacer(Modifier.height(12.dp))
 
             val avatarSpec = ai.nexa.personal.core.NexaAvatarCatalog.resolveOrDefault(selectedAvatarId)

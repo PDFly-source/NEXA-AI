@@ -51,6 +51,9 @@ object NexaMainVoice {
 
     fun lastVoiceNotice(): String = sharedTts?.lastVoiceNotice().orEmpty()
 
+    @Volatile private var lastSpokenNormalized: String = ""
+    @Volatile private var lastSpokenAtMs: Long = 0L
+
     fun speak(
         context: Context,
         text: String,
@@ -59,15 +62,24 @@ object NexaMainVoice {
         queueIfBusy: Boolean = false,
         onDone: (() -> Unit)? = null
     ) {
-        val clean = text.trim()
-        if (clean.isBlank()) {
+        val rawClean = text.trim()
+        if (rawClean.isBlank()) {
             onDone?.invoke()
             return
         }
+        val clean = ai.nexa.personal.ai.NexaEmotionEngine.stripRoboticPhrases(rawClean, language)
+        val now = System.currentTimeMillis()
+        val norm = clean.lowercase(java.util.Locale.US)
+        if (norm == lastSpokenNormalized && (now - lastSpokenAtMs) < 1200L) {
+            onDone?.invoke()
+            return
+        }
+        lastSpokenNormalized = norm
+        lastSpokenAtMs = now
         val appCtx = context.applicationContext
         val tts = engine(appCtx)
         if (queueIfBusy && tts.isSpeaking) {
-            if (pendingQueue.size < 4) {
+            if (pendingQueue.size < 4 && pendingQueue.none { it.first.equals(clean, ignoreCase = true) }) {
                 pendingQueue.add(Triple(clean, language, onDone))
             }
             return

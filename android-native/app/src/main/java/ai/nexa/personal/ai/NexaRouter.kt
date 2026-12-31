@@ -107,6 +107,7 @@ object NexaRouter {
             )
             return res.message
         }
+        NexaEmotionEngine.buildCompanionReply(resolvedRaw, ai.nexa.personal.core.NexaPrefs.language)?.let { return it }
         return null
     }
 

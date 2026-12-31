@@ -1193,13 +1193,25 @@ private fun NexaTopBar(
         )
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "N E X A",
-                color = NexaText,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 4.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(ai.nexa.personal.R.drawable.nexa_brand_logo),
+                    contentDescription = "NEXA ONE",
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                )
+                Text(
+                    text = "N E X A",
+                    color = NexaText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 4.sp
+                )
+            }
             Spacer(Modifier.height(3.dp))
             Box(
                 modifier = Modifier

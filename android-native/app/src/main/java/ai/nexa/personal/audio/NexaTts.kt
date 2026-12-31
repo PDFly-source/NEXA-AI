@@ -81,6 +81,10 @@ class NexaTts(context: Context) {
         }
         applyVoice(lang, gender)
         val line = queue[index]
+        val prosody = NexaSpeechStyle.resolve(line, NexaSpeechDelivery.CALL_STYLE, lang)
+        val (basePitch, baseRate) = presetProsody(NexaPrefs.voicePreset.lowercase(Locale.US), true)
+        engine.setPitch((basePitch * prosody.pitch).coerceIn(0.75f, 1.25f))
+        engine.setSpeechRate((baseRate * prosody.rate).coerceIn(0.82f, 1.15f))
         val id = "nexa-${turn}-${index}"
         index++
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

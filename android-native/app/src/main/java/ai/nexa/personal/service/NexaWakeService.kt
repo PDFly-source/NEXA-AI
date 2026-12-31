@@ -497,7 +497,13 @@ class NexaWakeService : Service(), NexaBubble.Host {
         if (NexaBus.kwsTestActive.value) {
             NexaBus.recordKwsTestDetected()
             chime()
-            ai.nexa.personal.audio.NexaMainVoice.speak(this, "Hey! I heard you.")
+            ai.nexa.personal.audio.NexaMainVoice.speak(
+                this,
+                ai.nexa.personal.ai.NexaEmotionEngine.naturalWakeOpening(
+                    language = ai.nexa.personal.core.NexaPrefs.language,
+                    variantSeed = (System.currentTimeMillis() / 1000L).toInt()
+                )
+            )
             return
         }
         if (state != NexaState.PASSIVE_WAKE) return

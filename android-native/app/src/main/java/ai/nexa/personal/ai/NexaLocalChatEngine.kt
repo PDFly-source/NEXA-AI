@@ -207,6 +207,14 @@ object NexaLocalChatEngine {
             )
         }
 
+        // 7.5. Natural emotional & companion conversation (Offline Voice 2.0 parity)
+        NexaEmotionEngine.buildCompanionReply(text, preferredLang)?.let { reply ->
+            return LocalChatResponse(
+                text = reply,
+                sourceTag = "Companion • Local"
+            )
+        }
+
         // 8. Honest default local reply (NEVER pretends to be an LLM!)
         return LocalChatResponse(
             text = "Received locally: \"$text\"\n\nType to NEXA runs strictly offline. Try:\n• \"Translate hello\" / \"25 * 4\"\n• \"Remember: my keys are on the desk\"\n• \"Notes: buy milk\" / \"Remind me in 10 minutes\"\n• \"Torch on\" / \"Volume up\" / \"Open Calendar\"",
