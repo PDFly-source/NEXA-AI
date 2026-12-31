@@ -1,0 +1,16 @@
+{
+  "name": "nexa-push-reminder",
+  "version": "1.1.4",
+  "private": true,
+  "description": "NEXA ONE v1.1.4 canonical single Cloudflare Worker (nexa-push-reminder: auth, D1, KV, Queues, REMINDER_DO Durable Object, FCM v1)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/worker.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "typescript": "^5.8.2",
+    "wrangler": "^4.10.0"
+  }
+}

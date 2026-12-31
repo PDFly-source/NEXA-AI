@@ -57,9 +57,9 @@ data class NexaKnowledgeManifest(
 object NexaKnowledgeRegistry {
     const val SCHEMA_VERSION = 1
     const val APP_VERSION = "1.1.10"
-    const val KNOWLEDGE_VERSION = "2026.12.29-v1"
+    const val KNOWLEDGE_VERSION = "2026.12.31-v1.1.10"
     const val PACKAGE_ID = "ai.nexa.personal"
-    const val CREATOR_ATTRIBUTION = "Created by PKD • NEXA Developer"
+    const val CREATOR_ATTRIBUTION = "Created and developed by Prasanta (PKD)"
 
     val avatarFilters: List<String> = listOf("All (34)", "Female", "Male", "Glasses", "Headwear")
 
@@ -300,14 +300,23 @@ object NexaKnowledgeRegistry {
             q.contains("ki ki ase") || q.contains("kone bonaise") || q.contains("তোমাক") || q.contains("তোমাৰ")
         val isHindi = preferredLang.startsWith("hi", ignoreCase = true) ||
             q.contains("tumhare") || q.contains("kitne") || q.contains("kaha") ||
-            q.contains("kisne banaya") || q.contains("kaun") || q.contains("तुम")
+            q.contains("kisne banaya") || q.contains("kaun") || q.contains("तुम") || q.contains("तुम्ह") || q.contains("कैसे")
 
-        // 1. Creator / Developer identity
-        if (NexaPromptManager.isCreatorQuestion(q) || q.contains("pkd") || q.contains("developer")) {
+        // 0. Phase 2: How to create an AI like NEXA / How were you made?
+        if (NexaPromptManager.isBuildLikeNexaQuestion(q)) {
             return when {
-                isAssamese -> "মোক PKD-এ নিৰ্মাণ আৰু বিকশিত কৰিছে। ($CREATOR_ATTRIBUTION)"
-                isHindi -> "मुझे PKD ने बनाया और विकसित किया है। ($CREATOR_ATTRIBUTION)"
-                else -> "I am NEXA ONE, $CREATOR_ATTRIBUTION."
+                isAssamese -> NexaIdentity.BUILD_LIKE_NEXA_AS
+                isHindi -> NexaIdentity.BUILD_LIKE_NEXA_HI
+                else -> NexaIdentity.BUILD_LIKE_NEXA_EN
+            }
+        }
+
+        // 1. Phase 1: Protected Creator / Developer identity (Prasanta / PKD)
+        if (NexaPromptManager.isCreatorQuestion(q) || q.contains("pkd") || q.contains("prasanta") || q.contains("developer")) {
+            return when {
+                isAssamese -> NexaIdentity.CREATOR_REPLY_AS
+                isHindi -> NexaIdentity.CREATOR_REPLY_HI
+                else -> NexaIdentity.CREATOR_REPLY_EN
             }
         }
 

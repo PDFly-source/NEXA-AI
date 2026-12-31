@@ -1,0 +1,39 @@
+name = "nexa-push-reminder"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "nexa-ai-c0954"
+MIN_APP_VERSION = "1.1.0"
+CONFIGURATION_VERSION = "2026.12.26-v1.1.4"
+
+[[durable_objects.bindings]]
+name = "REMINDER_DO"
+class_name = "ReminderScheduler"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ReminderScheduler"]
+
+[[d1_databases]]
+binding = "NEXA_D1"
+database_name = "nexa-one-db"
+database_id = "29f82771-bea4-4060-b156-77de5f79ce02"
+
+[[kv_namespaces]]
+binding = "NEXA_KV"
+id = "eeb1a5cce92c45d5b1ed5fd2606ab324"
+
+[[queues.producers]]
+binding = "NEXA_TASK_QUEUE"
+queue = "nexa-one-tasks"
+
+[[queues.consumers]]
+queue = "nexa-one-tasks"
+max_batch_size = 10
+max_retries = 3
+dead_letter_queue = "nexa-one-tasks-dlq"
+
+# Required Cloudflare Worker Secret (set separately; never commit values):
+# FIREBASE_SERVICE_ACCOUNT_JSON
+
