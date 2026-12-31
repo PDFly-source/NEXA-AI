@@ -495,7 +495,7 @@ object NexaCommandCenterLogic {
     }
 
     suspend fun loadBriefingPages(context: Context): List<BriefingCardItem> {
-        val weather = NexaWeatherEngine.cachedSnapshot(context)
+        val weather = NexaWeatherEngine.getCachedSnapshot(context)
         val nextReminder = NexaAlarmStore.nextUpcoming()
         val calGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
         val calEvents = if (calGranted) {
@@ -515,10 +515,10 @@ object NexaCommandCenterLogic {
             calendarGranted = calGranted,
             activeMission = activeMission,
             memoryCount = facts.size,
-            latestMemoryPreview = facts.firstOrNull()?.let { "${it.key}: ${it.value}" },
+            latestMemoryPreview = facts.firstOrNull()?.let { "${it.first}: ${it.second}" },
             routinesCount = routinesCount,
-            batteryPct = battery?.levelPct ?: -1,
-            isCharging = battery?.isCharging ?: false
+            batteryPct = battery?.percent ?: -1,
+            isCharging = battery?.charging ?: false
         )
     }
 
@@ -533,18 +533,22 @@ object NexaCommandCenterLogic {
         val micGranted = NexaPerms.mic(context)
         val calGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
         val battery = runCatching { NexaBatteryTelemetry.read(context) }.getOrNull()
-        val thermal = if ((battery?.temperatureC ?: 0f) >= 42f) {
-            "Device warm (${battery?.temperatureC?.toInt()}°C)"
+        val tempTenths = runCatching {
+            context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        }.getOrDefault(0)
+        val thermal = if (tempTenths >= 420) {
+            "Device warm (${tempTenths / 10}°C)"
         } else null
         return GuardianStripState(
-            callShieldActive = NexaPrefs.callScreeningEnabled,
+            callShieldActive = NexaPerms.callScreeningRole(context),
             blockedCount = blocked,
             recentNotificationsCount = notifs.size,
             latestMaskedNotification = latestSafe,
             micGranted = micGranted,
             calendarGranted = calGranted,
-            batteryPct = battery?.levelPct ?: -1,
-            isCharging = battery?.isCharging ?: false,
+            batteryPct = battery?.percent ?: -1,
+            isCharging = battery?.charging ?: false,
             thermalWarning = thermal
         )
     }

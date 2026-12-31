@@ -218,8 +218,8 @@ fun NexaApp() {
                 stage3Snapshot = s3
                 dayTimeline = tl
                 memoryCount = facts.size
-                latestMemoryKey = facts.firstOrNull()?.key
-                latestMemoryText = facts.firstOrNull()?.let { "${it.key}: ${it.value}" }
+                latestMemoryKey = facts.firstOrNull()?.first
+                latestMemoryText = facts.firstOrNull()?.let { "${it.first}: ${it.second}" }
                 isOnlineVerified = online
             }
         }
@@ -544,10 +544,10 @@ fun NexaApp() {
             )
         }
         val currentHour = remember(tick) { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-        val greeting = remember(NexaPrefs.spokenLang, currentHour, guardianState.batteryPct, guardianState.isCharging, briefingPages) {
+        val greeting = remember(NexaPrefs.language, currentHour, guardianState.batteryPct, guardianState.isCharging, briefingPages) {
             val firstHeadline = briefingPages.firstOrNull()?.headline
             NexaCommandCenterLogic.buildLivingGreeting(
-                languageCode = NexaPrefs.spokenLang,
+                languageCode = NexaPrefs.language,
                 hour24 = currentHour,
                 batteryPct = guardianState.batteryPct,
                 isCharging = guardianState.isCharging,
@@ -811,10 +811,7 @@ fun NexaApp() {
                 onClick = {
                     when {
                         !micGranted -> askPermissions()
-                        wakeRunning -> {
-                            NexaWakeService.startWakeTest(context)
-                            showHeyModal = true
-                        }
+                        wakeRunning -> showHeyModal = true
                         !NexaPrefs.heyNexa -> {
                             NexaPrefs.heyNexa = true
                             NexaWakeService.start(context)

@@ -5,9 +5,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -369,6 +371,7 @@ fun NexaSuggestionChipsRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NexaQuickActionPillsRow(
     order: List<QuickActionPillId>,
@@ -431,8 +434,9 @@ fun NexaQuickActionPillsRow(
                             (if (editingOrder) accent else accent.copy(alpha = 0.34f)),
                             RoundedCornerShape(14.dp)
                         )
-                        .nexaInteractivePress(
+                        .combinedClickable(
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (editingOrder) {
                                     val target = if (idx > 0) idx - 1 else (order.size - 1)
                                     onReorder(idx, target)
