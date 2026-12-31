@@ -8,7 +8,31 @@
 <meta name="theme-color" content="#06070F">
 <link rel="icon" type="image/webp" href="images/nexa-logo.webp">
 <meta property="og:title" content="NEXA ONE — Your Personal AI Assistant">
-<meta property="og:description" content="Your personal AI assistant for Android — voice, visual assistance, memory and supported automations. Download NEXA ONE.">
+<meta property="og:description" content="Meet NEXA ONE: a native Android AI companion for voice, visual assistance, personal memory and supported automations. Download the latest verified release.">
+<link rel="canonical" href="https://nexa-one.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nexa-one.pages.dev/">
+<meta property="og:image" content="https://nexa-one.pages.dev/images/nexa-home-orb.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="NEXA ONE — Your Personal AI Assistant">
+<meta name="twitter:description" content="A native Android AI companion for voice, visual assistance, memory and supported automations.">
+<meta name="twitter:image" content="https://nexa-one.pages.dev/images/nexa-home-orb.webp">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "NEXA ONE",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Android 7.0 and later",
+  "softwareVersion": "1.1.9",
+  "fileSize": "198.8 MiB",
+  "downloadUrl": "https://github.com/PDFly-source/NEXA-AI/releases",
+  "url": "https://nexa-one.pages.dev/",
+  "description": "A native Android personal AI assistant for voice interaction, visual assistance, personal memory and supported automations.",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -586,6 +610,19 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 }
 @media(max-width:360px){#androidDownloadCard dl{grid-template-columns:1fr}.brand span{font-size:.88rem}}
 @media(prefers-reduced-motion:reduce){.shot-dot,.advanced-download summary{transition:none!important}}
+/* Gallery lightbox */
+.gallery-lightbox{width:min(94vw,900px);max-width:900px;max-height:92dvh;padding:0;border:1px solid rgba(190,210,255,.24);border-radius:26px;background:rgba(8,11,25,.94);color:var(--text);box-shadow:0 32px 100px rgba(0,0,0,.72);backdrop-filter:blur(28px) saturate(150%)}
+.gallery-lightbox::backdrop{background:rgba(2,4,12,.82);backdrop-filter:blur(8px)}
+.lightbox-inner{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:14px}
+.lightbox-head,.lightbox-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lightbox-head strong{font-family:var(--display);font-size:.92rem}
+.lightbox-close,.lightbox-step{min-width:44px;min-height:44px;border:1px solid var(--border);border-radius:13px;background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
+.lightbox-stage{display:grid;place-items:center;min-height:0;overflow:hidden;border-radius:18px;background:rgba(0,0,0,.25)}
+.lightbox-stage img{max-width:100%;max-height:min(70dvh,760px);width:auto;height:auto;object-fit:contain;border-radius:12px}
+.lightbox-caption{color:var(--muted);font-size:.86rem;text-align:center;flex:1}
+.shot-slide img{cursor:zoom-in}
+@media(max-width:420px){.lightbox-inner{padding:9px;gap:8px}.lightbox-stage img{max-height:68dvh}}
+@media(max-width:360px){.hero-premium h1{font-size:clamp(1.9rem,12vw,3rem)}.hero-premium .hero__cta{gap:9px}.hero-premium .hero-download-btn{padding:12px}.hero-proof{gap:6px}.hero-proof span{font-size:.72rem}}
 </style>
 </head>
 <body>
@@ -684,6 +721,13 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
       </div>
     </div>
   </section>
+  <dialog class="gallery-lightbox" id="galleryLightbox" aria-label="NEXA ONE screenshot viewer">
+    <div class="lightbox-inner">
+      <div class="lightbox-head"><strong>NEXA ONE · Gallery</strong><button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close screenshot viewer">✕</button></div>
+      <div class="lightbox-stage"><img id="lightboxImage" alt=""></div>
+      <div class="lightbox-actions"><button class="lightbox-step" id="lightboxPrev" type="button" aria-label="Previous screenshot">←</button><p class="lightbox-caption" id="lightboxCaption" aria-live="polite"></p><button class="lightbox-step" id="lightboxNext" type="button" aria-label="Next screenshot">→</button></div>
+    </div>
+  </dialog>
 
   <section class="sec sec--alt sec-premium" id="compare"><div class="wrap"><div class="sec__head"><p class="section-kicker">BUILT FOR ANDROID</p><h2>Not another window.<br><span class="h1-grad">A native experience.</span></h2><p>NEXA ONE is designed around Android — not a website wrapped inside an app.</p></div>
 <div class="value-grid"><article class="value-card"><span class="value-mark">01</span><h3>Native by design</h3><p>Kotlin and Jetpack Compose bring NEXA into the Android experience with native UI and system integrations.</p></article><article class="value-card"><span class="value-mark">02</span><h3>Built to work with you</h3><p>Voice, visual assistance, memory and supported phone actions come together in one assistant.</p></article><article class="value-card"><span class="value-mark">03</span><h3>Transparent control</h3><p>Permissions and optional provider connections matter. You stay in control of what you enable and share.</p></article></div>
@@ -765,21 +809,22 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
       <div id="panel-windows" role="tabpanel" aria-labelledby="tab-windows" class="dl__grid" hidden>
         <div class="card">
           <h3>NEXA ONE for Windows</h3>
-          <p>NEXA ONE is currently available for Android. A Windows edition will be announced only when an installer is ready and verified.</p>
+          <p><strong>Windows availability update:</strong> NEXA ONE is currently distributed for Android. There is no verified Windows installer available yet. We will publish an announcement and release notes here when a tested Windows build is ready.</p>
+          <p><a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Follow official release announcements ↗</a></p>
         </div>
         <aside class="getcard">
           <div class="getcard__top">
             <img src="images/nexa-logo.webp" alt="" width="56" height="56">
             <div>
-              <span class="latest-badge" style="color:var(--warn);background:rgba(251,191,36,.14);border-color:rgba(251,191,36,.35)">Coming Soon</span>
+              <span class="latest-badge" style="color:var(--warn);background:rgba(251,191,36,.14);border-color:rgba(251,191,36,.35)">Not released</span>
               <h3>Windows 10 / 11</h3>
             </div>
           </div>
           <dl>
-            <div><dt>Status</dt><dd>Planned</dd></div>
-            <div><dt>Format</dt><dd>Installer (TBD)</dd></div>
+            <div><dt>Status</dt><dd>Not available</dd></div>
+            <div><dt>Verified installer</dt><dd>Not published</dd></div>
           </dl>
-          <span class="btn btn--ghost" aria-disabled="true">Windows · Coming soon</span>
+          <a class="btn btn--ghost" href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Watch release announcements ↗</a>
         </aside>
       </div>
     </div>
@@ -812,6 +857,8 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
         <a href="#download">How to download</a>
         <a href="#faq">FAQ</a>
         <a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">Source code</a>
+        <a href="https://github.com/PDFly-source/NEXA-AI/issues" target="_blank" rel="noopener">Support &amp; issues</a>
       </nav>
     </div>
     <p class="legal">Created by PKD • NEXA Developer · © <span id="year">2026</span> NEXA ONE (<code>ai.nexa.personal</code>)</p>
@@ -1113,6 +1160,40 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
   track.addEventListener('pointerup',endDrag);track.addEventListener('pointercancel',endDrag);
   track.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();show(active+1)}if(e.key==='ArrowLeft'){e.preventDefault();show(active-1)}});
   show(0,false);
+
+  // Accessible native dialog: click any gallery screenshot to inspect it.
+  const dialog=document.getElementById('galleryLightbox');
+  const lightImage=document.getElementById('lightboxImage');
+  const lightCaption=document.getElementById('lightboxCaption');
+  const closeBtn=document.getElementById('lightboxClose');
+  const lightPrev=document.getElementById('lightboxPrev');
+  const lightNext=document.getElementById('lightboxNext');
+  let lightIndex=0;
+  const syncLightbox=()=>{
+    const slide=slides[lightIndex],img=slide?.querySelector('img');
+    if(!img)return;
+    lightImage.src=img.currentSrc||img.src;
+    lightImage.alt=img.alt||'NEXA ONE screenshot';
+    lightCaption.textContent=(slide.querySelector('figcaption')?.textContent||'')+' · '+(lightIndex+1)+' of '+slides.length;
+    lightPrev.disabled=lightIndex===0;
+    lightNext.disabled=lightIndex===slides.length-1;
+  };
+  slides.forEach((slide,i)=>{
+    const img=slide.querySelector('img');
+    if(!img)return;
+    img.addEventListener('click',()=>{
+      lightIndex=i;syncLightbox();
+      if(typeof dialog.showModal==='function')dialog.showModal();
+    });
+  });
+  closeBtn?.addEventListener('click',()=>dialog.close());
+  lightPrev?.addEventListener('click',()=>{lightIndex=Math.max(0,lightIndex-1);syncLightbox()});
+  lightNext?.addEventListener('click',()=>{lightIndex=Math.min(slides.length-1,lightIndex+1);syncLightbox()});
+  dialog?.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
+  dialog?.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'&&lightIndex>0){lightIndex--;syncLightbox()}
+    if(e.key==='ArrowRight'&&lightIndex<slides.length-1){lightIndex++;syncLightbox()}
+  });
 })();
 </script>
 
