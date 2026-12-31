@@ -241,7 +241,7 @@ object NexaWeatherEngine {
 
     fun weatherCodeToEmoji(
         code: Int,
-        hour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        hour24: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     ): String {
         val isEvening = hour24 in 17..18
         val isNight = hour24 >= 19 || hour24 < 6
