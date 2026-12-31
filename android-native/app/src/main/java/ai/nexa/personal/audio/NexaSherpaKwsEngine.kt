@@ -156,7 +156,7 @@ class NexaSherpaKwsEngine(
             rms: Float,
             nowMs: Long,
             lastTriggerMs: Long,
-            lastSpeechAtMs: Long = nowMs
+            lastSpeechAtMs: Long = 0L
         ): Boolean {
             val hadRecentSpeech = rms >= MIN_SPEECH_RMS || (nowMs - lastSpeechAtMs) in 0L..RECENT_SPEECH_WINDOW_MS
             return hadRecentSpeech && (nowMs - lastTriggerMs) >= COOLDOWN_MS
