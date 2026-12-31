@@ -114,7 +114,7 @@ object NexaUnifiedCapabilityRegistry {
             riskLevel = NexaRiskLevel.MEDIUM_CONFIRM, offlineSupported = true,
             offlineFallback = "Opens dialer/composer draft; never auto-sends without confirmation"),
         CapabilityDefinition("vision_eye", "Vision Eye (CameraX + OCR)", 7, "Vision & Control",
-            aliases = listOf("open_nexa_camera", "ask_live_camera_vision", "camera_control", "camera", "ocr", "qr"),
+            aliases = listOf("open camera", "open_nexa_camera", "ask_live_camera_vision", "camera_control", "camera", "ocr", "qr"),
             voiceExamples = listOf("Open Camera", "What do you see?", "Ki dekhisa?"),
             requiredPermissions = listOf(NexaCapabilityId.CAMERA), offlineSupported = true,
             offlineFallback = "ML Kit OCR, barcode & object detection run offline", supportsCancellation = true),

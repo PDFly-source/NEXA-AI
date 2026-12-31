@@ -102,16 +102,7 @@ object NexaLocalChatEngine {
         }
         val lower = text.lowercase(Locale.ROOT)
 
-        // 1. Self-knowledge registry (A–Z dynamic answers: plugins, 34 avatars, navigation, PKD, privacy)
-        NexaKnowledgeRegistry.answerSelfKnowledgeQuery(text, preferredLang)?.let { answer ->
-            return LocalChatResponse(
-                text = answer,
-                sourceTag = "Self-Knowledge • Local",
-                classification = LocalToolClassification.LOCAL
-            )
-        }
-
-        // 2. Block online-only tools explicitly when localOnlyMode is enabled
+        // 1. Block online-only tools explicitly when localOnlyMode is enabled
         if (localOnlyMode && ONLINE_ONLY_KEYWORDS.any { lower.contains(it) }) {
             return LocalChatResponse(
                 text = "Blocked in Strict Local-Only mode: \"$text\" requires internet access. Tap \"Switch to Online for this query\" below if you want to run this query online.",
@@ -123,7 +114,7 @@ object NexaLocalChatEngine {
             )
         }
 
-        // 3. Offline simple arithmetic helper (e.g., "25 * 4", "calculate 10+20")
+        // 2. Offline simple arithmetic helper (e.g., "25 * 4", "calculate 10+20")
         evalSimpleMath(lower)?.let { result ->
             return LocalChatResponse(
                 text = "Result: $result",
@@ -132,7 +123,7 @@ object NexaLocalChatEngine {
             )
         }
 
-        // 4. Offline quick phrasebook translation (English / Assamese / Hindi)
+        // 3. Offline quick phrasebook translation (English / Assamese / Hindi)
         if (lower.startsWith("translate")) {
             val payload = text.removePrefix("Translate").removePrefix("translate").trim(' ', ':', '-')
             val phrase = offlineTranslate(payload)
@@ -143,7 +134,7 @@ object NexaLocalChatEngine {
             )
         }
 
-        // 5. Extractive local summarizer
+        // 4. Extractive local summarizer
         if (lower.startsWith("summarize") || lower.startsWith("summarise")) {
             val body = text.substringAfter(":", text.substringAfter(" ", "")).trim()
             if (body.length < 30) {
@@ -156,6 +147,15 @@ object NexaLocalChatEngine {
             return LocalChatResponse(
                 text = "Key summary (extractive, offline):\n${extractiveSummarize(body)}",
                 sourceTag = "Summarize • Local"
+            )
+        }
+
+        // 5. Self-knowledge registry (A–Z dynamic answers: plugins, 34 avatars, navigation, PKD, privacy)
+        NexaKnowledgeRegistry.answerSelfKnowledgeQuery(text, preferredLang)?.let { answer ->
+            return LocalChatResponse(
+                text = answer,
+                sourceTag = "Self-Knowledge • Local",
+                classification = LocalToolClassification.LOCAL
             )
         }
 
