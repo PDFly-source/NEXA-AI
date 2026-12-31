@@ -1131,68 +1131,108 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 </script>
 <script>
 (() => {
-  const track=document.getElementById('shotsTrack');
-  if(!track) return;
-  const slides=[...track.querySelectorAll('.shot-slide')];
-  const prev=document.getElementById('shotPrev');
-  const next=document.getElementById('shotNext');
-  const counter=document.getElementById('shotCounter');
-  const progress=document.getElementById('shotProgress');
-  let active=0;
-  const show=(index,scroll=true)=>{
-    active=Math.max(0,Math.min(slides.length-1,index));
-    slides.forEach((slide,i)=>slide.classList.toggle('is-active',i===active));
-    counter.textContent=String(active+1).padStart(2,'0')+' / '+String(slides.length).padStart(2,'0');
-    progress.style.width=((active+1)/slides.length*100)+'%';
-    prev.disabled=active===0; next.disabled=active===slides.length-1;
-    if(scroll) slides[active].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
-  };
-  prev.addEventListener('click',()=>show(active-1));
-  next.addEventListener('click',()=>show(active+1));
-  const dots=document.createElement('div');dots.className='shot-dots';dots.setAttribute('aria-label','Choose screenshot');dots.setAttribute('role','group');
-  slides.forEach((slide,i)=>{const b=document.createElement('button');b.type='button';b.className='shot-dot';b.setAttribute('aria-label','Show screenshot '+(i+1));b.addEventListener('click',()=>show(i));dots.appendChild(b)});track.parentNode.insertBefore(dots,track.nextSibling);
-  const oldShow=show;
-  show=(index,scroll=true)=>{oldShow(index,scroll);[...dots.children].forEach((b,i)=>b.setAttribute('aria-current',i===active?'true':'false'))};
-  let down=false,start=0,scrollStart=0,moved=false;
-  track.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;down=true;moved=false;start=e.clientX;scrollStart=track.scrollLeft;track.classList.add('is-dragging');track.setPointerCapture?.(e.pointerId)},{passive:true});
-  track.addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-start;if(Math.abs(dx)>5)moved=true;if(moved)track.scrollLeft=scrollStart-dx},{passive:true});
-  const endDrag=e=>{if(!down)return;down=false;track.classList.remove('is-dragging');if(moved){const dx=e.clientX-start;if(Math.abs(dx)>35)show(active+(dx<0?1:-1));else show(active)}};
-  track.addEventListener('pointerup',endDrag);track.addEventListener('pointercancel',endDrag);
-  track.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();show(active+1)}if(e.key==='ArrowLeft'){e.preventDefault();show(active-1)}});
-  show(0,false);
+  'use strict';
+  const track = document.getElementById('shotsTrack');
+  if (!track) return;
+  const slides = Array.from(track.querySelectorAll('.shot-slide'));
+  if (!slides.length) return;
+  const prev = document.getElementById('shotPrev');
+  const next = document.getElementById('shotNext');
+  const counter = document.getElementById('shotCounter');
+  const progress = document.getElementById('shotProgress');
+  const dots = document.createElement('div');
+  dots.className = 'shot-dots';
+  dots.setAttribute('role', 'group');
+  dots.setAttribute('aria-label', 'Choose screenshot');
+  let active = 0;
+  let scrollFrame = 0;
 
-  // Accessible native dialog: click any gallery screenshot to inspect it.
-  const dialog=document.getElementById('galleryLightbox');
-  const lightImage=document.getElementById('lightboxImage');
-  const lightCaption=document.getElementById('lightboxCaption');
-  const closeBtn=document.getElementById('lightboxClose');
-  const lightPrev=document.getElementById('lightboxPrev');
-  const lightNext=document.getElementById('lightboxNext');
-  let lightIndex=0;
-  const syncLightbox=()=>{
-    const slide=slides[lightIndex],img=slide?.querySelector('img');
-    if(!img)return;
-    lightImage.src=img.currentSrc||img.src;
-    lightImage.alt=img.alt||'NEXA ONE screenshot';
-    lightCaption.textContent=(slide.querySelector('figcaption')?.textContent||'')+' · '+(lightIndex+1)+' of '+slides.length;
-    lightPrev.disabled=lightIndex===0;
-    lightNext.disabled=lightIndex===slides.length-1;
-  };
-  slides.forEach((slide,i)=>{
-    const img=slide.querySelector('img');
-    if(!img)return;
-    img.addEventListener('click',()=>{
-      lightIndex=i;syncLightbox();
-      if(typeof dialog.showModal==='function')dialog.showModal();
+  slides.forEach((slide, i) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = 'shot-dot';
+    dot.setAttribute('aria-label', 'Show screenshot ' + (i + 1));
+    dot.addEventListener('click', () => show(i));
+    dots.appendChild(dot);
+  });
+  track.parentNode.insertBefore(dots, track.nextSibling);
+
+  function paint() {
+    slides.forEach((slide, i) => slide.classList.toggle('is-active', i === active));
+    Array.from(dots.children).forEach((dot, i) => dot.setAttribute('aria-current', i === active ? 'true' : 'false'));
+    if (counter) counter.textContent = String(active + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
+    if (progress) progress.style.width = ((active + 1) / slides.length * 100) + '%';
+    if (prev) prev.disabled = active === 0;
+    if (next) next.disabled = active === slides.length - 1;
+  }
+
+  function show(index, shouldScroll = true) {
+    active = Math.max(0, Math.min(slides.length - 1, index));
+    paint();
+    if (shouldScroll && window.matchMedia('(max-width: 680px)').matches) {
+      const slide = slides[active];
+      track.scrollTo({ left: slide.offsetLeft - track.offsetLeft, behavior: 'smooth' });
+    }
+  }
+
+  prev?.addEventListener('click', () => show(active - 1));
+  next?.addEventListener('click', () => show(active + 1));
+
+  // Native horizontal touch scrolling; update the active indicator after the finger settles.
+  track.addEventListener('scroll', () => {
+    if (scrollFrame) cancelAnimationFrame(scrollFrame);
+    scrollFrame = requestAnimationFrame(() => {
+      if (!window.matchMedia('(max-width: 680px)').matches) return;
+      const center = track.scrollLeft + track.clientWidth / 2;
+      let nearest = 0, distance = Infinity;
+      slides.forEach((slide, i) => {
+        const slideCenter = slide.offsetLeft - track.offsetLeft + slide.offsetWidth / 2;
+        const d = Math.abs(slideCenter - center);
+        if (d < distance) { distance = d; nearest = i; }
+      });
+      if (nearest !== active) { active = nearest; paint(); }
+    });
+  }, { passive: true });
+
+  track.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); show(active + 1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); show(active - 1); }
+  });
+  show(0, false);
+
+  // Accessible native dialog: tap a screenshot to inspect it.
+  const dialog = document.getElementById('galleryLightbox');
+  const lightImage = document.getElementById('lightboxImage');
+  const lightCaption = document.getElementById('lightboxCaption');
+  const closeBtn = document.getElementById('lightboxClose');
+  const lightPrev = document.getElementById('lightboxPrev');
+  const lightNext = document.getElementById('lightboxNext');
+  let lightIndex = 0;
+  function syncLightbox() {
+    const slide = slides[lightIndex], img = slide?.querySelector('img');
+    if (!img || !lightImage || !lightCaption) return;
+    lightImage.src = img.currentSrc || img.src;
+    lightImage.alt = img.alt || 'NEXA ONE screenshot';
+    lightCaption.textContent = (slide.querySelector('figcaption')?.textContent || '') + ' · ' + (lightIndex + 1) + ' of ' + slides.length;
+    if (lightPrev) lightPrev.disabled = lightIndex === 0;
+    if (lightNext) lightNext.disabled = lightIndex === slides.length - 1;
+  }
+  slides.forEach((slide, i) => {
+    const img = slide.querySelector('img');
+    if (!img) return;
+    img.addEventListener('click', () => {
+      lightIndex = i;
+      syncLightbox();
+      if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
     });
   });
-  closeBtn?.addEventListener('click',()=>dialog.close());
-  lightPrev?.addEventListener('click',()=>{lightIndex=Math.max(0,lightIndex-1);syncLightbox()});
-  lightNext?.addEventListener('click',()=>{lightIndex=Math.min(slides.length-1,lightIndex+1);syncLightbox()});
-  dialog?.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
-  dialog?.addEventListener('keydown',e=>{
-    if(e.key==='ArrowLeft'&&lightIndex>0){lightIndex--;syncLightbox()}
-    if(e.key==='ArrowRight'&&lightIndex<slides.length-1){lightIndex++;syncLightbox()}
+  closeBtn?.addEventListener('click', () => dialog?.close());
+  lightPrev?.addEventListener('click', () => { lightIndex = Math.max(0, lightIndex - 1); syncLightbox(); });
+  lightNext?.addEventListener('click', () => { lightIndex = Math.min(slides.length - 1, lightIndex + 1); syncLightbox(); });
+  dialog?.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+  dialog?.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' && lightIndex > 0) { lightIndex--; syncLightbox(); }
+    if (e.key === 'ArrowRight' && lightIndex < slides.length - 1) { lightIndex++; syncLightbox(); }
   });
 })();
 </script>
