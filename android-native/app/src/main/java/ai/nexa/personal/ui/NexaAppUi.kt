@@ -1411,7 +1411,7 @@ private fun WaveformPill(
         NexaCommandCenterLogic.NexaWaveformMode.CHARGING_IDLE -> accent
         else -> accent
     }
-    NexaErrorShakeContainer(isError = mode == NexaCommandCenterLogic.NexaWaveformMode.ERROR) {
+    NexaErrorShakeContainer(errorKey = if (mode == NexaCommandCenterLogic.NexaWaveformMode.ERROR) mode else null) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
