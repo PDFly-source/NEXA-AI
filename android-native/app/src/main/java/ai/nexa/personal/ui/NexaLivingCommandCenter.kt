@@ -1,6 +1,8 @@
 package ai.nexa.personal.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -154,83 +156,139 @@ fun NexaBriefingCarouselCard(
             modifier = Modifier.fillMaxWidth()
         ) { pageIdx ->
             val item = pages[pageIdx]
-            Row(
+            val pageOffset = kotlin.math.abs((pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+            val iconGlyph = when (item.kind) {
+                BriefingPageKind.NEXT_EVENT -> "🕒"
+                BriefingPageKind.MISSION -> "⚡"
+                BriefingPageKind.MEMORY -> "🧠"
+                BriefingPageKind.BRIEFING -> "✦"
+                BriefingPageKind.SUGGESTION -> "☁️"
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 58.dp)
+                    .graphicsLayer {
+                        val s = 1f - pageOffset * 0.04f
+                        scaleX = s
+                        scaleY = s
+                        alpha = 1f - pageOffset * 0.25f
+                    }
                     .clip(RoundedCornerShape(16.dp))
                     .background(
-                        Brush.horizontalGradient(
+                        Brush.linearGradient(
                             listOf(
                                 accent.copy(alpha = 0.14f),
-                                secondaryAccent.copy(alpha = 0.11f)
+                                Color(0xCC0A1228),
+                                secondaryAccent.copy(alpha = 0.12f)
                             )
                         )
                     )
-                    .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.24f),
+                                accent.copy(alpha = 0.36f),
+                                secondaryAccent.copy(alpha = 0.26f)
+                            )
+                        ),
+                        RoundedCornerShape(16.dp)
+                    )
                     .clickable(interactionSource = cardInteraction, indication = null) { onAction(item) }
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = item.kind.label.uppercase(Locale.US),
-                            color = accent,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
+                // Inner top glass highlight
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.09f), Color.Transparent)
+                            )
                         )
-                        if (item.badge.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(
-                                        (if (item.isRealData) accent else NexaMuted).copy(alpha = 0.18f)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.14f))
+                            .border(1.dp, accent.copy(alpha = 0.38f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = iconGlyph, fontSize = 14.sp)
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = item.title.uppercase(Locale.US),
+                                color = accent,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            if (item.badge.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            (if (item.isRealData) accent else NexaMuted).copy(alpha = 0.18f)
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = item.badge,
+                                        color = if (item.isRealData) accent else Color(0xFFCBD5E1),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = item.badge,
-                                    color = if (item.isRealData) accent else Color(0xFFCBD5E1),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                }
                             }
                         }
+                        Text(
+                            text = item.headline,
+                            color = NexaText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = item.detail,
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.5.sp,
+                            maxLines = 2
+                        )
                     }
-                    Text(
-                        text = item.headline,
-                        color = NexaText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = item.detail,
-                        color = Color(0xFFCBD5E1),
-                        fontSize = 11.5.sp,
-                        lineHeight = 14.5.sp,
-                        maxLines = 2
-                    )
-                }
-                if (item.actionLabel.isNotBlank()) {
-                    Text(
-                        text = item.actionLabel,
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(accent.copy(alpha = 0.16f))
-                            .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 9.dp, vertical = 6.dp)
-                    )
+                    if (item.actionLabel.isNotBlank()) {
+                        Text(
+                            text = item.actionLabel,
+                            color = NexaText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(accent.copy(alpha = 0.22f), secondaryAccent.copy(alpha = 0.18f))
+                                    )
+                                )
+                                .border(0.9.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                .nexaInteractivePress(accent = accent, pressedScale = 0.92f) { onAction(item) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -238,18 +296,25 @@ fun NexaBriefingCarouselCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 5.dp),
+                    .padding(top = 6.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 pages.forEachIndexed { idx, _ ->
                     val selected = idx == pagerState.currentPage
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (selected) 18.dp else 6.dp,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                        label = "liquidDotWidth"
+                    )
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 3.dp)
-                            .size(width = if (selected) 16.dp else 6.dp, height = 5.dp)
+                            .size(width = dotWidth, height = 5.dp)
                             .clip(CircleShape)
-                            .background(if (selected) accent else Color(0xFF64748B).copy(alpha = 0.55f))
+                            .background(
+                                if (selected) accent else Color(0xFF64748B).copy(alpha = 0.50f)
+                            )
                     )
                 }
             }

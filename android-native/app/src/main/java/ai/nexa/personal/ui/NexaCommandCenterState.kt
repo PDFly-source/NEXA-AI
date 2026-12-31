@@ -718,4 +718,80 @@ object NexaCommandCenterLogic {
             teachableCount = runCatching { SelfImprovingEngine.listCorrections().size }.getOrDefault(0)
         )
     }
+
+    enum class NexaWaveformMode {
+        MUTED,
+        ERROR,
+        SUCCESS,
+        WAKE_PULSE,
+        LISTENING,
+        THINKING,
+        SPEAKING,
+        CHARGING_IDLE,
+        IDLE_BREATHING
+    }
+
+    fun resolveWaveformMode(
+        state: ai.nexa.personal.core.NexaState,
+        muted: Boolean,
+        isError: Boolean,
+        isSuccess: Boolean,
+        isCharging: Boolean
+    ): NexaWaveformMode = when {
+        muted -> NexaWaveformMode.MUTED
+        isError -> NexaWaveformMode.ERROR
+        isSuccess -> NexaWaveformMode.SUCCESS
+        state == ai.nexa.personal.core.NexaState.WAKE_DETECTED -> NexaWaveformMode.WAKE_PULSE
+        state == ai.nexa.personal.core.NexaState.ACTIVE_LISTENING ||
+            state == ai.nexa.personal.core.NexaState.FOLLOWUP_4S -> NexaWaveformMode.LISTENING
+        state == ai.nexa.personal.core.NexaState.THINKING_OR_EXECUTING ||
+            state == ai.nexa.personal.core.NexaState.HANDOFF_150MS -> NexaWaveformMode.THINKING
+        state == ai.nexa.personal.core.NexaState.SPEAKING_WITH_BARGE_IN -> NexaWaveformMode.SPEAKING
+        isCharging -> NexaWaveformMode.CHARGING_IDLE
+        else -> NexaWaveformMode.IDLE_BREATHING
+    }
+
+    fun computeWaveformBarFactor(
+        mode: NexaWaveformMode,
+        barIndex: Int,
+        barCount: Int,
+        phase: Float,
+        amplitude: Float,
+        reducedMotion: Boolean
+    ): Float {
+        val mid = (barCount - 1).coerceAtLeast(1) / 2f
+        val distFromCenter = kotlin.math.abs(barIndex - mid) / mid
+        val envelope = (1f - distFromCenter * 0.78f).coerceIn(0.16f, 1f)
+        val amp = amplitude.coerceIn(0f, 1f)
+        val effPhase = if (reducedMotion) 0f else phase
+        return when (mode) {
+            NexaWaveformMode.MUTED -> 0.14f
+            NexaWaveformMode.ERROR -> (0.28f + 0.36f * kotlin.math.abs(kotlin.math.sin(effPhase * 2f + barIndex * 0.5f))) * envelope
+            NexaWaveformMode.SUCCESS -> (0.35f + 0.45f * kotlin.math.abs(kotlin.math.cos(effPhase - distFromCenter * 2.5f))) * envelope
+            NexaWaveformMode.WAKE_PULSE -> {
+                val ripple = kotlin.math.abs(kotlin.math.sin(effPhase * 1.4f - distFromCenter * 3.6f))
+                (0.28f + 0.65f * ripple) * envelope
+            }
+            NexaWaveformMode.LISTENING -> {
+                val reactive = 0.22f + amp * 0.78f * kotlin.math.abs(kotlin.math.sin(effPhase * 1.5f + barIndex * 0.45f))
+                reactive * envelope
+            }
+            NexaWaveformMode.THINKING -> {
+                val flow = kotlin.math.abs(kotlin.math.sin(effPhase * 1.2f - barIndex * 0.26f))
+                (0.24f + 0.54f * flow) * envelope
+            }
+            NexaWaveformMode.SPEAKING -> {
+                val smoothWave = 0.28f + (0.30f + amp * 0.68f) * kotlin.math.abs(kotlin.math.sin(effPhase + barIndex * 0.32f))
+                smoothWave * envelope
+            }
+            NexaWaveformMode.CHARGING_IDLE -> {
+                val breath = 0.26f + 0.20f * (0.5f + 0.5f * kotlin.math.sin(effPhase * 0.7f - distFromCenter * 2f))
+                breath * envelope
+            }
+            NexaWaveformMode.IDLE_BREATHING -> {
+                val breath = 0.24f + 0.18f * (0.5f + 0.5f * kotlin.math.sin(effPhase * 0.6f + barIndex * 0.22f))
+                breath * envelope
+            }
+        }.coerceIn(0.12f, 1f)
+    }
 }

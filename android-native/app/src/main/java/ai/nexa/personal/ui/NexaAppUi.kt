@@ -735,7 +735,11 @@ fun NexaApp() {
                 state = state,
                 accent = accent,
                 secondaryAccent = secondaryAccent,
-                muted = muted
+                muted = muted,
+                isError = taskOutcome == NexaBus.NexaTaskOutcome.FAILED,
+                isSuccess = taskOutcome == NexaBus.NexaTaskOutcome.SUCCESS,
+                isCharging = guardianState.isCharging,
+                reducedMotion = reducedMotion
             )
 
             Spacer(Modifier.height(14.dp))
@@ -766,35 +770,48 @@ fun NexaApp() {
             Spacer(Modifier.height(12.dp))
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        when {
-                            !micGranted -> askPermissions()
-                            wakeRunning -> showHeyModal = true
-                            !NexaPrefs.heyNexa -> {
-                                NexaPrefs.heyNexa = true
-                                NexaWakeService.start(context)
-                                tick++
-                            }
-                            else -> showHeyModal = true
-                        }
-                    }
-                    .padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = when {
-                        !micGranted -> "Microphone permission needed"
-                        wakeRunning -> "Hey NEXA is on"
-                        NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Wake-word pack not installed"
-                        NexaPrefs.heyNexa -> "Starting wake listener"
-                        else -> "Hey NEXA is off"
-                    },
-                    color = if (wakeRunning) accent else NexaMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (wakeRunning) accent.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f)
+                        )
+                        .border(
+                            0.9.dp,
+                            if (wakeRunning) accent.copy(alpha = 0.36f) else NexaMuted.copy(alpha = 0.25f),
+                            RoundedCornerShape(999.dp)
+                        )
+                        .nexaInteractivePress(accent = accent, pressedScale = 0.94f) {
+                            when {
+                                !micGranted -> askPermissions()
+                                wakeRunning -> showHeyModal = true
+                                !NexaPrefs.heyNexa -> {
+                                    NexaPrefs.heyNexa = true
+                                    NexaWakeService.start(context)
+                                    tick++
+                                }
+                                else -> showHeyModal = true
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when {
+                            !micGranted -> "Microphone permission needed"
+                            wakeRunning -> "Hey NEXA is on"
+                            NexaPrefs.heyNexa && !NexaPrefs.wakeModelReady -> "Wake-word pack not installed"
+                            NexaPrefs.heyNexa -> "Starting wake listener"
+                            else -> "Hey NEXA is off"
+                        },
+                        color = if (wakeRunning) accent else NexaMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -1361,74 +1378,94 @@ private fun WaveformPill(
     state: NexaState,
     accent: Color,
     secondaryAccent: Color,
-    muted: Boolean = false
+    muted: Boolean = false,
+    isError: Boolean = false,
+    isSuccess: Boolean = false,
+    isCharging: Boolean = false,
+    reducedMotion: Boolean = false
 ) {
+    val mode = remember(state, muted, isError, isSuccess, isCharging) {
+        NexaCommandCenterLogic.resolveWaveformMode(
+            state = state,
+            muted = muted,
+            isError = isError,
+            isSuccess = isSuccess,
+            isCharging = isCharging
+        )
+    }
     val transition = rememberInfiniteTransition(label = "wave")
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(
+            tween(if (reducedMotion) 1 else 1400, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
         label = "phase"
     )
     val bars = 48
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 36.dp)
-            .height(18.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        accent.copy(alpha = if (muted) 0.04f else 0.12f),
-                        secondaryAccent.copy(alpha = if (muted) 0.03f else 0.10f),
-                        Color(0x99070C1D)
+    val pillBorderColor = when (mode) {
+        NexaCommandCenterLogic.NexaWaveformMode.ERROR -> Color(0xFFEF4444)
+        NexaCommandCenterLogic.NexaWaveformMode.SUCCESS -> Color(0xFF34D399)
+        NexaCommandCenterLogic.NexaWaveformMode.MUTED -> NexaMuted
+        NexaCommandCenterLogic.NexaWaveformMode.CHARGING_IDLE -> accent
+        else -> accent
+    }
+    NexaErrorShakeContainer(isError = mode == NexaCommandCenterLogic.NexaWaveformMode.ERROR) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp)
+                .height(22.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            pillBorderColor.copy(alpha = if (muted) 0.04f else 0.12f),
+                            secondaryAccent.copy(alpha = if (muted) 0.03f else 0.09f),
+                            Color(0xB3070C1D)
+                        )
                     )
                 )
-            )
-            .border(1.dp, (if (muted) NexaMuted else accent).copy(alpha = 0.34f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 14.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(12.dp)) {
-            val isThinking = state == NexaState.THINKING_OR_EXECUTING || state == NexaState.HANDOFF_150MS
-            val isAudioLive = !muted && (state == NexaState.ACTIVE_LISTENING || state == NexaState.SPEAKING_WITH_BARGE_IN || state == NexaState.FOLLOWUP_4S || state == NexaState.WAKE_DETECTED)
-            if (muted || (!isAudioLive && !isThinking)) {
-                val y = size.height / 2f
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        listOf(
-                            Color.Transparent,
-                            (if (muted) NexaMuted else accent).copy(alpha = if (muted) 0.30f else 0.55f),
-                            (if (muted) NexaMuted else secondaryAccent).copy(alpha = if (muted) 0.30f else 0.55f),
-                            Color.Transparent
-                        )
-                    ),
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 2.0f,
-                    cap = StrokeCap.Round
-                )
-            } else {
+                .border(1.dp, pillBorderColor.copy(alpha = if (muted) 0.24f else 0.38f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(14.dp)) {
                 val gap = size.width / bars
-                val energy = if (isAudioLive) 0.35f + amplitude.coerceIn(0f, 1f) * 0.90f else 0.60f
                 val mid = (bars - 1) / 2f
                 for (i in 0 until bars) {
-                    val distFromCenter = abs(i - mid) / mid
-                    val envelope = (1f - distFromCenter * 0.78f).coerceIn(0.22f, 1f)
-                    val wave = if (isThinking) {
-                        (abs(sin(phase + i * 0.28f)) * 0.70f + 0.30f) * envelope
-                    } else {
-                        (0.25f + amplitude.coerceIn(0f, 1f) * 0.75f * abs(sin(phase + i * 0.48f))) * envelope
-                    }
-                    val h = (size.height * wave * energy).coerceIn(3f, size.height)
+                    val t = i.toFloat() / (bars - 1).coerceAtLeast(1)
+                    val factor = NexaCommandCenterLogic.computeWaveformBarFactor(
+                        mode = mode,
+                        barIndex = i,
+                        barCount = bars,
+                        phase = phase,
+                        amplitude = amplitude,
+                        reducedMotion = reducedMotion
+                    )
+                    val h = (size.height * factor).coerceIn(2.5f, size.height)
                     val x = gap * i + gap / 2f
-                    val barColor = if (i < bars / 2) accent else secondaryAccent
+                    val baseColor = when (mode) {
+                        NexaCommandCenterLogic.NexaWaveformMode.MUTED -> NexaMuted
+                        NexaCommandCenterLogic.NexaWaveformMode.ERROR -> Color(0xFFEF4444)
+                        NexaCommandCenterLogic.NexaWaveformMode.SUCCESS ->
+                            androidx.compose.ui.graphics.lerp(Color(0xFF34D399), accent, t * 0.45f)
+                        NexaCommandCenterLogic.NexaWaveformMode.CHARGING_IDLE ->
+                            androidx.compose.ui.graphics.lerp(accent, Color(0xFF34D399), 0.25f + 0.35f * t)
+                        else -> androidx.compose.ui.graphics.lerp(accent, secondaryAccent, t)
+                    }
+                    val centerWeight = 1f - (abs(i - mid) / mid) * 0.35f
+                    val barAlpha = when (mode) {
+                        NexaCommandCenterLogic.NexaWaveformMode.MUTED -> 0.35f
+                        NexaCommandCenterLogic.NexaWaveformMode.IDLE_BREATHING -> (0.58f * centerWeight).coerceIn(0.32f, 0.85f)
+                        else -> (0.65f + 0.35f * factor).coerceIn(0.45f, 1f)
+                    }
                     drawLine(
-                        color = barColor.copy(alpha = (0.72f + envelope * 0.28f).coerceAtMost(1f)),
+                        color = baseColor.copy(alpha = barAlpha),
                         start = Offset(x, (size.height - h) / 2f),
                         end = Offset(x, (size.height + h) / 2f),
-                        strokeWidth = (gap * 0.44f).coerceIn(1.8f, 3.2f),
+                        strokeWidth = (gap * 0.42f).coerceIn(1.8f, 2.9f),
                         cap = StrokeCap.Round
                     )
                 }

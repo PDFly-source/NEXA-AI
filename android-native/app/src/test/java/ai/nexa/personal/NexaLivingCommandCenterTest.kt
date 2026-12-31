@@ -275,4 +275,65 @@ class NexaLivingCommandCenterTest {
         assertFalse(pages.any { it.headline.contains("permission", ignoreCase = true) })
         assertEquals("No upcoming reminders", pages[0].headline)
     }
+
+    @Test
+    fun waveformModesAndBarHeightsCoverAllNineStates() {
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.MUTED,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.ACTIVE_LISTENING, muted = true, isError = false, isSuccess = false, isCharging = false)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.ERROR,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.PASSIVE_WAKE, muted = false, isError = true, isSuccess = false, isCharging = false)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.SUCCESS,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.PASSIVE_WAKE, muted = false, isError = false, isSuccess = true, isCharging = false)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.WAKE_PULSE,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.WAKE_DETECTED, muted = false, isError = false, isSuccess = false, isCharging = false)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.LISTENING,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.ACTIVE_LISTENING, muted = false, isError = false, isSuccess = false, isCharging = false)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.THINKING,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.THINKING_OR_EXECUTING, muted = false, isError = false, isSuccess = false, isCharging = false)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.SPEAKING,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.SPEAKING_WITH_BARGE_IN, muted = false, isError = false, isSuccess = false, isCharging = false)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.CHARGING_IDLE,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.PASSIVE_WAKE, muted = false, isError = false, isSuccess = false, isCharging = true)
+        )
+        assertEquals(
+            NexaCommandCenterLogic.NexaWaveformMode.IDLE_BREATHING,
+            NexaCommandCenterLogic.resolveWaveformMode(NexaState.PASSIVE_WAKE, muted = false, isError = false, isSuccess = false, isCharging = false)
+        )
+
+        val mutedH = NexaCommandCenterLogic.computeWaveformBarFactor(
+            NexaCommandCenterLogic.NexaWaveformMode.MUTED, 24, 48, 1.2f, 0.9f, reducedMotion = false
+        )
+        assertEquals(0.14f, mutedH, 0.001f)
+
+        val quietListen = NexaCommandCenterLogic.computeWaveformBarFactor(
+            NexaCommandCenterLogic.NexaWaveformMode.LISTENING, 24, 48, 1.2f, 0.05f, reducedMotion = false
+        )
+        val loudListen = NexaCommandCenterLogic.computeWaveformBarFactor(
+            NexaCommandCenterLogic.NexaWaveformMode.LISTENING, 24, 48, 1.2f, 0.95f, reducedMotion = false
+        )
+        assertTrue(loudListen > quietListen)
+
+        val reducedA = NexaCommandCenterLogic.computeWaveformBarFactor(
+            NexaCommandCenterLogic.NexaWaveformMode.IDLE_BREATHING, 24, 48, 0.3f, 0f, reducedMotion = true
+        )
+        val reducedB = NexaCommandCenterLogic.computeWaveformBarFactor(
+            NexaCommandCenterLogic.NexaWaveformMode.IDLE_BREATHING, 24, 48, 2.7f, 0f, reducedMotion = true
+        )
+        assertEquals(reducedA, reducedB, 0.0001f)
+    }
 }
