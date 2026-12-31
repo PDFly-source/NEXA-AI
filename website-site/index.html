@@ -548,6 +548,44 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 .motion-tilt>*{transform:translateZ(0)}
 @media(max-width:760px){.motion-reveal{transform:translate3d(0,16px,0) scale(.99)}.card:hover,.value-card:hover,.premium-feature-card:hover,.getcard:hover,.faq-item:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.motion-reveal{opacity:1;transform:none;filter:none;transition:none}.floating-chip,.hero-orbit-one{animation:none!important}.btn,.menu-btn,.shot-arrow,.card,.value-card,.premium-feature-card,.getcard,.faq-item,.shot-slide{transition:none!important}.motion-ripple{display:none}}
+
+/* NEXA premium audit refinements — phone-first trust and glass layout */
+html{scroll-padding-top:calc(var(--top-h,76px) + 18px)}
+main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
+.top{scroll-margin-top:0}
+.brand span{letter-spacing:-.025em}
+.hero .kicker,.hero .hero-chip,.hero .feature-chip{border-radius:999px;background:linear-gradient(135deg,rgba(42,213,246,.12),rgba(151,105,255,.15));border:1px solid rgba(117,191,255,.28);box-shadow:inset 0 1px rgba(255,255,255,.12),0 8px 26px rgba(28,106,190,.08);backdrop-filter:blur(18px) saturate(155%);-webkit-backdrop-filter:blur(18px) saturate(155%)}
+#androidDownloadCard dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#androidDownloadCard dl>div{min-width:0;padding:12px;border:1px solid rgba(130,163,255,.16);border-radius:15px;background:rgba(16,26,54,.42)}
+#androidDownloadCard dl dd{overflow-wrap:anywhere}
+.sha-box{align-items:flex-start;gap:10px}
+.sha-box code{white-space:normal;overflow-wrap:anywhere;word-break:break-all;line-height:1.55;min-width:0}
+.advanced-download{margin-top:14px;padding:12px 14px;border:1px solid rgba(139,116,255,.24);border-radius:16px;background:rgba(22,23,55,.36)}
+.advanced-download summary{cursor:pointer;color:var(--muted);font-weight:700;min-height:42px;display:flex;align-items:center}
+.advanced-download p{font-size:.86rem;color:var(--muted);margin:6px 0 10px}
+.advanced-download a{display:inline-flex;min-height:42px;align-items:center}
+.meta-links{display:flex;flex-wrap:wrap;gap:8px 16px}
+.meta-links>a{min-height:42px;display:inline-flex;align-items:center}
+#relDate{font-variant-numeric:tabular-nums}
+.shots-track{touch-action:pan-y;cursor:grab}
+.shots-track.is-dragging{cursor:grabbing;scroll-behavior:auto;scroll-snap-type:none;user-select:none}
+.shots-track.is-dragging img{pointer-events:none}
+.shot-dots{display:flex;justify-content:center;align-items:center;gap:9px;margin:12px auto}
+.shot-dot{width:9px;height:9px;border:0;border-radius:50%;padding:0;background:rgba(173,185,220,.4);box-shadow:0 0 0 5px transparent;transition:transform .22s ease,background .22s ease,box-shadow .22s ease;cursor:pointer}
+.shot-dot[aria-current=true]{background:var(--cyan);transform:scale(1.2);box-shadow:0 0 0 5px rgba(57,229,255,.12)}
+.foot nav a{min-height:46px;display:inline-flex;align-items:center;padding:0 8px}
+#gallery .sec__head,#download .sec__head{scroll-margin-top:96px}
+@media(max-width:680px){
+ #androidDownloadCard dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #androidDownloadCard dl>div{padding:10px}
+ #androidDownloadCard dl dt{font-size:.76rem}
+ #androidDownloadCard dl dd{font-size:.9rem}
+ .hero-premium .hero__grid{gap:18px}
+ .hero-premium .hero__lead{margin-bottom:14px}
+ .shot-slide figcaption{min-height:54px;display:flex;align-items:center;justify-content:center;text-align:center;gap:8px}
+}
+@media(max-width:360px){#androidDownloadCard dl{grid-template-columns:1fr}.brand span{font-size:.88rem}}
+@media(prefers-reduced-motion:reduce){.shot-dot,.advanced-download summary{transition:none!important}}
 </style>
 </head>
 <body>
@@ -575,7 +613,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
     <div class="top__row">
       <a class="brand" href="#hero" aria-label="NEXA ONE home">
         <img src="images/nexa-logo.webp" alt="" width="38" height="38">
-        <span>NEXA ONE Ai Assistant</span>
+        <span>NEXA ONE AI Assistant</span>
       </a>
       <nav class="nav" aria-label="Main navigation">
         <a href="#features">Features</a>
@@ -603,7 +641,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 <main id="hero">
   <section class="hero hero-premium" id="hero">
 <div class="hero-grid-glow" aria-hidden="true"></div><div class="wrap hero__grid">
-<div class="hero-copy"><div class="kicker"><span class="dot"></span><span>NOW AVAILABLE · <strong data-version>v1.1.9</strong> · ANDROID 16 READY</span></div>
+<div class="hero-copy"><div class="kicker"><span class="dot"></span><span>NOW AVAILABLE · <strong data-version>v1.1.9</strong> · ANDROID 7.0+</span></div>
 <p class="hero-eyebrow">MEET YOUR NEXT-GEN PERSONAL AI</p><h1>DOWNLOAD<br><span class="h1-grad">YOUR AI</span><br>ASSISTANT.</h1>
 <p class="hero__lead">Meet <strong>NEXA ONE</strong> — a powerful native Android AI companion for voice conversations, camera-based visual assistance, personal memory and supported phone automations. One beautiful experience. Your control.</p>
 <div class="hero__cta"><button type="button" class="btn btn--solid hero-download-btn" id="heroAndroidBtn"><svg class="i fill"><use href="#i-android"/></svg><span class="stack">Download your AI assistant<small>Free Android app · Production release <span data-version>v1.1.9</span></small></span><span class="hero-btn-arrow" aria-hidden="true">↗</span></button><a class="btn btn--ghost" href="#features"><span>Explore NEXA</span><span aria-hidden="true">↓</span></a></div>
@@ -701,13 +739,13 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
           <dl>
             <div><dt>Version</dt><dd data-version>v1.1.9</dd></div>
             <div><dt>Version Code</dt><dd id="verCode">10109</dd></div>
-            <div><dt>Release Date</dt><dd id="relDate">2026-12-29</dd></div>
+            <div><dt>Release Date</dt><dd id="relDate">29 Dec 2026</dd></div>
             <div><dt>APK Size</dt><dd data-size="android">198.8 MiB</dd></div>
-            <div><dt>Compatibility</dt><dd>Android 16 (API 36)</dd></div>
+            <div><dt>Compatibility</dt><dd>Android 7.0+ (API 24) · Target API 36</dd></div>
             <div><dt>Price</dt><dd>Free · No Ads</dd></div>
           </dl>
           <div class="sha-box" title="SHA-256 checksum">
-            <code id="shaValue">sha256: 9f0555c89bcf23d55db6aa054629b257bb085cc35ac11cfc30d59760bde9bb86</code>
+            <code id="shaValue">9f0555c89bcf23d55db6aa054629b257bb085cc35ac11cfc30d59760bde9bb86</code>
             <button type="button" class="sha-copy" id="copyShaBtn">Copy</button>
           </div>
           <a class="btn btn--solid" id="androidApkLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.9/nexa-one-v1.1.9-release.apk" rel="noopener">
@@ -715,7 +753,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
             <span id="androidApkLabel">Download APK · v1.1.9</span>
           </a>
           <div class="meta-links">
-            <a id="androidAabLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.9/nexa-one-v1.1.9-release.aab" rel="noopener">Download AAB (120.4 MiB) ↗</a>
+            <details class="advanced-download"><summary>Advanced · For developers</summary><p>Play distribution bundle (AAB) · 120.4 MiB. Not directly installable on Android.</p><a id="androidAabLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.9/nexa-one-v1.1.9-release.aab" rel="noopener">Download Play bundle (AAB) ↗</a></details>
             <a id="releaseNotesLink" href="https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.9" target="_blank" rel="noopener">Release notes ↗</a>
             <a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">All releases ↗</a>
           </div>
@@ -786,7 +824,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 (function(){
   'use strict';
   const REPO = 'PDFly-source/NEXA-AI';
-  const CACHE_KEY = 'nexa_latest_release_v3';
+  const CACHE_KEY = 'nexa_latest_release_v4';
   const FALLBACK_RELEASE = {
     version: 'v1.1.9',
     versionCode: '10109',
@@ -934,7 +972,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
     const verCodeEl = $('#verCode');
     if(verCodeEl && info.versionCode) verCodeEl.textContent = String(info.versionCode);
     const relDateEl = $('#relDate');
-    if(relDateEl && info.publishedAt) relDateEl.textContent = String(info.publishedAt).slice(0, 10);
+    if(relDateEl && info.publishedAt) relDateEl.textContent = new Date(String(info.publishedAt).slice(0,10)+'T12:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
     $$('[data-size="android"]').forEach(el => el.textContent = info.apkSize || '');
     const apkLink = $('#androidApkLink');
     if(apkLink) apkLink.href = info.apkUrl;
@@ -1002,7 +1040,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
     const aab = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.aab'));
     const body = String(rel.body || '');
     const codeMatch = body.match(/versionCode\s*`?(\d+)`?/i);
-    const shaMatch = body.match(/([0-9a-f]{64})/i);
+    const shaMatch = (apk.digest || '').match(/^sha256:([0-9a-f]{64})$/i) || body.match(/`?nexa-one-[^`\n]*\.apk`?[^\n]*?([0-9a-f]{64})/i);
     return {
       version: rel.tag_name,
       versionCode: codeMatch ? codeMatch[1] : '',
@@ -1014,6 +1052,7 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
       aabName: aab ? aab.name : '',
       aabUrl: aab ? aab.browser_download_url : '',
       aabSize: aab ? formatSize(aab.size) : '',
+      apkDigest: apk.digest || '',
       releaseUrl: rel.html_url || ('https://github.com/' + REPO + '/releases/tag/' + rel.tag_name)
     };
   }
@@ -1063,9 +1102,15 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
   };
   prev.addEventListener('click',()=>show(active-1));
   next.addEventListener('click',()=>show(active+1));
-  let startX=0;
-  track.addEventListener('touchstart',e=>{startX=e.changedTouches[0].clientX},{passive:true});
-  track.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>45)show(active+(dx<0?1:-1));},{passive:true});
+  const dots=document.createElement('div');dots.className='shot-dots';dots.setAttribute('aria-label','Choose screenshot');dots.setAttribute('role','group');
+  slides.forEach((slide,i)=>{const b=document.createElement('button');b.type='button';b.className='shot-dot';b.setAttribute('aria-label','Show screenshot '+(i+1));b.addEventListener('click',()=>show(i));dots.appendChild(b)});track.parentNode.insertBefore(dots,track.nextSibling);
+  const oldShow=show;
+  show=(index,scroll=true)=>{oldShow(index,scroll);[...dots.children].forEach((b,i)=>b.setAttribute('aria-current',i===active?'true':'false'))};
+  let down=false,start=0,scrollStart=0,moved=false;
+  track.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;down=true;moved=false;start=e.clientX;scrollStart=track.scrollLeft;track.classList.add('is-dragging');track.setPointerCapture?.(e.pointerId)},{passive:true});
+  track.addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-start;if(Math.abs(dx)>5)moved=true;if(moved)track.scrollLeft=scrollStart-dx},{passive:true});
+  const endDrag=e=>{if(!down)return;down=false;track.classList.remove('is-dragging');if(moved){const dx=e.clientX-start;if(Math.abs(dx)>35)show(active+(dx<0?1:-1));else show(active)}};
+  track.addEventListener('pointerup',endDrag);track.addEventListener('pointercancel',endDrag);
   track.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();show(active+1)}if(e.key==='ArrowLeft'){e.preventDefault();show(active-1)}});
   show(0,false);
 })();
