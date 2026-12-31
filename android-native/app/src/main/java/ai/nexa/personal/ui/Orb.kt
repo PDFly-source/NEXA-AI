@@ -225,7 +225,7 @@ fun NexaOrb(
     Canvas(modifier = modifier.clickable(onClick = onTap)) {
         val radius = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
-        val core = radius * 0.90f * scale
+        val core = radius * 0.92f * scale
         val effPhase = if (reducedMotion || muted) 0f else neuralPhase
         val effSwirl = if (reducedMotion || muted) 0.5f else swirl
 
@@ -454,16 +454,31 @@ fun NexaOrb(
                     cap = StrokeCap.Round
                 )
             }
-            val coreSphereR = core * (0.105f + amplitude * 0.018f)
+            val coreBloomR = core * (0.34f + amplitude * 0.08f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (muted) 0.16f else 0.42f * energyBoost),
+                        primaryCol.copy(alpha = if (muted) 0.10f else 0.34f * energyBoost),
+                        secondaryCol.copy(alpha = if (muted) 0.04f else 0.16f * energyBoost),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = coreBloomR
+                ),
+                radius = coreBloomR,
+                center = center
+            )
+            val coreSphereR = core * (0.125f + amplitude * 0.022f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         Color.White,
-                        lerp(primaryCol, Color.White, 0.55f),
-                        primaryCol.copy(alpha = 0.85f)
+                        lerp(primaryCol, Color.White, 0.58f),
+                        primaryCol.copy(alpha = 0.88f)
                     ),
                     center = Offset(center.x - coreSphereR * 0.25f, center.y - coreSphereR * 0.25f),
-                    radius = coreSphereR * 1.3f
+                    radius = coreSphereR * 1.35f
                 ),
                 radius = coreSphereR,
                 center = center
@@ -714,39 +729,39 @@ fun NexaOrb2HudStage(
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val c = Offset(size.width / 2f, size.height / 2f)
-                val outerR = min(size.width, size.height) * 0.485f
-                val midR = min(size.width, size.height) * 0.448f
-                val innerR = min(size.width, size.height) * 0.408f
+                val outerR = min(size.width, size.height) * 0.492f
+                val midR = min(size.width, size.height) * 0.470f
+                val innerR = min(size.width, size.height) * 0.448f
 
-                // 1. Soft outer holographic bezel ring
+                // 1. Soft thin outer holographic bezel ring
                 drawCircle(
                     brush = Brush.sweepGradient(
                         colors = listOf(
-                            hudAccent.copy(alpha = 0.45f * hudAlpha),
-                            hudSecondary.copy(alpha = 0.20f * hudAlpha),
-                            Color.White.copy(alpha = 0.32f * hudAlpha),
-                            hudAccent.copy(alpha = 0.45f * hudAlpha)
+                            hudAccent.copy(alpha = 0.42f * hudAlpha),
+                            hudSecondary.copy(alpha = 0.18f * hudAlpha),
+                            Color.White.copy(alpha = 0.28f * hudAlpha),
+                            hudAccent.copy(alpha = 0.42f * hudAlpha)
                         ),
                         center = c
                     ),
                     radius = outerR,
                     center = c,
-                    style = Stroke(width = 1.6f)
+                    style = Stroke(width = 1.1f)
                 )
 
-                // 2. Three sweeping luminous energy arc segments
+                // 2. Three sweeping thin luminous energy arc segments
                 val arcSize = Size(midR * 2f, midR * 2f)
                 val arcTopLeft = Offset(c.x - midR, c.y - midR)
                 for (a in 0 until 3) {
                     val startAngle = effectiveRot * (if (a % 2 == 0) 1f else -0.7f) + a * 120f
                     drawArc(
-                        color = (if (a % 2 == 0) hudAccent else hudSecondary).copy(alpha = 0.75f * hudAlpha),
+                        color = (if (a % 2 == 0) hudAccent else hudSecondary).copy(alpha = 0.72f * hudAlpha),
                         startAngle = startAngle,
                         sweepAngle = 44f + amplitude * 18f,
                         useCenter = false,
                         topLeft = arcTopLeft,
                         size = arcSize,
-                        style = Stroke(width = 2.6f, cap = StrokeCap.Round)
+                        style = Stroke(width = 1.7f, cap = StrokeCap.Round)
                     )
                 }
 

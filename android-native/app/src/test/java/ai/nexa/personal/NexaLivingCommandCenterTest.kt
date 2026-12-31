@@ -241,4 +241,22 @@ class NexaLivingCommandCenterTest {
         assertEquals("🌆", ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(0, 17))
         assertEquals("🌙", ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(0, 22))
     }
+
+    @Test
+    fun nonDuplicateProactiveCardsExcludeBriefingSummary() {
+        val pages = NexaCommandCenterLogic.buildBriefingPagesFromData(
+            weather = null,
+            nextReminder = null,
+            nextCalendarEvent = null,
+            calendarGranted = true,
+            activeMission = null,
+            memoryCount = 0,
+            latestMemoryPreview = null,
+            routinesCount = 18,
+            batteryPct = 47,
+            isCharging = false
+        ).filter { it.kind != BriefingPageKind.BRIEFING }
+        assertEquals(4, pages.size)
+        assertFalse(pages.any { it.kind == BriefingPageKind.BRIEFING })
+    }
 }

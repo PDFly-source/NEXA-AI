@@ -590,14 +590,6 @@ fun NexaApp() {
                 onTooltip = { label -> commandResultBanner = label }
             )
 
-            NexaLivingGreetingHeader(
-                greeting = greeting,
-                activeMode = activeCommandMode,
-                accent = accent,
-                secondaryAccent = secondaryAccent,
-                onOpenModeSwitcher = { showProactiveHub = true }
-            )
-
             Spacer(Modifier.height(4.dp))
 
             NexaHomeWeatherCard(
@@ -630,8 +622,8 @@ fun NexaApp() {
                         livingState = livingState,
                         reducedMotion = reducedMotion,
                         batterySaver = batterySaver,
-                        orbSizeDp = 244f,
-                        hudSizeDp = 268f,
+                        orbSizeDp = 280f,
+                        hudSizeDp = 306f,
                         taskProgress = missionProgress,
                         onLongPress = {
                             visionInitialMode = "auto"
@@ -709,7 +701,7 @@ fun NexaApp() {
                 )
             } else if (briefingPages.isNotEmpty()) {
                 NexaBriefingCarouselCard(
-                    pages = briefingPages,
+                    pages = briefingPages.filter { it.kind != BriefingPageKind.BRIEFING },
                     accent = accent,
                     secondaryAccent = secondaryAccent,
                     onAction = { item ->
@@ -735,7 +727,7 @@ fun NexaApp() {
                 )
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
             NexaUnifiedSmartActionRow(
                 chips = suggestionChips,
@@ -765,9 +757,22 @@ fun NexaApp() {
                 }
             )
 
-            Spacer(Modifier.height(6.dp))
-
-            WaveformPill(amplitude = amplitude, state = state, accent = accent, secondaryAccent = secondaryAccent, muted = muted)
+            AnimatedVisibility(
+                visible = !muted && state != NexaState.PASSIVE_WAKE,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    WaveformPill(
+                        amplitude = amplitude,
+                        state = state,
+                        accent = accent,
+                        secondaryAccent = secondaryAccent,
+                        muted = muted
+                    )
+                }
+            }
 
             Spacer(Modifier.height(12.dp))
 
@@ -1397,8 +1402,8 @@ private fun WaveformPill(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp)
-            .height(24.dp)
+            .padding(horizontal = 36.dp)
+            .height(18.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(
                 Brush.linearGradient(
@@ -1410,10 +1415,10 @@ private fun WaveformPill(
                 )
             )
             .border(1.dp, (if (muted) NexaMuted else accent).copy(alpha = 0.34f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .padding(horizontal = 14.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(12.dp)) {
             val isThinking = state == NexaState.THINKING_OR_EXECUTING || state == NexaState.HANDOFF_150MS
             val isAudioLive = !muted && (state == NexaState.ACTIVE_LISTENING || state == NexaState.SPEAKING_WITH_BARGE_IN || state == NexaState.FOLLOWUP_4S || state == NexaState.WAKE_DETECTED)
             if (muted || (!isAudioLive && !isThinking)) {
