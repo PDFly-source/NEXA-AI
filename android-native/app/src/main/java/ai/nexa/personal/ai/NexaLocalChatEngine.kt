@@ -308,7 +308,7 @@ object NexaLocalChatEngine {
      * Context-aware local execution supporting Android native intents, torch, volume,
      * app launch, real reminders, real encrypted memory/notes/drafts — strictly zero AI API calls.
      */
-    fun processWithContext(
+    suspend fun processWithContext(
         context: Context,
         rawInput: String,
         localOnlyMode: Boolean = LOCAL_ONLY_DEFAULT,
@@ -465,17 +465,20 @@ object NexaLocalChatEngine {
         // Real Reminder creation / listing
         if (lower == "reminder" || lower == "reminders" || lower.startsWith("show reminder") || lower.startsWith("remind me") || lower.startsWith("set alarm")) {
             if (lower.startsWith("remind me") || lower.startsWith("set alarm")) {
-                val parsed = runCatching { NexaAlarmVoiceParser.parse(text) }.getOrNull()
-                if (parsed != null) {
-                    val created = runCatching {
-                        NexaAlarmEngine.scheduleFromVoice(context, text)
-                    }.getOrNull()
-                    if (created != null) {
-                        return LocalChatResponse(
-                            text = "Reminder/alarm saved and scheduled: $created",
-                            sourceTag = "Reminders • Local"
-                        )
-                    }
+                val exec = NexaUnifiedCapabilityRegistry.execute(
+                    context,
+                    CapabilityCommand(
+                        capabilityId = "reminder_alarm_voice",
+                        rawText = text,
+                        source = NexaInvocationSource.TEXT,
+                        confirmed = true
+                    )
+                )
+                if (exec.ok) {
+                    return LocalChatResponse(
+                        text = exec.message,
+                        sourceTag = "Reminders • Local"
+                    )
                 }
             }
             val activeCount = runCatching {
@@ -555,7 +558,7 @@ object NexaLocalChatEngine {
         }
 
         // Route matching unified capability if applicable
-        val match = NexaUnifiedCapabilityRegistry.route(text)
+        val match = NexaUnifiedCapabilityRegistry.resolveIntent(text)
         if (match.capability != null && match.confidence >= 0.75f && !match.capability.offlineSupported && localOnlyMode) {
             return LocalChatResponse(
                 text = "Blocked in Strict Local-Only mode: ${match.capability.displayName} requires internet. Tap \"Switch to Online for this query\" below to run it online.",

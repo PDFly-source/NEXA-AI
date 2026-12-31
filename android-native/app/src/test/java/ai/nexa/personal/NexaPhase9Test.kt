@@ -101,11 +101,11 @@ class NexaPhase9Test {
 
     @Test
     fun unifiedRegistryRoutesCoreCapabilities() {
-        val cam = NexaUnifiedCapabilityRegistry.route("Open Camera")
+        val cam = NexaUnifiedCapabilityRegistry.resolveIntent("Open Camera")
         assertNotNull(cam.capability)
         assertEquals("vision_eye", cam.capability?.id)
 
-        val mem = NexaUnifiedCapabilityRegistry.route("Remember where I kept my keys")
+        val mem = NexaUnifiedCapabilityRegistry.resolveIntent("Remember where I kept my keys")
         assertNotNull(mem.capability)
         assertEquals("personal_memory_brain", mem.capability?.id)
     }

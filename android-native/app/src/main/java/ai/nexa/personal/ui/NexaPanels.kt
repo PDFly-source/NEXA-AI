@@ -1314,10 +1314,10 @@ internal fun ProfileScreen(onClose: () -> Unit, onSelfTest: () -> Unit, onPermis
             Spacer(Modifier.height(12.dp))
             val profileAccent = LocalNexaAccent.current
             val profileSecondary = LocalNexaTheme.current.secondaryColor
-            val profileThemeLabel = LocalNexaTheme.current.label
+            val profileThemeLabel = LocalNexaTheme.current.name
             val deviceTelemetry = remember(context) { NexaHomeTelemetry.readTelemetry(context) }
             val fullName = listOf(firstName.trim(), lastName.trim()).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Local Profile" }
-            val accountLabel = syncUi.signedInEmail?.takeIf { it.isNotBlank() } ?: "Local Encrypted Device"
+            val accountLabel = ai.nexa.personal.auth.NexaAuthManager.currentUser(context)?.email?.takeIf { it.isNotBlank() } ?: syncUi.overallStatus.ifBlank { "Local Encrypted Device" }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2762,32 +2762,32 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                         ai.nexa.personal.core.NexaBatteryTelemetry.read(context)
                     }
                     val a11yActive = remember(selectedTab, historyRevision) {
-                        NexaPerms.hasAccessibility(context)
+                        NexaPerms.accessibility(context)
                     }
 
-                    data class CtrlCard(val name: String, val statusText: String, val isActive: Boolean, val intent: Intent)
                     val controls = listOf(
-                        CtrlCard("Wi-Fi", if (wifiOn) "Active" else "Off", wifiOn, Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)),
-                        CtrlCard("Bluetooth", btState, btState == "Active", Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)),
-                        CtrlCard("Display", "Brightness $brightnessPct", true, Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)),
-                        CtrlCard("Sound", soundState, !soundState.startsWith("Silent"), Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)),
-                        CtrlCard("Battery", "${batterySnap.percent}%${if (batterySnap.charging) " · Charging" else ""}", batterySnap.charging || batterySnap.percent > 20, Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)),
-                        CtrlCard("Privacy", if (a11yActive) "Accessibility ON" else "Accessibility OFF", a11yActive, Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS))
+                        Triple("Wi-Fi", if (wifiOn) "Active" else "Off", wifiOn) to Intent(android.provider.Settings.ACTION_WIFI_SETTINGS),
+                        Triple("Bluetooth", btState, btState == "Active") to Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS),
+                        Triple("Display", "Brightness $brightnessPct", true) to Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS),
+                        Triple("Sound", soundState, !soundState.startsWith("Silent")) to Intent(android.provider.Settings.ACTION_SOUND_SETTINGS),
+                        Triple("Battery", "${batterySnap.percent}%${if (batterySnap.charging) " · Charging" else ""}", batterySnap.charging || batterySnap.percent > 20) to Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS),
+                        Triple("Privacy", if (a11yActive) "Accessibility ON" else "Accessibility OFF", a11yActive) to Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS)
                     )
                     controls.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { card ->
+                            pair.forEach { (meta, intent) ->
+                                val (cName, cStatus, cActive) = meta
                                 Column(
                                     Modifier
                                         .weight(1f)
                                         .padding(vertical = 4.dp)
-                                        .nexaGlassRow(accent = if (card.isActive) accent else NexaMuted, selected = card.isActive, radius = 14.dp)
-                                        .nexaInteractivePress(accent) { status = launchNexaTool(context, card.intent) }
+                                        .nexaGlassRow(accent = if (cActive) accent else NexaMuted, selected = cActive, radius = 14.dp)
+                                        .nexaInteractivePress(accent) { status = launchNexaTool(context, intent) }
                                         .padding(12.dp)
                                 ) {
-                                    Text(card.name, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(cName, color = NexaText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.height(2.dp))
-                                    Text(card.statusText, color = if (card.isActive) accent else NexaAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(cStatus, color = if (cActive) accent else NexaAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -2855,10 +2855,10 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                             }
                             2 -> {
                                 Text("2. Set Condition & Name", color = NexaText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                NexaField(value = smartRuleName, onValueChange = { smartRuleName = it.take(40) }, label = "Automation name", placeholder = "e.g. Night Battery Saver", modifier = Modifier.fillMaxWidth())
+                                NexaField(value = smartRuleName, onValueChange = { smartRuleName = it.take(40) }, placeholder = "Automation name (e.g. Night Battery Saver)", modifier = Modifier.fillMaxWidth())
                                 if (smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_BELOW ||
                                     smartTrigger == ai.nexa.personal.ai.NexaAutomationRules.BATTERY_ABOVE) {
-                                    NexaField(value = smartThreshold, onValueChange = { smartThreshold = it.filter(Char::isDigit).take(3) }, label = "Battery threshold (%)", placeholder = "30", modifier = Modifier.fillMaxWidth())
+                                    NexaField(value = smartThreshold, onValueChange = { smartThreshold = it.filter(Char::isDigit).take(3) }, placeholder = "Battery threshold (%)", modifier = Modifier.fillMaxWidth())
                                 } else {
                                     Text("No numeric threshold needed for $smartTrigger.", color = NexaMuted, fontSize = 11.sp)
                                 }
@@ -3045,7 +3045,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     val filteredCaps = allCaps.filter { selectedToolCategory == "All" || it.category == selectedToolCategory }
                     filteredCaps.forEach { cap ->
-                        val missingPerms = cap.requiredPermissions.filter { !NexaCapabilityRegistry.isGranted(context, it) }
+                        val missingPerms = cap.requiredPermissions.filter { !ai.nexa.personal.core.NexaCapabilityRegistry.isGranted(context, it) }
                         val available = missingPerms.isEmpty()
                         Column(
                             Modifier
@@ -3078,7 +3078,7 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                                 }
                             }
                             if (missingPerms.isNotEmpty()) {
-                                Text("Missing: ${missingPerms.joinToString { it.label }}", color = NexaAmber, fontSize = 10.sp)
+                                Text("Missing: ${missingPerms.joinToString { it.name }}", color = NexaAmber, fontSize = 10.sp)
                             }
                             cap.voiceExamples.firstOrNull()?.let { ex ->
                                 Text("Try saying: \"$ex\"", color = accent, fontSize = 10.5.sp)
@@ -3402,12 +3402,16 @@ internal fun NexaAutomationsPanel(onClose: () -> Unit) {
                             modifier = Modifier.weight(1f)
                         )
                         Choice("Test", true) {
-                            val res = ai.nexa.personal.ai.NexaLocalChatEngine.processWithContext(
-                                context = context,
-                                rawInput = localCmdInput,
-                                localOnlyMode = true
-                            )
-                            localCmdOutput = "[${res.sourceTag}] ${res.text}"
+                            routineScope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    ai.nexa.personal.ai.NexaLocalChatEngine.processWithContext(
+                                        context = context,
+                                        rawInput = localCmdInput,
+                                        localOnlyMode = true
+                                    )
+                                }
+                                localCmdOutput = "[${res.sourceTag}] ${res.text}"
+                            }
                         }
                     }
                     if (localCmdOutput.isNotBlank()) {
@@ -4619,8 +4623,9 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
         Choice("↻ Refresh", false) { refreshMemory() }
     }
 
-    detailItem?.let { (key, value, isFact) ->
-        AlertDialog(
+    detailItem?.let { item ->
+        val (key, value, isFact) = item
+        androidx.compose.material3.AlertDialog(
             onDismissRequest = { detailItem = null },
             containerColor = Color(0xFF0E1324),
             title = {
@@ -4636,13 +4641,13 @@ internal fun SavedByNexaScreen(onBack: () -> Unit, onClose: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                androidx.compose.material3.TextButton(onClick = {
                     detailItem = null
                     editing = true
                 }) { Text("Edit", color = accent) }
             },
             dismissButton = {
-                TextButton(onClick = { detailItem = null }) { Text("Close", color = NexaMuted) }
+                androidx.compose.material3.TextButton(onClick = { detailItem = null }) { Text("Close", color = NexaMuted) }
             }
         )
     }

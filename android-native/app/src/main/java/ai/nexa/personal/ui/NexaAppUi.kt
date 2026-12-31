@@ -64,6 +64,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1429,10 +1435,10 @@ private fun LiquidGlassSideControl(
                 ),
                 shape = CircleShape
             )
-            .androidx.compose.ui.semantics.semantics {
-                this.contentDescription = contentLabel
-                this.stateDescription = stateLabel
-                this.role = androidx.compose.ui.semantics.Role.Button
+            .semantics {
+                contentDescription = contentLabel
+                stateDescription = stateLabel
+                role = Role.Button
             }
             .clickable(
                 interactionSource = interactionSource,
