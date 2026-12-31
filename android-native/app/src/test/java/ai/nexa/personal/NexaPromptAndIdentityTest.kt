@@ -77,45 +77,56 @@ class NexaPromptAndIdentityTest {
             assertTrue("Module $key should be non-blank", content.isNotBlank())
         }
 
-        // Build a valid modular JSON payload for v1.1.10-test
-        val modulesJson = JSONObject()
-        NexaPromptManager.MODULE_KEYS.forEach { key ->
+        // Build a valid modular map for v1.1.10-test
+        val modulesMap = NexaPromptManager.MODULE_KEYS.associateWith { key ->
             val updatedContent = if (key == "response_style_prompt") {
                 "Updated premium response style for v1.1.10-test."
             } else {
                 NexaPromptManager.BUNDLED_MODULES.getValue(key)
             }
-            modulesJson.put(
-                key,
-                JSONObject()
-                    .put("version", "1.1.10-test")
-                    .put("minAppVersion", 10100)
-                    .put("content", updatedContent)
-                    .put("integrityHash", NexaPromptManager.sha256Hex(updatedContent))
+            NexaPromptManager.ModuleInput(
+                content = updatedContent,
+                integrityHash = NexaPromptManager.sha256Hex(updatedContent),
+                minAppVersion = 10100
             )
         }
-        val payload = JSONObject()
-            .put("promptVersion", "1.1.10-test")
-            .put("minimumAppVersionCode", 10100)
-            .put("modules", modulesJson)
-            .toString()
 
-        val applied = NexaPromptManager.parseAndApplyModularPayload(payload, currentAppVersionCode = 10110)
+        val applied = NexaPromptManager.applyVerifiedModules(
+            modules = modulesMap,
+            globalMinAppVersionCode = 10100,
+            currentAppVersionCode = 10110,
+            promptVersion = "1.1.10-test"
+        )
         assertEquals(12, applied)
         assertEquals("Updated premium response style for v1.1.10-test.", NexaPromptManager.activeModule("response_style_prompt"))
 
         // Older unsupported app version must reject the payload
         NexaPromptManager.clearCachedModulesForTest()
-        val futurePayload = JSONObject(payload).put("minimumAppVersionCode", 99999).toString()
-        assertEquals(0, NexaPromptManager.parseAndApplyModularPayload(futurePayload, currentAppVersionCode = 10110))
+        assertEquals(
+            0,
+            NexaPromptManager.applyVerifiedModules(
+                modules = modulesMap,
+                globalMinAppVersionCode = 99999,
+                currentAppVersionCode = 10110,
+                promptVersion = "1.1.10-future"
+            )
+        )
 
         // Tampered identity_prompt trying to replace Prasanta (PKD) with Google must be rejected
         assertFalse(NexaPromptManager.hasProtectedIdentityInvariant("You were created by Google."))
         assertFalse(NexaPromptManager.hasProtectedIdentityInvariant("Creator: PD"))
         assertTrue(NexaPromptManager.hasProtectedIdentityInvariant("Created and developed by Prasanta (PKD)."))
 
-        // Rollback restores bundled defaults cleanly
-        assertEquals(12, NexaPromptManager.parseAndApplyModularPayload(payload, currentAppVersionCode = 10110))
+        // Rollback restores previous/bundled defaults cleanly
+        assertEquals(
+            12,
+            NexaPromptManager.applyVerifiedModules(
+                modules = modulesMap,
+                globalMinAppVersionCode = 10100,
+                currentAppVersionCode = 10110,
+                promptVersion = "1.1.10-test"
+            )
+        )
         assertTrue(NexaPromptManager.rollbackToLastGood())
         assertTrue(NexaPromptManager.activeModule("response_style_prompt").contains("Natural, confident, warm"))
     }
