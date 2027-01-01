@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://nexa-one.pages.dev/</loc></url>
+  <url><loc>https://nexa-one.pages.dev/privacy</loc></url>
   <url><loc>https://pdfly-source.github.io/NEXA-AI/</loc></url>
   <url><loc>https://pdfly-source.github.io/NEXA-AI/nexa/</loc></url>
   <url><loc>https://pdfly-source.github.io/NEXA-AI/nexa-site/</loc></url>
+  <url><loc>https://pdfly-source.github.io/NEXA-AI/nexa-site/privacy/</loc></url>
 </urlset>

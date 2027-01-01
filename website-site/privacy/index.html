@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#050712">
+  <title>Privacy Policy — NEXA ONE</title>
+  <meta name="description" content="Official Privacy Policy for NEXA ONE (ai.nexa.personal). Learn what data is collected, how local SQLCipher encryption works, why optional Android permissions are requested, OTP masking, and how to delete your data.">
+  <link rel="canonical" href="https://nexa-one.pages.dev/privacy">
+  <link rel="icon" type="image/webp" href="../images/nexa-logo.webp">
+  <style>
+    :root{
+      --bg:#050712;
+      --bg-2:#080d1e;
+      --cyan:#38bdf8;
+      --cyan-bright:#22d3ee;
+      --violet:#8b5cf6;
+      --violet-soft:#a78bfa;
+      --emerald:#34d399;
+      --text:#f1f5f9;
+      --muted:#94a3b8;
+      --glass:rgba(13,20,42,.62);
+      --glass-strong:rgba(15,23,48,.78);
+      --border:rgba(148,163,184,.18);
+      --radius:22px;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0;
+      min-height:100vh;
+      color:var(--text);
+      background:
+        radial-gradient(900px 540px at 12% -6%, rgba(56,189,248,.16), transparent 62%),
+        radial-gradient(820px 520px at 92% 4%, rgba(139,92,246,.18), transparent 60%),
+        radial-gradient(700px 480px at 50% 100%, rgba(34,211,238,.08), transparent 65%),
+        linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+      font-family:Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height:1.65;
+      -webkit-font-smoothing:antialiased;
+    }
+    a{color:var(--cyan);text-decoration:none}
+    a:hover{text-decoration:underline}
+    code{
+      font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size:.88em;
+      padding:.15em .45em;
+      border-radius:8px;
+      background:rgba(56,189,248,.10);
+      border:1px solid rgba(56,189,248,.22);
+      color:#bae6fd;
+    }
+    .wrap{width:min(1040px, 92vw);margin:0 auto}
+
+    /* Liquid Glass Top Nav */
+    header{
+      position:sticky;top:0;z-index:20;
+      backdrop-filter:blur(18px) saturate(140%);
+      -webkit-backdrop-filter:blur(18px) saturate(140%);
+      background:rgba(5,7,18,.72);
+      border-bottom:1px solid rgba(255,255,255,.08);
+    }
+    .nav{
+      display:flex;align-items:center;justify-content:space-between;gap:14px;
+      padding:14px 0;
+    }
+    .brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;letter-spacing:.08em;font-size:.95rem}
+    .brand img{width:34px;height:34px;border-radius:10px;box-shadow:0 0 18px rgba(56,189,248,.28)}
+    .nav-pills{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+    .pill-btn{
+      display:inline-flex;align-items:center;gap:6px;
+      padding:8px 14px;border-radius:999px;font-size:.84rem;font-weight:600;
+      color:var(--text);
+      background:linear-gradient(135deg, rgba(56,189,248,.14), rgba(139,92,246,.14));
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
+      transition:transform .18s ease, border-color .18s ease;
+    }
+    .pill-btn:hover{transform:translateY(-1px);border-color:rgba(56,189,248,.55);text-decoration:none}
+
+    /* Hero */
+    .hero{padding:46px 0 26px}
+    .eyebrow{
+      display:inline-flex;align-items:center;gap:8px;
+      padding:6px 13px;border-radius:999px;
+      font-size:.76rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+      color:#cffafe;
+      background:linear-gradient(135deg, rgba(34,211,238,.16), rgba(139,92,246,.18));
+      border:1px solid rgba(56,189,248,.36);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.24);
+    }
+    .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--emerald);box-shadow:0 0 10px var(--emerald)}
+    h1{
+      margin:14px 0 10px;
+      font-size:clamp(2rem, 4.4vw, 3rem);
+      line-height:1.12;
+      letter-spacing:-.02em;
+      background:linear-gradient(95deg, #ffffff 10%, #7dd3fc 52%, #c4b5fd 95%);
+      -webkit-background-clip:text;background-clip:text;color:transparent;
+    }
+    .lead{color:var(--muted);font-size:1.05rem;max-width:74ch;margin:0 0 18px}
+    .meta-bar{display:flex;flex-wrap:wrap;gap:10px}
+    .meta-chip{
+      padding:7px 12px;border-radius:12px;font-size:.82rem;color:#cbd5e1;
+      background:rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.11);
+    }
+
+    /* Glassmorphism Cards */
+    .grid{display:grid;gap:18px;margin:20px 0 56px}
+    .two-col{display:grid;grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));gap:16px}
+    .glass-card{
+      position:relative;overflow:hidden;
+      padding:24px;border-radius:var(--radius);
+      background:linear-gradient(155deg, rgba(16,24,48,.78), rgba(9,14,30,.72));
+      backdrop-filter:blur(20px) saturate(135%);
+      -webkit-backdrop-filter:blur(20px) saturate(135%);
+      border:1px solid rgba(255,255,255,.14);
+      box-shadow:0 18px 46px rgba(2,6,23,.48), inset 0 1px 0 rgba(255,255,255,.20);
+    }
+    .glass-card::before{
+      content:"";position:absolute;inset:0 0 auto 0;height:1px;
+      background:linear-gradient(90deg, transparent, rgba(56,189,248,.55), rgba(167,139,250,.50), transparent);
+      pointer-events:none;
+    }
+    .glass-card h2{
+      margin:0 0 12px;font-size:1.28rem;color:#f8fafc;
+      display:flex;align-items:center;gap:10px;
+    }
+    .badge{
+      font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+      padding:4px 9px;border-radius:999px;
+      background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.34);color:#7dd3fc;
+    }
+    .badge--emerald{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.35);color:#6ee7b7}
+    .badge--violet{background:rgba(139,92,246,.16);border-color:rgba(139,92,246,.38);color:#ddd6fe}
+    p{margin:0 0 12px;color:#cbd5e1}
+    ul{margin:8px 0 0;padding-left:20px;color:#cbd5e1}
+    li{margin:7px 0}
+    .sub-box{
+      padding:16px;border-radius:16px;
+      background:rgba(255,255,255,.035);
+      border:1px solid rgba(255,255,255,.10);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+    }
+    .sub-box h3{margin:0 0 6px;font-size:1rem;color:#f1f5f9;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .perm-note{font-size:.9rem;color:#94a3b8;margin:0}
+
+    .highlight-banner{
+      padding:16px 18px;border-radius:16px;
+      background:linear-gradient(135deg, rgba(52,211,153,.10), rgba(56,189,248,.10));
+      border:1px solid rgba(52,211,153,.30);
+      color:#d1fae5;font-size:.95rem;
+    }
+
+    footer{
+      border-top:1px solid rgba(255,255,255,.08);
+      padding:26px 0 42px;color:var(--muted);font-size:.88rem;
+    }
+    .foot-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="/">
+        <img src="../images/nexa-logo.webp" alt="NEXA ONE Logo">
+        <span>NEXA ONE</span>
+      </a>
+      <nav class="nav-pills" aria-label="Primary">
+        <a class="pill-btn" href="/">← Back to Home</a>
+        <a class="pill-btn" href="/#download">Download v1.1.10</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <span class="eyebrow"><span class="dot"></span> Verified Against App Source · Package <code>ai.nexa.personal</code></span>
+      <h1>NEXA ONE Privacy Policy</h1>
+      <p class="lead">
+        NEXA ONE is a local-first native Android personal AI assistant developed by <strong>Prasanta (PKD)</strong>.
+        This policy explains accurately what data NEXA ONE handles, where it is stored, why each optional Android permission exists,
+        how sensitive data such as OTPs is protected, and how you can export or permanently delete your data.
+      </p>
+      <div class="meta-bar">
+        <span class="meta-chip">Effective Date: <strong>January 1, 2027</strong></span>
+        <span class="meta-chip">App Package: <code>ai.nexa.personal</code></span>
+        <span class="meta-chip">Version: <strong>v1.1.10 (10110)</strong></span>
+        <span class="meta-chip">Local-First · Zero WebView</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="glass-card" id="data-collected">
+        <h2>1. What Data Is Collected &amp; Where It Is Stored <span class="badge badge--emerald">Local-First</span></h2>
+        <div class="two-col">
+          <div class="sub-box">
+            <h3>On-Device Encrypted Storage</h3>
+            <p class="perm-note">
+              By default, conversations, saved memories, notes, reminders, alarms, and local preferences stay on your Android device.
+              Local memory is stored in an encrypted <strong>SQLCipher + Room</strong> database and Android <strong>EncryptedSharedPreferences</strong>,
+              with Android system auto-backup disabled (<code>android:allowBackup="false"</code>).
+            </p>
+          </div>
+          <div class="sub-box">
+            <h3>Optional Authenticated Cloud Sync</h3>
+            <p class="perm-note">
+              If you choose to sign in with Google or Email (powered by <strong>Firebase Authentication</strong>), NEXA ONE stores only the account data
+              needed for cross-device backup in <strong>Cloudflare D1</strong>: profile name, preferences, selected built-in avatar ID, plugin states,
+              reminders/alarms, workspace records, and encrypted memories/API keys — isolated strictly by your verified Firebase JWT <code>sub</code>.
+              NEXA ONE does <strong>not</strong> use Firebase Firestore, Firebase Storage, or Cloudflare R2 for user data.
+            </p>
+          </div>
+        </div>
+        <p style="margin-top:14px">
+          <strong>Encryption Disclosure:</strong> Synced memories and user-supplied AI keys are encrypted with <strong>AES-256-GCM</strong> before storage in Cloudflare D1 using a per-account 256-bit key wrapped by the server-side Worker secret (<code>NEXA_DATA_MASTER_KEY</code>). This provides encryption at rest in D1, but is <em>not</em> end-to-end encryption against the Cloudflare Worker operator.
+        </p>
+      </section>
+
+      <section class="glass-card" id="permissions">
+        <h2>2. Sensitive Permissions &amp; Why Each Is Needed <span class="badge badge--violet">Default Off · User Consent</span></h2>
+        <p>
+          All sensitive permissions and system services are <strong>disabled by default</strong> and require your explicit Android runtime approval or manual activation in Android System Settings. Sensitive actions (such as placing calls or sending messages) require user confirmation.
+        </p>
+        <div class="two-col">
+          <div class="sub-box">
+            <h3>SMS (<code>READ_SMS</code> &amp; <code>SEND_SMS</code>) <span class="badge">Runtime Consent</span></h3>
+            <p class="perm-note">
+              Used only if you explicitly grant Android SMS permission and ask NEXA to read or send a confirmed text message. NEXA never reads or sends SMS messages in the background without your permission and confirmation.
+            </p>
+          </div>
+          <div class="sub-box">
+            <h3>Notification Listener (<code>NexaNotificationListener</code>) <span class="badge">Settings Opt-In</span></h3>
+            <p class="perm-note">
+              Off by default; must be manually enabled by you in <em>Android Settings → Notification access</em>. Powers the optional on-device Notification Brain summary.
+            </p>
+          </div>
+          <div class="sub-box">
+            <h3>Accessibility Service (<code>NexaAccessibilityService</code>) <span class="badge">Settings Opt-In</span></h3>
+            <p class="perm-note">
+              Off by default; must be manually enabled by you in <em>Android Settings → Accessibility</em>. Used solely for user-initiated hands-free UI navigation and stops automatically whenever OTP, UPI PIN, password, or payment screens appear.
+            </p>
+          </div>
+          <div class="sub-box">
+            <h3>Install Packages (<code>REQUEST_INSTALL_PACKAGES</code>) <span class="badge">User-Initiated</span></h3>
+            <p class="perm-note">
+              Used only when you explicitly tap to install a verified NEXA ONE in-app software update APK from Profile/Settings. Never installs packages silently or automatically.
+            </p>
+          </div>
+        </div>
+        <ul style="margin-top:14px">
+          <li><strong>Microphone &amp; Foreground Service (<code>RECORD_AUDIO</code>, <code>FOREGROUND_SERVICE_MICROPHONE</code>):</strong> Used only when you actively speak or enable Hey NEXA voice features.</li>
+          <li><strong>Camera (<code>CAMERA</code>):</strong> Accessed only when you open Live Vision / CameraX or attach a camera photo.</li>
+          <li><strong>Alarms, Calendar &amp; Contacts:</strong> Used only for user-created alarms/reminders, optional calendar event sync, and voice-confirmed contact calling.</li>
+        </ul>
+      </section>
+
+      <section class="glass-card" id="otp-protection">
+        <h2>3. OTP Masking &amp; Local-Only Notification Privacy <span class="badge badge--emerald">Verified On-Device</span></h2>
+        <div class="highlight-banner">
+          <strong>Notification Content Never Leaves Your Device:</strong> <code>NexaNotificationListener</code> contains zero network upload code — notification titles and bodies are never transmitted to NEXA servers or third-party analytics.
+        </div>
+        <ul style="margin-top:12px">
+          <li><strong>Automatic OTP / PIN / CVV Masking:</strong> Both <code>NexaNotificationListener</code> and <code>NexaAccessibilityService</code> automatically redact OTPs, verification codes, PINs, passwords, and CVVs (replacing sensitive tokens with <code>[PROTECTED]</code>).</li>
+          <li><strong>Payment &amp; Credential Hard Stop:</strong> Hands-free automation immediately halts if an OTP prompt, UPI PIN, CVV, or payment screen is detected, requiring you to complete sensitive steps manually.</li>
+          <li><strong>Type to NEXA Strict Local-Only Mode:</strong> Runs on-device without silent cloud AI fallback; web search, online weather, and online news remain blocked unless you explicitly opt in for a query.</li>
+        </ul>
+      </section>
+
+      <section class="glass-card" id="third-party">
+        <h2>4. Third-Party Services</h2>
+        <ul>
+          <li><strong>Google Firebase Authentication &amp; Cloud Messaging (FCM):</strong> Used strictly for user sign-in verification and reminder push notifications.</li>
+          <li><strong>Cloudflare Workers &amp; D1:</strong> Used for optional encrypted account backup, reminder scheduling, and remote prompt configuration.</li>
+          <li><strong>User-Configured AI Providers (Google Gemini API or Self-Hosted Ollama):</strong> Invoked only when you actively send an online AI query using your own configured API key or local Ollama server.</li>
+        </ul>
+      </section>
+
+      <section class="glass-card" id="delete-data">
+        <h2>5. How to Export or Permanently Delete Your Data <span class="badge">Full Control</span></h2>
+        <div class="two-col">
+          <div class="sub-box">
+            <h3>Delete Cloud Account &amp; Synced Data</h3>
+            <p class="perm-note">
+              Open NEXA ONE → <strong>Settings → Delete account</strong> and confirm. This permanently erases your synced profile, encrypted memories, plugins, reminders, workspace records, and encryption key row from Cloudflare D1.
+            </p>
+          </div>
+          <div class="sub-box">
+            <h3>Export or Delete Local Data</h3>
+            <p class="perm-note">
+              You can delete individual saved memories inside <strong>Profile &amp; Memory</strong>, export a JSON backup via <strong>Cloudflare Account Sync → Export Data</strong>, or erase all local encrypted storage by clearing app data / uninstalling NEXA ONE.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="glass-card" id="support">
+        <h2>6. Developer &amp; Support Contact</h2>
+        <p>
+          NEXA ONE is created and maintained by <strong>Prasanta (PKD)</strong>.
+          For privacy questions, data-deletion assistance, or bug reports:
+        </p>
+        <ul>
+          <li><strong>Official Support &amp; Issue Tracker:</strong> <a href="https://github.com/PDFly-source/NEXA-AI/issues" target="_blank" rel="noopener">github.com/PDFly-source/NEXA-AI/issues</a></li>
+          <li><strong>Source Repository:</strong> <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">github.com/PDFly-source/NEXA-AI</a></li>
+          <li><strong>Official Website:</strong> <a href="https://nexa-one.pages.dev/">https://nexa-one.pages.dev/</a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <span>Created by Prasanta (PKD) · NEXA ONE (<code>ai.nexa.personal</code>)</span>
+      <span><a href="/">Home</a> · <a href="/privacy">Privacy Policy</a> · <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">GitHub</a></span>
+    </div>
+  </footer>
+</body>
+</html>
