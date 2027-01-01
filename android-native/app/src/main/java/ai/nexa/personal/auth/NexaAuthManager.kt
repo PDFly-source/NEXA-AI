@@ -255,6 +255,12 @@ object NexaAuthManager {
         return null
     }
 
+    private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+        is android.app.Activity -> this
+        is android.content.ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
+
     suspend fun signInWithGoogle(activityContext: Context): AuthResult {
         if (!ensureInitialized(activityContext)) {
             return AuthResult.Error(MISSING_FIREBASE_MSG)
@@ -262,26 +268,26 @@ object NexaAuthManager {
         val serverClientId = webClientId(activityContext)
             ?: return AuthResult.Error("Google Sign-In requires default_web_client_id from google-services.json (enable Google provider in Firebase Console).")
 
-        val credentialManager = CredentialManager.create(activityContext)
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setAutoSelectEnabled(false)
-            .setServerClientId(serverClientId)
-            .build()
-        val primaryRequest = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
+        val uiContext = activityContext.findActivity() ?: activityContext
+        val credentialManager = CredentialManager.create(uiContext)
+        val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
+        val buttonRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(signInWithGoogleOption)
             .build()
 
         return try {
             val result = try {
-                credentialManager.getCredential(activityContext, primaryRequest)
+                credentialManager.getCredential(uiContext, buttonRequest)
             } catch (_: NoCredentialException) {
-                // Explicit Sign-In with Google button flow fallback when One Tap / saved ID list is empty.
-                val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
-                val fallbackRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(signInWithGoogleOption)
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setAutoSelectEnabled(false)
+                    .setServerClientId(serverClientId)
                     .build()
-                credentialManager.getCredential(activityContext, fallbackRequest)
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
+                credentialManager.getCredential(uiContext, fallbackRequest)
             }
             val credential = result.credential
             if (credential is CustomCredential &&

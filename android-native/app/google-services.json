@@ -14,6 +14,30 @@
       },
       "oauth_client": [
         {
+          "client_id": "992799079447-5shejm9494bqgsg77i3fdmtt87h8k8m4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "ai.nexa.personal",
+            "certificate_hash": "2afd88af9459b7e6979579f5de354b352c0ccdb0"
+          }
+        },
+        {
+          "client_id": "992799079447-94opusvej7nkse7kv20prb3mo7r1doit.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "ai.nexa.personal",
+            "certificate_hash": "134b80b17fda8a0abf6037ed2560adc96272fc74"
+          }
+        },
+        {
+          "client_id": "992799079447-hq44nhpbjmfal4tafrb32ttqd4t4h630.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "ai.nexa.personal",
+            "certificate_hash": "baa4ded92249c92c7352277e08b76a4ac2e21238"
+          }
+        },
+        {
           "client_id": "992799079447-cjko1d93plc3ohqcrhcvrvptot7349hs.apps.googleusercontent.com",
           "client_type": 3
         }
