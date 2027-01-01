@@ -229,6 +229,31 @@ fun NexaApp() {
         refreshCommandCenterData()
     }
 
+    androidx.compose.runtime.DisposableEffect(context) {
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_BATTERY_CHANGED)
+            addAction(android.content.Intent.ACTION_POWER_CONNECTED)
+            addAction(android.content.Intent.ACTION_POWER_DISCONNECTED)
+        }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
+                val latest = NexaCommandCenterLogic.loadGuardianState(context)
+                if (latest.batteryPct != guardianState.batteryPct || latest.isCharging != guardianState.isCharging) {
+                    guardianState = latest
+                }
+            }
+        }
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
     fun executeHomeCommand(rawCommand: String) {
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val routed = ai.nexa.personal.ai.NexaRouter.route(context, rawCommand)
@@ -597,7 +622,8 @@ fun NexaApp() {
                 accent = accent,
                 secondaryAccent = secondaryAccent,
                 batteryPct = guardianState.batteryPct,
-                isCharging = guardianState.isCharging
+                isCharging = guardianState.isCharging,
+                reducedMotion = reducedMotion || batterySaver
             )
 
             Box(
@@ -1890,6 +1916,7 @@ internal fun NexaHomeWeatherCard(
     secondaryAccent: Color,
     batteryPct: Int = -1,
     isCharging: Boolean = false,
+    reducedMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var snapshot by remember { mutableStateOf(ai.nexa.personal.power.NexaWeatherEngine.getCachedSnapshot(context)) }
@@ -1955,10 +1982,40 @@ internal fun NexaHomeWeatherCard(
         }
     }
 
-    Row(
+    val cardShape = RoundedCornerShape(20.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .nexaGlassRow(accent = accent, selected = snapshot != null, radius = 16.dp)
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xDB081022),
+                        Color(0xCE0D1730),
+                        Color(0xD8070B18)
+                    )
+                )
+            )
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = 0.16f),
+                        secondaryAccent.copy(alpha = 0.10f),
+                        Color.White.copy(alpha = 0.04f)
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = 0.24f),
+                        secondaryAccent.copy(alpha = 0.45f)
+                    )
+                ),
+                cardShape
+            )
             .nexaInteractivePress(accent = accent, pressedScale = 0.985f) {
                 when {
                     snapshot != null -> showWeatherDetails = true
@@ -1974,92 +2031,172 @@ internal fun NexaHomeWeatherCard(
                     }
                 }
             }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        val snap = snapshot
-        if (snap != null) {
-            Text(
-                text = ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(snap.weatherCode),
-                fontSize = 20.sp,
-                modifier = Modifier.padding(end = 8.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            when {
-                snap != null -> {
-                    Text(
-                        text = "${snap.city} · ${snap.temperatureC.toInt()}°C · ${snap.condition}",
-                        color = NexaText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+        // Top specular liquid-glass edge highlight
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.30f),
+                            accent.copy(alpha = 0.42f),
+                            Color.Transparent
+                        )
                     )
-                    val timeStr = remember(snap.updatedAtMillis) {
-                        ai.nexa.personal.power.NexaWeatherEngine.formatUpdatedTime(snap.updatedAtMillis)
-                    }
-                    val statusTag = when {
-                        snap.isCached -> "Updated $timeStr · Offline cache"
-                        else -> "Live ($timeStr)"
-                    }
-                    Text(
-                        text = if (snap.isCached) "Rain ${snap.todayRainProbPct}% · $statusTag" else "Rain ${snap.todayRainProbPct}% · $statusTag",
-                        color = if (snap.isCached) NexaMuted else accent,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                loading -> {
-                    Text("Weather: Loading…", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("Checking location & forecast", color = NexaMuted, fontSize = 10.sp)
-                }
-                missingPerm -> {
-                    Text("Weather: Location needed", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("Tap to grant location or set city", color = accent, fontSize = 10.sp)
-                }
-                locationDisabled -> {
-                    Text("Weather: Location (GPS) off", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("Enable GPS or tap City to set manually", color = NexaAmber, fontSize = 10.sp, maxLines = 1)
-                }
-                else -> {
-                    Text("Weather unavailable", color = NexaText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text(errorMsg ?: "Offline — tap to retry", color = NexaMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (batteryPct >= 0) {
-                Text(
-                    text = if (isCharging) "⚡$batteryPct%" else "$batteryPct%",
-                    color = if (batteryPct <= 15 && !isCharging) NexaAmber else Color(0xFFCBD5E1),
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(0.8.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
                 )
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            val snap = snapshot
+            if (snap != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.22f),
+                                    secondaryAccent.copy(alpha = 0.10f),
+                                    Color.White.copy(alpha = 0.04f)
+                                )
+                            )
+                        )
+                        .border(
+                            0.9.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.28f),
+                                    accent.copy(alpha = 0.35f)
+                                )
+                            ),
+                            RoundedCornerShape(12.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = ai.nexa.personal.power.NexaWeatherEngine.weatherCodeToEmoji(snap.weatherCode),
+                        fontSize = 19.sp
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
             }
-            Text(
-                text = "City",
-                color = accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(secondaryAccent.copy(alpha = 0.16f))
-                    .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .clickable { showCityDialog = true }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                when {
+                    snap != null -> {
+                        Text(
+                            text = "${snap.city} · ${snap.temperatureC.toInt()}°C · ${snap.condition}",
+                            color = NexaText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val timeStr = remember(snap.updatedAtMillis) {
+                            ai.nexa.personal.power.NexaWeatherEngine.formatUpdatedTime(snap.updatedAtMillis)
+                        }
+                        val statusTag = when {
+                            snap.isCached -> "Updated $timeStr · Offline cache"
+                            else -> "Live · $timeStr"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (!snap.isCached) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(accent)
+                                )
+                            }
+                            Text(
+                                text = "Rain ${snap.todayRainProbPct}% · $statusTag",
+                                color = if (snap.isCached) NexaMuted else accent,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    loading -> {
+                        Text("Weather: Loading…", color = NexaText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        Text("Checking location & forecast", color = NexaMuted, fontSize = 10.5.sp)
+                    }
+                    missingPerm -> {
+                        Text("Weather: Location needed", color = NexaText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        Text("Tap to grant location or set city", color = accent, fontSize = 10.5.sp)
+                    }
+                    locationDisabled -> {
+                        Text("Weather: Location (GPS) off", color = NexaText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        Text("Enable GPS or tap City to set manually", color = NexaAmber, fontSize = 10.5.sp, maxLines = 1)
+                    }
+                    else -> {
+                        Text("Weather unavailable", color = NexaText, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        Text(errorMsg ?: "Offline — tap to retry", color = NexaMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (batteryPct >= 0) {
+                    NexaBatteryLiquidPill(
+                        batteryPct = batteryPct,
+                        isCharging = isCharging,
+                        accent = accent,
+                        secondaryAccent = secondaryAccent,
+                        reducedMotion = reducedMotion
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.22f),
+                                    secondaryAccent.copy(alpha = 0.16f)
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.32f),
+                                    accent.copy(alpha = 0.48f)
+                                )
+                            ),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .nexaInteractivePress(accent = accent, pressedScale = 0.94f) {
+                            showCityDialog = true
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "City",
+                        color = NexaText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 
@@ -2201,4 +2338,133 @@ internal fun NexaHomeWeatherCard(
         )
     }
 }
+
+@Composable
+internal fun NexaBatteryLiquidPill(
+    batteryPct: Int,
+    isCharging: Boolean,
+    accent: Color,
+    secondaryAccent: Color,
+    reducedMotion: Boolean = false
+) {
+    val pillShape = RoundedCornerShape(12.dp)
+    val clampedPct = batteryPct.coerceIn(0, 100)
+    val chargeGreen = Color(0xFF34D399)
+
+    val shimmerFrac: Float
+    val pulse: Float
+    if (isCharging && !reducedMotion) {
+        val infinite = rememberInfiniteTransition(label = "battery_charge")
+        shimmerFrac = infinite.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "charge_shimmer"
+        ).value
+        pulse = infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "charge_pulse"
+        ).value
+    } else {
+        shimmerFrac = 0.5f
+        pulse = 0.5f
+    }
+
+    val borderBrush = if (isCharging) {
+        Brush.linearGradient(
+            listOf(
+                chargeGreen.copy(alpha = 0.55f + 0.35f * pulse),
+                Color.White.copy(alpha = 0.35f),
+                accent.copy(alpha = 0.55f + 0.25f * pulse)
+            )
+        )
+    } else if (clampedPct <= 15) {
+        Brush.linearGradient(listOf(NexaAmber.copy(alpha = 0.65f), NexaAmber.copy(alpha = 0.35f)))
+    } else {
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.24f), accent.copy(alpha = 0.30f)))
+    }
+
+    Box(
+        modifier = Modifier
+            .clip(pillShape)
+            .background(
+                if (isCharging) Color(0xCC0B1A24) else Color.White.copy(alpha = 0.07f)
+            )
+            .border(if (isCharging) 1.dp else 0.8.dp, borderBrush, pillShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isCharging) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val fillW = (size.width * (clampedPct.coerceAtLeast(8) / 100f)).coerceIn(0f, size.width)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            chargeGreen.copy(alpha = 0.38f),
+                            accent.copy(alpha = 0.42f),
+                            secondaryAccent.copy(alpha = 0.34f)
+                        ),
+                        startX = 0f,
+                        endX = fillW.coerceAtLeast(1f)
+                    ),
+                    size = androidx.compose.ui.geometry.Size(fillW, size.height)
+                )
+                if (!reducedMotion) {
+                    val waveCenter = size.width * shimmerFrac
+                    val waveWidth = size.width * 0.45f
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.28f),
+                                chargeGreen.copy(alpha = 0.32f),
+                                Color.Transparent
+                            ),
+                            startX = waveCenter - waveWidth,
+                            endX = waveCenter + waveWidth
+                        ),
+                        size = size
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (isCharging) {
+                Text(
+                    text = "⚡",
+                    color = chargeGreen,
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.graphicsLayer {
+                        val s = if (reducedMotion) 1f else (0.96f + 0.18f * pulse)
+                        scaleX = s
+                        scaleY = s
+                        alpha = if (reducedMotion) 1f else (0.80f + 0.20f * pulse)
+                    }
+                )
+            }
+            Text(
+                text = "$clampedPct%",
+                color = when {
+                    isCharging -> Color(0xFFECFEFF)
+                    clampedPct <= 15 -> NexaAmber
+                    else -> Color(0xFFE2E8F0)
+                },
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
 
