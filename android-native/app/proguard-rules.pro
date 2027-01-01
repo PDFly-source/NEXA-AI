@@ -39,3 +39,29 @@
 # Keep line numbers useful in a crash report without leaking the source.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# SQLCipher, Room 3, and ObjectBox native JNI & generated entity/cursor classes.
+-keep class net.sqlcipher.** { *; }
+-keep class net.zetetic.** { *; }
+-dontwarn net.sqlcipher.**
+-dontwarn net.zetetic.**
+-keep class io.objectbox.** { *; }
+-dontwarn io.objectbox.**
+-keep class androidx.room3.** { *; }
+
+# Sherpa-ONNX and ONNX Runtime JNI bridges.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+
+# CameraX, ML Kit, MediaPipe, and Firebase Auth/Messaging/Credentials.
+-keep class androidx.camera.** { *; }
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.google.mediapipe.** { *; }
+-dontwarn com.google.mediapipe.**
+-keep class com.google.firebase.** { *; }
+-keep class androidx.credentials.** { *; }
+-dontwarn androidx.credentials.**
+

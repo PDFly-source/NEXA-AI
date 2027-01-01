@@ -79,8 +79,8 @@ android {
         val requestsDebug = requestedTasks.isEmpty() || requestedTasks.any { it.contains("Debug", ignoreCase = true) }
         val requestsRelease = requestedTasks.any { it.contains("Release", ignoreCase = true) }
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val releaseConfig = signingConfigs.findByName("nexaRelease")
             if (isCi && requestsRelease && releaseConfig == null) {

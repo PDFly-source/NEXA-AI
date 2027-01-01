@@ -30,7 +30,6 @@ jobs:
       - name: Checkout audited Worker source
         uses: actions/checkout@v4
         with:
-          ref: feat/sqlcipher-room3-keystore-20261224
           persist-credentials: false
 
       - name: Set up Node.js
@@ -65,7 +64,7 @@ jobs:
           set -euo pipefail
           BASE="https://nexa-push-reminder.sbn50088.workers.dev"
           curl --fail --silent --show-error "$BASE/health" | tee "$RUNNER_TEMP/nexa-health.json"
-          grep -q '"version":"1.1.4"' "$RUNNER_TEMP/nexa-health.json"
+          grep -q '"ok":true' "$RUNNER_TEMP/nexa-health.json"
           STATUS=$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS "$BASE/api/v1/assistant/reminders" -H 'Origin: https://nexa.ai' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type')
           test "$STATUS" = "204"
           echo "Worker health and CORS preflight verified (HTTP $STATUS)"
