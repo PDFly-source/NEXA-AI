@@ -56,10 +56,10 @@ data class NexaKnowledgeManifest(
  */
 object NexaKnowledgeRegistry {
     const val SCHEMA_VERSION = 1
-    const val APP_VERSION = "1.1.6"
-    const val KNOWLEDGE_VERSION = "2026.12.27-v1"
+    const val APP_VERSION = "1.1.10"
+    const val KNOWLEDGE_VERSION = "2026.12.31-v1.1.10"
     const val PACKAGE_ID = "ai.nexa.personal"
-    const val CREATOR_ATTRIBUTION = "Created by PKD • NEXA Developer"
+    const val CREATOR_ATTRIBUTION = "Created and developed by Prasanta (PKD)"
 
     val avatarFilters: List<String> = listOf("All (34)", "Female", "Male", "Glasses", "Headwear")
 
@@ -246,10 +246,10 @@ object NexaKnowledgeRegistry {
             id = "version_history",
             displayName = "Version History",
             category = "Release",
-            description = "v1.1.4: Durable FCM idempotency + D1 0003. v1.1.5: Complete reminder/alarm engine, 56 plugins, Cloudflare D1 account persistence + automatic envelope recovery (0004–0006). v1.1.6: 34-character 3D Glassmorphism Avatar Studio, native Terms/Privacy screens, A–Z self-knowledge registry, modular remote prompt backend (0007 prepared, not deployed), and fully local orb-tinted glass Type to NEXA.",
+            description = "v1.1.10: Neural Plexus Living Orb, Glassmorphism UI across all screens, Unified Capability Registry (57 voice-reachable plugins + 30 Powers), Universal App Agent with payment stop gates, Call Shield spam blocking, persistent Notification Brain with OTP masking, and in-app Reminder/Alarm primary voice announcements. v1.1.6: 34-character Avatar Studio & local Type to NEXA.",
             navigationPath = "Settings → About NEXA ONE",
             mode = FeatureMode.LOCAL,
-            keywords = listOf("version", "changelog", "history", "what's new", "update", "release", "1.1.6", "1.1.5")
+            keywords = listOf("version", "changelog", "history", "what's new", "update", "release", "1.1.10", "1.1.9", "1.1.6")
         )
     )
 
@@ -300,14 +300,23 @@ object NexaKnowledgeRegistry {
             q.contains("ki ki ase") || q.contains("kone bonaise") || q.contains("তোমাক") || q.contains("তোমাৰ")
         val isHindi = preferredLang.startsWith("hi", ignoreCase = true) ||
             q.contains("tumhare") || q.contains("kitne") || q.contains("kaha") ||
-            q.contains("kisne banaya") || q.contains("kaun") || q.contains("तुम")
+            q.contains("kisne banaya") || q.contains("kaun") || q.contains("तुम") || q.contains("तुम्ह") || q.contains("कैसे")
 
-        // 1. Creator / Developer identity
-        if (NexaPromptManager.isCreatorQuestion(q) || q.contains("pkd") || q.contains("developer")) {
+        // 0. Phase 2: How to create an AI like NEXA / How were you made?
+        if (NexaPromptManager.isBuildLikeNexaQuestion(q)) {
             return when {
-                isAssamese -> "মোক PKD-এ নিৰ্মাণ আৰু বিকশিত কৰিছে। ($CREATOR_ATTRIBUTION)"
-                isHindi -> "मुझे PKD ने बनाया और विकसित किया है। ($CREATOR_ATTRIBUTION)"
-                else -> "I am NEXA ONE, $CREATOR_ATTRIBUTION."
+                isAssamese -> NexaIdentity.BUILD_LIKE_NEXA_AS
+                isHindi -> NexaIdentity.BUILD_LIKE_NEXA_HI
+                else -> NexaIdentity.BUILD_LIKE_NEXA_EN
+            }
+        }
+
+        // 1. Phase 1: Protected Creator / Developer identity (Prasanta / PKD)
+        if (NexaPromptManager.isCreatorQuestion(q) || q.contains("pkd") || q.contains("prasanta") || q.contains("developer")) {
+            return when {
+                isAssamese -> NexaIdentity.CREATOR_REPLY_AS
+                isHindi -> NexaIdentity.CREATOR_REPLY_HI
+                else -> NexaIdentity.CREATOR_REPLY_EN
             }
         }
 

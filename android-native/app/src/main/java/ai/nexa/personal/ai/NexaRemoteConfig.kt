@@ -27,6 +27,9 @@ object NexaRemoteConfig {
             NexaPrefs.remotePrompt = ""
             return "No remote config; using built-in prompt"
         }
+        if (!clean.startsWith("https://")) {
+            return "Remote config URL must use HTTPS"
+        }
         return try {
             val request = Request.Builder().url(clean).get().build()
             client.newCall(request).execute().use { response ->
@@ -35,6 +38,9 @@ object NexaRemoteConfig {
                 val json = JSONObject(raw)
                 // Strict backend-only Admin Prompt policy: never persist raw backend prompts on device.
                 NexaPrefs.remotePrompt = ""
+                if (json.has("modules")) {
+                    NexaPromptManager.parseAndApplyModularPayload(raw, 10110)
+                }
                 val model = json.optString("liveModel", "")
                 if (model.isNotBlank()) NexaPrefs.remoteLiveModel = model
                 "Remote config synced (backend-managed prompts)"

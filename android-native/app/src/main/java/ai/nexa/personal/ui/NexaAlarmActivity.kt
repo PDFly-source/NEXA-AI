@@ -66,24 +66,26 @@ class NexaAlarmActivity : ComponentActivity() {
         }
 
         setContent {
-            val theme = NexaColorThemes.all.firstOrNull { it.id == NexaPrefs.themeId } ?: NexaColorThemes.all.first()
+            val theme = NexaColorThemes.byId(NexaPrefs.themeId)
+            val lowEndDevice = isLowEndBlurDevice(this@NexaAlarmActivity)
             Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF07070D), theme.primaryColor.copy(alpha = 0.25f), Color(0xFF07070D))
-                        )
-                    )
-                    .padding(24.dp),
+                Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
+                NexaBackdropGlow(
+                    primary = theme.primaryColor,
+                    secondary = theme.secondaryColor,
+                    lowEndDevice = lowEndDevice
+                )
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(28.dp))
+                        .padding(24.dp)
+                        .nexaGlassPanel(
+                            accent = theme.primaryColor,
+                            secondary = theme.secondaryColor,
+                            radius = 28.dp
+                        )
                         .padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -105,8 +107,7 @@ class NexaAlarmActivity : ComponentActivity() {
                         Box(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
+                                .nexaLiquidGlass(accent = theme.primaryColor, secondary = theme.secondaryColor, radius = 16.dp)
                                 .clickable {
                                     if (isTest) {
                                         NexaAlarmEngine.stopAlarmRing()
@@ -116,7 +117,7 @@ class NexaAlarmActivity : ComponentActivity() {
                                     }
                                     finish()
                                 }
-                                .padding(vertical = 14.dp),
+                                .padding(vertical = 15.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text("Snooze 10m", color = Color(0xFFF8FAFC), fontWeight = FontWeight.SemiBold)
@@ -125,7 +126,12 @@ class NexaAlarmActivity : ComponentActivity() {
                             Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(theme.primaryColor)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(theme.primaryColor, theme.secondaryColor)
+                                    )
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
                                 .clickable {
                                     if (isTest) {
                                         NexaAlarmEngine.stopAlarmRing()
@@ -136,10 +142,14 @@ class NexaAlarmActivity : ComponentActivity() {
                                     }
                                     finish()
                                 }
-                                .padding(vertical = 14.dp),
+                                .padding(vertical = 15.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(if (isTest) "Stop" else "Dismiss", color = Color(0xFF07070D), fontWeight = FontWeight.Bold)
+                            Text(
+                                if (isTest) "Stop" else "Dismiss",
+                                color = nexaOnAccentColor(theme.primaryColor),
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

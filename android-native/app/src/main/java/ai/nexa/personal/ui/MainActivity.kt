@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationDeepLink(intent: android.content.Intent?) {
         val link = intent?.getStringExtra(ai.nexa.personal.service.NexaNotificationCenter.EXTRA_DEEP_LINK)
+            ?: intent?.getStringExtra("nexa_deep_link")
         if (!link.isNullOrBlank()) {
             ai.nexa.personal.core.NexaBus.requestDeepLink(link)
         }

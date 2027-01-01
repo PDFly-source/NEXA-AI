@@ -63,41 +63,16 @@ object NexaAutomation {
             } catch (_: Exception) { "Flashlight permission or hardware is unavailable." }
         }
 
-        if (text.contains("timer")) {
-            val m = Regex("(\\d{1,4})\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)").find(text) ?: return null
-            val amount = m.groupValues[1].toIntOrNull() ?: return null
-            val unit = m.groupValues[2]
-            val seconds = (when {
-                unit.startsWith("hour") || unit.startsWith("hr") -> amount * 3600L
-                unit.startsWith("min") -> amount * 60L
-                else -> amount.toLong()
-            }).coerceIn(1, 86400)
-            return try {
-                ctx.startActivity(Intent(AlarmClock.ACTION_SET_TIMER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds.toInt()).putExtra(AlarmClock.EXTRA_SKIP_UI, false))
-                "Timer draft opened for "+seconds+" seconds. Confirm it in Clock."
-            } catch (_: Exception) { "Clock app is not available." }
-        }
-
-        if (text.contains("alarm")) {
-            val match = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(text) ?: return null
-            var hour = match.groupValues[1].toIntOrNull() ?: return null
-            val minute = match.groupValues[2].toIntOrNull() ?: 0
-            when (match.groupValues[3]) { "pm" -> if (hour < 12) hour += 12; "am" -> if (hour == 12) hour = 0 }
-            if (hour !in 0..23 || minute !in 0..59) return "Please say a valid alarm time."
-            return try {
-                ctx.startActivity(Intent(AlarmClock.ACTION_SET_ALARM).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(AlarmClock.EXTRA_HOUR, hour).putExtra(AlarmClock.EXTRA_MINUTES, minute)
-                    .putExtra(AlarmClock.EXTRA_SKIP_UI, false))
-                "Alarm draft opened for "+("%02d:%02d".format(hour, minute))+". Confirm it in Clock."
-            } catch (_: Exception) { "Clock app is not available." }
+        if (text.contains("timer") || text.contains("alarm") || text.contains("remind") ||
+            text.contains("yaad") || text.contains("monot")
+        ) {
+            ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, raw)?.let { return it }
         }
 
         if (text.contains("what time") || text.contains("time kya") || text == "time" ||
             text.contains("today date") || text.contains("aaj ki date") || text.contains("what date") ||
             text.contains("battery") || text.contains("kitni battery")) {
-            val battery = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-            val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val level = ai.nexa.personal.core.NexaBatteryTelemetry.read(ctx).percent
             val now = Date()
             return buildString {
                 if (text.contains("battery")) append("Battery $level percent. ")

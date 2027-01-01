@@ -3,6 +3,8 @@ package ai.nexa.personal.ui
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -13,12 +15,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -172,3 +179,82 @@ fun NexaBackdropGlow(
         )
     }
 }
+
+/**
+ * Reusable Liquid Glass modifier for compact floating controls, pills, dialogs, and buttons:
+ * translucent theme-tinted fill, edge-refraction gradient border, top inner specular highlight,
+ * soft colored shadow, and graceful fallback when RenderEffect blur is unavailable.
+ */
+fun Modifier.nexaLiquidGlass(
+    accent: Color,
+    secondary: Color = accent,
+    radius: Dp = 20.dp,
+    selected: Boolean = false,
+    elevated: Boolean = true
+): Modifier {
+    val shape = RoundedCornerShape(radius)
+    val shadowed = if (elevated) {
+        this.shadow(
+            elevation = if (selected) 12.dp else 7.dp,
+            shape = shape,
+            ambientColor = accent.copy(alpha = 0.45f),
+            spotColor = secondary.copy(alpha = 0.45f)
+        )
+    } else {
+        this
+    }
+    return shadowed
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    accent.copy(alpha = if (selected) 0.28f else 0.16f),
+                    secondary.copy(alpha = if (selected) 0.20f else 0.10f),
+                    Color(0xD40A0E1C)
+                )
+            )
+        )
+        .border(
+            width = if (selected) 1.3.dp else 1.0.dp,
+            brush = Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = if (selected) 0.62f else 0.44f),
+                    accent.copy(alpha = if (selected) 0.68f else 0.36f),
+                    secondary.copy(alpha = if (selected) 0.48f else 0.24f),
+                    Color.White.copy(alpha = 0.14f)
+                )
+            ),
+            shape = shape
+        )
+        .drawWithContent {
+            drawContent()
+            val strokePx = 1.2.dp.toPx()
+            val inset = radius.toPx().coerceAtMost(size.width * 0.25f)
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = if (selected) 0.45f else 0.28f), Color.Transparent)
+                ),
+                start = Offset(inset, strokePx),
+                end = Offset(size.width - inset, strokePx),
+                strokeWidth = strokePx
+            )
+        }
+}
+
+@Composable
+fun Modifier.nexaLiquidPress(
+    pressed: Boolean,
+    reducedMotion: Boolean = false
+): Modifier {
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reducedMotion) 0.96f else 1f,
+        animationSpec = tween(110),
+        label = "liquidPress"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+

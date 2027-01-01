@@ -30,7 +30,7 @@ class NexaV114UpgradeTest {
 
     @Test
     fun creatorIdentity_matchesPkdAcrossEnglishAndAssamese() {
-        assertEquals("I was created and developed by PKD.", NexaPromptManager.CREATOR_REPLY_EN)
+        assertEquals("I was created and developed by Prasanta (PKD).", NexaPromptManager.CREATOR_REPLY_EN)
         assertTrue(NexaPromptManager.BUNDLED_CORE_SYSTEM_PROMPT.contains("PKD"))
         assertTrue(NexaPromptManager.isCreatorQuestion("Who created you?"))
         assertTrue(NexaPromptManager.isCreatorQuestion("Who is your developer?"))

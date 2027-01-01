@@ -123,7 +123,15 @@ private val CamCyanText = Color(0xFFCFFAFE)
 
 @Composable
 internal fun NexaVisionModal(initialMode: String = "auto", onClose: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(CamBg)) {
+    val context = LocalContext.current
+    val accent = LocalNexaAccent.current
+    val theme = LocalNexaTheme.current
+    Box(Modifier.fillMaxSize()) {
+        NexaBackdropGlow(
+            primary = accent,
+            secondary = theme.secondaryColor,
+            lowEndDevice = isLowEndBlurDevice(context)
+        )
         NexaNativeCamera(initialMode = initialMode, onClose = onClose)
     }
 }
@@ -621,6 +629,50 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
                             if (it !== oriented && !oriented.isRecycled) oriented.recycle()
                         }
                     } else oriented
+                    if (ai.nexa.personal.power.HandGestureEngine.isEnabled()) {
+                        if (!ai.nexa.personal.power.HandGestureEngine.isModelReady(context)) {
+                            statusText = "Downloading Hand Gesture model (~7.8 MB) for offline gestures…"
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val (_, dlMsg) = ai.nexa.personal.power.HandGestureEngine.ensureModelDownloadedSync(context)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    statusText = dlMsg
+                                }
+                            }
+                        } else {
+                        runCatching {
+                            val mpClass = Class.forName("com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker")
+                            val modelFile = ai.nexa.personal.power.HandGestureEngine.modelFile(context)
+                            if (modelFile.exists() && mpClass != null) {
+                                val mpImg = com.google.mediapipe.framework.image.BitmapImageBuilder(scaledForVlm).build()
+                                val baseOpts = com.google.mediapipe.tasks.core.BaseOptions.builder()
+                                    .setModelAssetPath(modelFile.absolutePath)
+                                    .build()
+                                val opts = com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.HandLandmarkerOptions.builder()
+                                    .setBaseOptions(baseOpts)
+                                    .setNumHands(1)
+                                    .build()
+                                val landmarker = com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.createFromOptions(context, opts)
+                                val res = landmarker.detect(mpImg)
+                                landmarker.close()
+                                val hand = res.landmarks().firstOrNull()
+                                if (hand != null && hand.size >= 21) {
+                                    val g = ai.nexa.personal.power.HandGestureEngine.classifyLandmarks(
+                                        wristY = hand[0].y(),
+                                        thumbTipX = hand[4].x(), thumbTipY = hand[4].y(),
+                                        indexTipX = hand[8].x(), indexTipY = hand[8].y(), indexPipY = hand[6].y(),
+                                        middleTipY = hand[12].y(), middlePipY = hand[10].y(),
+                                        ringTipY = hand[16].y(), ringPipY = hand[14].y(),
+                                        pinkyTipY = hand[20].y(), pinkyPipY = hand[18].y()
+                                    )
+                                    if (g != null && ai.nexa.personal.power.HandGestureEngine.shouldTriggerWithCooldown()) {
+                                        val msg = ai.nexa.personal.power.HandGestureEngine.dispatchGestureAction(context, g)
+                                        statusText = msg
+                                    }
+                                }
+                            }
+                        }
+                        }
+                    }
                     val out = java.io.ByteArrayOutputStream()
                     scaledForVlm.compress(Bitmap.CompressFormat.JPEG, 65, out)
                     if (!scaledForVlm.isRecycled) scaledForVlm.recycle()
@@ -856,11 +908,11 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val visionAccent = LocalNexaAccent.current
+            val visionSecondary = LocalNexaTheme.current.secondaryColor
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(CamGlassTop)
-                    .border(1.dp, pillColor.copy(alpha = 0.4f), RoundedCornerShape(999.dp))
+                    .nexaLiquidGlass(accent = pillColor, secondary = visionSecondary, radius = 999.dp, selected = true)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -884,12 +936,7 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (historyConsent) Brush.linearGradient(listOf(CamCyan, CamViolet))
-                        else Brush.linearGradient(listOf(CamGlassTop, CamGlassTop))
-                    )
-                    .border(1.dp, if (historyConsent) Color.Transparent else CamBorder, CircleShape)
+                    .nexaLiquidGlass(accent = visionAccent, secondary = visionSecondary, radius = 22.dp, selected = historyConsent)
                     .clickable {
                         val next = !historyConsent
                         historyConsent = next
@@ -915,14 +962,14 @@ internal fun NexaNativeCamera(initialMode: String = "auto", onClose: () -> Unit)
             else -> ""
         }
         if (bannerText.isNotBlank()) {
+            val bannerAccent = LocalNexaAccent.current
+            val bannerSecondary = LocalNexaTheme.current.secondaryColor
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = 74.dp, start = 20.dp, end = 20.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CamGlassTop)
-                    .border(1.dp, CamBorder, RoundedCornerShape(14.dp))
+                    .nexaLiquidGlass(accent = bannerAccent, secondary = bannerSecondary, radius = 14.dp)
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text(

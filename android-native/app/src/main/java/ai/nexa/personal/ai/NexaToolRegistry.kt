@@ -65,6 +65,10 @@ object NexaToolRegistry {
         NexaToolDescriptor("update_reminder", "Update a scheduled reminder.", listOf("command")),
         NexaToolDescriptor("delete_reminder", "Delete a scheduled reminder.", listOf("id")),
         NexaToolDescriptor("list_reminders", "List scheduled reminders."),
+        NexaToolDescriptor("calendar_create", "Create a Calendar event with linked reminder/alarm.", listOf("command"), requiresPermission = "WRITE_CALENDAR"),
+        NexaToolDescriptor("calendar_list", "List today's or upcoming Calendar events.", requiresPermission = "READ_CALENDAR"),
+        NexaToolDescriptor("calendar_next", "Get the next upcoming Calendar event.", requiresPermission = "READ_CALENDAR"),
+        NexaToolDescriptor("calendar_delete", "Cancel/delete a Calendar event and its linked reminder.", listOf("command"), requiresPermission = "WRITE_CALENDAR"),
         NexaToolDescriptor("create_timer", "Start a persistent countdown timer.", listOf("command")),
         NexaToolDescriptor("cancel_timer", "Cancel an active timer."),
         NexaToolDescriptor("open_app", "Open an installed app by name.", listOf("app_name")),
@@ -243,6 +247,26 @@ object NexaToolRegistry {
                     JSONObject().put("name", args["name"]).put("value", args["value"])
                 )
                 NexaToolExecutionResult(true, toolName, msg, verified = true)
+            }
+            "calendar_create" -> {
+                val res = ai.nexa.personal.power.NexaCalendarEngine.handleVoiceCommand(
+                    context,
+                    args["command"].orEmpty(),
+                    confirmed = args["confirmed"] == "true"
+                )
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.verified)
+            }
+            "calendar_list" -> {
+                val res = ai.nexa.personal.power.NexaCalendarEngine.listTodayEvents(context)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.verified)
+            }
+            "calendar_next" -> {
+                val res = ai.nexa.personal.power.NexaCalendarEngine.getNextEvent(context)
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.verified)
+            }
+            "calendar_delete" -> {
+                val res = ai.nexa.personal.power.NexaCalendarEngine.cancelEventByQuery(context, args["command"].orEmpty())
+                NexaToolExecutionResult(res.ok, toolName, res.message, verified = res.verified)
             }
             else -> NexaToolExecutionResult(false, toolName, "Unsupported tool: $toolName", verified = false)
         }

@@ -61,8 +61,14 @@ class NexaWakeService : Service(), NexaBubble.Host {
     private var callSession: NexaCallSession? = null
     private var tts: NexaTts? = null
     private var wakeAudio: NexaAudio? = null
-    private var kwsController: NexaKwsController? = null
-    private var kwsEngine: ai.nexa.personal.audio.NexaSherpaKwsEngine? = null
+    private val kwsLifecycle = NexaKwsLifecycleStateMachine()
+    private val kwsExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "nexa-kws-lifecycle").apply { isDaemon = true }
+    }
+    @Volatile private var kwsRemoteMessenger: android.os.Messenger? = null
+    @Volatile private var kwsRemoteBound = false
+    @Volatile private var pendingKwsModelDir: String = ""
+    @Volatile private var pendingKwsGen: Long = -1L
     private var whisperSession: NexaWhisperOfflineSession? = null
     private var whisperAudio: NexaAudio? = null
     private var whisperGeneration = 0L
@@ -93,7 +99,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         NexaPrefs.init(this)
         callSession = NexaCallSession(this)
         paused = BubblePauseState.initial(NexaPrefs.bubblePaused)
-        tts = NexaTts(this).also { it.prepare() }
+        ai.nexa.personal.audio.NexaMainVoice.prepare(this)
         running = true
     }
 
@@ -125,11 +131,15 @@ class NexaWakeService : Service(), NexaBubble.Host {
             }
             ACTION_SPEAK -> {
                 val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
+                val lang = intent.getStringExtra(EXTRA_LANGUAGE).orEmpty().ifBlank { NexaPrefs.language }
                 if (text.isNotBlank()) {
-                    // Vision output must use NEXA's natural Gemini Live call voice.
-                    // Never fall back to the secondary Android TTS voice for camera actions.
-                    speakWithPrimaryVoice(text)
+                    // Vision & reminder announcements must use NEXA's primary voice in the configured language.
+                    speakWithPrimaryVoice(text, lang)
                 }
+            }
+            ACTION_RESTART_PASSIVE -> {
+                stopPassive()
+                if (!paused && NexaPrefs.heyNexa) startPassive()
             }
             else -> {
                 if (paused) {
@@ -142,6 +152,8 @@ class NexaWakeService : Service(), NexaBubble.Host {
     }
 
     override fun onDestroy() {
+        stopPassive()
+        runCatching { kwsExecutor.shutdownNow() }
         teardown("destroy", preservePause = true)
         tts?.shutdown()
         tts = null
@@ -199,115 +211,301 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
     // ------------------------------------------------------------------ passive wake
 
-    /**
-     * Passive wake runs offline Sherpa-ONNX Zipformer KWS when a verified model is installed,
-     * and fails closed otherwise. Never starts a legacy Vosk listener here.
-     */
-    private fun startPassive() {
-        stopPassive()
-        if (!NexaPrefs.heyNexa) {
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Hey NEXA is off")
-            refreshNotification()
-            return
-        }
-        if (!NexaPerms.mic(this)) {
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Microphone permission needed for Hey NEXA")
-            refreshNotification()
-            return
-        }
-        val modelDir = ai.nexa.personal.audio.NexaKwsModelStore(this).verifiedModelDir()
-        if (modelDir == null) {
-            passiveRunning = false
-            NexaBus.setWakeRunning(false)
-            NexaBus.setStatus("Hey NEXA wake-word engine is not installed; tap the mic to talk")
-            refreshNotification()
-            return
-        }
-        if (passiveRunning || kwsController?.isActive() == true) return
-        NexaBus.setStatus("Starting Hey NEXA offline wake…")
-        refreshNotification()
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute {
-            try {
-                val engine = ai.nexa.personal.audio.NexaSherpaKwsEngine(
-                    modelDir = modelDir,
-                    sensitivity = NexaPrefs.wakeSensitivity
-                )
-                val controller = NexaKwsController(
-                    factory = NexaKwsEngineFactory { engine },
-                    onWake = { main.post { onWakeDetected() } },
-                    onFailure = { err ->
-                        main.post {
-                            stopPassive()
-                            NexaBus.setStatus("Hey NEXA paused: ${err.message ?: "KWS error"}")
-                            refreshNotification()
-                        }
+    private val kwsReplyMessenger = android.os.Messenger(object : Handler(Looper.getMainLooper()) {
+        override fun handleMessage(msg: android.os.Message) {
+            val gen = msg.data.getLong(NexaKwsRemoteService.KEY_GENERATION, -1L)
+            if (gen != kwsLifecycle.currentGeneration()) return
+            when (msg.what) {
+                NexaKwsRemoteService.MSG_INITIALIZED -> {
+                    if (!NexaPrefs.heyNexa || paused) {
+                        stopPassive()
+                        return
                     }
-                )
-                if (!controller.start()) {
-                    controller.close()
-                    main.post {
-                        passiveRunning = false
-                        NexaBus.setWakeRunning(false)
-                        NexaBus.setStatus("Hey NEXA could not initialize wake model")
-                        refreshNotification()
+                    val useVoiceRec = NexaPrefs.wakeAudioSource == "voice_recognition"
+                    val audioSource = if (useVoiceRec) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.MIC
+                    val sourceLabel = if (useVoiceRec) "VOICE_REC" else "MIC"
+                    NexaBus.updateKwsTelemetry {
+                        NexaBus.NexaKwsTelemetry(audioSourceLabel = sourceLabel)
                     }
-                    return@execute
-                }
-                val audio = NexaAudio(
-                    onRms = { level -> if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level) },
-                    onPcm = { frame, read -> engine.acceptPcmFrame(frame, read) },
-                    source = MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                    frameSamples = 1600
-                )
-                if (!audio.start()) {
-                    controller.close()
-                    main.post {
+                    val audio = NexaAudio(
+                        onRms = { level ->
+                            if (state == NexaState.PASSIVE_WAKE) NexaBus.setAmplitude(level)
+                            NexaBus.updateKwsTelemetry { cur ->
+                                cur.copy(
+                                    lastRms = level,
+                                    peakRms = maxOf(cur.peakRms, level)
+                                )
+                            }
+                        },
+                        onPcm = { frame, read ->
+                            if (gen == kwsLifecycle.currentGeneration()) {
+                                val target = kwsRemoteMessenger
+                                if (target != null && read > 0) {
+                                    NexaBus.updateKwsTelemetry { cur -> cur.copy(micFrames = cur.micFrames + 1L) }
+                                    val copy = frame.copyOf(read)
+                                    val pcmMsg = android.os.Message.obtain(null, NexaKwsRemoteService.MSG_PCM).apply {
+                                        data = android.os.Bundle().apply {
+                                            putLong(NexaKwsRemoteService.KEY_GENERATION, gen)
+                                            putShortArray(NexaKwsRemoteService.KEY_PCM, copy)
+                                            putInt(NexaKwsRemoteService.KEY_READ, read)
+                                        }
+                                    }
+                                    runCatching { target.send(pcmMsg) }
+                                }
+                            }
+                        },
+                        source = audioSource,
+                        frameSamples = 1600
+                    )
+                    if (!audio.start()) {
+                        kwsLifecycle.markError(gen, "MIC_ERROR", "Microphone unavailable for Hey NEXA")
+                        NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
                         passiveRunning = false
                         NexaBus.setWakeRunning(false)
                         NexaBus.setStatus("Microphone unavailable for Hey NEXA")
                         refreshNotification()
+                        sendRemoteStop(gen)
+                        return
                     }
-                    return@execute
-                }
-                main.post {
-                    if (!NexaPrefs.heyNexa || paused) {
-                        audio.stop()
-                        controller.close()
-                        return@post
-                    }
-                    kwsEngine = engine
-                    kwsController = controller
                     wakeAudio = audio
+                    kwsLifecycle.markListening(gen)
+                    NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
                     passiveRunning = true
                     NexaBus.setWakeRunning(true)
                     NexaBus.setStatus("Hey NEXA is listening offline")
                     refreshNotification()
                 }
-            } catch (t: Throwable) {
-                Log.e(TAG, "Hey NEXA startup failure", t)
-                main.post {
+                NexaKwsRemoteService.MSG_STATS -> {
+                    val frames = msg.data.getLong(NexaKwsRemoteService.KEY_FRAMES, 0L)
+                    val decodes = msg.data.getLong(NexaKwsRemoteService.KEY_DECODES, 0L)
+                    val kw = msg.data.getString(NexaKwsRemoteService.KEY_KEYWORD).orEmpty()
+                    NexaBus.updateKwsTelemetry { cur ->
+                        cur.copy(
+                            remoteFrames = frames,
+                            decodeCount = decodes,
+                            lastKeyword = kw.ifBlank { cur.lastKeyword }
+                        )
+                    }
+                }
+                NexaKwsRemoteService.MSG_WAKE -> {
+                    NexaBus.updateKwsTelemetry { cur -> cur.copy(lastDetectionAtMs = System.currentTimeMillis()) }
+                    if (kwsLifecycle.currentState() == NexaKwsLifecycleState.LISTENING) {
+                        onWakeDetected()
+                    }
+                }
+                NexaKwsRemoteService.MSG_FAILED -> {
+                    val cat = msg.data.getString(NexaKwsRemoteService.KEY_CATEGORY, "NATIVE_INIT_ERROR")
+                    val err = msg.data.getString(NexaKwsRemoteService.KEY_ERROR, "KWS initialization failed")
+                    wakeAudio?.stop()
+                    wakeAudio = null
                     passiveRunning = false
+                    kwsLifecycle.markError(gen, cat, err, isNativeCrash = false)
+                    NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
                     NexaBus.setWakeRunning(false)
-                    NexaBus.setStatus("Hey NEXA unavailable: ${t.localizedMessage ?: t.javaClass.simpleName}")
+                    NexaBus.setStatus("Hey NEXA error: $err")
                     refreshNotification()
+                }
+            }
+        }
+    })
+
+    private val kwsConnection = object : android.content.ServiceConnection {
+        override fun onServiceConnected(name: android.content.ComponentName?, service: android.os.IBinder?) {
+            kwsRemoteMessenger = android.os.Messenger(service)
+            val gen = pendingKwsGen
+            val dir = pendingKwsModelDir
+            if (gen > 0L && gen == kwsLifecycle.currentGeneration() && dir.isNotBlank()) {
+                sendRemoteInit(dir, NexaPrefs.wakeSensitivity, gen)
+            }
+        }
+
+        override fun onServiceDisconnected(name: android.content.ComponentName?) {
+            handleRemoteKwsProcessDied("Native KWS process (:kws) disconnected unexpectedly.")
+        }
+
+        override fun onBindingDied(name: android.content.ComponentName?) {
+            handleRemoteKwsProcessDied("Native KWS process (:kws) binding died.")
+        }
+    }
+
+    private fun handleRemoteKwsProcessDied(reason: String) {
+        main.post {
+            val st = kwsLifecycle.currentState()
+            if (st == NexaKwsLifecycleState.INITIALIZING || st == NexaKwsLifecycleState.LISTENING) {
+                wakeAudio?.stop()
+                wakeAudio = null
+                kwsRemoteMessenger = null
+                kwsRemoteBound = false
+                passiveRunning = false
+                val traceStage = runCatching {
+                    java.io.File(filesDir, "kws_last_trace.txt").takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim()
+                }.getOrNull().orEmpty()
+                val exitSummary = if (Build.VERSION.SDK_INT >= 30) {
+                    runCatching {
+                        val am = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                        val info = am?.getHistoricalProcessExitReasons(packageName, 0, 8)
+                            ?.firstOrNull { it.processName.endsWith(":kws") }
+                        if (info != null) "exitReason=${info.reason}, status=${info.status}, desc=${info.description.orEmpty().take(80)}"
+                        else ""
+                    }.getOrNull().orEmpty()
+                } else ""
+                val diagSuffix = listOfNotNull(
+                    traceStage.takeIf { it.isNotBlank() }?.let { "stage=$it" },
+                    exitSummary.takeIf { it.isNotBlank() }
+                ).joinToString(" | ")
+                val fullDetail = if (diagSuffix.isNotBlank()) {
+                    "$reason [$diagSuffix] Main app remains safe. Tap Retry."
+                } else {
+                    "$reason Main app remains safe. Tap Retry."
+                }
+                kwsLifecycle.markError(
+                    kwsLifecycle.currentGeneration(),
+                    category = "NATIVE_PROCESS_CRASH",
+                    detail = fullDetail,
+                    isNativeCrash = true
+                )
+                NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
+                NexaBus.setWakeRunning(false)
+                NexaBus.setStatus("Hey NEXA stopped: native engine error (app safe). Tap Retry.")
+                refreshNotification()
+            }
+        }
+    }
+
+    private fun sendRemoteInit(modelDir: String, sensitivity: String, gen: Long) {
+        val target = kwsRemoteMessenger ?: return
+        val m = android.os.Message.obtain(null, NexaKwsRemoteService.MSG_INIT).apply {
+            replyTo = kwsReplyMessenger
+            data = android.os.Bundle().apply {
+                putString(NexaKwsRemoteService.KEY_MODEL_DIR, modelDir)
+                putString(NexaKwsRemoteService.KEY_SENSITIVITY, sensitivity)
+                putLong(NexaKwsRemoteService.KEY_GENERATION, gen)
+            }
+        }
+        val sent = runCatching { target.send(m) }.isSuccess
+        if (!sent) {
+            handleRemoteKwsProcessDied("Could not send init command to :kws process.")
+        }
+    }
+
+    private fun sendRemoteStop(gen: Long) {
+        val target = kwsRemoteMessenger ?: return
+        val m = android.os.Message.obtain(null, NexaKwsRemoteService.MSG_STOP, gen.toInt(), 0)
+        runCatching { target.send(m) }
+    }
+
+    /**
+     * Passive wake runs offline Sherpa-ONNX Zipformer KWS in the :kws process when a verified
+     * model is installed, and fails closed otherwise. Duplicate Start calls are idempotent.
+     */
+    private fun startPassive(isRetry: Boolean = false) {
+        if (!NexaPrefs.heyNexa) {
+            stopPassive()
+            NexaBus.setStatus("Hey NEXA is off")
+            refreshNotification()
+            return
+        }
+        if (!NexaPerms.mic(this)) {
+            stopPassive()
+            val gen = kwsLifecycle.beginStart(isRetry = false)
+            if (gen > 0L) {
+                kwsLifecycle.markError(gen, "PERMISSION_REQUIRED", "Microphone permission needed for Hey NEXA")
+                NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
+            }
+            NexaBus.setStatus("Microphone permission needed for Hey NEXA")
+            refreshNotification()
+            return
+        }
+        val gen = kwsLifecycle.beginStart(isRetry = isRetry)
+        if (gen < 0L) {
+            // Already VALIDATING, INITIALIZING, or LISTENING -> idempotent.
+            return
+        }
+        NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
+        NexaBus.setStatus("Verifying Hey NEXA wake model…")
+        refreshNotification()
+
+        kwsExecutor.execute {
+            if (gen != kwsLifecycle.currentGeneration()) return@execute
+            val verif = ai.nexa.personal.audio.NexaKwsModelStore(this).verifyModelDirStrict()
+            if (!verif.ok || verif.directory == null) {
+                main.post {
+                    if (gen != kwsLifecycle.currentGeneration()) return@post
+                    passiveRunning = false
+                    kwsLifecycle.markError(gen, verif.errorCategory, verif.reason)
+                    NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
+                    NexaBus.setWakeRunning(false)
+                    val uiMsg = if (verif.errorCategory == "MISSING_PACK") {
+                        "Hey NEXA wake-word engine is not installed; tap the mic to talk"
+                    } else {
+                        "Hey NEXA model error: ${verif.reason}"
+                    }
+                    NexaBus.setStatus(uiMsg)
+                    refreshNotification()
+                }
+                return@execute
+            }
+
+            main.post {
+                if (gen != kwsLifecycle.currentGeneration()) return@post
+                if (!kwsLifecycle.markModelValidated(gen)) return@post
+                NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
+                NexaBus.setStatus("Initializing Hey NEXA native engine…")
+                refreshNotification()
+
+                pendingKwsGen = gen
+                pendingKwsModelDir = verif.directory.absolutePath
+                val remote = kwsRemoteMessenger
+                if (kwsRemoteBound && remote != null) {
+                    sendRemoteInit(pendingKwsModelDir, NexaPrefs.wakeSensitivity, gen)
+                } else {
+                    val intent = Intent(this, NexaKwsRemoteService::class.java)
+                    val bound = runCatching {
+                        bindService(intent, kwsConnection, Context.BIND_AUTO_CREATE)
+                    }.getOrDefault(false)
+                    kwsRemoteBound = bound
+                    if (!bound) {
+                        kwsLifecycle.markError(gen, "BIND_FAILED", "Could not start isolated :kws wake process")
+                        NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
+                        NexaBus.setWakeRunning(false)
+                        NexaBus.setStatus("Hey NEXA could not bind wake process")
+                        refreshNotification()
+                    }
                 }
             }
         }
     }
 
     private fun stopPassive() {
+        val gen = kwsLifecycle.markStopped()
+        pendingKwsGen = -1L
+        pendingKwsModelDir = ""
         wakeAudio?.stop()
         wakeAudio = null
-        try { kwsController?.close() } catch (_: Exception) {}
-        kwsController = null
-        kwsEngine = null
+        sendRemoteStop(gen)
+        if (kwsRemoteBound) {
+            runCatching { unbindService(kwsConnection) }
+            kwsRemoteBound = false
+            kwsRemoteMessenger = null
+        }
         passiveRunning = false
         NexaBus.setWakeRunning(false)
+        NexaBus.setKwsDiagnostics(kwsLifecycle.diagnostics())
     }
 
     private fun onWakeDetected() {
+        if (NexaBus.kwsTestActive.value) {
+            NexaBus.recordKwsTestDetected()
+            chime()
+            ai.nexa.personal.audio.NexaMainVoice.speak(
+                this,
+                ai.nexa.personal.ai.NexaEmotionEngine.naturalWakeOpening(
+                    language = ai.nexa.personal.core.NexaPrefs.language,
+                    variantSeed = (System.currentTimeMillis() / 1000L).toInt()
+                )
+            )
+            return
+        }
         if (state != NexaState.PASSIVE_WAKE) return
         setState(NexaState.WAKE_DETECTED)
         // The wake engine must let go of the microphone before the recogniser takes it.
@@ -355,7 +553,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
      * Camera Explain/Speak is deliberately pinned to the same Gemini Live speech-to-speech
      * voice used by the primary NEXA call. It must never invoke the local Android TTS fallback.
      */
-    private fun speakWithPrimaryVoice(text: String) {
+    private fun speakWithPrimaryVoice(text: String, language: String = NexaPrefs.language) {
         if (!NexaBus.sessionActive) {
             callSession?.begin()
             startedAt = System.currentTimeMillis()
@@ -363,7 +561,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         if (live?.isReady == true) {
             NexaBus.add(NexaMessage("owner", text))
             persistMemoryTurn("owner", text)
-            live?.sendText("Read the following text aloud verbatim in your primary NEXA voice. Do not summarize, translate, explain, or add any words. Text: ${text}")
+            live?.sendText("Read the following text aloud verbatim in $language using your primary NEXA voice. Do not translate into English, summarize, explain, or add any words. Text: ${text}")
             setState(NexaState.THINKING_OR_EXECUTING)
             NexaBus.setStatus("NEXA is speaking with primary voice")
             return
@@ -371,7 +569,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         pendingPrimarySpeech = text
         if (!startLive()) {
             pendingPrimarySpeech = null
-            NexaBus.setStatus("Primary NEXA voice unavailable — connect the Live voice to speak")
+            speakAnswer(text, language)
         } else {
             NexaBus.setStatus("Connecting primary NEXA voice…")
         }
@@ -793,17 +991,11 @@ class NexaWakeService : Service(), NexaBubble.Host {
         speakAnswer(answer)
     }
 
-    private fun speakAnswer(answer: String) {
+    private fun speakAnswer(answer: String, language: String = NexaPrefs.language) {
         setState(NexaState.SPEAKING_WITH_BARGE_IN)
         speechStartedAt = System.currentTimeMillis()
         startBargeMonitor()
-        val engine = tts
-        if (engine == null) {
-            stopBargeMonitor()
-            scheduleFollowup()
-            return
-        }
-        engine.speak(answer, NexaPrefs.language, NexaPrefs.voiceGender) {
+        ai.nexa.personal.audio.NexaMainVoice.speak(this, answer, language, NexaPrefs.voiceGender) {
             main.post {
                 stopBargeMonitor()
                 scheduleFollowup()
@@ -831,7 +1023,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
                     main.post {
                         if (state == NexaState.SPEAKING_WITH_BARGE_IN) {
                             stopBargeMonitor()
-                            tts?.stop()
+                            ai.nexa.personal.audio.NexaMainVoice.stop(this)
                             startListening()
                         }
                     }
@@ -923,7 +1115,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
         audioRoute?.stop()
         audioRoute = null
         try {
-            tts?.stop()
+            ai.nexa.personal.audio.NexaMainVoice.stop(this)
         } catch (_: Exception) {
         }
         callSession?.end()
@@ -962,7 +1154,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             stopPassive()
             audioRoute?.stop()
             audioRoute = null
-            try { tts?.stop() } catch (_: Exception) {}
+            try { ai.nexa.personal.audio.NexaMainVoice.stop(this) } catch (_: Exception) {}
             callSession?.end()
             muted = false
             NexaBus.setMuted(false)
@@ -994,7 +1186,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
             stopRecognizer()
             stopBargeMonitor()
             stopLiveMic()
-            tts?.stop()
+            ai.nexa.personal.audio.NexaMainVoice.stop(this)
             setState(NexaState.ACTIVE_LISTENING)
             NexaBus.setStatus("Muted")
         } else {
@@ -1168,7 +1360,12 @@ class NexaWakeService : Service(), NexaBubble.Host {
             NexaBus.setStatus("Working on it")
             Thread({
                 val result = try {
-                    NexaTools.execute(this@NexaWakeService, name, args)
+                    val sig = "live:$id:$name:${args.toString()}"
+                    if (ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.isDuplicateCommand(sig)) {
+                        "Already executed."
+                    } else {
+                        NexaTools.execute(this@NexaWakeService, name, args)
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "tool failed", e)
                     "That did not work on this phone."
@@ -1246,6 +1443,7 @@ class NexaWakeService : Service(), NexaBubble.Host {
 
         const val ACTION_START = "ai.nexa.action.START"
         const val ACTION_STOP = "ai.nexa.action.STOP"
+        const val ACTION_RESTART_PASSIVE = "ai.nexa.action.RESTART_PASSIVE"
         const val ACTION_TALK = "ai.nexa.action.TALK"
         const val ACTION_TEXT = "ai.nexa.action.TEXT"
         const val ACTION_SPEAK = "ai.nexa.action.SPEAK"
@@ -1281,8 +1479,16 @@ class NexaWakeService : Service(), NexaBubble.Host {
             ContextCompat.startForegroundService(context, intent)
         }
 
+        fun restartPassive(context: Context) {
+            val intent = Intent(context, NexaWakeService::class.java).setAction(ACTION_RESTART_PASSIVE)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
         fun stop(context: Context) {
-            context.startService(Intent(context, NexaWakeService::class.java).setAction(ACTION_STOP))
+            if (!running) return
+            runCatching {
+                context.startService(Intent(context, NexaWakeService::class.java).setAction(ACTION_STOP))
+            }
         }
 
         fun talk(context: Context) {

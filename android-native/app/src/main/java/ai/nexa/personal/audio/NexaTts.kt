@@ -81,6 +81,10 @@ class NexaTts(context: Context) {
         }
         applyVoice(lang, gender)
         val line = queue[index]
+        val prosody = NexaSpeechStyle.resolve(line, NexaSpeechDelivery.CALL_STYLE, lang)
+        val (basePitch, baseRate) = presetProsody(NexaPrefs.voicePreset.lowercase(Locale.US), true)
+        engine.setPitch((basePitch * prosody.pitch).coerceIn(0.75f, 1.25f))
+        engine.setSpeechRate((baseRate * prosody.rate).coerceIn(0.82f, 1.15f))
         val id = "nexa-${turn}-${index}"
         index++
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -107,8 +111,12 @@ class NexaTts(context: Context) {
     private fun applyVoice(lang: String, gender: String) {
         val engine = tts ?: return
         val locale = localeOf(lang)
-        val result = engine.setLanguage(locale)
+        var result = engine.setLanguage(locale)
+        if ((result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) && locale.country.isNotBlank()) {
+            result = engine.setLanguage(Locale(locale.language))
+        }
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            lastAvailabilityNote = "TTS voice data for ${locale.displayLanguage} is not installed on this device."
             engine.setLanguage(Locale.getDefault())
         }
         try {

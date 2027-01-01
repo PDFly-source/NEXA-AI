@@ -21,8 +21,8 @@ android {
         applicationId = "ai.nexa.personal"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10109
-        versionName = "1.1.9"
+        versionCode = 10110
+        versionName = "1.1.10"
         resourceConfigurations += listOf("en", "hi", "bn", "as")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -79,8 +79,8 @@ android {
         val requestsDebug = requestedTasks.isEmpty() || requestedTasks.any { it.contains("Debug", ignoreCase = true) }
         val requestsRelease = requestedTasks.any { it.contains("Release", ignoreCase = true) }
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val releaseConfig = signingConfigs.findByName("nexaRelease")
             if (isCi && requestsRelease && releaseConfig == null) {

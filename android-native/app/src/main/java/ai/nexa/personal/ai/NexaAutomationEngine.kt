@@ -124,8 +124,9 @@ object NexaAutomationEngine {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
-        val battery = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100) ?: -1
-        val charging = bm?.isCharging ?: false
+        val batSnap = ai.nexa.personal.core.NexaBatteryTelemetry.read(context)
+        val battery = batSnap.percent
+        val charging = batSnap.charging
         val powerSave = pm?.isPowerSaveMode ?: false
         val wifi = cm?.activeNetwork?.let { net ->
             cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true

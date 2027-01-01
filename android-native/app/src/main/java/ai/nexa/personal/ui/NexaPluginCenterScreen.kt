@@ -249,35 +249,15 @@ internal fun NexaPluginCenterScreen(onBack: () -> Unit, onClose: () -> Unit) {
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF040711), Color(0xFF0A1128), Color(0xFF060A16))
-                )
-            )
-    ) {
-        // Subtle ambient orb lighting behind top dashboard
-        Box(
-            Modifier
-                .size(260.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    Brush.radialGradient(
-                        listOf(TealAccent.copy(alpha = 0.14f), Color.Transparent)
-                    )
-                )
-        )
-        Box(
-            Modifier
-                .size(240.dp)
-                .align(Alignment.TopStart)
-                .background(
-                    Brush.radialGradient(
-                        listOf(EmeraldActive.copy(alpha = 0.11f), Color.Transparent)
-                    )
-                )
+    val theme = LocalNexaTheme.current
+    val accent = LocalNexaAccent.current
+    val lowEndDevice = remember(context) { isLowEndBlurDevice(context) }
+
+    Box(Modifier.fillMaxSize()) {
+        NexaBackdropGlow(
+            primary = accent,
+            secondary = theme.secondaryColor,
+            lowEndDevice = lowEndDevice
         )
 
         Column(
@@ -834,11 +814,10 @@ private fun SegmentTab(label: String, selected: Boolean, modifier: Modifier = Mo
 
 @Composable
 private fun FilterChipPill(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    val secondary = LocalNexaTheme.current.secondaryColor
     Box(
         Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.05f))
-            .border(1.dp, if (selected) accent.copy(alpha = 0.65f) else GlassBorder, RoundedCornerShape(999.dp))
+            .nexaLiquidGlass(accent = accent, secondary = secondary, radius = 999.dp, selected = selected)
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center

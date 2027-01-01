@@ -303,7 +303,13 @@ fun OnboardingScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                HtmlFloatingOrb()
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(ai.nexa.personal.R.drawable.nexa_brand_logo),
+                                    contentDescription = "NEXA ONE Logo",
+                                    modifier = Modifier
+                                        .size(86.dp)
+                                        .clip(RoundedCornerShape(22.dp))
+                                )
                                 HtmlPill("NEXA ONE")
                                 GradientHeading("Meet ", "NEXA", fontSize = 40.sp)
                                 Text(
@@ -509,7 +515,13 @@ fun OnboardingScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                         ) {
-                            HtmlFloatingOrb()
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(ai.nexa.personal.R.drawable.nexa_brand_logo),
+                                contentDescription = "NEXA ONE Logo",
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                            )
                             HtmlPill("NEXA ONE")
                             GradientHeading("Sign in to ", "NEXA ONE", fontSize = 27.sp)
                             Text(

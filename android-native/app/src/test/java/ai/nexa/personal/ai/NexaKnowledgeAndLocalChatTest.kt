@@ -18,7 +18,7 @@ class NexaKnowledgeAndLocalChatTest {
         assertEquals(NexaAvatarCatalog.ALL_AVATARS.size, m.avatarCount)
         assertEquals(34, m.avatarCount)
         assertEquals(6, m.glassPresetCount)
-        assertEquals("Created by PKD • NEXA Developer", m.creatorAttribution)
+        assertEquals("Created and developed by Prasanta (PKD)", m.creatorAttribution)
         assertTrue(m.features.size >= 18)
     }
 

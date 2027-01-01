@@ -237,8 +237,17 @@ object NexaPrefs {
         get() = p().getInt("bubble_auto_close_minutes", 0)
         set(value) = p().edit().putInt("bubble_auto_close_minutes", value.coerceIn(0, 120)).apply()
     var wakeSensitivity: String
-        get() = p().getString("wake_sensitivity", "normal").orEmpty()
-        set(value) = p().edit().putString("wake_sensitivity", if (value == "high") "high" else "normal").apply()
+        get() = p().getString("wake_sensitivity", "normal").orEmpty().ifBlank { "normal" }
+        set(value) {
+            val clean = if (value in setOf("low", "normal", "high")) value else "normal"
+            p().edit().putString("wake_sensitivity", clean).apply()
+        }
+    var wakeAudioSource: String
+        get() = p().getString("wake_audio_source", "mic").orEmpty().ifBlank { "mic" }
+        set(value) {
+            val clean = if (value == "voice_recognition") "voice_recognition" else "mic"
+            p().edit().putString("wake_audio_source", clean).apply()
+        }
     var continuousLearningEnabled: Boolean
         get() = p().getBoolean("continuous_learning_enabled", true)
         set(value) = p().edit().putBoolean("continuous_learning_enabled", value).apply()
@@ -476,6 +485,50 @@ object NexaPrefs {
     var legacyMigrationPending: Boolean
         get() = p().getBoolean("legacy_migration_pending", false)
         set(value) = p().edit().putBoolean("legacy_migration_pending", value).apply()
+
+    var soundEffectsEnabled: Boolean
+        get() = p().getBoolean("sound_effects_enabled", true)
+        set(value) = p().edit().putBoolean("sound_effects_enabled", value).apply()
+
+    var hapticsEnabled: Boolean
+        get() = p().getBoolean("haptics_enabled", true)
+        set(value) = p().edit().putBoolean("haptics_enabled", value).apply()
+
+    var reducedMotionEnabled: Boolean
+        get() = p().getBoolean("reduced_motion_enabled", false)
+        set(value) = p().edit().putBoolean("reduced_motion_enabled", value).apply()
+
+    var missionsJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_missions_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_missions_json", value).apply() }
+
+    var expensesJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_expenses_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_expenses_json", value).apply() }
+
+    var learnedCorrectionsJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_learned_corrections_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_learned_corrections_json", value).apply() }
+
+    var visionMemoriesJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_vision_memories_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_vision_memories_json", value).apply() }
+
+    var blockedNumbersJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_blocked_numbers_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_blocked_numbers_json", value).apply() }
+
+    var recentNotificationsJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_recent_notifications_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_recent_notifications_json", value).apply() }
+
+    var teachableMacrosJson: String
+        get() = if (secureStorageAvailable) p().getString("nexa_teachable_macros_json", "") ?: "" else ""
+        set(value) { if (secureStorageAvailable) p().edit().putString("nexa_teachable_macros_json", value).apply() }
+
+    var handGestureEnabled: Boolean
+        get() = p().getBoolean("nexa_hand_gesture_enabled", false)
+        set(value) = p().edit().putBoolean("nexa_hand_gesture_enabled", value).apply()
 
     // Per-UID encrypted local account vault helpers (keyed by SHA-256 of verified UID).
     fun getVaultJson(hashedUidKey: String): String =

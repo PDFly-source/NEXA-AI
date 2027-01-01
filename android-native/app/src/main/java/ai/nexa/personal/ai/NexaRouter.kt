@@ -27,25 +27,52 @@ data class CloudAutomationIntent(
  */
 object NexaRouter {
 
+    /** Pure intent classification for unit testing Assamese, Hindi, and English home commands. */
+    fun classifyHomeCommandIntent(raw: String?): String? {
+        val text = raw?.lowercase(Locale.US)?.trim()?.trimEnd('.', '!', '?') ?: return null
+        if (text.isEmpty()) return null
+        return when {
+            isGoogleSearchCommand(text) -> "google_search"
+            ai.nexa.personal.power.NexaWeatherEngine.isWeatherQuery(raw) -> "weather"
+            text.contains("hey nexa on") || text.contains("turn on hey nexa") -> "hey_nexa_on"
+            text.contains("hey nexa off") || text.contains("turn off hey nexa") -> "hey_nexa_off"
+            text.contains("vision khula") || text == "open vision" || text == "start live vision" -> "open_vision"
+            text.contains("type korim") || text == "open type" || text == "type to nexa" -> "open_type"
+            text.contains("blocked call") || text.contains("call shield") -> "blocked_calls"
+            text.contains("dinor plan") || text.contains("aaj ka plan") || text.contains("morning briefing") || text.contains("daily briefing") -> "day_plan"
+            text.contains("battery") || text.contains("kitni charge") -> "battery_status"
+            text.contains("next reminder") || isCalendarCommand(text) -> "calendar_or_reminder"
+            text.contains("good night routine") -> "routine"
+            text.contains("alarm") || text.contains("remind me") || text.startsWith("reminder ") -> "alarm_or_reminder"
+            else -> null
+        }
+    }
+
     /** Returns the spoken confirmation, or null when the model should handle it. */
     fun route(ctx: Context, raw: String?): String? {
         val text = raw?.lowercase(Locale.US)?.trim()?.trimEnd('.', '!', '?') ?: return null
         if (text.isEmpty()) return null
 
-        NexaAutomation.route(ctx, text)?.let { return it }
-
         if (text in setOf("stop", "cancel", "chup", "ruko", "band karo", "bas")) return "Theek hai."
 
         if (NexaPromptManager.isCreatorQuestion(text)) return NexaPromptManager.CREATOR_REPLY_EN
         NexaDiagnosticAssistant.handleIfDiagnosticQuery(ctx, text)?.let { return it }
-        cameraVisionRoute(ctx, text)?.let { return it }
-        cloudAutomationRoute(ctx, text)?.let { return it }
-        ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, text)?.let { return it }
-        reminder(ctx, text)?.let { return it }
-        torch(text)?.let { return it }
-        handleTimer(ctx, text)?.let { return it }
-        alarm(text)?.let { return run(ctx, NexaTools.SET_ALARM, it) }
-        volume(text)?.let { return run(ctx, NexaTools.SET_VOLUME, it) }
+        val resolvedRaw = ai.nexa.personal.power.SelfImprovingEngine.resolveLearnedCommand(raw) ?: raw
+        val resolvedText = resolvedRaw.lowercase(Locale.US).trim().trimEnd('.', '!', '?')
+        homeCommandFastRoute(ctx, resolvedText)?.let { return it }
+        ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, resolvedRaw)?.let { return it }
+        googleSearchRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
+        calendarRoute(ctx, resolvedRaw, resolvedText)?.let { return it }
+        weatherRoute(ctx, resolvedRaw)?.let { return it }
+        ai.nexa.personal.power.NexaRoutineEngine.handleVoiceCommand(ctx, resolvedRaw)?.let { return it }
+        NexaAutomation.route(ctx, resolvedText)?.let { return it }
+        powerSystemRoute(ctx, resolvedText)?.let { return it }
+        cameraVisionRoute(ctx, resolvedText)?.let { return it }
+        cloudAutomationRoute(ctx, resolvedText)?.let { return it }
+        reminder(ctx, resolvedText)?.let { return it }
+        torch(resolvedText)?.let { return it }
+        handleTimer(ctx, resolvedText)?.let { return it }
+        volume(resolvedText)?.let { return run(ctx, NexaTools.SET_VOLUME, it) }
         if (text.startsWith("call ") || text.startsWith("phone karo ")) {
             val who = text.removePrefix("call ").removePrefix("phone karo ").trim()
             if (who.isNotEmpty()) return run(ctx, NexaTools.CALL_CONTACT, JSONObject().put("contact", who))
@@ -68,7 +95,185 @@ object NexaRouter {
                 return run(ctx, NexaTools.OPEN_APP, JSONObject().put("app_name", target))
             }
         }
+        val unifiedMatch = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.resolveIntent(text)
+        if (!unifiedMatch.needsClarification && unifiedMatch.capability != null && unifiedMatch.capability.id.startsWith("plugin:")) {
+            val res = ai.nexa.personal.core.NexaUnifiedCapabilityRegistry.execute(
+                ctx,
+                ai.nexa.personal.core.CapabilityCommand(
+                    capabilityId = unifiedMatch.capability.id,
+                    rawText = raw,
+                    source = ai.nexa.personal.core.NexaInvocationSource.LOCAL_VOICE
+                )
+            )
+            return res.message
+        }
+        NexaEmotionEngine.buildCompanionReply(resolvedRaw, ai.nexa.personal.core.NexaPrefs.language)?.let { return it }
         return null
+    }
+
+    private fun homeCommandFastRoute(ctx: Context, text: String): String? {
+        if (text.contains("hey nexa on") || text.contains("turn on hey nexa")) {
+            if (!ai.nexa.personal.core.NexaPerms.mic(ctx)) {
+                return "Microphone permission is required to enable Hey NEXA."
+            }
+            ai.nexa.personal.core.NexaPrefs.heyNexa = true
+            ai.nexa.personal.service.NexaWakeService.start(ctx)
+            return "Hey NEXA is now turned on."
+        }
+        if (text.contains("hey nexa off") || text.contains("turn off hey nexa")) {
+            ai.nexa.personal.core.NexaPrefs.heyNexa = false
+            return "Hey NEXA is turned off."
+        }
+        if (text.contains("vision khula")) {
+            ai.nexa.personal.core.NexaBus.requestOpenCamera("auto")
+            return "Opening NEXA Live Vision."
+        }
+        if (text.contains("type korim") || text == "open type" || text == "type to nexa") {
+            ai.nexa.personal.core.NexaBus.requestDeepLink("nexa://type")
+            return "Opening Type to NEXA."
+        }
+        if (text.contains("blocked call")) {
+            val blocked = ai.nexa.personal.service.NexaCallScreeningService.listBlockedNumbers()
+            ai.nexa.personal.core.NexaBus.requestDeepLink("nexa://call_shield")
+            return if (blocked.isEmpty()) {
+                "Call Shield: 0 numbers are currently blocked."
+            } else {
+                "Call Shield has ${blocked.size} blocked number(s): ${blocked.take(3).joinToString(", ")}."
+            }
+        }
+        return null
+    }
+
+    private fun powerSystemRoute(ctx: Context, text: String): String? {
+        if (text.contains("morning briefing") || text.contains("daily briefing") || text.contains("phone context") ||
+            text.contains("dinor plan") || text.contains("aaj ka plan")
+        ) {
+            return ai.nexa.personal.power.ContextAndAnticipatoryEngine.buildMorningBriefing(ctx)
+        }
+        if (text.contains("improvement report")) {
+            return ai.nexa.personal.power.SelfImprovingEngine.weeklyReport()
+        }
+        if (text.contains("monthly expense") || text.contains("money guardian") || text.contains("expense summary")) {
+            return ai.nexa.personal.power.MoneyGuardianEngine.summaryText()
+        }
+        if (text.contains("summarise my notifications") || text.contains("summarize my notifications") ||
+            text.contains("notification summary") || text.contains("read my notifications")
+        ) {
+            return ai.nexa.personal.service.NexaNotificationListener.summarizeByPriority()
+        }
+        if (text.startsWith("block number ") || text.startsWith("block call ")) {
+            val num = text.removePrefix("block number ").removePrefix("block call ").trim()
+            return if (ai.nexa.personal.service.NexaCallScreeningService.blockNumber(num)) {
+                "Call Shield: blocked $num."
+            } else {
+                "Could not block \"$num\". Emergency numbers cannot be blocked."
+            }
+        }
+        if (text.startsWith("unblock number ")) {
+            val num = text.removePrefix("unblock number ").trim()
+            return if (ai.nexa.personal.service.NexaCallScreeningService.unblockNumber(num)) {
+                "Call Shield: unblocked $num."
+            } else {
+                "Number \"$num\" was not in the Call Shield blocklist."
+            }
+        }
+        if (text.contains("enable hand gesture") || text.contains("hand gesture on")) {
+            return ai.nexa.personal.power.HandGestureEngine.setEnabled(true)
+        }
+        if (text.contains("disable hand gesture") || text.contains("hand gesture off")) {
+            return ai.nexa.personal.power.HandGestureEngine.setEnabled(false)
+        }
+        if (text.startsWith("start mission ") || text.startsWith("create mission ")) {
+            val goal = text.removePrefix("start mission ").removePrefix("create mission ").trim()
+            if (goal.isNotBlank()) {
+                val m = ai.nexa.personal.power.MissionAgentEngine.createMission(goal, emptyList())
+                return "Mission started: \"${m.goal}\" (${m.steps.size} steps)."
+            }
+        }
+        if (text.contains("my missions") || text.contains("mission progress")) {
+            val all = ai.nexa.personal.power.MissionAgentEngine.listAll()
+            return if (all.isEmpty()) "No active missions." else all.joinToString(" | ") { "${it.goal}: ${it.completedSteps}/${it.steps.size} (${it.status})" }
+        }
+        if (text.startsWith("search document ") || text.startsWith("find in document ")) {
+            val q = text.removePrefix("search document ").removePrefix("find in document ").trim()
+            val hits = ai.nexa.personal.power.DocumentBrainEngine.search(q)
+            return if (hits.isEmpty()) "No matching indexed document found for \"$q\"." else "Document Brain (${hits.first().title}): ${hits.first().content.take(180)}"
+        }
+        if (text.startsWith("where did i keep ") || text.startsWith("find my ")) {
+            val query = text.removePrefix("where did i keep ").removePrefix("find my ").trim()
+            val hits = ai.nexa.personal.power.VisionMemoryEngine.search(query)
+            return if (hits.isEmpty()) {
+                "I couldn't find any saved Vision Memory for \"$query\"."
+            } else {
+                val top = hits.first()
+                "Found in Vision Memory: ${top.label} — ${top.description}."
+            }
+        }
+        val appAdapters = listOf("flipkart", "amazon", "zomato", "jiohotstar", "hotstar", "spotify", "google", "maps", "whatsapp")
+        val matchedApp = appAdapters.firstOrNull { text.contains(it) }
+        if (matchedApp != null && (text.contains("search") || text.contains("bisara") || text.contains("play") || text.contains("order") || text.contains("find") || text.contains("navigate") || text.contains("route"))) {
+            val query = text.replace(Regex("\\b(on|in|to|search|bisara|play|order|find|open|khuli|navigate|route|flipkart|amazon|zomato|jiohotstar|hotstar|spotify|google|maps|whatsapp|kora)\\b"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            if (query.isNotBlank()) {
+                val adapterId = when (matchedApp) {
+                    "hotstar" -> "jiohotstar"
+                    "google" -> "google_search"
+                    else -> matchedApp
+                }
+                return ai.nexa.personal.power.NexaUniversalAppAgent.launchSearch(ctx, adapterId, query).message
+            }
+        }
+        return null
+    }
+
+    fun isGoogleSearchCommand(text: String): Boolean {
+        val lower = text.lowercase(Locale.US)
+        if (!lower.contains("google")) return false
+        if (listOf("google pay", "google maps", "google lens", "google drive", "google docs", "google calendar").any { lower.contains(it) }) {
+            return false
+        }
+        return listOf(
+            "search", "news", "bisara", "bisari", "find", "khabar", "khobor",
+            "samachar", "khul", "khuli", "kholo", "dekhao", "dekhuwa",
+            "batao", "kuwa", "bolo", "karo", "kora", "diba", "kardo", "kar do",
+            "खोजो", "खबर", "खबरें", "খবৰ", "বিচাৰি", "সন্ধান"
+        ).any { lower.contains(it) }
+    }
+
+    private fun googleSearchRoute(ctx: Context, raw: String, text: String): String? {
+        if (!isGoogleSearchCommand(text)) return null
+        return ai.nexa.personal.power.NexaUniversalAppAgent
+            .launchSearch(ctx, "google_search", raw, rawInput = raw)
+            .message
+    }
+
+    fun isCalendarCommand(text: String): Boolean {
+        if (ai.nexa.personal.power.NexaCalendarEngine.isPendingFollowUpReply(text)) return true
+        val lower = text.lowercase(Locale.US)
+        if (lower.contains("calendar")) return true
+        if (listOf(
+                "aaji ki ki event", "aaj kya", "today's event", "today event", "events today",
+                "aaji ki ase", "next event", "agla event", "poroborti event",
+                "what do i have today", "events tomorrow", "kalile ki ki event", "what is my next meeting",
+                "scheduled this week", "this week", "am i free at", "free asu", "free hoon",
+                "overlap", "when is my next reminder", "next reminder"
+            ).any { lower.contains(it) }
+        ) {
+            return true
+        }
+        val hasEventWord = listOf("meeting", "appointment", "event").any { lower.contains(it) }
+        val hasAction = listOf("cancel", "delete", "reschedule", "shift", "hatao", "batil").any { lower.contains(it) }
+        return hasEventWord && hasAction
+    }
+
+    private fun calendarRoute(ctx: Context, raw: String, text: String): String? {
+        if (!isCalendarCommand(text)) return null
+        return ai.nexa.personal.power.NexaCalendarEngine.handleVoiceCommand(ctx, raw).message
+    }
+
+    private fun weatherRoute(ctx: Context, raw: String): String? {
+        if (!ai.nexa.personal.power.NexaWeatherEngine.isWeatherQuery(raw)) return null
+        return ai.nexa.personal.power.NexaWeatherEngine.handleVoiceWeather(ctx, raw).message
     }
 
     private fun cameraVisionRoute(ctx: Context, text: String): String? {

@@ -45,6 +45,10 @@ object NexaTools {
     const val CALL_CONTACT = "call_contact"
     const val READ_CALL_LOG = "read_call_log"
     const val SET_ALARM = "set_alarm"
+    const val CREATE_REMINDER = "create_reminder"
+    const val LIST_REMINDERS = "list_reminders"
+    const val CANCEL_ALARM = "cancel_alarm"
+    const val SNOOZE_ALARM = "snooze_alarm"
     const val SET_TIMER = "set_timer"
     const val OPEN_SETTINGS = "open_settings"
     const val MEDIA_CONTROL = "media_control"
@@ -73,13 +77,17 @@ object NexaTools {
     const val OPEN_NEXA_CAMERA = "open_nexa_camera"
     const val ASK_LIVE_CAMERA_VISION = "ask_live_camera_vision"
     const val CAMERA_CONTROL = "camera_control"
+    const val OPEN_GOOGLE_SEARCH = "open_google_search"
+    const val CALENDAR_QUERY = "calendar_query"
+    const val WEATHER_QUERY = "weather_query"
 
     fun names(): List<String> = listOf(
-        OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG, SET_ALARM,
-        SET_TIMER, OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
+        OPEN_APP, TORCH, SET_VOLUME, SEND_WHATSAPP, PLAY_YOUTUBE, CALL_CONTACT, READ_CALL_LOG,
+        SET_ALARM, CREATE_REMINDER, LIST_REMINDERS, CANCEL_ALARM, SNOOZE_ALARM, SET_TIMER,
+        OPEN_SETTINGS, MEDIA_CONTROL, DEVICE_STATUS, SCREEN_ACTION, REMEMBER,
         RECALL, SAVE_CONTACT, READ_SCREEN, TAP_TEXT, TYPE_TEXT, TAP_COORDINATE, SWIPE_SCREEN, DOUBLE_TAP, LONG_PRESS, OPEN_URL, WEB_SEARCH,
         MAP_LOCATION, DRAFT_SMS, FIND_CONTACT, VIBRATE, NETWORK_STATUS, SET_BRIGHTNESS, SET_DND, ORB_REACTION,
-        OPEN_NEXA_CAMERA, ASK_LIVE_CAMERA_VISION, CAMERA_CONTROL
+        OPEN_NEXA_CAMERA, ASK_LIVE_CAMERA_VISION, CAMERA_CONTROL, OPEN_GOOGLE_SEARCH, CALENDAR_QUERY, WEATHER_QUERY
     )
 
     /** Gemini function declarations for every action NEXA can really perform. */
@@ -96,8 +104,12 @@ object NexaTools {
         tools.put(fn(PLAY_YOUTUBE, "Searches YouTube and starts the first result.", obj("query" to str("What to play")), listOf("query")))
         tools.put(fn(CALL_CONTACT, "Places a phone call to a contact after the owner explicitly asks.", obj("contact" to str("Contact name or number")), listOf("contact")))
         tools.put(fn(READ_CALL_LOG, "Reads up to five recent call log entries on request, only with Android call-log permission.", JSONObject(), listOf()))
-        tools.put(fn(SET_ALARM, "Sets an alarm at a clock time.", obj("hour" to num("24-hour hour"), "minute" to num("Minute 0-59")), listOf("hour", "minute")))
-        tools.put(fn(SET_TIMER, "Starts a countdown timer.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
+        tools.put(fn(SET_ALARM, "Schedules an in-app NEXA alarm at a clock time using AlarmManager and verifies storage readback. Never opens external Clock app.", obj("hour" to num("24-hour hour 0-23"), "minute" to num("Minute 0-59"), "title" to str("Optional alarm label"), "repeat" to str("none, daily, weekdays, weekly"), "tomorrow" to str("true or false"), "command" to str("Optional natural language time/command")), listOf()))
+        tools.put(fn(CREATE_REMINDER, "Schedules a persistent in-app NEXA reminder with AlarmManager and verifies storage readback.", obj("title" to str("What to remind about"), "hour" to num("24-hour hour 0-23"), "minute" to num("Minute 0-59"), "repeat" to str("none, daily, weekdays, weekly, monthly, yearly"), "tomorrow" to str("true or false"), "in_minutes" to num("Optional relative delay in minutes"), "command" to str("Optional natural language reminder command")), listOf()))
+        tools.put(fn(LIST_REMINDERS, "Lists all scheduled in-app alarms and reminders from local storage.", JSONObject(), listOf()))
+        tools.put(fn(CANCEL_ALARM, "Cancels a scheduled in-app alarm or reminder by id, time, or title.", obj("id" to str("Optional item ID"), "query" to str("Optional time or title to match")), listOf()))
+        tools.put(fn(SNOOZE_ALARM, "Snoozes the active or matching in-app alarm/reminder.", obj("minutes" to num("Snooze minutes (default 10)")), listOf()))
+        tools.put(fn(SET_TIMER, "Starts an in-app countdown timer using AlarmManager.", obj("seconds" to num("Timer length in seconds")), listOf("seconds")))
         tools.put(fn(OPEN_SETTINGS, "Opens a phone settings panel.", obj("panel" to str("wifi, bluetooth, battery, display, sound, apps, location, accessibility, overlay, data, date, language")), listOf("panel")))
         tools.put(fn(MEDIA_CONTROL, "Controls media playback.", obj("action" to str("play, pause, next, previous, stop")), listOf("action")))
         tools.put(fn(DEVICE_STATUS, "Reports battery, charging state, time and screen state.", JSONObject(), listOf()))
@@ -112,7 +124,10 @@ object NexaTools {
         tools.put(fn(DOUBLE_TAP, "Double taps a visible screen coordinate after an explicit owner request.", obj("x" to num("Horizontal coordinate"), "y" to num("Vertical coordinate")), listOf("x", "y")))
         tools.put(fn(LONG_PRESS, "Long presses a visible screen coordinate after an explicit owner request.", obj("x" to num("Horizontal coordinate"), "y" to num("Vertical coordinate")), listOf("x", "y")))
         tools.put(fn(OPEN_URL, "Opens a web link in the browser.", obj("url" to str("Full https URL")), listOf("url")))
-        tools.put(fn(WEB_SEARCH, "Runs a live web search.", obj("query" to str("What to search for")), listOf("query")))
+        tools.put(fn(WEB_SEARCH, "Runs a live web research query and returns text summaries. NEVER use this when the user asks to open Google or search on Google/Chrome; use open_google_search instead.", obj("query" to str("What to research")), listOf("query")))
+        tools.put(fn(OPEN_GOOGLE_SEARCH, "Opens Google Search or Google News (tbm=nws) directly in the Google app or Chrome on the phone. Always use this when the user says 'Google pe search kar do', 'search on Google', 'Google-t bisara', or asks to open Google results.", obj("query" to str("User's search query or full command")), listOf("query")))
+        tools.put(fn(CALENDAR_QUERY, "Creates, reads, checks free/busy, reschedules, or cancels Calendar events (including synced Google Calendar & linked reminders). Use for any calendar, schedule, meeting, or free-slot question.", obj("command" to str("Full calendar command or question in English, Hindi, or Assamese")), listOf("command")))
+        tools.put(fn(WEATHER_QUERY, "Gets real live/cached weather and rain probability for the user's location or city.", obj("command" to str("Weather question or city name")), listOf("command")))
         tools.put(fn(MAP_LOCATION, "Opens a place in the maps app.", obj("place" to str("Place or address")), listOf("place")))
         tools.put(fn(DRAFT_SMS, "Opens the SMS composer with a number and text.", obj("number" to str("Phone number"), "message" to str("Message text")), listOf("number")))
         tools.put(fn(FIND_CONTACT, "Looks up a saved contact and returns the number.", obj("name" to str("Contact name")), listOf("name")))
@@ -382,7 +397,11 @@ object NexaTools {
                 PLAY_YOUTUBE -> youtube(app, a.optString("query"))
                 CALL_CONTACT -> requestCall(app, a.optString("contact"))
                 READ_CALL_LOG -> readRecentCalls(app)
-                SET_ALARM -> alarm(app, a.optInt("hour", -1), a.optInt("minute", 0))
+                SET_ALARM -> inAppAlarm(app, a)
+                CREATE_REMINDER -> inAppReminder(app, a)
+                LIST_REMINDERS -> listRemindersInApp()
+                CANCEL_ALARM -> cancelAlarmInApp(app, a)
+                SNOOZE_ALARM -> snoozeAlarmInApp(app, a)
                 SET_TIMER -> timer(app, a.optInt("seconds", 0))
                 OPEN_SETTINGS -> settings(app, a.optString("panel"))
                 MEDIA_CONTROL -> media(app, a.optString("action"))
@@ -401,6 +420,20 @@ object NexaTools {
                 LONG_PRESS -> longPress(a.optDouble("x", -1.0).toFloat(), a.optDouble("y", -1.0).toFloat())
                 OPEN_URL -> openUrl(app, a.optString("url"))
                 WEB_SEARCH -> webSearch(app, a.optString("query"))
+                OPEN_GOOGLE_SEARCH -> ai.nexa.personal.power.NexaUniversalAppAgent.launchSearch(
+                    app,
+                    "google_search",
+                    a.optString("query"),
+                    rawInput = a.optString("query")
+                ).message
+                CALENDAR_QUERY -> ai.nexa.personal.power.NexaCalendarEngine.handleVoiceCommand(
+                    app,
+                    a.optString("command")
+                ).message
+                WEATHER_QUERY -> ai.nexa.personal.power.NexaWeatherEngine.handleVoiceWeather(
+                    app,
+                    a.optString("command")
+                ).message
                 MAP_LOCATION -> mapLocation(app, a.optString("place"))
                 DRAFT_SMS -> draftSms(app, a.optString("number"), a.optString("message"))
                 FIND_CONTACT -> findContact(app, a.optString("name"))
@@ -673,9 +706,9 @@ object NexaTools {
 
     private fun status(ctx: Context): String {
         return try {
-            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-            val level = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-            val charging = bm?.isCharging ?: false
+            val snap = ai.nexa.personal.core.NexaBatteryTelemetry.read(ctx)
+            val level = snap.percent
+            val charging = snap.charging
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val time = SimpleDateFormat("h:mm a", Locale.US).format(Date())
             buildString {
@@ -873,33 +906,144 @@ object NexaTools {
         return "YouTube par $query search khol diya. Play tap nahi kar payi."
     }
 
-    private fun alarm(ctx: Context, hour: Int, minute: Int): String {
-        if (hour < 0) return "Kitne baje ka alarm?"
-        return try {
-            val intent = Intent(AlarmClock.ACTION_SET_ALARM)
-            intent.putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
-            intent.putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
-            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(intent)
-            String.format(Locale.US, "Alarm set %02d:%02d.", hour, minute)
-        } catch (e: Exception) {
-            "Alarm set nahi ho paya."
+    private fun parseRecurrence(raw: String): ai.nexa.personal.service.NexaRecurrence {
+        return when (raw.lowercase(Locale.US).trim()) {
+            "daily", "every_day", "everyday" -> ai.nexa.personal.service.NexaRecurrence.DAILY
+            "weekdays" -> ai.nexa.personal.service.NexaRecurrence.WEEKDAYS
+            "weekly" -> ai.nexa.personal.service.NexaRecurrence.WEEKLY
+            "monthly" -> ai.nexa.personal.service.NexaRecurrence.MONTHLY
+            "yearly" -> ai.nexa.personal.service.NexaRecurrence.YEARLY
+            else -> ai.nexa.personal.service.NexaRecurrence.NONE
+        }
+    }
+
+    private fun scheduleAndVerifyInApp(
+        ctx: Context,
+        item: ai.nexa.personal.service.NexaScheduledItem
+    ): String {
+        return when (val res = ai.nexa.personal.service.NexaAlarmEngine.schedule(ctx, item)) {
+            is ai.nexa.personal.service.ScheduleResult.Scheduled -> {
+                val readBack = ai.nexa.personal.service.NexaAlarmStore.listAll().firstOrNull {
+                    it.id == res.item.id && it.enabled && it.status == ai.nexa.personal.service.NexaReminderStatus.ACTIVE
+                }
+                if (readBack != null) "Done. ${res.message}" else "Could not verify saved item in local storage."
+            }
+            is ai.nexa.personal.service.ScheduleResult.PermissionRequired -> res.message
+            is ai.nexa.personal.service.ScheduleResult.Failed -> res.message
+        }
+    }
+
+    private fun inAppAlarm(ctx: Context, a: JSONObject): String {
+        val cmd = a.optString("command").trim()
+        if (cmd.isNotBlank()) {
+            ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, cmd)?.let { return it }
+        }
+        val hour = a.optInt("hour", -1)
+        val minute = a.optInt("minute", 0).coerceIn(0, 59)
+        if (hour !in 0..23) return "What time should I set that alarm for? Please specify AM or PM."
+        val tomorrow = a.optString("tomorrow").equals("true", true) || a.optBoolean("tomorrow", false)
+        val title = a.optString("title").ifBlank { "Alarm" }
+        val recurrence = parseRecurrence(a.optString("repeat"))
+        val triggerAt = ai.nexa.personal.service.NexaAlarmEngine.computeNextTriggerMillis(hour, minute, tomorrow = tomorrow)
+        val item = ai.nexa.personal.service.NexaScheduledItem(
+            id = java.util.UUID.randomUUID().toString(),
+            kind = ai.nexa.personal.service.NexaScheduleKind.ALARM,
+            title = title,
+            hour = hour,
+            minute = minute,
+            triggerAtMillis = triggerAt,
+            recurrence = recurrence,
+            style = ai.nexa.personal.service.NexaReminderStyle.ALARM
+        )
+        return scheduleAndVerifyInApp(ctx, item)
+    }
+
+    private fun inAppReminder(ctx: Context, a: JSONObject): String {
+        val cmd = a.optString("command").trim()
+        if (cmd.isNotBlank()) {
+            ai.nexa.personal.service.NexaAlarmVoiceParser.handle(ctx, cmd)?.let { return it }
+        }
+        val title = a.optString("title").ifBlank { "NEXA Reminder" }
+        val inMinutes = a.optInt("in_minutes", 0)
+        val recurrence = parseRecurrence(a.optString("repeat"))
+        val (hour, minute, triggerAt) = if (inMinutes > 0) {
+            val t = System.currentTimeMillis() + inMinutes.coerceIn(1, 10_080) * 60_000L
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = t }
+            Triple(cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), t)
+        } else {
+            val h = a.optInt("hour", -1)
+            val m = a.optInt("minute", 0).coerceIn(0, 59)
+            if (h !in 0..23) return "What time should I remind you about $title? Please specify AM or PM."
+            val tomorrow = a.optString("tomorrow").equals("true", true) || a.optBoolean("tomorrow", false)
+            Triple(h, m, ai.nexa.personal.service.NexaAlarmEngine.computeNextTriggerMillis(h, m, tomorrow = tomorrow))
+        }
+        val item = ai.nexa.personal.service.NexaScheduledItem(
+            id = java.util.UUID.randomUUID().toString(),
+            kind = ai.nexa.personal.service.NexaScheduleKind.REMINDER,
+            title = title,
+            hour = hour,
+            minute = minute,
+            triggerAtMillis = triggerAt,
+            recurrence = recurrence,
+            style = ai.nexa.personal.service.NexaReminderStyle.BANNER
+        )
+        return scheduleAndVerifyInApp(ctx, item)
+    }
+
+    private fun listRemindersInApp(): String {
+        val all = ai.nexa.personal.service.NexaAlarmStore.listAll()
+        if (all.isEmpty()) return "You have no scheduled alarms or reminders."
+        return all.joinToString("\n") { item ->
+            val t = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(Date(item.triggerAtMillis))
+            val rec = if (item.recurrence != ai.nexa.personal.service.NexaRecurrence.NONE) " (${item.recurrence.name.lowercase()})" else ""
+            "• ${item.kind.name.lowercase().replaceFirstChar(Char::uppercase)} at $t$rec: ${item.title}"
+        }
+    }
+
+    private fun cancelAlarmInApp(ctx: Context, a: JSONObject): String {
+        val id = a.optString("id").trim()
+        val query = a.optString("query").trim()
+        val all = ai.nexa.personal.service.NexaAlarmStore.listAll()
+        val target = when {
+            id.isNotBlank() -> all.firstOrNull { it.id == id }
+            query.isNotBlank() -> all.firstOrNull { it.title.contains(query, ignoreCase = true) }
+                ?: ai.nexa.personal.service.NexaAlarmVoiceParser.parseClockTime(query)?.let { (h, m) ->
+                    all.firstOrNull { it.hour == h && it.minute == m }
+                }
+            else -> all.firstOrNull()
+        } ?: return "No matching alarm or reminder found to cancel."
+        return if (ai.nexa.personal.service.NexaAlarmEngine.cancel(ctx, target.id)) {
+            "Done. Cancelled ${target.kind.name.lowercase()}: ${target.title}."
+        } else {
+            "Could not cancel ${target.title}."
+        }
+    }
+
+    private fun snoozeAlarmInApp(ctx: Context, a: JSONObject): String {
+        val mins = a.optInt("minutes", 10).coerceIn(1, 120)
+        val target = ai.nexa.personal.service.NexaAlarmStore.listAll().firstOrNull()
+            ?: return "No active alarm or reminder found to snooze."
+        return when (val res = ai.nexa.personal.service.NexaAlarmEngine.snooze(ctx, target.id, mins)) {
+            is ai.nexa.personal.service.ScheduleResult.Scheduled -> "Done. Snoozed for $mins minutes: ${res.message}"
+            is ai.nexa.personal.service.ScheduleResult.PermissionRequired -> res.message
+            is ai.nexa.personal.service.ScheduleResult.Failed -> res.message
         }
     }
 
     private fun timer(ctx: Context, seconds: Int): String {
-        if (seconds <= 0) return "Kitne der ka timer?"
-        return try {
-            val intent = Intent(AlarmClock.ACTION_SET_TIMER)
-            intent.putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(intent)
-            "Timer $seconds second ka set kar diya."
-        } catch (e: Exception) {
-            "Timer set nahi ho paya."
-        }
+        if (seconds <= 0) return "How many seconds should I set the timer for?"
+        val triggerAt = System.currentTimeMillis() + seconds.coerceIn(1, 86_400) * 1_000L
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = triggerAt }
+        val item = ai.nexa.personal.service.NexaScheduledItem(
+            id = java.util.UUID.randomUUID().toString(),
+            kind = ai.nexa.personal.service.NexaScheduleKind.ALARM,
+            title = "Timer (${seconds}s)",
+            hour = cal.get(java.util.Calendar.HOUR_OF_DAY),
+            minute = cal.get(java.util.Calendar.MINUTE),
+            triggerAtMillis = triggerAt,
+            style = ai.nexa.personal.service.NexaReminderStyle.ALARM
+        )
+        return scheduleAndVerifyInApp(ctx, item)
     }
 
     private fun settings(ctx: Context, panel: String): String {
