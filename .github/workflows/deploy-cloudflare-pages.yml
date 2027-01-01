@@ -40,7 +40,9 @@ jobs:
         run: |
           set -euo pipefail
           sleep 3
-          HTML="$(curl -fsSL https://nexa-one.pages.dev/)"
-          printf '%s' "$HTML" | grep -q "v1.1.10"
-          printf '%s' "$HTML" | grep -q "nexa-one-v1.1.10-release.apk"
-          echo "Verified https://nexa-one.pages.dev/ serves v1.1.10"
+          curl -fsSL "https://nexa-one.pages.dev/?cb=$(date +%s)" -o /tmp/nexa-live.html
+          grep -q "v1.1.10" /tmp/nexa-live.html
+          grep -q "nexa-one-v1.1.10-release.apk" /tmp/nexa-live.html
+          PRIV_STATUS="$(curl -sIL -o /dev/null -w '%{http_code}' https://nexa-one.pages.dev/privacy/)"
+          test "$PRIV_STATUS" = "200"
+          echo "Verified https://nexa-one.pages.dev/ serves v1.1.10 and /privacy/ returns HTTP $PRIV_STATUS"

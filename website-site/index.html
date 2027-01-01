@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NEXA ONE — Your Personal AI Assistant</title>
-<meta name="description" content="Download NEXA ONE, your personal AI assistant for Android. Explore voice interaction, camera-based visual assistance, personal memory and supported automations.">
-<meta name="theme-color" content="#06070F">
+<meta name="description" content="Download NEXA ONE v1.1.10, your native Android personal AI assistant for voice interaction, CameraX visual assistance, encrypted personal memory, and supported automations.">
+<meta name="theme-color" content="#050713">
 <link rel="icon" type="image/webp" href="images/nexa-logo.webp">
-<meta property="og:title" content="NEXA ONE — Your Personal AI Assistant">
-<meta property="og:description" content="Meet NEXA ONE: a native Android AI companion for voice, visual assistance, personal memory and supported automations. Download the latest verified release.">
 <link rel="canonical" href="https://nexa-one.pages.dev/">
 <meta property="og:type" content="website">
+<meta property="og:title" content="NEXA ONE — Your Personal AI Assistant">
+<meta property="og:description" content="Meet NEXA ONE: a native Android AI companion for voice, visual assistance, personal memory and supported automations. Download the latest verified release.">
 <meta property="og:url" content="https://nexa-one.pages.dev/">
 <meta property="og:image" content="https://nexa-one.pages.dev/images/nexa-home-orb.webp">
 <meta name="twitter:card" content="summary_large_image">
@@ -27,7 +27,7 @@
   "operatingSystem": "Android 7.0 and later",
   "softwareVersion": "1.1.10",
   "fileSize": "190.6 MiB",
-  "downloadUrl": "https://github.com/PDFly-source/NEXA-AI/releases",
+  "downloadUrl": "https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.apk",
   "url": "https://nexa-one.pages.dev/",
   "description": "A native Android personal AI assistant for voice interaction, visual assistance, personal memory and supported automations.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
@@ -38,595 +38,464 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#06070F;
-  --bg-elev:#0C0F1E;
-  --surface:rgba(255,255,255,.06);
-  --surface-strong:rgba(255,255,255,.10);
-  --border:rgba(255,255,255,.13);
-  --border-glow:rgba(34,211,238,.45);
+  --bg:#050713;
+  --bg-2:#080D1E;
+  --glass-bg:linear-gradient(148deg,rgba(19,30,60,.68),rgba(9,14,32,.62));
+  --glass-border:rgba(138,180,255,.20);
+  --liquid-bg:linear-gradient(135deg,rgba(34,211,238,.16),rgba(139,92,246,.18));
+  --liquid-border:rgba(165,216,255,.30);
   --text:#F8FAFC;
-  --muted:#A7B0C5;
+  --muted:#B6C2DA;
   --cyan:#22D3EE;
+  --cyan-bright:#67E8F9;
   --violet:#8B5CF6;
-  --magenta:#EC4899;
-  --ok:#22D3EE;
+  --violet-soft:#C4B5FD;
+  --ok:#34D399;
   --warn:#FBBF24;
-  --grad:linear-gradient(135deg,#22D3EE 0%,#8B5CF6 55%,#EC4899 100%);
-  --grad-btn:linear-gradient(135deg,#06B6D4 0%,#7C3AED 100%);
+  --grad-orb:linear-gradient(120deg,#22D3EE 0%,#8B5CF6 62%,#A855F7 100%);
+  --grad-cta:linear-gradient(120deg,#06B6D4 0%,#22D3EE 35%,#7C3AED 100%);
   --radius:22px;
-  --max:1160px;
+  --max:1140px;
+  --top-h:76px;
   --font:'Inter',system-ui,-apple-system,sans-serif;
   --display:'Space Grotesk','Inter',system-ui,sans-serif;
 }
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;background:var(--bg);color:var(--text);font-family:var(--font);overflow-x:clip;max-width:100%}
-body{margin:0;background:var(--bg);color:var(--text);line-height:1.6;overflow-x:clip;max-width:100%;position:relative}
+*,*::before,*::after{box-sizing:border-box}
+html{
+  scroll-behavior:smooth;
+  scroll-padding-top:calc(var(--top-h) + 18px);
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font);
+  overflow-x:clip;
+}
+body{
+  margin:0;
+  min-height:100vh;
+  background:
+    radial-gradient(64vw 42vh at 8% 6%, rgba(34,211,238,.13), transparent 65%),
+    radial-gradient(60vw 44vh at 92% 14%, rgba(139,92,246,.16), transparent 65%),
+    radial-gradient(50vw 40vh at 50% 92%, rgba(34,211,238,.08), transparent 68%),
+    linear-gradient(180deg, #050713 0%, #070B1A 55%, #050713 100%);
+  color:var(--text);
+  line-height:1.6;
+  overflow-x:clip;
+  -webkit-font-smoothing:antialiased;
+}
 a{color:inherit;text-decoration:none}
 img{max-width:100%;display:block}
 button{font:inherit;color:inherit}
-h1,h2,h3,p,dd,dt,figcaption,summary,.ans,.download-status,.signing-note{overflow-wrap:break-word;word-wrap:break-word;min-width:0}
-
-/* Ambient NEXA orb glow background */
-.ambient{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.ambient i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.38;will-change:transform}
-.ambient i:nth-child(1){width:52vw;height:52vw;max-width:680px;max-height:680px;left:-14vw;top:-12vw;background:radial-gradient(circle,var(--violet),transparent 70%);animation:floatA 16s ease-in-out infinite alternate}
-.ambient i:nth-child(2){width:48vw;height:48vw;max-width:620px;max-height:620px;right:-12vw;top:18vh;background:radial-gradient(circle,var(--cyan),transparent 70%);animation:floatB 18s ease-in-out infinite alternate}
-.ambient i:nth-child(3){width:44vw;height:44vw;max-width:560px;max-height:560px;left:28vw;bottom:-18vw;background:radial-gradient(circle,var(--magenta),transparent 72%);opacity:.24;animation:floatA 20s ease-in-out infinite alternate-reverse}
-@keyframes floatA{from{transform:translate(0,0) scale(1)}to{transform:translate(4vw,5vh) scale(1.08)}}
-@keyframes floatB{from{transform:translate(0,0) scale(1)}to{transform:translate(-5vw,-4vh) scale(1.1)}}
-
-.wrap{position:relative;z-index:2;width:min(var(--max),100%);max-width:100%;padding-inline:clamp(14px,4vw,24px);margin-inline:auto;min-width:0}
+code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:.86em;
+  background:rgba(34,211,238,.10);
+  border:1px solid rgba(34,211,238,.24);
+  padding:.12em .42em;
+  border-radius:7px;
+  color:#BAE6FD;
+}
+:where(a,button,summary,[tabindex]):focus-visible{
+  outline:2px solid var(--cyan-bright);
+  outline-offset:3px;
+}
+.skip-link{
+  position:absolute;left:-9999px;top:12px;z-index:2000;
+  padding:12px 18px;border-radius:999px;background:#081226;color:#fff;border:1px solid var(--cyan);
+}
+.skip-link:focus{left:14px}
 .i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .i.fill{fill:currentColor;stroke:none}
+.wrap{width:min(var(--max),100%);margin-inline:auto;padding-inline:clamp(14px,4vw,24px)}
+main section[id]{scroll-margin-top:calc(var(--top-h) + 18px)}
 
-/* Header & Navigation */
-.top{position:sticky;top:0;z-index:1000;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);background:rgba(6,7,15,.82);border-bottom:1px solid var(--border);width:100%}
-.top__row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:66px;min-width:0}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.02rem;letter-spacing:-.01em;min-width:0;flex:none}
-.brand img{width:36px;height:36px;border-radius:11px;box-shadow:0 0 22px rgba(139,92,246,.45);flex:none}
-.nav{display:flex;align-items:center;gap:20px;min-width:0}
-.nav a{font-size:.92rem;font-weight:500;color:var(--muted);transition:color .2s,opacity .2s;white-space:nowrap}
-.nav a:hover,.nav a.is-active{color:var(--text)}
-.nav a.nav-cta{padding:10px 18px;border-radius:999px;background:var(--grad-btn);color:#fff;font-weight:700;box-shadow:0 8px 24px -8px rgba(34,211,238,.55)}
-.nav a.nav-cta:hover{filter:brightness(1.08)}
+/* Glassmorphism & Liquid Glass primitives */
+.glass{
+  position:relative;
+  background:var(--glass-bg);
+  border:1px solid transparent;
+  background-clip:padding-box;
+  border-radius:var(--radius);
+  box-shadow:0 20px 55px rgba(2,6,23,.45), inset 0 1px 0 rgba(255,255,255,.16);
+}
+.glass::before{
+  content:"";position:absolute;inset:-1px;z-index:-1;border-radius:inherit;
+  background:linear-gradient(135deg,rgba(34,211,238,.42),rgba(139,92,246,.32),rgba(255,255,255,.10));
+  pointer-events:none;
+}
+.liquid-pill{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:48px;padding:10px 16px;border-radius:999px;
+  background:var(--liquid-bg);
+  border:1px solid var(--liquid-border);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26), 0 8px 24px rgba(5,10,28,.35);
+  font-weight:600;font-size:.88rem;color:var(--text);cursor:pointer;
+  transition:transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+.liquid-pill:hover{transform:translateY(-1px);border-color:rgba(103,232,249,.65)}
+.liquid-pill:active{transform:scale(.97)}
 
-.menu-btn{display:none;width:44px;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;align-items:center;justify-content:center;position:relative;z-index:1002;flex:none}
-.menu-btn:focus-visible,.btn:focus-visible,.switch button:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+/* Primary CTA — brightest element on page, WCAG AA text contrast */
+.cta-primary{
+  position:relative;overflow:hidden;
+  display:inline-flex;align-items:center;justify-content:center;gap:12px;
+  min-height:54px;padding:13px 22px;border-radius:999px;
+  background:var(--grad-cta);
+  color:#04101E;
+  font-weight:800;font-size:clamp(.92rem,2.6vw,1rem);
+  border:1px solid rgba(255,255,255,.45);
+  box-shadow:0 14px 36px -8px rgba(34,211,238,.60), 0 0 28px -6px rgba(139,92,246,.45), inset 0 1px 0 rgba(255,255,255,.55);
+  cursor:pointer;
+  transition:transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.cta-primary::after{
+  content:"";position:absolute;inset:0;transform:translateX(-110%);
+  background:linear-gradient(110deg,transparent 20%,rgba(255,255,255,.42) 50%,transparent 80%);
+  transition:transform .28s ease;
+  pointer-events:none;
+}
+.cta-primary:hover{transform:translateY(-2px);filter:brightness(1.06)}
+.cta-primary:hover::after{transform:translateX(110%)}
+.cta-primary:active{transform:scale(.975)}
+.cta-primary .stack{display:flex;flex-direction:column;line-height:1.18;text-align:left}
+.cta-primary .stack small{font-size:.74rem;font-weight:700;color:#062038}
 
-.drawer{display:none;flex-direction:column;gap:8px;padding:12px 0 18px;border-top:1px solid var(--border);width:100%}
+/* Floating Liquid Glass Sticky Header */
+.top{
+  position:sticky;top:0;z-index:1000;
+  padding:10px clamp(10px,3vw,20px) 0;
+  transition:padding .22s ease;
+}
+.top.is-scrolled{padding-top:6px}
+.top__pill{
+  width:min(var(--max),100%);margin:0 auto;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  min-height:60px;padding:8px 12px 8px 14px;border-radius:999px;
+  background:rgba(9,14,32,.78);
+  border:1px solid rgba(148,197,255,.22);
+  box-shadow:0 14px 38px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.18);
+  backdrop-filter:blur(16px) saturate(145%);
+  -webkit-backdrop-filter:blur(16px) saturate(145%);
+  transition:min-height .22s ease, background .22s ease;
+}
+.top.is-scrolled .top__pill{min-height:54px;background:rgba(7,11,26,.88)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:none}
+.brand img{width:34px;height:34px;border-radius:10px;box-shadow:0 0 18px rgba(34,211,238,.32)}
+.brand span{font-family:var(--display);font-weight:700;font-size:.96rem;letter-spacing:-.01em;white-space:nowrap}
+.nav{display:flex;align-items:center;gap:4px}
+.nav a{
+  position:relative;padding:10px 12px;border-radius:999px;font-size:.88rem;font-weight:600;
+  color:var(--muted);min-height:44px;display:inline-flex;align-items:center;white-space:nowrap;
+  transition:color .2s ease, background .2s ease;
+}
+.nav a:hover,.nav a.is-active{color:#fff;background:rgba(34,211,238,.12)}
+.nav a.is-active{color:var(--cyan-bright)}
+.top__actions{display:flex;align-items:center;gap:8px;flex:none}
+.nav-dl{min-height:44px;padding:9px 16px;font-size:.86rem}
+.menu-btn{
+  display:none;min-width:48px;min-height:48px;border-radius:999px;
+  border:1px solid var(--liquid-border);background:var(--liquid-bg);
+  color:#fff;cursor:pointer;align-items:center;justify-content:center;
+}
+.drawer{
+  display:none;width:min(var(--max),100%);margin:8px auto 0;padding:12px;border-radius:24px;
+  background:rgba(9,14,32,.94);border:1px solid var(--glass-border);
+  box-shadow:0 24px 60px rgba(0,0,0,.65);
+  flex-direction:column;gap:8px;
+}
 .top.open .drawer{display:flex}
-.drawer a{padding:12px 14px;border-radius:14px;font-weight:600;color:var(--muted);background:rgba(255,255,255,.04);border:1px solid transparent;transition:all .2s;min-height:44px;display:flex;align-items:center}
-.drawer a:hover,.drawer a.is-active{color:#fff;background:var(--surface-strong);border-color:var(--border)}
-.drawer a.nav-cta{background:var(--grad-btn);color:#fff;justify-content:center;margin-top:4px}
-.drawer-backdrop{display:none;position:fixed;inset:0;background:rgba(2,3,8,.62);z-index:990}
+.drawer a{
+  min-height:48px;padding:12px 16px;border-radius:14px;font-weight:600;color:var(--muted);
+  background:rgba(255,255,255,.04);display:flex;align-items:center;justify-content:space-between;
+}
+.drawer a.is-active,.drawer a:hover{color:#fff;background:rgba(34,211,238,.14)}
+.drawer-backdrop{display:none;position:fixed;inset:0;background:rgba(3,5,14,.62);z-index:990}
 .drawer-backdrop.show{display:block}
 
-/* Buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:13px 18px;border-radius:16px;font-weight:700;font-size:clamp(.88rem,2.8vw,.96rem);border:1px solid transparent;cursor:pointer;transition:transform .18s,box-shadow .18s,filter .18s;text-align:left;max-width:100%;min-height:48px}
-.btn:hover{transform:translateY(-1px)}
-.btn--solid{background:var(--grad-btn);color:#fff;box-shadow:0 12px 32px -10px rgba(34,211,238,.52);border-color:rgba(255,255,255,.22)}
-.btn--ghost{background:var(--surface);color:var(--text);border-color:var(--border);backdrop-filter:blur(12px)}
-.btn--ghost:hover{background:var(--surface-strong)}
-.btn .stack{display:flex;flex-direction:column;line-height:1.18;min-width:0}
-.btn .stack small{font-weight:500;font-size:.75rem;opacity:.86}
-
 /* Hero */
-.hero{padding:clamp(32px,6vw,64px) 0 clamp(28px,5vw,56px);position:relative;z-index:2}
-.hero__grid{display:grid;grid-template-columns:1.12fr .88fr;gap:clamp(28px,4vw,48px);align-items:center}
-.hero__grid > *{min-width:0;max-width:100%}
-.kicker{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.38);font-size:clamp(.73rem,2.5vw,.8rem);font-weight:600;color:#DDD6FE;margin-bottom:18px;max-width:100%;flex-wrap:wrap}
-.kicker .dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);flex:none}
-h1{font-family:var(--display);font-size:clamp(2rem,6vw,4.1rem);line-height:1.07;letter-spacing:-.03em;margin:0 0 16px}
-.h1-grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero__lead{font-size:clamp(.95rem,2.2vw,1.15rem);color:var(--muted);max-width:54ch;margin:0 0 24px}
-.hero__cta{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch}
-.hero__stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
-.stat-pill{padding:7px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:.79rem;color:#E2E8F0;font-weight:600;max-width:100%}
-
-.hero-device{display:grid;place-items:center;position:relative;max-width:100%;overflow:hidden;padding-block:8px}
-.orb-halo{position:absolute;width:min(340px,82vw);height:min(340px,82vw);border-radius:50%;background:radial-gradient(circle,rgba(139,92,246,.42),rgba(34,211,238,.22),transparent 70%);filter:blur(28px);z-index:0}
-.phone-frame{position:relative;z-index:1;width:min(286px,78vw);max-width:100%;border-radius:34px;padding:8px;background:linear-gradient(155deg,rgba(255,255,255,.26),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.22);box-shadow:0 28px 80px -24px rgba(0,0,0,.85),0 0 50px -20px rgba(34,211,238,.35)}
-.phone-frame img{border-radius:26px;width:100%;height:auto;aspect-ratio:9/20;object-fit:cover}
-.phone-camera{position:absolute;top:16px;left:50%;transform:translateX(-50%);width:11px;height:11px;border-radius:50%;background:#06070F;border:1px solid rgba(255,255,255,.2);z-index:2}
+.hero{padding:clamp(18px,4vw,52px) 0 clamp(28px,5vw,56px)}
+.hero__panel{padding:clamp(20px,4vw,40px)}
+.hero__grid{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(20px,4vw,42px);align-items:center}
+.kicker{
+  display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:7px 13px;border-radius:999px;margin-bottom:14px;
+  background:var(--liquid-bg);border:1px solid var(--liquid-border);
+  font-size:.78rem;font-weight:700;letter-spacing:.04em;color:#E0F2FE;
+}
+.kicker .dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+h1{
+  font-family:var(--display);
+  font-size:clamp(2.15rem,6.4vw,4.3rem);
+  line-height:1.02;letter-spacing:-.04em;margin:0 0 14px;text-wrap:balance;
+}
+.h1-grad{background:var(--grad-orb);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero__lead{font-size:clamp(.96rem,2.1vw,1.12rem);color:var(--muted);max-width:52ch;margin:0 0 20px}
+.hero__cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.hero__chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip-sm{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(165,216,255,.20);
+  font-size:.78rem;font-weight:600;color:#E2E8F0;
+}
+.hero__trust{
+  margin-top:14px;font-size:.82rem;font-weight:600;color:var(--cyan-bright);
+  display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;
+}
+.hero__device{
+  position:relative;display:grid;place-items:center;min-height:360px;overflow:visible;
+}
+.orb-glow{
+  position:absolute;width:min(320px,78vw);height:min(320px,78vw);border-radius:50%;
+  background:radial-gradient(circle,rgba(34,211,238,.34),rgba(139,92,246,.28),transparent 70%);
+  filter:blur(26px);z-index:0;
+}
+@media(prefers-reduced-motion:no-preference){
+  .orb-glow{animation:orbBreath 6s ease-in-out infinite}
+  @keyframes orbBreath{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.06);opacity:1}}
+}
+.phone-frame{
+  position:relative;z-index:1;width:min(272px,68vw);border-radius:32px;padding:7px;
+  background:linear-gradient(155deg,rgba(255,255,255,.24),rgba(139,92,246,.12));
+  border:1px solid rgba(165,216,255,.32);
+  box-shadow:0 26px 70px rgba(0,0,0,.62),0 0 42px -12px rgba(34,211,238,.34);
+}
+.phone-frame img{width:100%;height:auto;border-radius:25px;aspect-ratio:9/20;object-fit:contain;background:#040712}
+.phone-cam{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;background:#040712;border:1px solid rgba(255,255,255,.2);z-index:2}
 
 /* Sections */
-.sec{padding:clamp(44px,6vw,72px) 0;position:relative;z-index:2;max-width:100%}
-.sec--alt{background:rgba(12,15,30,.50);border-top:1px solid rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.07)}
-.sec__head{max-width:660px;margin-bottom:clamp(22px,4vw,34px)}
-.sec__head::before{content:"";display:block;width:44px;height:4px;border-radius:4px;margin-bottom:14px;background:var(--grad)}
-.sec__head h2{font-family:var(--display);font-size:clamp(1.55rem,4.5vw,2.5rem);line-height:1.12;letter-spacing:-.025em;margin:0 0 10px}
-.sec__head p{color:var(--muted);margin:0;font-size:clamp(.92rem,2.2vw,1rem)}
+.sec{padding:clamp(42px,6vw,70px) 0}
+.sec__head{max-width:680px;margin-bottom:clamp(22px,4vw,32px)}
+.sec__kicker{font-size:.74rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--cyan-bright);margin:0 0 8px}
+.sec__head h2{font-family:var(--display);font-size:clamp(1.65rem,4.4vw,2.6rem);line-height:1.12;letter-spacing:-.03em;margin:0 0 10px}
+.sec__head p{margin:0;color:var(--muted);font-size:clamp(.94rem,2.1vw,1.02rem)}
 
-/* Bento feature cards */
-.bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.bento > *{min-width:0;max-width:100%}
-.card{padding:clamp(18px,3.2vw,24px);border-radius:var(--radius);background:linear-gradient(155deg,rgba(255,255,255,.08),rgba(255,255,255,.03));border:1px solid var(--border);backdrop-filter:blur(16px);transition:border-color .2s,transform .2s;min-width:0;max-width:100%}
-.card:hover{border-color:rgba(34,211,238,.38);transform:translateY(-2px)}
-.card--wide{grid-column:span 2}
-.ic{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(34,211,238,.18),rgba(139,92,246,.24));border:1px solid rgba(255,255,255,.16);color:#E0F2FE;margin-bottom:14px}
-.card h3{font-family:var(--display);font-size:clamp(1.05rem,2.5vw,1.18rem);margin:0 0 8px}
-.card p{color:var(--muted);font-size:.92rem;margin:0}
-.tag-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
-.chip{padding:4px 10px;border-radius:999px;font-size:.75rem;font-weight:600;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);color:#E2E8F0}
+/* Features 01-05 compact cards */
+.features-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.fcard{padding:20px;display:flex;flex-direction:column;gap:10px;transition:transform .22s ease, border-color .22s ease}
+.fcard:hover{transform:translateY(-2px)}
+.fcard--cyan::before{background:linear-gradient(135deg,rgba(34,211,238,.55),rgba(255,255,255,.10),rgba(139,92,246,.22))}
+.fcard--violet::before{background:linear-gradient(135deg,rgba(139,92,246,.55),rgba(255,255,255,.10),rgba(34,211,238,.22))}
+.fcard--wide{grid-column:span 2}
+.fcard__top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ic{
+  width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+  background:var(--liquid-bg);border:1px solid var(--liquid-border);color:#E0F2FE;
+}
+.fcard__num{font-size:.72rem;font-weight:800;letter-spacing:.14em;color:var(--cyan-bright)}
+.fcard h3{margin:0;font-family:var(--display);font-size:1.14rem}
+.fcard p{margin:0;color:var(--muted);font-size:.92rem}
+.tag-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.disclaimer{margin:16px 0 0;font-size:.82rem;color:var(--muted)}
 
-/* Gallery */
-.shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
-.shots figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0;max-width:100%}
-.shots .phone-frame{width:min(268px,84vw)}
-.shots figcaption{font-size:.9rem;font-weight:600;color:#E2E8F0;text-align:center}
-.gallery-note{margin-top:20px;padding:13px 15px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--muted);font-size:.86rem}
+/* Screenshots Carousel */
+.shots-stage{padding:clamp(14px,3vw,26px)}
+.shots-track{
+  display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;
+  scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+  touch-action:pan-x pan-y;padding:4px 2px 12px;cursor:grab;
+}
+.shots-track.is-dragging{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.shots-track::-webkit-scrollbar{display:none}
+.shot-slide{
+  flex:0 0 100%;scroll-snap-align:center;margin:0;padding:14px;border-radius:20px;
+  background:rgba(10,16,36,.56);border:1px solid rgba(148,197,255,.16);
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+.shot-slide.is-active{border-color:rgba(34,211,238,.48)}
+.shot-slide .phone-frame{width:min(280px,74vw);max-height:64vh;overflow:hidden}
+.shot-slide .phone-frame img{max-height:calc(64vh - 14px);object-fit:contain;cursor:zoom-in}
+.shot-slide figcaption{min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:.96rem}
+.shot-slide figcaption span{color:var(--cyan);font-family:var(--display);margin-right:8px}
+.shots-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.shot-counter{font-variant-numeric:tabular-nums;font-weight:800;color:var(--cyan-bright);letter-spacing:.1em;min-width:74px;text-align:center}
+.shot-dots{display:flex;justify-content:center;gap:8px;margin:12px 0 8px}
+.shot-dot{
+  width:28px;height:28px;border-radius:50%;border:1px solid rgba(165,216,255,.28);
+  background:rgba(255,255,255,.06);cursor:pointer;display:grid;place-items:center;
+  transition:transform .2s ease, border-color .2s ease, background .2s ease;
+}
+.shot-dot::after{content:"";width:8px;height:8px;border-radius:50%;background:rgba(182,194,218,.55)}
+.shot-dot[aria-current="true"]{border-color:var(--cyan);background:rgba(34,211,238,.20);transform:scale(1.08)}
+.shot-dot[aria-current="true"]::after{background:var(--cyan-bright)}
+.shot-progress{display:block;width:min(260px,70vw);height:5px;margin:4px auto 0;border-radius:99px;background:rgba(148,163,184,.2);overflow:hidden}
+.shot-progress>span{display:block;height:100%;width:16.666%;background:var(--grad-orb);transition:width .25s ease}
 
-/* Comparison — Desktop Table + Mobile Responsive Cards (Zero Clipping!) */
-.compare-desktop{display:block;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);backdrop-filter:blur(14px);overflow:hidden;width:100%;max-width:100%}
-.compare-desktop table{width:100%;border-collapse:collapse;table-layout:fixed}
-.compare-desktop th,.compare-desktop td{padding:14px 16px;text-align:left;border-bottom:1px solid rgba(255,255,255,.07);font-size:.92rem;vertical-align:middle}
-.compare-desktop th:first-child,.compare-desktop td:first-child{width:46%}
-.compare-desktop th:nth-child(2),.compare-desktop td:nth-child(2),
-.compare-desktop th:nth-child(3),.compare-desktop td:nth-child(3){width:27%}
-.compare-desktop th{font-family:var(--display);font-size:.94rem;color:#fff;background:rgba(255,255,255,.05)}
-.compare-desktop th small{display:block;font-family:var(--font);font-weight:500;font-size:.73rem;color:var(--muted);margin-top:2px}
-.compare-desktop tr:last-child td{border-bottom:0}
+/* Lightbox Dialog (Modern Web Guidance compliant) */
+dialog.gallery-lightbox{
+  width:min(94vw,860px);max-height:92dvh;padding:0;border-radius:24px;
+  border:1px solid rgba(165,216,255,.32);background:rgba(7,11,26,.94);color:var(--text);
+  box-shadow:0 32px 96px rgba(0,0,0,.78);
+}
+dialog.gallery-lightbox:modal{overscroll-behavior:contain}
+dialog.gallery-lightbox::backdrop{background:rgba(2,4,12,.82);overflow:hidden;overscroll-behavior:contain;backdrop-filter:blur(8px)}
+.lightbox-inner{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:14px}
+.lightbox-head,.lightbox-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lightbox-stage{display:grid;place-items:center;overflow:hidden;border-radius:16px;background:rgba(0,0,0,.28)}
+.lightbox-stage img{max-height:68dvh;width:auto;object-fit:contain;border-radius:12px}
+.lightbox-caption{margin:0;text-align:center;color:var(--muted);font-size:.88rem;flex:1}
 
-.compare-mobile{display:none;flex-direction:column;gap:10px;width:100%;max-width:100%}
-.cmp-card{padding:14px;border-radius:16px;background:var(--surface);border:1px solid var(--border);display:flex;flex-direction:column;gap:10px;min-width:0;max-width:100%}
-.cmp-card__title{font-weight:700;font-size:.93rem;color:#F8FAFC;line-height:1.35}
-.cmp-card__grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
-.cmp-cell{padding:8px 10px;border-radius:12px;background:rgba(6,7,15,.48);border:1px solid rgba(255,255,255,.08);min-width:0;display:flex;flex-direction:column;gap:4px}
-.cmp-cell__os{font-size:.69rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700}
+/* Why NEXA */
+.value-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.vcard{padding:22px}
+.vcard__num{font:800 .74rem var(--display);letter-spacing:.16em;color:var(--cyan-bright)}
+.vcard h3{margin:12px 0 8px;font-family:var(--display);font-size:1.15rem}
+.vcard p{margin:0;color:var(--muted);font-size:.92rem}
 
-.pill{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;font-size:.76rem;font-weight:700;max-width:100%;line-height:1.25;width:fit-content}
-.pill--yes{background:rgba(34,211,238,.14);color:#67E8F9;border:1px solid rgba(34,211,238,.36)}
-.pill--beta{background:rgba(139,92,246,.20);color:#DDD6FE;border:1px solid rgba(139,92,246,.45)}
-.pill--opt{background:rgba(236,72,153,.14);color:#FBCFE8;border:1px solid rgba(236,72,153,.36)}
-.pill--no{background:rgba(148,163,184,.12);color:#94A3B8;border:1px solid rgba(148,163,184,.26)}
+/* Platform Capabilities Segmented Toggle */
+.seg-switch{
+  display:inline-grid;grid-template-columns:1fr 1fr;position:relative;
+  padding:5px;border-radius:999px;margin:0 0 18px;
+  background:rgba(12,20,44,.72);border:1px solid var(--liquid-border);
+}
+.seg-indicator{
+  position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);
+  border-radius:999px;background:var(--grad-cta);
+  transition:transform .24s ease;z-index:0;
+}
+.seg-switch[data-active="windows"] .seg-indicator{transform:translateX(100%)}
+.seg-switch button{
+  position:relative;z-index:1;min-height:48px;padding:10px 18px;border:0;background:transparent;
+  font-weight:700;font-size:.9rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  color:var(--muted);transition:color .2s ease;white-space:nowrap;
+}
+.seg-switch button[aria-selected="true"]{color:#04101E}
+.cap-panel{padding:clamp(16px,3vw,24px)}
+.cap-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.cap-row{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+  padding:13px 15px;border-radius:16px;background:rgba(7,12,28,.55);border:1px solid rgba(148,197,255,.14);
+}
+.cap-row--highlight{border-color:rgba(34,211,238,.36);box-shadow:0 0 24px -10px rgba(34,211,238,.32)}
+.cap-row__title{font-weight:650;font-size:.94rem}
+.cap-row__sub{display:block;font-size:.8rem;color:var(--muted);font-weight:400}
+.status-pill{padding:5px 11px;border-radius:999px;font-size:.76rem;font-weight:700;white-space:nowrap}
+.status-pill--yes{background:rgba(34,211,238,.15);color:#A5F3FC;border:1px solid rgba(34,211,238,.40)}
+.status-pill--beta{background:rgba(139,92,246,.20);color:#DDD6FE;border:1px solid rgba(139,92,246,.45)}
+.status-pill--opt{background:rgba(56,189,248,.14);color:#BAE6FD;border:1px solid rgba(56,189,248,.35)}
+.status-pill--no{background:rgba(148,163,184,.12);color:#CBD5E1;border:1px solid rgba(148,163,184,.28)}
+.cap-legend{margin:12px 0 0;font-size:.84rem;color:var(--muted)}
 
-.compare-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:.82rem;color:var(--muted);align-items:center}
-.compare-legend strong{color:#F1F5F9}
-
-/* Download Section */
-.switch{display:inline-flex;flex-wrap:nowrap;gap:6px;padding:5px;border-radius:16px;background:var(--surface);border:1px solid var(--border);margin:20px 0 22px;max-width:100%}
-.switch button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 15px;border-radius:12px;border:0;background:transparent;color:var(--muted);font-weight:600;font-size:clamp(.78rem,2.6vw,.9rem);cursor:pointer;transition:all .2s;min-height:44px;min-width:0}
-.switch button[aria-selected="true"]{background:var(--grad-btn);color:#fff;box-shadow:0 8px 20px -8px rgba(34,211,238,.55)}
-
-.dl__grid{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);gap:24px;align-items:start;width:100%;max-width:100%}
-.dl__grid > *{min-width:0;max-width:100%}
-.dl__grid[hidden]{display:none!important}
-.steps{list-style:none;margin:0;padding:0;counter-reset:s;display:flex;flex-direction:column;gap:12px;min-width:0;max-width:100%}
-.steps li{counter-increment:s;display:flex;gap:12px;padding:14px;border-radius:18px;background:var(--surface);border:1px solid var(--border);min-width:0;max-width:100%;align-items:flex-start}
-.steps li > div{min-width:0;flex:1 1 auto}
-.steps li::before{content:counter(s);width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--grad-btn);color:#fff;font-weight:800;font-size:.88rem}
-.steps h3{margin:0 0 4px;font-size:.98rem}
-.steps p{margin:0;color:var(--muted);font-size:.88rem}
-
-.getcard{padding:clamp(18px,3.5vw,26px);border-radius:24px;background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(22px);box-shadow:0 24px 70px -24px rgba(0,0,0,.75);transition:box-shadow .35s,border-color .35s,transform .35s;min-width:0;max-width:100%}
-.getcard.is-highlighted{border-color:var(--cyan)!important;box-shadow:0 0 0 3px rgba(34,211,238,.38),0 0 55px rgba(139,92,246,.42),0 24px 70px -20px rgba(0,0,0,.85)!important;transform:scale(1.01)}
-.getcard__top{display:flex;align-items:center;gap:12px;margin-bottom:14px;min-width:0}
-.getcard__top > div{min-width:0;flex:1 1 auto}
-.getcard__top img{width:52px;height:52px;border-radius:15px;flex:none}
-.latest-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(34,211,238,.14);color:#67E8F9;border:1px solid rgba(34,211,238,.38);margin-bottom:4px}
-.getcard h3{margin:0;font-family:var(--display);font-size:clamp(1.1rem,3.2vw,1.25rem)}
-.getcard dl{margin:14px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.getcard dl div{padding:10px 12px;border-radius:13px;background:rgba(6,7,15,.46);border:1px solid rgba(255,255,255,.09);min-width:0}
-.getcard dt{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-.getcard dd{margin:2px 0 0;font-weight:700;font-size:.89rem;color:#fff}
-.sha-box{margin:12px 0 14px;padding:9px 11px;border-radius:12px;background:rgba(6,7,15,.55);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0;max-width:100%}
-.sha-box code{font-size:.72rem;color:#BAE6FD;min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sha-copy{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:6px 10px;font-size:.74rem;font-weight:700;cursor:pointer;flex:none;min-height:32px}
-.getcard .btn{width:100%;text-align:center}
-.meta-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:12px;font-size:.82rem;color:var(--cyan);font-weight:600}
-.meta-links a:hover{text-decoration:underline}
+/* Download Card + Steps */
+.dl-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:22px;align-items:start}
+.getcard{padding:clamp(18px,3.2vw,28px)}
+.getcard.is-highlighted{box-shadow:0 0 0 2px var(--cyan), 0 24px 70px rgba(34,211,238,.25)}
+.getcard__top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.getcard__top img{width:52px;height:52px;border-radius:14px}
+.badge-live{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:.74rem;font-weight:700;background:rgba(34,211,238,.14);color:#A5F3FC;border:1px solid rgba(34,211,238,.36);margin-bottom:4px}
+.meta-grid{margin:14px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.meta-grid>div{padding:11px 12px;border-radius:14px;background:rgba(6,10,24,.56);border:1px solid rgba(148,197,255,.15);min-width:0}
+.meta-grid dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.meta-grid dd{margin:3px 0 0;font-weight:700;font-size:.9rem;overflow-wrap:anywhere}
+.pkg-line{font-size:.82rem;color:var(--muted);margin:0 0 12px}
+.whats-new{margin:14px 0;padding:13px 15px;border-radius:16px;background:rgba(139,92,246,.10);border:1px solid rgba(167,139,250,.28)}
+.whats-new h4{margin:0 0 8px;font-size:.9rem;color:#EDE9FE}
+.whats-new ul{margin:0;padding-left:18px;font-size:.84rem;color:var(--muted)}
+.whats-new li{margin:4px 0}
+.sha-panel{margin:12px 0;padding:12px 14px;border-radius:16px;background:rgba(6,10,24,.62);border:1px solid rgba(148,197,255,.18)}
+.sha-panel summary{cursor:pointer;font-weight:700;font-size:.86rem;min-height:44px;display:flex;align-items:center;justify-content:space-between;list-style:none}
+.sha-panel summary::-webkit-details-marker{display:none}
+.sha-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.sha-row code{flex:1 1 200px;word-break:break-all;font-size:.74rem}
+.checklist{margin:12px 0 14px;padding-left:18px;font-size:.84rem;color:var(--muted)}
+.checklist li{margin:4px 0}
+.getcard .cta-primary{width:100%}
+.meta-links{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:12px;font-size:.84rem;font-weight:600;color:var(--cyan-bright)}
+.meta-links a{min-height:44px;display:inline-flex;align-items:center}
+.advanced-dev{margin-top:12px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(148,197,255,.14)}
+.advanced-dev summary{cursor:pointer;font-weight:700;font-size:.84rem;color:var(--muted);min-height:44px;display:flex;align-items:center}
+.advanced-dev p{margin:6px 0 8px;font-size:.82rem;color:var(--muted)}
 .download-status{margin:12px 0 0;font-size:.82rem;color:var(--muted)}
-.download-status.is-active{color:#67E8F9}
-.signing-note{margin:10px 0 0;font-size:.78rem;color:#FDE68A;background:rgba(251,191,36,.09);border:1px solid rgba(251,191,36,.28);border-radius:11px;padding:8px 10px}
+.signing-note{margin:8px 0 0;font-size:.8rem;color:#A5F3FC}
 
-/* FAQ */
-.faq{display:flex;flex-direction:column;gap:10px;max-width:860px;width:100%}
-.faq details{border-radius:16px;background:var(--surface);border:1px solid var(--border);padding:4px 16px;min-width:0}
-.faq summary{cursor:pointer;list-style:none;padding:13px 0;font-weight:700;font-size:clamp(.9rem,2.6vw,.98rem);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:st;display:grid;gap:12px}
+.steps li{counter-increment:st;display:flex;gap:12px;padding:15px;align-items:flex-start}
+.steps li::before{
+  content:counter(st);width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:var(--grad-cta);color:#04101E;font-weight:800;font-size:.9rem;
+}
+.steps h3{margin:0 0 4px;font-size:1rem}
+.steps p{margin:0;font-size:.88rem;color:var(--muted)}
+
+/* FAQ Accordion (Modern Web Guidance compliant: no headings inside summary) */
+.faq-wrap{padding:clamp(14px,3vw,24px);max-width:880px}
+.faq{display:grid;gap:10px}
+.faq details{border-radius:16px;background:rgba(6,10,24,.54);border:1px solid rgba(148,197,255,.15);padding:2px 16px}
+.faq summary{
+  list-style:none;cursor:pointer;min-height:48px;padding:12px 0;font-weight:700;font-size:.96rem;
+  display:flex;align-items:center;gap:10px;
+}
 .faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"+";font-size:1.3rem;color:var(--cyan);font-weight:600;flex:none}
-.faq details[open] summary::after{content:"−"}
-.faq .ans{padding:0 0 14px;color:var(--muted);font-size:.9rem}
-.faq .ans a{color:var(--cyan);text-decoration:underline}
+.faq summary::before{
+  content:"";width:18px;height:18px;flex:none;border-radius:50%;
+  background:radial-gradient(circle,var(--cyan) 35%,transparent 38%);
+  border:1.5px solid var(--cyan);
+  transition:transform .2s ease;
+}
+.faq details[open] summary::before{transform:rotate(90deg);background:var(--cyan)}
+.faq details::details-content{overflow:clip}
+.faq .ans{padding:0 0 14px 28px;color:var(--muted);font-size:.9rem}
+.faq .ans a{color:var(--cyan-bright);text-decoration:underline}
 
 /* Footer */
-footer{padding:38px 0 32px;border-top:1px solid var(--border);position:relative;z-index:2;background:rgba(6,7,15,.72)}
-.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
-.foot nav{display:flex;flex-wrap:wrap;gap:14px 18px;font-size:.88rem;color:var(--muted)}
-.foot nav a:hover{color:#fff}
-.legal{margin:16px 0 0;font-size:.82rem;color:var(--muted)}
+footer{padding:36px 0 calc(36px + env(safe-area-inset-bottom))}
+.foot-card{padding:24px}
+.foot-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.foot-links{display:flex;flex-wrap:wrap;gap:6px 14px}
+.foot-links a{min-height:48px;padding:8px 10px;display:inline-flex;align-items:center;color:var(--muted);font-size:.88rem;font-weight:600}
+.foot-links a:hover{color:var(--cyan-bright)}
+.legal{margin:14px 0 0;font-size:.82rem;color:var(--muted)}
 
-.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:rgba(12,15,30,.96);border:1px solid var(--border-glow);color:#fff;padding:10px 16px;border-radius:999px;font-size:.84rem;font-weight:600;z-index:2000;transition:all .22s;max-width:calc(100vw - 28px);text-align:center}
+/* Sticky Mobile Download Bar */
+.sticky-bar{
+  position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:900;
+  display:none;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 10px 8px 14px;border-radius:999px;
+  background:rgba(8,13,30,.90);border:1px solid var(--liquid-border);
+  box-shadow:0 16px 40px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.20);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  transform:translateY(120%);opacity:0;pointer-events:none;
+  transition:transform .24s ease, opacity .24s ease;
+}
+.sticky-bar.is-visible{transform:translateY(0);opacity:1;pointer-events:auto}
+.sticky-bar__meta{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.sticky-bar__meta strong{font-size:.84rem;white-space:nowrap}
+.sticky-bar__meta span{font-size:.72rem;color:var(--muted)}
+.sticky-bar .cta-primary{min-height:48px;padding:10px 16px;font-size:.84rem;flex:none}
+
+.toast{
+  position:fixed;bottom:calc(74px + env(safe-area-inset-bottom));left:50%;
+  transform:translate(-50%,16px);opacity:0;pointer-events:none;
+  padding:10px 18px;border-radius:999px;background:rgba(7,12,28,.96);
+  border:1px solid var(--cyan);color:#E0F2FE;font-size:.84rem;font-weight:700;z-index:2000;
+  transition:opacity .2s ease, transform .2s ease;
+}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
+/* Scroll reveal (opt-in motion only) */
+@media(prefers-reduced-motion:no-preference){
+  .reveal{opacity:0;transform:translateY(14px);transition:opacity .28s ease, transform .28s ease}
+  .reveal.is-visible{opacity:1;transform:none}
+}
+
 @media(max-width:920px){
-  .hero__grid,.dl__grid{grid-template-columns:minmax(0,1fr)}
-  .bento,.shots{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .card--wide{grid-column:span 2}
+  .hero__grid,.dl-grid,.features-grid,.value-grid{grid-template-columns:1fr}
+  .fcard--wide{grid-column:span 1}
 }
 @media(max-width:760px){
-  .nav{display:none}
+  .nav,.nav-dl{display:none}
   .menu-btn{display:inline-flex}
-  .bento,.shots{grid-template-columns:minmax(0,1fr)}
-  .card--wide{grid-column:span 1}
+  .sticky-bar{display:flex}
+  .hero{padding-top:12px}
+  .hero__device{min-height:290px}
+  .phone-frame{width:min(220px,60vw)}
 }
-@media(max-width:680px){
-  .compare-desktop{display:none}
-  .compare-mobile{display:flex}
-  .switch{display:flex;width:100%}
-  .switch button{flex:1 1 0;padding:10px 10px}
-  .hero__cta{flex-direction:column}
-  .hero__cta .btn{width:100%;justify-content:center;text-align:center}
+@media(max-width:380px){
+  .meta-grid{grid-template-columns:1fr}
+  .brand span{font-size:.86rem}
 }
-@media(max-width:420px){
-  .getcard dl{grid-template-columns:minmax(0,1fr)}
-  .cmp-card__grid{grid-template-columns:1fr}
-}
-
-/* Premium NEXA ONE launch treatment */
-.hero-premium{isolation:isolate;overflow:hidden;padding-top:clamp(48px,8vw,104px);padding-bottom:30px}
-.hero-premium:before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(ellipse at 12% 34%,rgba(124,58,237,.19),transparent 42%),radial-gradient(ellipse at 82% 48%,rgba(6,182,212,.15),transparent 38%),linear-gradient(180deg,rgba(6,7,15,.05),#06070F)}
-.hero-premium:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.16;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(to bottom,black,transparent 88%)}
-.hero-grid-glow{position:absolute;width:460px;height:460px;left:38%;top:4%;border-radius:50%;background:rgba(124,58,237,.12);filter:blur(100px);pointer-events:none}
-.hero-copy{position:relative;z-index:2}.hero-eyebrow,.section-kicker{font-size:.72rem;letter-spacing:.2em;font-weight:800;color:#9DECF8;margin:0 0 14px}
-.hero-premium h1{font-size:clamp(3.25rem,8.5vw,6.6rem);line-height:.91;letter-spacing:-.075em;font-weight:800;margin:0 0 24px;text-wrap:balance}
-.hero-premium .h1-grad{background:linear-gradient(105deg,#67E8F9 0%,#A78BFA 48%,#F0ABFC 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 26px rgba(139,92,246,.24))}
-.hero-premium .hero__lead{max-width:52ch;font-size:clamp(1rem,2vw,1.18rem);line-height:1.8}.hero-premium .hero__lead strong{color:#fff}
-.hero-premium .kicker{background:rgba(139,92,246,.13);border-color:rgba(167,139,250,.4);color:#E9D5FF}
-.hero__cta{align-items:stretch}.hero-download-btn{min-height:68px;padding:14px 20px;gap:13px;box-shadow:0 15px 48px -14px rgba(34,211,238,.55),0 0 0 1px rgba(255,255,255,.16) inset}
-.hero-download-btn .stack{font-size:1rem}.hero-download-btn .stack small{margin-top:5px;font-size:.72rem}.hero-btn-arrow{font-size:1.3rem;margin-left:8px}
-.hero-proof{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:24px;color:#C5C9D8;font-size:.78rem;font-weight:600}.hero-proof span{display:inline-flex;align-items:center;gap:8px}
-.hero-proof i,.float-pulse{width:7px;height:7px;border-radius:50%;background:#67E8F9;box-shadow:0 0 13px #67E8F9;display:inline-block}
-.hero-device{min-height:520px;overflow:visible}.hero-phone{width:min(300px,72vw);transform:rotate(3deg);animation:phoneFloat 6s ease-in-out infinite;box-shadow:0 42px 100px -28px rgba(0,0,0,.95),0 0 70px -22px rgba(34,211,238,.42)}
-@keyframes phoneFloat{0%,100%{transform:translateY(0) rotate(3deg)}50%{transform:translateY(-13px) rotate(1deg)}}
-.hero-orbit{position:absolute;z-index:0;width:min(440px,90vw);height:min(440px,90vw);border-radius:50%;border:1px solid rgba(167,139,250,.22);box-shadow:0 0 70px rgba(124,58,237,.08),inset 0 0 70px rgba(34,211,238,.05)}
-.hero-orbit-two{width:min(370px,78vw);height:min(370px,78vw);border-color:rgba(34,211,238,.22);border-style:dashed;animation:orbitSpin 44s linear infinite}
-@keyframes orbitSpin{to{transform:rotate(360deg)}}
-.floating-chip{position:absolute;z-index:3;padding:10px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.19);background:rgba(10,13,27,.78);backdrop-filter:blur(18px);box-shadow:0 14px 40px rgba(0,0,0,.32);font-size:.68rem;font-weight:800;letter-spacing:.09em;color:#F8FAFC}
-.floating-chip-top{top:13%;right:0}.floating-chip-bottom{bottom:13%;left:0;color:#D8B4FE}.floating-chip-bottom span{color:#67E8F9;margin-right:5px}
-.hero-bottomline{display:flex;justify-content:space-between;gap:16px;border-top:1px solid rgba(255,255,255,.12);padding-top:16px;margin-top:30px;color:#778199;font-size:.66rem;font-weight:800;letter-spacing:.16em}
-.sec-premium .sec__head{max-width:760px}.sec-premium .sec__head::before{display:none}.sec-premium .sec__head h2{font-size:clamp(2rem,5.4vw,3.6rem);letter-spacing:-.055em}.sec-premium .sec__head p:not(.section-kicker){max-width:58ch;line-height:1.8}.section-kicker{margin-bottom:12px}
-.premium-feature-card{position:relative;overflow:hidden;min-height:225px;background:linear-gradient(145deg,rgba(22,25,48,.84),rgba(10,12,25,.78));border-color:rgba(255,255,255,.12)}
-.premium-feature-card:after{content:"";position:absolute;width:150px;height:150px;right:-80px;bottom:-90px;border-radius:50%;background:rgba(139,92,246,.22);filter:blur(30px);pointer-events:none}
-.premium-feature-card:hover{border-color:rgba(103,232,249,.48);box-shadow:0 18px 50px -30px rgba(34,211,238,.45)}
-.feature-index{display:block;color:#8B91AA;font-size:.66rem;letter-spacing:.16em;font-weight:800;margin:-4px 0 8px}.premium-feature-card h3{font-size:1.2rem}
-.feature-disclaimer{font-size:.78rem;color:#8790A5;line-height:1.7;margin:18px 2px 0}
-.value-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.value-card{padding:26px;border-radius:22px;border:1px solid rgba(255,255,255,.13);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));min-width:0}
-.value-mark{font:800 .72rem var(--display);letter-spacing:.16em;color:#67E8F9}.value-card h3{font:700 1.2rem var(--display);margin:18px 0 8px}.value-card p{color:var(--muted);font-size:.9rem;line-height:1.75;margin:0}
-.manifesto-strip{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:22px;padding:18px;border-block:1px solid rgba(255,255,255,.12);text-align:center}
-.manifesto-strip p{font-size:clamp(.78rem,2vw,.95rem);letter-spacing:.1em;color:#AAB3C8;margin:0}.manifesto-strip strong{color:#fff}.manifesto-symbol{color:#A78BFA}
-#download .sec__head h2{font-size:clamp(2rem,5.2vw,3.4rem)}#download .getcard{border-color:rgba(167,139,250,.3);box-shadow:0 28px 90px -35px rgba(124,58,237,.36)}#download .getcard .btn--solid{width:100%;justify-content:center;min-height:56px}#download .latest-badge{background:rgba(34,211,238,.12);color:#A5F3FC}
-@media(max-width:920px){.hero-device{min-height:440px}.hero-premium .hero__grid{gap:20px}.floating-chip-top{right:-4px}}
-@media(max-width:760px){.hero-premium{padding-top:42px}.hero-premium .hero__grid{grid-template-columns:1fr;gap:22px}.hero-premium h1{font-size:clamp(3.1rem,14vw,5.2rem)}.hero-device{min-height:420px}.hero-phone{width:min(260px,66vw)}.floating-chip-top{right:4%}.floating-chip-bottom{left:4%}.value-grid{grid-template-columns:1fr}.hero-bottomline{font-size:.58rem}}
-@media(max-width:680px){.hero-premium .hero__cta{flex-direction:column}.hero-premium .hero__cta .btn{width:100%;justify-content:center}.hero-proof{gap:9px 14px}.hero-device{min-height:380px}.hero-bottomline{letter-spacing:.08em}.manifesto-strip{gap:8px}.manifesto-strip p{line-height:1.5}}
-@media(prefers-reduced-motion:reduce){.hero-phone,.hero-orbit-two{animation:none!important}.hero-premium *{scroll-behavior:auto!important;transition:none!important}}
-
-/* NEXA ONE liquid-glass visual system */
-:root{
-  --bg:#070B18;--bg-elev:#0D1428;
-  --surface:rgba(17,27,52,.58);--surface-strong:rgba(24,37,69,.72);
-  --border:rgba(153,190,255,.16);--border-glow:rgba(66,211,255,.42);
-  --text:#F5F8FF;--muted:#AAB7D0;
-  --cyan:#39D8FF;--violet:#9674FF;--magenta:#D58CFF;
-  --ok:#55E0C0;--grad:linear-gradient(125deg,#39D8FF 0%,#9674FF 58%,#D58CFF 100%);
-  --grad-btn:linear-gradient(120deg,#18BDEB,#7656F5 58%,#B56BEF);
-}
-body{background:radial-gradient(ellipse at 12% 8%,rgba(83,95,255,.16),transparent 34%),radial-gradient(ellipse at 88% 24%,rgba(35,205,255,.11),transparent 32%),#070B18}
-.top{background:rgba(7,11,24,.58)!important;border-bottom:1px solid rgba(180,205,255,.12)!important;backdrop-filter:blur(28px) saturate(165%)}
-.top__row,.drawer,.nav,.card,.value-card,.compare-desktop,.compare-mobile .compare-row,.gallery-note,.faq-item,.download-card,.hero-proof,.floating-chip,.manifesto-strip{backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%)}
-.card,.value-card,.compare-desktop,.compare-mobile .compare-row,.download-card,.faq-item{background:linear-gradient(145deg,rgba(32,48,83,.64),rgba(12,20,42,.56));border:1px solid rgba(171,202,255,.17);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 18px 55px rgba(0,0,0,.18)}
-.card:hover,.value-card:hover{border-color:rgba(75,213,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 20px 60px rgba(30,100,190,.12)}
-.sec--alt{background:linear-gradient(180deg,rgba(18,28,54,.38),rgba(8,13,28,.22));border-color:rgba(160,190,255,.10)}
-.btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 12px 30px rgba(78,89,220,.22)}
-.chip,.tag-row .chip,.hero-proof span{background:rgba(130,160,220,.10);border:1px solid rgba(170,198,255,.17);backdrop-filter:blur(12px)}
-.phone-frame{background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(120,150,220,.06));border-color:rgba(195,218,255,.28);box-shadow:0 30px 85px rgba(0,0,0,.46),0 0 55px rgba(77,125,255,.15),inset 0 1px 0 rgba(255,255,255,.3)}
-.shots-gallery{max-width:100%;overflow:hidden;border-radius:30px;padding:clamp(14px,3vw,28px);background:linear-gradient(145deg,rgba(30,47,82,.52),rgba(11,19,39,.42));border:1px solid rgba(175,205,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 25px 70px rgba(0,0,0,.18);backdrop-filter:blur(26px) saturate(160%)}
-.shots-track{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;align-items:start}
-.shot-slide{margin:0;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0;padding:14px;border-radius:24px;background:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.025));border:1px solid rgba(170,200,255,.12);transition:transform .25s,border-color .25s,background .25s}
-.shot-slide:hover,.shot-slide.is-active{border-color:rgba(75,211,255,.32);background:linear-gradient(145deg,rgba(72,113,190,.16),rgba(255,255,255,.035))}
-.shot-slide .phone-frame{width:min(248px,100%)}
-.shot-slide figcaption{font-size:.88rem;font-weight:650;color:var(--text);text-align:center}
-.shot-slide figcaption span{color:var(--cyan);font-family:var(--display);margin-right:8px}
-.shots-controls{display:flex;justify-content:center;align-items:center;gap:9px;margin:22px auto 8px}
-.shot-page{width:40px;height:40px;border-radius:50%;border:1px solid rgba(170,200,255,.22);background:rgba(130,160,220,.09);color:var(--muted);font-weight:700;cursor:pointer;transition:.2s}
-.shot-page:hover,.shot-page.is-active{color:#fff;border-color:rgba(67,213,255,.55);background:linear-gradient(135deg,rgba(45,201,255,.30),rgba(139,103,255,.35));box-shadow:0 0 22px rgba(65,173,255,.18),inset 0 1px 0 rgba(255,255,255,.2)}
-.shot-more{color:var(--muted);letter-spacing:3px;font-size:1.2rem}
-.shot-hint{text-align:center;color:var(--muted);font-size:.78rem;margin:8px 0 0}
-.gallery-note{background:rgba(25,39,68,.46);border-color:rgba(165,195,255,.14)}
-@media(max-width:680px){
- .shots-gallery{padding:12px;border-radius:24px}
- .shots-track{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px 14px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
- .shots-track::-webkit-scrollbar{display:none}
- .shot-slide{flex:0 0 100%;scroll-snap-align:center;padding:14px}
- .shot-slide .phone-frame{width:min(270px,76vw)}
-}
-@media(prefers-reduced-motion:reduce){.shot-slide,.shot-page{transition:none!important}}
-
-
-/* NEXA platform availability comparison */
-.nexa-availability{overflow-x:auto;border:1px solid rgba(22,190,139,.22);border-radius:26px;background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(225,250,240,.58));backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%);box-shadow:0 22px 60px rgba(12,90,67,.09),inset 0 1px 0 rgba(255,255,255,.85)}
-.nexa-availability table{width:100%;min-width:560px;border-collapse:collapse;table-layout:fixed}
-.nexa-availability th,.nexa-availability td{padding:20px clamp(12px,3vw,26px);text-align:left;vertical-align:middle;border-bottom:1px solid rgba(18,130,96,.12);font-size:clamp(.88rem,1.7vw,1rem);color:#153b30}
-.nexa-availability thead th{background:rgba(20,190,137,.09);font-size:.82rem;letter-spacing:.08em;color:#17634c}
-.nexa-availability thead th:first-child,.nexa-availability tbody th{width:46%}
-.nexa-availability tbody th{font-weight:550}
-.nexa-availability tbody tr:last-child th,.nexa-availability tbody tr:last-child td{border-bottom:0}
-.nexa-availability tbody tr:nth-child(even){background:rgba(22,190,139,.045)}
-.nexa-status{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;padding:8px 13px;border-radius:999px;font-size:.83rem;font-weight:700;border:1px solid transparent}
-.nexa-status--yes{color:#087b58;background:rgba(28,201,143,.14);border-color:rgba(28,201,143,.38)}
-.nexa-status--later{color:#64766f;background:rgba(117,143,132,.11);border-color:rgba(117,143,132,.22)}
-.nexa-status--beta{color:#765c12;background:rgba(232,191,70,.15);border-color:rgba(205,164,44,.35)}
-.nexa-status--opt{color:#17634c;background:rgba(39,160,124,.10);border-color:rgba(39,160,124,.28)}
-.nexa-availability-note{margin:16px 2px 0;color:var(--muted);font-size:.88rem;line-height:1.65}
-@media(max-width:640px){.nexa-availability{border-radius:20px}.nexa-availability table{min-width:510px}.nexa-availability th,.nexa-availability td{padding:17px 13px}.nexa-status{font-size:.76rem;padding:7px 10px}}
-
-/* Availability matrix: responsive liquid-glass layout */
-.nexa-availability{overflow:hidden}
-.nexa-availability table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
-.nexa-availability th,.nexa-availability td{overflow-wrap:anywhere}
-.nexa-status{white-space:normal;text-align:center;line-height:1.25;max-width:100%}
-.nexa-status--no{color:#71827a;background:rgba(117,143,132,.10);border:1px solid rgba(117,143,132,.22)}
-@media(max-width:640px){
- .nexa-availability table,.nexa-availability tbody{display:block;width:100%}
- .nexa-availability thead{display:none}
- .nexa-availability tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:15px 14px;border-bottom:1px solid rgba(18,130,96,.12)}
- .nexa-availability tbody th{display:block;grid-column:1/-1;width:auto;padding:0 0 5px;border:0;font-size:.92rem}
- .nexa-availability tbody td{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0;border:0;font-size:.78rem}
- .nexa-availability tbody td::before{content:attr(data-platform);font-size:.66rem;font-weight:800;letter-spacing:.07em;color:#17634c}
- .nexa-status{font-size:.72rem;padding:7px 9px}
-}
-
-/* NEXA six-screen swipe gallery */
-.shots-gallery{overflow:hidden;border-radius:30px;padding:clamp(14px,3vw,28px);background:linear-gradient(145deg,rgba(18,35,67,.72),rgba(20,13,43,.64));border:1px solid rgba(91,208,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 25px 70px rgba(0,0,0,.22);backdrop-filter:blur(28px) saturate(165%);-webkit-backdrop-filter:blur(28px) saturate(165%)}
-.shots-track{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;padding:8px 2px 18px}
-.shots-track::-webkit-scrollbar{display:none}
-.shot-slide{flex:0 0 100%;margin:0;display:flex;flex-direction:column;align-items:center;gap:15px;min-width:0;scroll-snap-align:center;padding:clamp(12px,2vw,20px);border-radius:26px;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));border:1px solid rgba(91,208,255,.18)}
-.shot-slide.is-active{border-color:rgba(58,218,255,.48);box-shadow:0 0 35px rgba(47,172,255,.10),inset 0 1px 0 rgba(255,255,255,.12)}
-.shot-slide .phone-frame{width:min(330px,70vw);max-height:68vh;overflow:hidden;border-radius:28px;box-shadow:0 20px 55px rgba(0,0,0,.4);border:1px solid rgba(100,211,255,.3)}
-.shot-slide .phone-frame img{display:block;width:100%;height:auto;max-height:68vh;object-fit:contain}
-.shot-slide figcaption{font-size:clamp(.95rem,2vw,1.08rem);font-weight:700;color:var(--text);text-align:center;line-height:1.5}
-.shot-slide figcaption span{color:var(--cyan);font-family:var(--display);margin-right:9px;letter-spacing:.08em}
-.shots-navigation{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px auto 8px;max-width:520px}
-.shot-arrow{border:1px solid rgba(75,211,255,.35);border-radius:999px;padding:11px 17px;background:linear-gradient(135deg,rgba(35,198,235,.14),rgba(130,89,255,.16));color:var(--text);font-weight:700;cursor:pointer}
-.shot-arrow:disabled{opacity:.35;cursor:not-allowed}
-.shot-counter{font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:800;letter-spacing:.12em}
-.shots-controls{display:flex;justify-content:center;margin:16px auto 6px}
-.shot-progress{display:block;width:min(240px,60vw);height:5px;border-radius:99px;background:rgba(150,160,205,.2);overflow:hidden}
-.shot-progress>span{display:block;width:16.6667%;height:100%;border-radius:99px;background:linear-gradient(90deg,#19d4e8,#8a5cf6);transition:width .25s}
-.shot-hint{text-align:center;color:var(--muted);font-size:.8rem;margin:8px 0 0}
-@media(max-width:680px){.shots-gallery{padding:11px;border-radius:24px}.shots-track{gap:10px}.shot-slide{padding:12px}.shot-slide .phone-frame{width:min(320px,74vw);max-height:62vh}.shot-slide .phone-frame img{max-height:62vh}.shot-arrow{padding:10px 13px;font-size:.82rem}}
-@media(prefers-reduced-motion:reduce){.shot-progress>span{transition:none}}
-
-
-/* NEXA gallery: mobile-first swipe carousel and glass controls */
-.shots-gallery{background:linear-gradient(145deg,rgba(20,36,68,.72),rgba(13,14,34,.68));border:1px solid rgba(74,211,255,.2);backdrop-filter:blur(28px) saturate(165%);-webkit-backdrop-filter:blur(28px) saturate(165%)}
-.shots-navigation{display:flex;align-items:center;justify-content:center;gap:clamp(10px,3vw,24px);margin:20px auto 8px}
-.shot-arrow{border:1px solid rgba(73,207,255,.34);border-radius:999px;padding:11px 17px;background:linear-gradient(135deg,rgba(19,183,220,.16),rgba(125,81,240,.18));color:var(--text);font-weight:700;cursor:pointer;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.shot-arrow:disabled{opacity:.35;cursor:not-allowed}
-.shot-counter{font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:750;letter-spacing:.08em}
-.shot-progress{display:block;width:min(260px,65vw);height:4px;overflow:hidden;border-radius:9px;background:rgba(160,170,220,.18)}
-.shot-progress>span{display:block;height:100%;width:16.666%;border-radius:inherit;background:linear-gradient(90deg,#16d6e9,#8460ff);transition:width .25s}
-@media(max-width:680px){
- .shots-track{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;padding:6px 2px 16px}
- .shots-track::-webkit-scrollbar{display:none}
- .shot-slide{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always}
- .shot-slide .phone-frame{width:min(270px,74vw)}
- .shots-navigation{gap:10px}
- .shot-arrow{padding:10px 12px;font-size:.78rem}
-}
-
-
-/* Cosmic Cyan × Violet — unified NEXA premium glass finish */
-:root{
- --bg:#050713;--bg-elev:#0A1022;
- --surface:rgba(18,27,54,.48);--surface-strong:rgba(29,42,78,.64);
- --border:rgba(139,174,255,.20);--border-glow:rgba(48,220,255,.58);
- --text:#F7FAFF;--muted:#AAB7D0;
- --cyan:#39E5FF;--violet:#9874FF;--magenta:#C18BFF;
- --grad:linear-gradient(118deg,#35E7FF 0%,#6F9BFF 46%,#A56BFF 100%);
- --grad-btn:linear-gradient(118deg,#12CDEB 0%,#557BFF 48%,#925BFA 100%);
- --radius:24px;
-}
-html,body{background-color:var(--bg)}
-body{
- background:
-  radial-gradient(ellipse at 8% 4%,rgba(91,79,255,.20),transparent 34%),
-  radial-gradient(ellipse at 92% 18%,rgba(26,210,255,.15),transparent 32%),
-  radial-gradient(ellipse at 55% 88%,rgba(133,75,255,.13),transparent 38%),
-  linear-gradient(145deg,#050713 0%,#080D1D 52%,#090719 100%);
- background-attachment:fixed;
-}
-.ambient i:nth-child(1){background:radial-gradient(circle,#795BFF,transparent 70%);opacity:.34}
-.ambient i:nth-child(2){background:radial-gradient(circle,#27DFFF,transparent 70%);opacity:.30}
-.ambient i:nth-child(3){background:radial-gradient(circle,#A66BFF,transparent 72%);opacity:.20}
-.top{
- background:rgba(7,11,27,.62)!important;
- border-bottom:1px solid rgba(112,178,255,.18)!important;
- box-shadow:0 12px 38px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.08);
- backdrop-filter:blur(30px) saturate(180%)!important;
- -webkit-backdrop-filter:blur(30px) saturate(180%)!important;
-}
-.brand img{box-shadow:0 0 24px rgba(57,229,255,.28),0 0 34px rgba(152,116,255,.28)}
-.nav a:hover,.nav a.is-active{color:var(--cyan)}
-.menu-btn,.drawer a,.btn--ghost,.stat-pill,.kicker,.chip,.gallery-note,.floating-chip,
-.card,.value-card,.getcard,.shots-gallery,.shot-slide,.faq-item,.compare-desktop,
-.cmp-card,.nexa-availability{
- backdrop-filter:blur(26px) saturate(175%);
- -webkit-backdrop-filter:blur(26px) saturate(175%);
-}
-.menu-btn,.drawer a,.btn--ghost,.stat-pill{
- background:linear-gradient(145deg,rgba(48,66,111,.34),rgba(16,23,48,.42));
- border-color:rgba(139,184,255,.22);
- box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 12px 32px rgba(0,0,0,.12);
-}
-.btn--solid,.nav a.nav-cta,.drawer a.nav-cta{
- background:var(--grad-btn);
- border:1px solid rgba(255,255,255,.28);
- box-shadow:0 12px 34px rgba(52,137,255,.25),0 0 30px rgba(132,91,255,.16),inset 0 1px 0 rgba(255,255,255,.28);
-}
-.btn--solid:hover,.nav a.nav-cta:hover{filter:brightness(1.12);box-shadow:0 16px 42px rgba(52,137,255,.32),inset 0 1px 0 rgba(255,255,255,.34)}
-.kicker{background:linear-gradient(120deg,rgba(36,203,240,.12),rgba(133,91,255,.16));border-color:rgba(104,190,255,.28);color:#DDF9FF}
-.hero-premium:before{
- background:radial-gradient(ellipse at 12% 34%,rgba(125,91,255,.22),transparent 43%),
- radial-gradient(ellipse at 82% 48%,rgba(32,214,255,.17),transparent 40%),
- linear-gradient(180deg,rgba(6,9,22,.02),rgba(5,7,19,.72));
-}
-.hero-premium .h1-grad{background:linear-gradient(105deg,#45E9FF 0%,#8DB8FF 44%,#B28AFF 100%);-webkit-background-clip:text;background-clip:text}
-.hero-orbit{border-color:rgba(156,133,255,.30);box-shadow:0 0 80px rgba(112,91,255,.13),inset 0 0 75px rgba(39,220,255,.08)}
-.hero-orbit-two{border-color:rgba(57,229,255,.30)}
-.floating-chip{background:linear-gradient(135deg,rgba(25,39,75,.78),rgba(39,25,76,.68));border-color:rgba(133,180,255,.28);box-shadow:0 16px 42px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.15)}
-.sec--alt{background:linear-gradient(145deg,rgba(17,28,57,.38),rgba(17,13,42,.28));border-color:rgba(128,160,255,.13)}
-.card,.value-card,.premium-feature-card,.getcard,.shots-gallery,.shot-slide,.faq-item{
- position:relative;
- background:linear-gradient(145deg,rgba(31,48,86,.56),rgba(12,18,40,.48));
- border:1px solid rgba(155,190,255,.20);
- box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.025),0 22px 60px rgba(0,0,0,.20);
-}
-.card:before,.value-card:before,.getcard:before,.shots-gallery:before{
- content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
- background:linear-gradient(132deg,rgba(255,255,255,.10),transparent 28%,transparent 70%,rgba(96,119,255,.06));
-}
-.card:hover,.value-card:hover,.shot-slide.is-active{
- border-color:rgba(57,229,255,.46);
- box-shadow:inset 0 1px 0 rgba(255,255,255,.17),0 22px 65px rgba(43,145,255,.12),0 0 26px rgba(136,91,255,.08);
-}
-.ic{background:linear-gradient(135deg,rgba(44,218,255,.20),rgba(142,99,255,.28));border-color:rgba(130,192,255,.24);color:#BDF7FF}
-.phone-frame{background:linear-gradient(145deg,rgba(255,255,255,.26),rgba(88,121,210,.08));border-color:rgba(168,208,255,.34);box-shadow:0 30px 85px rgba(0,0,0,.48),0 0 45px rgba(57,229,255,.10),inset 0 1px 0 rgba(255,255,255,.34)}
-.shots-gallery{background:linear-gradient(145deg,rgba(24,43,79,.62),rgba(23,17,52,.56));border-color:rgba(91,208,255,.28)}
-.shot-slide{background:linear-gradient(145deg,rgba(43,58,99,.44),rgba(18,22,48,.50));border-color:rgba(151,179,255,.18)}
-.shot-slide.is-active{background:linear-gradient(145deg,rgba(32,91,126,.28),rgba(81,48,139,.22))}
-.shot-arrow,.shot-page{background:linear-gradient(135deg,rgba(30,199,235,.16),rgba(129,91,255,.20));border-color:rgba(103,192,255,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
-.shot-arrow:hover,.shot-page:hover,.shot-page.is-active{border-color:rgba(57,229,255,.65);box-shadow:0 0 25px rgba(57,229,255,.14),inset 0 1px 0 rgba(255,255,255,.22)}
-.shot-counter,.shot-slide figcaption span,.shot-hint strong{color:var(--cyan)}
-.shot-progress{background:rgba(156,170,220,.18)}
-.shot-progress>span{background:linear-gradient(90deg,#35E7FF,#628CFF,#A56BFF)}
-/* Platform capabilities: replace legacy pale-green panel with matching cosmic glass */
-.nexa-availability{
- overflow:hidden;
- border:1px solid rgba(94,177,255,.28);
- border-radius:26px;
- background:linear-gradient(145deg,rgba(24,40,76,.72),rgba(17,18,48,.68));
- box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 24px 65px rgba(0,0,0,.22);
-}
-.nexa-availability th,.nexa-availability td{color:#EAF2FF;border-bottom-color:rgba(157,184,255,.12)}
-.nexa-availability thead th{background:linear-gradient(110deg,rgba(39,207,242,.15),rgba(132,91,255,.17));color:#BDEFFF}
-.nexa-availability tbody tr:nth-child(even){background:rgba(111,129,255,.055)}
-.nexa-availability tbody tr:hover{background:rgba(50,199,255,.065)}
-.nexa-availability tbody td:before{color:#8FEAFF}
-.nexa-status--yes{color:#B8F8FF;background:rgba(39,211,239,.13);border-color:rgba(57,229,255,.35)}
-.nexa-status--beta{color:#E1D4FF;background:rgba(146,104,255,.17);border-color:rgba(167,132,255,.38)}
-.nexa-status--opt{color:#D5C9FF;background:rgba(132,100,255,.13);border-color:rgba(157,128,255,.32)}
-.nexa-status--later,.nexa-status--no{color:#AAB7D0;background:rgba(145,160,195,.10);border-color:rgba(160,180,220,.18)}
-.nexa-availability-note{color:#AAB7D0}
-.compare-desktop,.cmp-card{background:linear-gradient(145deg,rgba(25,40,75,.58),rgba(12,19,42,.58));border-color:rgba(144,178,255,.18)}
-.compare-desktop th{background:rgba(49,73,123,.24);color:#EAF5FF}
-.compare-desktop td,.compare-desktop th{border-bottom-color:rgba(157,184,255,.12)}
-.cmp-cell{background:rgba(5,10,26,.42);border-color:rgba(155,185,255,.13)}
-.pill--yes{color:#BDF7FF;background:rgba(39,211,239,.12);border-color:rgba(57,229,255,.32)}
-.pill--beta{color:#E2D7FF;background:rgba(145,106,255,.16);border-color:rgba(167,132,255,.34)}
-.pill--opt{color:#D9CEFF;background:rgba(135,104,255,.12);border-color:rgba(157,128,255,.28)}
-.getcard{border-color:rgba(144,161,255,.28)!important}
-.getcard.is-highlighted{border-color:var(--cyan)!important;box-shadow:0 0 0 3px rgba(57,229,255,.22),0 0 55px rgba(139,91,255,.25)!important}
-.latest-badge{color:#BDF7FF;background:rgba(39,211,239,.12);border-color:rgba(57,229,255,.32)}
-.toast{background:rgba(12,18,43,.88);border-color:rgba(57,229,255,.4);backdrop-filter:blur(25px) saturate(170%)}
-:focus-visible{outline-color:var(--cyan)!important}
-@media(prefers-reduced-motion:no-preference){
- .card,.value-card,.shot-slide,.btn{transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease,filter .24s ease}
-}
-
-
-/* ===== NEXA premium motion system: micro-interactions + liquid glass ===== */
-:root{--motion-fast:160ms;--motion-med:320ms;--motion-slow:650ms;--motion-ease:cubic-bezier(.2,.75,.25,1)}
-html{scroll-behavior:smooth;scroll-padding-top:92px}
-body{--pointer-x:50%;--pointer-y:30%}
-body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(520px circle at var(--pointer-x) var(--pointer-y),rgba(47,220,255,.055),transparent 68%)}
-.motion-progress{position:fixed;z-index:1000;top:0;left:0;width:100%;height:3px;pointer-events:none;background:rgba(255,255,255,.04)}
-.motion-progress span{display:block;width:100%;height:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,#24d9f5,#6b8cff 55%,#a76cff);box-shadow:0 0 14px rgba(65,220,255,.65)}
-.motion-reveal{opacity:0;transform:translate3d(0,24px,0) scale(.985);filter:blur(5px);transition:opacity .7s var(--motion-ease),transform .7s var(--motion-ease),filter .7s var(--motion-ease);transition-delay:var(--reveal-delay,0ms);will-change:opacity,transform}
-.motion-reveal.is-visible{opacity:1;transform:none;filter:none}
-.motion-reveal.motion-left{transform:translate3d(-22px,0,0);}.motion-reveal.motion-right{transform:translate3d(22px,0,0)}
-.motion-reveal.motion-left.is-visible,.motion-reveal.motion-right.is-visible{transform:none}
-.btn,.menu-btn,.shot-arrow,.switch [role=tab],.drawer a,.nav a,.chip,.kicker,.stat-pill,.faq-item,.getcard,.card,.value-card,.premium-feature-card,.shot-slide{transition:transform .32s var(--motion-ease),border-color .32s ease,box-shadow .32s ease,background .32s ease,filter .32s ease}
-.btn,.menu-btn,.shot-arrow{position:relative;isolation:isolate;overflow:hidden}
-.btn:before,.menu-btn:before,.shot-arrow:before{content:"";position:absolute;inset:-1px;z-index:-1;opacity:0;background:linear-gradient(115deg,transparent 15%,rgba(255,255,255,.22) 48%,transparent 78%);transform:translateX(-120%);transition:transform .65s ease,opacity .2s ease}
-.btn:hover:before,.menu-btn:hover:before,.shot-arrow:hover:before{opacity:1;transform:translateX(120%)}
-.btn:hover,.menu-btn:hover,.shot-arrow:hover{transform:translateY(-3px);filter:brightness(1.08);box-shadow:0 14px 34px rgba(43,205,255,.13),0 0 0 1px rgba(169,151,255,.14) inset}
-.btn:active,.menu-btn:active,.shot-arrow:active{transform:translateY(0) scale(.975)}
-.card:hover,.value-card:hover,.premium-feature-card:hover,.getcard:hover,.faq-item:hover{transform:translateY(-4px);border-color:rgba(74,220,255,.42);box-shadow:0 18px 48px rgba(4,8,25,.25),0 0 26px rgba(83,115,255,.09)}
-.nav a,.drawer a{transition:color .2s ease,background .25s ease,transform .25s ease}
-.nav a:hover,.drawer a:hover{transform:translateX(3px)}
-.shot-slide{transform:scale(.975);opacity:.72;transition:transform .5s var(--motion-ease),opacity .5s ease,filter .5s ease}
-.shot-slide.is-active{transform:scale(1);opacity:1;filter:drop-shadow(0 20px 38px rgba(0,0,0,.22))}
-.shot-slide img{transition:transform .65s var(--motion-ease),filter .65s ease}
-.shot-slide.is-active img{transform:scale(1.012)}
-.shots-gallery{position:relative}
-.shots-gallery:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(120deg,rgba(70,224,255,.07),transparent 32%,rgba(155,111,255,.07));opacity:.65}
-.floating-chip{animation:chipFloat 5.8s ease-in-out infinite}
-.floating-chip-bottom{animation-delay:-2.9s}
-@keyframes chipFloat{0%,100%{translate:0 0}50%{translate:0 -7px}}
-.hero-orbit-one{animation:orbitBreath 8s ease-in-out infinite}
-@keyframes orbitBreath{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(1.035);opacity:1}}
-.motion-ripple{position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.32);transform:scale(0);animation:motionRipple .65s ease-out forwards}
-@keyframes motionRipple{to{transform:scale(3.4);opacity:0}}
-.motion-tilt{transform-style:preserve-3d;will-change:transform}
-.motion-tilt>*{transform:translateZ(0)}
-@media(max-width:760px){.motion-reveal{transform:translate3d(0,16px,0) scale(.99)}.card:hover,.value-card:hover,.premium-feature-card:hover,.getcard:hover,.faq-item:hover{transform:none}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.motion-reveal{opacity:1;transform:none;filter:none;transition:none}.floating-chip,.hero-orbit-one{animation:none!important}.btn,.menu-btn,.shot-arrow,.card,.value-card,.premium-feature-card,.getcard,.faq-item,.shot-slide{transition:none!important}.motion-ripple{display:none}}
-
-/* NEXA premium audit refinements — phone-first trust and glass layout */
-html{scroll-padding-top:calc(var(--top-h,76px) + 18px)}
-main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
-.top{scroll-margin-top:0}
-.brand span{letter-spacing:-.025em}
-.hero .kicker,.hero .hero-chip,.hero .feature-chip{border-radius:999px;background:linear-gradient(135deg,rgba(42,213,246,.12),rgba(151,105,255,.15));border:1px solid rgba(117,191,255,.28);box-shadow:inset 0 1px rgba(255,255,255,.12),0 8px 26px rgba(28,106,190,.08);backdrop-filter:blur(18px) saturate(155%);-webkit-backdrop-filter:blur(18px) saturate(155%)}
-#androidDownloadCard dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#androidDownloadCard dl>div{min-width:0;padding:12px;border:1px solid rgba(130,163,255,.16);border-radius:15px;background:rgba(16,26,54,.42)}
-#androidDownloadCard dl dd{overflow-wrap:anywhere}
-.sha-box{align-items:flex-start;gap:10px}
-.sha-box code{white-space:normal;overflow-wrap:anywhere;word-break:break-all;line-height:1.55;min-width:0}
-.download-warning{margin:14px 0;padding:14px 15px;border:1px solid rgba(255,190,92,.38);border-radius:15px;background:linear-gradient(135deg,rgba(126,77,24,.22),rgba(76,52,31,.18));color:#ffe3b6}.download-warning strong{display:block;font-size:.94rem;margin-bottom:6px;color:#ffd18b}.download-warning p{margin:0;font-size:.86rem;line-height:1.55;color:#f6dfc3}.advanced-download{margin-top:14px;padding:12px 14px;border:1px solid rgba(139,116,255,.24);border-radius:16px;background:rgba(22,23,55,.36)}
-.advanced-download summary{cursor:pointer;color:var(--muted);font-weight:700;min-height:42px;display:flex;align-items:center}
-.advanced-download p{font-size:.86rem;color:var(--muted);margin:6px 0 10px}
-.advanced-download a{display:inline-flex;min-height:42px;align-items:center}
-.meta-links{display:flex;flex-wrap:wrap;gap:8px 16px}
-.meta-links>a{min-height:42px;display:inline-flex;align-items:center}
-#relDate{font-variant-numeric:tabular-nums}
-.shots-track{touch-action:auto;cursor:grab;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-.shots-track.is-dragging{cursor:grabbing;scroll-behavior:auto;scroll-snap-type:none;user-select:none}
-.shots-track.is-dragging img{pointer-events:none}
-.shot-dots{display:flex;justify-content:center;align-items:center;gap:9px;margin:12px auto}
-.shot-dot{width:9px;height:9px;border:0;border-radius:50%;padding:0;background:rgba(173,185,220,.4);box-shadow:0 0 0 5px transparent;transition:transform .22s ease,background .22s ease,box-shadow .22s ease;cursor:pointer}
-.shot-dot[aria-current=true]{background:var(--cyan);transform:scale(1.2);box-shadow:0 0 0 5px rgba(57,229,255,.12)}
-.foot nav a{min-height:46px;display:inline-flex;align-items:center;padding:0 8px}
-#gallery .sec__head,#download .sec__head{scroll-margin-top:96px}
-@media(max-width:680px){
- #androidDownloadCard dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- #androidDownloadCard dl>div{padding:10px}
- #androidDownloadCard dl dt{font-size:.76rem}
- #androidDownloadCard dl dd{font-size:.9rem}
- .hero-premium .hero__grid{gap:18px}
- .hero-premium .hero__lead{margin-bottom:14px}
- .shot-slide figcaption{min-height:54px;display:flex;align-items:center;justify-content:center;text-align:center;gap:8px}
-}
-@media(max-width:360px){#androidDownloadCard dl{grid-template-columns:1fr}.brand span{font-size:.88rem}}
-@media(prefers-reduced-motion:reduce){.shot-dot,.advanced-download summary{transition:none!important}}
-/* Gallery lightbox */
-.gallery-lightbox{width:min(94vw,900px);max-width:900px;max-height:92dvh;padding:0;border:1px solid rgba(190,210,255,.24);border-radius:26px;background:rgba(8,11,25,.94);color:var(--text);box-shadow:0 32px 100px rgba(0,0,0,.72);backdrop-filter:blur(28px) saturate(150%)}
-.gallery-lightbox::backdrop{background:rgba(2,4,12,.82);backdrop-filter:blur(8px)}
-.lightbox-inner{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:14px}
-.lightbox-head,.lightbox-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.lightbox-head strong{font-family:var(--display);font-size:.92rem}
-.lightbox-close,.lightbox-step{min-width:44px;min-height:44px;border:1px solid var(--border);border-radius:13px;background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
-.lightbox-stage{display:grid;place-items:center;min-height:0;overflow:hidden;border-radius:18px;background:rgba(0,0,0,.25)}
-.lightbox-stage img{max-width:100%;max-height:min(70dvh,760px);width:auto;height:auto;object-fit:contain;border-radius:12px}
-.lightbox-caption{color:var(--muted);font-size:.86rem;text-align:center;flex:1}
-.shot-slide img{cursor:zoom-in}
-@media(max-width:420px){.lightbox-inner{padding:9px;gap:8px}.lightbox-stage img{max-height:68dvh}}
-@media(max-width:360px){.hero-premium h1{font-size:clamp(1.9rem,12vw,3rem)}.hero-premium .hero__cta{gap:9px}.hero-premium .hero-download-btn{padding:12px}.hero-proof{gap:6px}.hero-proof span{font-size:.72rem}}
 </style>
 </head>
 <body>
-<div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -634,10 +503,10 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
     <symbol id="i-windows" viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.4V11H3V5.5Zm8.5-1.3L21 2.8V11h-9.5V4.2ZM3 12h7.5v6.6L3 17.5V12Zm8.5 0H21v8.2l-9.5-1.4V12Z"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.5 4a3 3 0 0 0-3 3v.5A2.5 2.5 0 0 0 5 10v1a2.5 2.5 0 0 0 1.5 2.3V15a3 3 0 0 0 3 3h1V4h-1Zm5 0h-1v14h1a3 3 0 0 0 3-3v-1.7A2.5 2.5 0 0 0 19 11v-1a2.5 2.5 0 0 0-1.5-2.5V7a3 3 0 0 0-3-3Z"/></symbol>
-    <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="14" cy="9" r="1"/><circle cx="15" cy="14" r="1"/></symbol>
-    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8 7.5 9.5 4.4-1.5 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8 7.5 9.5 4.4-1.5 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   </defs>
@@ -646,189 +515,286 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
 
 <header class="top" id="top">
-  <div class="wrap">
-    <div class="top__row">
-      <a class="brand" href="#hero" aria-label="NEXA ONE home">
-        <img src="images/nexa-logo.webp" alt="" width="38" height="38">
-        <span>NEXA ONE AI Assistant</span>
-      </a>
-      <nav class="nav" aria-label="Main navigation">
-        <a href="#features">Features</a>
-        <a href="#compare">Why NEXA</a>
-        <a href="#download">How to download</a>
-        <a href="#faq">FAQ</a>
-        <a class="nav-cta" href="#download" data-focus-android="true">Download NEXA</a>
-      </nav>
+  <div class="top__pill">
+    <a class="brand" href="#hero" aria-label="NEXA ONE AI Assistant home">
+      <img src="images/nexa-logo.webp" alt="NEXA ONE logo" width="34" height="34">
+      <span>NEXA ONE AI Assistant</span>
+    </a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#gallery">Screenshots</a>
+      <a href="#compare">Why NEXA</a>
+      <a href="#download">How to download</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="top__actions">
+      <a class="cta-primary nav-dl" href="#download" data-focus-android="true">Download</a>
       <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="drawer" aria-label="Open menu">
         <svg class="i" id="menuIcon"><use href="#i-menu"/></svg>
       </button>
     </div>
-    <nav class="drawer" id="drawer" aria-label="Mobile navigation">
-      <a href="#features">Features</a>
-      <a href="#gallery">Screenshots</a>
-      <a href="#availability">Platform Capabilities</a>
-      <a href="#compare">Why NEXA</a>
-      <a href="#download">How to download</a>
-      <a href="#faq">FAQ</a>
-      <a class="nav-cta" href="#download" data-focus-android="true">Download NEXA</a>
-    </nav>
   </div>
+  <nav class="drawer" id="drawer" aria-label="Mobile navigation">
+    <a href="#features">Features</a>
+    <a href="#gallery">Screenshots</a>
+    <a href="#availability">Platform Capabilities</a>
+    <a href="#compare">Why NEXA</a>
+    <a href="#download">How to download</a>
+    <a href="#faq">FAQ</a>
+    <a class="cta-primary" href="#download" data-focus-android="true">Download APK · <span data-version>v1.1.10</span></a>
+  </nav>
 </header>
 
-<main id="hero">
-  <section class="hero hero-premium" id="hero">
-<div class="hero-grid-glow" aria-hidden="true"></div><div class="wrap hero__grid">
-<div class="hero-copy"><div class="kicker"><span class="dot"></span><span>NOW AVAILABLE · <strong data-version>v1.1.10</strong> · ANDROID 7.0+</span></div>
-<p class="hero-eyebrow">MEET YOUR NEXT-GEN PERSONAL AI</p><h1>DOWNLOAD<br><span class="h1-grad">YOUR AI</span><br>ASSISTANT.</h1>
-<p class="hero__lead">Meet <strong>NEXA ONE</strong> — a powerful native Android AI companion for voice conversations, camera-based visual assistance, personal memory and supported phone automations. One beautiful experience. Your control.</p>
-<div class="hero__cta"><button type="button" class="btn btn--solid hero-download-btn" id="heroAndroidBtn"><svg class="i fill"><use href="#i-android"/></svg><span class="stack">Download your AI assistant<small>Free Android app · Production release <span data-version>v1.1.10</span></small></span><span class="hero-btn-arrow" aria-hidden="true">↗</span></button><a class="btn btn--ghost" href="#features"><span>Explore NEXA</span><span aria-hidden="true">↓</span></a></div>
-<div class="hero-proof"><span><i></i> Native Android experience</span><span><i></i> Voice + visual assistance</span><span><i></i> Memory + automation</span></div></div>
-<div class="hero-device" aria-label="NEXA ONE Android application preview"><div class="orb-halo" aria-hidden="true"></div><div class="hero-orbit hero-orbit-one" aria-hidden="true"></div><div class="hero-orbit hero-orbit-two" aria-hidden="true"></div><div class="phone-frame hero-phone"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-home-orb.webp" alt="NEXA ONE native Android home screen" width="720" height="1600"></div><div class="floating-chip floating-chip-top"><span class="float-pulse"></span> NEXA IS READY</div><div class="floating-chip floating-chip-bottom"><span>✦</span> YOUR PERSONAL AI</div></div></div>
-<div class="wrap hero-bottomline"><span>INTELLIGENCE THAT MOVES WITH YOU</span><span>SCROLL TO DISCOVER&nbsp; ↓</span></div></section>
-
-  <section class="sec sec-premium" id="features"><div class="wrap"><div class="sec__head"><p class="section-kicker">MORE THAN A CHATBOT</p><h2>One assistant.<br><span class="h1-grad">Many ways to move.</span></h2><p>Thoughtfully brought together in a native Android experience — ready when you need to talk, see, remember or get things done.</p></div>
-<div class="bento">
-<article class="card card--wide premium-feature-card"><div class="ic"><svg class="i"><use href="#i-mic"/></svg></div><span class="feature-index">01 / TALK</span><h3>Speak naturally. Get things done.</h3><p>Talk with NEXA using voice interaction and spoken responses. Your experience can adapt to available voices, device capabilities and configured AI services.</p><div class="tag-row"><span class="chip">Voice interaction</span><span class="chip">Hands-free workflows</span><span class="chip">Live conversation features</span></div></article>
-<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-eye"/></svg></div><span class="feature-index">02 / SEE</span><h3>Look through a smarter lens.</h3><p>Use the native CameraX experience for camera-based visual assistance and questions about what you see.</p></article>
-<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-brain"/></svg></div><span class="feature-index">03 / REMEMBER</span><h3>Your personal context, in reach.</h3><p>Keep personal preferences and saved information organised through NEXA's memory and profile experience.</p></article>
-<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-bolt"/></svg></div><span class="feature-index">04 / ACT</span><h3>Make your phone work with you.</h3><p>Use supported native actions, reminders and automation workflows with the Android permissions they require.</p></article>
-<article class="card premium-feature-card"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><span class="feature-index">05 / CONTROL</span><h3>Your device. Your permissions.</h3><p>NEXA uses Android's native permission and system-access flows. Choose which capabilities you want to enable.</p></article></div>
-<p class="feature-disclaimer">Feature availability can vary by device, Android version, permissions, network connection and configured AI provider. External AI services may process the content you choose to send.</p></div></section>
-
-  <section class="sec sec--alt" id="gallery">
+<main id="main-content">
+  <section class="hero" id="hero">
     <div class="wrap">
-      <div class="sec__head">
-        <p class="section-kicker">A CLOSER LOOK</p>
-        <h2>See NEXA on Android.</h2>
-        <p>Explore the NEXA ONE experience, one screen at a time.</p>
-      </div>
-      <div class="shots-gallery" aria-label="NEXA ONE screenshot carousel">
-        <div class="shots-track" id="shotsTrack" tabindex="0">
-          <figure class="shot-slide is-active"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-home-orb.webp" alt="NEXA ONE Home and Breathing Orb screen" loading="lazy" width="720" height="1600"></div><figcaption><span>01</span> Home &amp; Breathing Orb</figcaption></figure>
-          <figure class="shot-slide"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-meet-nexa.webp" alt="Meet NEXA onboarding screen" loading="lazy" width="720" height="1600"></div><figcaption><span>02</span> Meet NEXA</figcaption></figure>
-          <figure class="shot-slide"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-privacy-safety.webp" alt="NEXA Privacy and Safety onboarding screen" loading="lazy" width="720" height="1600"></div><figcaption><span>03</span> Privacy &amp; Safety</figcaption></figure>
-          <figure class="shot-slide"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-sign-in.webp" alt="Sign in to NEXA ONE screen" loading="lazy" width="720" height="1600"></div><figcaption><span>04</span> Sign in to NEXA ONE</figcaption></figure>
-          <figure class="shot-slide"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-avatar-studio.webp" alt="NEXA 3D Glassmorphism Avatar Studio" loading="lazy" width="720" height="1600"></div><figcaption><span>05</span> 3D Glassmorphism Avatar Studio</figcaption></figure>
-          <figure class="shot-slide"><div class="phone-frame"><span class="phone-camera" aria-hidden="true"></span><img src="images/nexa-smart-features.webp" alt="NEXA reminders, alarms, automations, routines and tools promotional screen" loading="lazy" width="720" height="1600"></div><figcaption><span>06</span> Smart Features — Reminders, Alarms &amp; Automations</figcaption></figure>
+      <div class="glass hero__panel">
+        <div class="hero__grid">
+          <div>
+            <div class="kicker"><span class="dot"></span><span>NOW AVAILABLE · <strong data-version>v1.1.10</strong> · ANDROID 7.0+</span></div>
+            <h1>DOWNLOAD <span class="h1-grad">YOUR AI</span> ASSISTANT.</h1>
+            <p class="hero__lead">Meet <strong>NEXA ONE</strong> — a native Android AI companion for natural voice conversations, CameraX visual assistance, encrypted personal memory, and supported phone automations.</p>
+            <div class="hero__cta">
+              <a class="cta-primary" id="heroApkLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.apk" rel="noopener">
+                <svg class="i fill"><use href="#i-android"/></svg>
+                <span class="stack">Download APK<small><span data-version>v1.1.10</span> · <span data-size="android">190.6 MiB</span></small></span>
+              </a>
+              <a class="liquid-pill" href="#features">Explore NEXA ↓</a>
+            </div>
+            <div class="hero__chips">
+              <span class="chip-sm">Native Android</span>
+              <span class="chip-sm">Voice + Vision</span>
+              <span class="chip-sm">Memory + Automation</span>
+            </div>
+            <p class="hero__trust">
+              <span data-version>v1.1.10</span> · <span data-size="android">190.6 MiB</span> · Android 7.0+ · SHA-256 verified
+            </p>
+          </div>
+          <div class="hero__device">
+            <div class="orb-glow" aria-hidden="true"></div>
+            <div class="phone-frame">
+              <span class="phone-cam" aria-hidden="true"></span>
+              <img src="images/nexa-home-orb.webp" alt="NEXA ONE Living Command Center home screen with Neural Plexus Orb" width="720" height="1600">
+            </div>
+          </div>
         </div>
-        <div class="shots-navigation">
-          <button class="shot-arrow" type="button" id="shotPrev" aria-label="Previous screenshot">← Previous</button>
-          <span class="shot-counter" id="shotCounter" aria-live="polite">01 / 06</span>
-          <button class="shot-arrow" type="button" id="shotNext" aria-label="Next screenshot">Next →</button>
-        </div>
-        <div class="shots-controls" aria-label="Screenshot position"><span class="shot-progress"><span id="shotProgress"></span></span></div>
-        <p class="shot-hint">Swipe left or right · Tap Next to explore</p>
       </div>
     </div>
   </section>
-  <dialog class="gallery-lightbox" id="galleryLightbox" aria-label="NEXA ONE screenshot viewer">
+
+  <section class="sec" id="features">
+    <div class="wrap">
+      <div class="sec__head reveal">
+        <p class="sec__kicker">Capabilities</p>
+        <h2>One assistant. <span class="h1-grad">Five ways to move.</span></h2>
+        <p>Built natively in Kotlin and Jetpack Compose for voice, vision, memory, and device control.</p>
+      </div>
+      <div class="features-grid">
+        <article class="glass fcard fcard--cyan fcard--wide reveal">
+          <div class="fcard__top"><div class="ic"><svg class="i"><use href="#i-mic"/></svg></div><span class="fcard__num">01 / TALK</span></div>
+          <h3>Speak naturally. Get things done.</h3>
+          <p>Voice 2.0 companion delivery with emotion-aware tone across Assamese, Hindi, and English, backed by on-device or configured AI providers.</p>
+          <div class="tag-row"><span class="chip-sm">Voice interaction</span><span class="chip-sm">Hands-free workflows</span><span class="chip-sm">Live conversation</span></div>
+        </article>
+        <article class="glass fcard fcard--violet reveal">
+          <div class="fcard__top"><div class="ic"><svg class="i"><use href="#i-eye"/></svg></div><span class="fcard__num">02 / SEE</span></div>
+          <h3>Look through a smarter lens.</h3>
+          <p>Native CameraX visual assistance and local ML Kit OCR for photos and documents.</p>
+          <div class="tag-row"><span class="chip-sm">CameraX</span><span class="chip-sm">On-device OCR</span></div>
+        </article>
+        <article class="glass fcard fcard--violet reveal">
+          <div class="fcard__top"><div class="ic"><svg class="i"><use href="#i-brain"/></svg></div><span class="fcard__num">03 / REMEMBER</span></div>
+          <h3>Your personal context, encrypted.</h3>
+          <p>Encrypted SQLCipher + Room local memory with optional authenticated cloud backup.</p>
+          <div class="tag-row"><span class="chip-sm">SQLCipher</span><span class="chip-sm">JSON Export</span></div>
+        </article>
+        <article class="glass fcard fcard--cyan reveal">
+          <div class="fcard__top"><div class="ic"><svg class="i"><use href="#i-bolt"/></svg></div><span class="fcard__num">04 / ACT</span></div>
+          <h3>Make your phone work with you.</h3>
+          <p>Alarms, reminders, routines, and supported native actions with explicit permission gates.</p>
+          <div class="tag-row"><span class="chip-sm">18 Routines</span><span class="chip-sm">Mission Studio</span></div>
+        </article>
+        <article class="glass fcard fcard--cyan reveal">
+          <div class="fcard__top"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><span class="fcard__num">05 / CONTROL</span></div>
+          <h3>Your device. Your permissions.</h3>
+          <p>Sensitive permissions stay off by default and activate only when you grant consent.</p>
+          <div class="tag-row"><span class="chip-sm">OTP Masking</span><span class="chip-sm">Opt-in Access</span></div>
+        </article>
+      </div>
+      <p class="disclaimer">Feature availability varies by device, Android version, granted permissions, network connectivity, and configured AI provider. External AI services may process content you choose to send.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="gallery">
+    <div class="wrap">
+      <div class="sec__head reveal">
+        <p class="sec__kicker">Screenshots</p>
+        <h2>See NEXA on Android.</h2>
+        <p>Swipe or tap any screen to inspect the full native interface.</p>
+      </div>
+      <div class="glass shots-stage">
+        <div class="shots-track" id="shotsTrack" tabindex="0">
+          <figure class="shot-slide is-active"><div class="phone-frame"><span class="phone-cam" aria-hidden="true"></span><img src="images/nexa-home-orb.webp" alt="NEXA ONE Home and Breathing Orb screen" loading="lazy" width="720" height="1600"></div><figcaption><span>01</span> Home &amp; Breathing Orb</figcaption></figure>
+          <figure class="shot-slide"><div class="phone-frame"><span class="phone-cam" aria-hidden="true"></span><img src="images/nexa-meet-nexa.webp" alt="Meet NEXA onboarding screen" loading="lazy" width="720" height="1600"></div><figcaption><span>02</span> Meet NEXA</figcaption></figure>
+          <figure class="shot-slide"><div class="phone-frame"><span class="phone-cam" aria-hidden="true"></span><img src="images/nexa-privacy-safety.webp" alt="NEXA Privacy and Safety onboarding screen" loading="lazy" width="720" height="1600"></div><figcaption><span>03</span> Privacy &amp; Safety</figcaption></figure>
+          <figure class="shot-slide"><div class="phone-frame"><span class="phone-cam" aria-hidden="true"></span><img src="images/nexa-sign-in.webp" alt="Sign in to NEXA ONE screen" loading="lazy" width="720" height="1600"></div><figcaption><span>04</span> Sign in to NEXA ONE</figcaption></figure>
+          <figure class="shot-slide"><div class="phone-frame"><span class="phone-cam" aria-hidden="true"></span><img src="images/nexa-avatar-studio.webp" alt="NEXA 3D Glassmorphism Avatar Studio" loading="lazy" width="720" height="1600"></div><figcaption><span>05</span> 3D Glassmorphism Avatar Studio</figcaption></figure>
+          <figure class="shot-slide"><div class="phone-frame"><span class="phone-cam" aria-hidden="true"></span><img src="images/nexa-smart-features.webp" alt="NEXA reminders, alarms, automations, routines and tools screen" loading="lazy" width="720" height="1600"></div><figcaption><span>06</span> Smart Features — Reminders, Alarms &amp; Automations</figcaption></figure>
+        </div>
+        <div class="shot-dots" id="shotDots" role="group" aria-label="Choose screenshot"></div>
+        <div class="shots-nav">
+          <button class="liquid-pill" type="button" id="shotPrev" aria-label="Previous screenshot">← Prev</button>
+          <span class="shot-counter" id="shotCounter" aria-live="polite">01 / 06</span>
+          <button class="liquid-pill" type="button" id="shotNext" aria-label="Next screenshot">Next →</button>
+        </div>
+        <span class="shot-progress" aria-hidden="true"><span id="shotProgress"></span></span>
+      </div>
+    </div>
+  </section>
+
+  <dialog class="gallery-lightbox" id="galleryLightbox" closedby="any" aria-labelledby="lightboxTitle">
     <div class="lightbox-inner">
-      <div class="lightbox-head"><strong>NEXA ONE · Gallery</strong><button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close screenshot viewer">✕</button></div>
-      <div class="lightbox-stage"><img id="lightboxImage" alt=""></div>
-      <div class="lightbox-actions"><button class="lightbox-step" id="lightboxPrev" type="button" aria-label="Previous screenshot">←</button><p class="lightbox-caption" id="lightboxCaption" aria-live="polite"></p><button class="lightbox-step" id="lightboxNext" type="button" aria-label="Next screenshot">→</button></div>
+      <div class="lightbox-head">
+        <strong id="lightboxTitle">NEXA ONE · Screenshot</strong>
+        <button class="liquid-pill" id="lightboxClose" type="button" style="min-height:44px;padding:8px 14px" aria-label="Close screenshot viewer">✕</button>
+      </div>
+      <div class="lightbox-stage"><img id="lightboxImage" alt="Expanded NEXA ONE screenshot"></div>
+      <div class="lightbox-actions">
+        <button class="liquid-pill" id="lightboxPrev" type="button" style="min-height:44px;padding:8px 14px" aria-label="Previous screenshot">←</button>
+        <p class="lightbox-caption" id="lightboxCaption" aria-live="polite"></p>
+        <button class="liquid-pill" id="lightboxNext" type="button" style="min-height:44px;padding:8px 14px" aria-label="Next screenshot">→</button>
+      </div>
     </div>
   </dialog>
 
-  <section class="sec sec--alt sec-premium" id="compare"><div class="wrap"><div class="sec__head"><p class="section-kicker">BUILT FOR ANDROID</p><h2>Not another window.<br><span class="h1-grad">A native experience.</span></h2><p>NEXA ONE is designed around Android — not a website wrapped inside an app.</p></div>
-<div class="value-grid"><article class="value-card"><span class="value-mark">01</span><h3>Native by design</h3><p>Kotlin and Jetpack Compose bring NEXA into the Android experience with native UI and system integrations.</p></article><article class="value-card"><span class="value-mark">02</span><h3>Built to work with you</h3><p>Voice, visual assistance, memory and supported phone actions come together in one assistant.</p></article><article class="value-card"><span class="value-mark">03</span><h3>Transparent control</h3><p>Permissions and optional provider connections matter. You stay in control of what you enable and share.</p></article></div>
-<div class="manifesto-strip"><span class="manifesto-symbol">✦</span><p>LESS APP SWITCHING. MORE <strong>GETTING THINGS DONE.</strong></p><span class="manifesto-symbol">✦</span></div></div></section>
-
-  <section class="sec sec--alt" id="availability">
-<div class="wrap"><div class="sec__head"><p class="section-kicker">PLATFORM CAPABILITIES</p><h2>What works on Android and on Windows?</h2><p>Explore the capabilities available across NEXA ONE platforms.</p></div>
-<div class="nexa-availability" role="region" aria-label="NEXA platform feature availability"><table><thead><tr><th scope="col">FEATURE</th><th scope="col">ANDROID</th><th scope="col">WINDOWS</th></tr></thead><tbody>
-<tr><th scope="row">Voice conversations</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--yes">✓ Available</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--yes">✓ Available</span></td></tr>
-<tr><th scope="row">Camera and photos</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--yes">✓ Available</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--yes">✓ Available</span></td></tr>
-<tr><th scope="row">Search, weather, news and information</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--yes">✓ Available</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--yes">✓ Available</span></td></tr>
-<tr><th scope="row">Memory, notes and reminders</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--yes">✓ Available</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--yes">✓ Available</span></td></tr>
-<tr><th scope="row">Voice options and themes</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--yes">✓ Available</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--yes">✓ Available</span></td></tr>
-<tr><th scope="row">Hey NEXA wake word</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--beta">✓ Available (Beta)</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--no">—</span></td></tr>
-<tr><th scope="row">Calls and messages by voice</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--opt">✓ Available (permission required)</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--no">—</span></td></tr>
-<tr><th scope="row">Open apps and control phone settings</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--opt">✓ Available (permission required)</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--no">—</span></td></tr>
-<tr><th scope="row">Read notifications and control media</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--opt">✓ Available (optional access)</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--no">—</span></td></tr>
-<tr><th scope="row">Screen reading and control</th><td data-platform="ANDROID"><span class="nexa-status nexa-status--opt">✓ Available (optional access)</span></td><td data-platform="WINDOWS"><span class="nexa-status nexa-status--no">—</span></td></tr>
-</tbody></table></div><p class="nexa-availability-note">Android features marked permission required or optional access need the relevant system permission and user approval. A dash means that the capability is not listed as available on that platform.</p></div></section>
-
-  <section class="sec sec--alt" id="download">
+  <section class="sec" id="compare">
     <div class="wrap">
-      <div class="sec__head" style="margin-bottom:8px">
-        <h2>Download your AI assistant.</h2>
-        <p>Get the latest verified NEXA ONE Android release, synced automatically from GitHub.</p>
+      <div class="sec__head reveal">
+        <p class="sec__kicker">Why NEXA</p>
+        <h2>Native Kotlin. <span class="h1-grad">Zero WebView.</span></h2>
+        <p>Designed around Android from the ground up — not a web wrapper.</p>
       </div>
-
-      <div class="switch" role="tablist" aria-label="Choose your device">
-        <button type="button" role="tab" id="tab-android" aria-controls="panel-android" aria-selected="true" data-os="android">
-          <svg class="i fill"><use href="#i-android"/></svg>Android APK
-        </button>
-        <button type="button" role="tab" id="tab-windows" aria-controls="panel-windows" aria-selected="false" tabindex="-1" data-os="windows">
-          <svg class="i fill"><use href="#i-windows"/></svg>Windows
-        </button>
+      <div class="value-grid">
+        <article class="glass vcard reveal"><span class="vcard__num">01</span><h3>Native by design</h3><p>Built with Kotlin and Jetpack Compose targeting Android 16 (API 36) for responsive animations and direct system APIs.</p></article>
+        <article class="glass vcard reveal"><span class="vcard__num">02</span><h3>Built to work with you</h3><p>Voice 2.0, CameraX vision, encrypted memory, alarms, and routines operate together in one unified workspace.</p></article>
+        <article class="glass vcard reveal"><span class="vcard__num">03</span><h3>Transparent control</h3><p>Every permission and external AI connection remains under your control. Review our <a href="/privacy" style="color:var(--cyan-bright);text-decoration:underline">Privacy Policy</a> anytime.</p></article>
       </div>
+    </div>
+  </section>
 
-      <div id="panel-android" role="tabpanel" aria-labelledby="tab-android" class="dl__grid">
+  <section class="sec" id="availability">
+    <div class="wrap">
+      <div class="sec__head reveal">
+        <p class="sec__kicker">Platform Capabilities</p>
+        <h2>Android vs Windows</h2>
+        <p>Switch platform view to see supported capabilities and permission notes.</p>
+      </div>
+      <div class="seg-switch" id="capSwitch" role="tablist" aria-label="Platform capabilities selector" data-active="android">
+        <span class="seg-indicator" aria-hidden="true"></span>
+        <button type="button" role="tab" id="cap-tab-android" aria-selected="true" data-cap="android">Android (Live)</button>
+        <button type="button" role="tab" id="cap-tab-windows" aria-selected="false" tabindex="-1" data-cap="windows">Windows (Coming Soon)</button>
+      </div>
+      <div class="glass cap-panel" id="cap-panel-android" role="tabpanel" aria-labelledby="cap-tab-android">
+        <ul class="cap-list">
+          <li class="cap-row"><div><span class="cap-row__title">Voice conversations, CameraX, Memory &amp; Themes</span><span class="cap-row__sub">Core AI companion experience</span></div><span class="status-pill status-pill--yes">Available</span></li>
+          <li class="cap-row cap-row--highlight"><div><span class="cap-row__title">Hey NEXA wake word</span><span class="cap-row__sub">Requires Microphone permission</span></div><span class="status-pill status-pill--beta">Available (Beta)</span></li>
+          <li class="cap-row cap-row--highlight"><div><span class="cap-row__title">Calls and messages by voice</span><span class="cap-row__sub">Requires Phone, Contacts &amp; SMS consent</span></div><span class="status-pill status-pill--opt">Permission required</span></li>
+          <li class="cap-row cap-row--highlight"><div><span class="cap-row__title">Open apps &amp; control phone settings</span><span class="cap-row__sub">Uses supported Android system APIs</span></div><span class="status-pill status-pill--opt">Permission required</span></li>
+          <li class="cap-row cap-row--highlight"><div><span class="cap-row__title">Notifications, media &amp; screen reading</span><span class="cap-row__sub">Optional Notification Listener &amp; Accessibility (OTP masked)</span></div><span class="status-pill status-pill--opt">Optional access</span></li>
+        </ul>
+      </div>
+      <div class="glass cap-panel" id="cap-panel-windows" role="tabpanel" aria-labelledby="cap-tab-windows" hidden>
+        <ul class="cap-list">
+          <li class="cap-row"><div><span class="cap-row__title">Windows Desktop Companion</span><span class="cap-row__sub">Not yet released — no verified Windows installer published</span></div><span class="status-pill status-pill--no">Not yet</span></li>
+          <li class="cap-row"><div><span class="cap-row__title">Android-only system controls (wake word, calls, notifications, accessibility)</span><span class="cap-row__sub">Not applicable on Windows desktop</span></div><span class="status-pill status-pill--no">Not yet</span></li>
+        </ul>
+        <div style="margin-top:14px">
+          <a class="liquid-pill" href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Notify me via GitHub Releases ↗</a>
+        </div>
+      </div>
+      <p class="cap-legend"><strong>Legend:</strong> <em>Not yet</em> means the capability is not released on that platform yet.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="download">
+    <div class="wrap">
+      <div class="sec__head reveal">
+        <p class="sec__kicker">Official Release</p>
+        <h2>Download &amp; Verify NEXA ONE.</h2>
+        <p>Verified directly against official GitHub Releases.</p>
+      </div>
+      <div class="dl-grid">
         <ol class="steps">
-          <li><div><h3>Check the installed version first</h3><p>Open NEXA ONE → Settings/About and compare its version with the release shown on this page.</p></div></li>
-          <li><div><h3>Download the published APK</h3><p>Use the Android download button to get the official production APK from GitHub Releases.</p></div></li>
-          <li><div><h3>Verify the download</h3><p>Compare the downloaded APK SHA-256 with the checksum shown on this page before installing.</p></div></li>
-          <li><div><h3>Install only as a fresh install or valid upgrade</h3><p>Android cannot install an older version over a newer one. Do not uninstall your current NEXA or erase its data just to install this older release.</p></div></li>
+          <li class="glass"><div><h3>Check your installed version</h3><p>Open NEXA ONE → Profile/Settings to check if an older or debug build is installed.</p></div></li>
+          <li class="glass"><div><h3>Download the production APK</h3><p>Tap <strong>Download APK</strong> to fetch <code>nexa-one-v1.1.10-release.apk</code> from GitHub Releases.</p></div></li>
+          <li class="glass"><div><h3>Verify the SHA-256 checksum</h3><p>Expand the SHA-256 panel on the download card and compare it before installing.</p></div></li>
+          <li class="glass"><div><h3>Install as a fresh install or valid upgrade</h3><p>Production builds upgrade cleanly over earlier production releases.</p></div></li>
+          <li class="glass"><div><h3>Allow installs from browser or Files</h3><p>If Android prompts for unknown apps permission, allow your browser or Files app to complete setup.</p></div></li>
         </ol>
 
-        <aside class="getcard" id="androidDownloadCard">
+        <aside class="glass getcard" id="androidDownloadCard">
           <div class="getcard__top">
-            <img src="images/nexa-logo.webp" alt="" width="56" height="56">
+            <img src="images/nexa-logo.webp" alt="NEXA ONE icon" width="52" height="52">
             <div>
-              <span class="latest-badge" id="latestBadge">● Latest Release</span>
-              <h3>NEXA ONE for Android</h3>
+              <span class="badge-live">● Production Release</span>
+              <h3 style="margin:0;font-family:var(--display)">NEXA ONE for Android</h3>
             </div>
           </div>
-          <div class="download-warning" role="note" aria-label="Important installation compatibility notice">
-            <strong>Important · Check before installing</strong>
-            <p>This page offers the official production-signed release <b>v1.1.10 (versionCode 10110)</b>. If you previously installed a Debug / QA test build and Android shows <b>"App not installed as package appears to be invalid"</b> or <b>"conflicts with an existing package"</b>, sign in with Google in the old app to sync your data, <b>uninstall the test build</b>, and then install this production APK.</p>
-          </div>
-          <dl>
+
+          <dl class="meta-grid">
             <div><dt>Version</dt><dd data-version>v1.1.10</dd></div>
-            <div><dt>Version Code</dt><dd id="verCode">10110</dd></div>
-            <div><dt>Release Date</dt><dd id="relDate">01 Jan 2027</dd></div>
             <div><dt>APK Size</dt><dd data-size="android">190.6 MiB</dd></div>
+            <div><dt>Release Date</dt><dd id="relDate">01 Jan 2027</dd></div>
             <div><dt>Compatibility</dt><dd>Android 7.0+ (API 24) · Target API 36</dd></div>
+            <div><dt>Version Code</dt><dd id="verCode">10110</dd></div>
             <div><dt>Price</dt><dd>Free · No Ads</dd></div>
           </dl>
-          <div class="sha-box" title="SHA-256 checksum">
-            <code id="shaValue">5a23688c266af652ca1f822d993833b946dcdd71aabb4a397743e24a33f74317</code>
-            <button type="button" class="sha-copy" id="copyShaBtn">Copy</button>
+
+          <p class="pkg-line">Package: <code>ai.nexa.personal</code> · File: <code id="apkFileName">nexa-one-v1.1.10-release.apk</code></p>
+
+          <div class="whats-new">
+            <h4>What's new in <span data-version>v1.1.10</span></h4>
+            <ul>
+              <li>Living Command Center Home with Breathing Orb, live Weather &amp; animated charging pill.</li>
+              <li>Voice 2.0 natural companion responses with 8-tier emotion awareness.</li>
+              <li>New official NEXA ONE glass branding across launcher, onboarding, profile &amp; widget.</li>
+              <li>R8 code &amp; resource optimization with production Google Sign-In OAuth registration.</li>
+            </ul>
           </div>
-          <a class="btn btn--solid" id="androidApkLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.apk" rel="noopener">
+
+          <details class="sha-panel">
+            <summary><span>SHA-256 Checksum &amp; How to Verify</span><span style="color:var(--cyan-bright)">Expand ▾</span></summary>
+            <div class="sha-row">
+              <code id="shaValue">5a23688c266af652ca1f822d993833b946dcdd71aabb4a397743e24a33f74317</code>
+              <button type="button" class="liquid-pill" id="copyShaBtn" style="min-height:44px;padding:8px 14px">Copy</button>
+            </div>
+            <p style="margin:8px 0 0;font-size:.8rem;color:var(--muted)">Verify locally using <code>sha256sum nexa-one-v1.1.10-release.apk</code> or an Android checksum app and confirm it matches exactly.</p>
+          </details>
+
+          <ul class="checklist">
+            <li>File size: <strong data-size="android">190.6 MiB</strong> (199,837,097 bytes)</li>
+            <li>Android may ask to allow installs from your browser/Files app</li>
+            <li>Verify SHA-256 before installing</li>
+          </ul>
+
+          <a class="cta-primary" id="androidApkLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.apk" rel="noopener">
             <svg class="i"><use href="#i-down"/></svg>
             <span id="androidApkLabel">Download APK · v1.1.10</span>
           </a>
+
           <div class="meta-links">
-            <details class="advanced-download"><summary>Advanced · For developers</summary><p>Play distribution bundle (AAB) · 118.9 MiB. Not directly installable on Android.</p><a id="androidAabLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.aab" rel="noopener">Download Play bundle (AAB) ↗</a></details>
             <a id="releaseNotesLink" href="https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.10" target="_blank" rel="noopener">Release notes ↗</a>
             <a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">All releases ↗</a>
           </div>
-          <p class="download-status" id="download-status" role="status" aria-live="polite">Synced with official GitHub Releases.</p>
-          <p class="signing-note" id="signingNote">Production-signed release build (APK v2/v3 verified · ai.nexa.personal).</p>
-        </aside>
-      </div>
 
-      <div id="panel-windows" role="tabpanel" aria-labelledby="tab-windows" class="dl__grid" hidden>
-        <div class="card">
-          <h3>NEXA ONE for Windows</h3>
-          <p><strong>Windows availability update:</strong> NEXA ONE is currently distributed for Android. There is no verified Windows installer available yet. We will publish an announcement and release notes here when a tested Windows build is ready.</p>
-          <p><a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Follow official release announcements ↗</a></p>
-        </div>
-        <aside class="getcard">
-          <div class="getcard__top">
-            <img src="images/nexa-logo.webp" alt="" width="56" height="56">
-            <div>
-              <span class="latest-badge" style="color:var(--warn);background:rgba(251,191,36,.14);border-color:rgba(251,191,36,.35)">Not released</span>
-              <h3>Windows 10 / 11</h3>
-            </div>
-          </div>
-          <dl>
-            <div><dt>Status</dt><dd>Not available</dd></div>
-            <div><dt>Verified installer</dt><dd>Not published</dd></div>
-          </dl>
-          <a class="btn btn--ghost" href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Watch release announcements ↗</a>
+          <details class="advanced-dev">
+            <summary>Advanced / For developers</summary>
+            <p>Play bundle (AAB) — not directly installable on Android devices (<span id="aabSizeText">118.9 MiB</span>).</p>
+            <a id="androidAabLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.aab" rel="noopener" style="color:var(--cyan-bright);font-weight:700">Download Play bundle (AAB) ↗</a>
+          </details>
+
+          <p class="download-status" id="download-status" role="status" aria-live="polite">Verified release v1.1.10 ready.</p>
+          <p class="signing-note" id="signingNote">Production-signed release build (APK v2/v3 verified · ai.nexa.personal).</p>
         </aside>
       </div>
     </div>
@@ -836,16 +802,19 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 
   <section class="sec" id="faq">
     <div class="wrap">
-      <div class="sec__head">
+      <div class="sec__head reveal">
+        <p class="sec__kicker">FAQ</p>
         <h2>Frequently asked questions.</h2>
       </div>
-      <div class="faq">
-        <details><summary>Is NEXA ONE free to download?</summary><div class="ans">NEXA ONE is free to download. Some optional online AI services may require your own provider key or account. Availability depends on the feature and configuration.</div></details>
-        <details><summary>How does automatic APK updating work on this website?</summary><div class="ans">This page reads the generated <code>release.json</code> manifest built from GitHub Releases and falls back to the official GitHub Releases API (ignoring drafts and prereleases). Your last verified release metadata is cached safely if GitHub is temporarily unreachable.</div></details>
-        <details><summary>How is my information handled?</summary><div class="ans">NEXA includes personal memory and profile features. Data handling depends on the feature you use and whether you connect an external AI provider or account-sync service. Review the in-app privacy information before sharing sensitive content.</div></details>
-        <details><summary>Does NEXA use external AI services?</summary><div class="ans">Some AI features may use a configured external provider. Content you choose to send can be processed by that provider. NEXA does not describe provider-backed processing as fully local.</div></details>
-        <details><summary>Why does Android warn when installing an APK?</summary><div class="ans">Because this APK is installed directly from GitHub Releases rather than Google Play. Allow installs from your browser or Files app to complete setup, and always verify the SHA-256 checksum.</div></details>
-        <details><summary>Who created NEXA ONE?</summary><div class="ans"><strong>Created by PKD • NEXA Developer</strong>. Source and releases live at <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">github.com/PDFly-source/NEXA-AI</a>.</div></details>
+      <div class="glass faq-wrap">
+        <div class="faq">
+          <details name="nexa-faq"><summary>Is NEXA ONE free to download?</summary><div class="ans">Yes. NEXA ONE is free with no ads. Optional online AI features can use your own configured API key or provider account.</div></details>
+          <details name="nexa-faq"><summary>How does automatic APK updating work on this website?</summary><div class="ans">This page reads <code>release.json</code> built from GitHub Releases and falls back to the GitHub Releases API, always pairing the matching version and SHA-256. If GitHub is unreachable, it displays the last verified release instead of hanging.</div></details>
+          <details name="nexa-faq"><summary>How is my information handled?</summary><div class="ans">Local memories are encrypted with SQLCipher + Room on-device. Optional cloud sync uses Firebase Auth and Cloudflare D1 encrypted at rest. Read our <a href="/privacy">Privacy Policy</a> for complete details.</div></details>
+          <details name="nexa-faq"><summary>Does NEXA use external AI services?</summary><div class="ans">Local features run on-device, while optional online queries can send content to a provider you configure (such as Gemini or your own Ollama server).</div></details>
+          <details name="nexa-faq"><summary>Why does Android warn or block when installing an APK?</summary><div class="ans">Direct APKs outside Google Play trigger Android's unknown-apps prompt (and Play Protect checks for sensitive permissions). If you previously installed a debug-signed QA build, sign in with Google to sync, uninstall the debug build, and install this production APK. Never uninstall NEXA just to install an older release.</div></details>
+          <details name="nexa-faq"><summary>Who created NEXA ONE?</summary><div class="ans"><strong>Created by PKD • NEXA Developer</strong> (Prasanta). Source and releases live at <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">github.com/PDFly-source/NEXA-AI</a>.</div></details>
+        </div>
       </div>
     </div>
   </section>
@@ -853,30 +822,42 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
 
 <footer>
   <div class="wrap">
-    <div class="foot">
-      <a class="brand" href="#hero"><img src="images/nexa-logo.webp" alt="" width="34" height="34"><span>NEXA ONE</span></a>
-      <nav aria-label="Footer navigation">
-        <a href="#features">Features</a>
-        <a href="#compare">Why NEXA</a>
-        <a href="#download">How to download</a>
-        <a href="#faq">FAQ</a>
-        <a href="/privacy">Privacy Policy</a>
-        <a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">Source code</a>
-        <a href="https://github.com/PDFly-source/NEXA-AI/issues" target="_blank" rel="noopener">Support &amp; issues</a>
-      </nav>
+    <div class="glass foot-card">
+      <div class="foot-row">
+        <a class="brand" href="#hero">
+          <img src="images/nexa-logo.webp" alt="NEXA ONE logo" width="34" height="34">
+          <span>NEXA ONE</span>
+        </a>
+        <nav class="foot-links" aria-label="Footer navigation">
+          <a href="https://nexa-one.pages.dev/privacy">Privacy Policy</a>
+          <a href="https://github.com/PDFly-source/NEXA-AI" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/PDFly-source/NEXA-AI/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/PDFly-source/NEXA-AI/issues" target="_blank" rel="noopener">Support</a>
+          <a href="#download">Verify before installing</a>
+        </nav>
+      </div>
+      <p class="legal">
+        Created by PKD • NEXA Developer · <span data-version>v1.1.10</span> (<code id="footShortSha">5a23688c</code>) · © <span id="year">2027</span> NEXA ONE (<code>ai.nexa.personal</code>)
+      </p>
     </div>
-    <p class="legal">Created by PKD • NEXA Developer · © <span id="year">2026</span> NEXA ONE (<code>ai.nexa.personal</code>)</p>
   </div>
 </footer>
+
+<div class="sticky-bar" id="stickyBar" aria-label="Quick download bar">
+  <div class="sticky-bar__meta">
+    <strong>NEXA ONE <span data-version>v1.1.10</span></strong>
+    <span data-size="android">190.6 MiB</span>
+  </div>
+  <a class="cta-primary" id="stickyApkLink" href="https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.apk" rel="noopener">Download APK</a>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-(function(){
+(() => {
   'use strict';
   const REPO = 'PDFly-source/NEXA-AI';
-  const CACHE_KEY = 'nexa_latest_release_v4';
+  const CACHE_KEY = 'nexa_latest_release_v5';
   const FALLBACK_RELEASE = {
     version: 'v1.1.10',
     versionCode: '10110',
@@ -888,378 +869,301 @@ main section[id]{scroll-margin-top:calc(var(--top-h,76px) + 18px)}
     aabName: 'nexa-one-v1.1.10-release.aab',
     aabUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/download/v1.1.10/nexa-one-v1.1.10-release.aab',
     aabSize: '118.9 MiB',
-    releaseUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.10',
-    isDebugSigned: false
+    releaseUrl: 'https://github.com/PDFly-source/NEXA-AI/releases/tag/v1.1.10'
   };
 
-  const $ = (s, r) => (r || document).querySelector(s);
-  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
   const toast = $('#toast');
-  let toastTimer = null;
-  function showToast(msg){
-    if(!toast) return;
+  let toastTimer = 0;
+  function showToast(msg) {
+    if (!toast) return;
     toast.textContent = msg;
     toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
   }
 
   const yr = $('#year');
-  if(yr) yr.textContent = String(new Date().getFullYear());
+  if (yr) yr.textContent = String(new Date().getFullYear());
 
-  /* ---------- Tabs ---------- */
-  const tabs = $$('.switch [role="tab"]');
-  function selectTab(os){
-    tabs.forEach(t => {
-      const on = t.dataset.os === os;
+  /* Header shrink + active nav + mobile drawer */
+  const topEl = $('#top');
+  const menuBtn = $('#menuBtn');
+  const menuIconUse = $('#menuIcon use');
+  const backdrop = $('#drawerBackdrop');
+  const navLinks = $$('.nav a[href^="#"], .drawer a[href^="#"]');
+  const secIds = ['features', 'gallery', 'compare', 'download', 'faq'];
+
+  function setMenuOpen(open) {
+    if (!topEl || !menuBtn) return;
+    topEl.classList.toggle('open', open);
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    if (menuIconUse) menuIconUse.setAttribute('href', open ? '#i-close' : '#i-menu');
+    if (backdrop) backdrop.classList.toggle('show', open);
+  }
+  menuBtn?.addEventListener('click', e => { e.stopPropagation(); setMenuOpen(!topEl.classList.contains('open')); });
+  backdrop?.addEventListener('click', () => setMenuOpen(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenuOpen(false); });
+  $$('#top a[href^="#"]').forEach(a => a.addEventListener('click', () => setMenuOpen(false)));
+
+  function onScroll() {
+    if (topEl) topEl.classList.toggle('is-scrolled', window.scrollY > 24);
+    const pos = window.scrollY + 130;
+    let active = '';
+    for (const id of secIds) {
+      const el = $('#' + id);
+      if (el && el.offsetTop <= pos) active = id;
+    }
+    navLinks.forEach(a => a.classList.toggle('is-active', a.getAttribute('href') === '#' + active));
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  /* Platform capabilities segmented toggle */
+  const capSwitch = $('#capSwitch');
+  const capTabs = $$('#capSwitch [role="tab"]');
+  function selectCap(os) {
+    if (capSwitch) capSwitch.dataset.active = os;
+    capTabs.forEach(t => {
+      const on = t.dataset.cap === os;
       t.setAttribute('aria-selected', on ? 'true' : 'false');
       t.tabIndex = on ? 0 : -1;
-      const panel = $('#panel-' + t.dataset.os);
-      if(panel) panel.hidden = !on;
+      const p = $('#cap-panel-' + t.dataset.cap);
+      if (p) p.hidden = !on;
     });
   }
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => selectTab(t.dataset.os));
+  capTabs.forEach((t, i) => {
+    t.addEventListener('click', () => selectCap(t.dataset.cap));
     t.addEventListener('keydown', e => {
-      if(e.key === 'ArrowRight' || e.key === 'ArrowLeft'){
-        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-        selectTab(next.dataset.os);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const next = capTabs[(i + (e.key === 'ArrowRight' ? 1 : capTabs.length - 1)) % capTabs.length];
+        selectCap(next.dataset.cap);
         next.focus();
       }
     });
   });
 
-  /* ---------- Hero & Menu Android Focus Flow ---------- */
-  let highlightTimer = null;
-  function focusAndroidCard(){
-    selectTab('android');
-    const sec = $('#download');
-    const card = $('#androidDownloadCard');
-    if(sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => {
-      if(card){
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.classList.remove('is-highlighted');
-        void card.offsetWidth;
-        card.classList.add('is-highlighted');
-        clearTimeout(highlightTimer);
-        highlightTimer = setTimeout(() => card.classList.remove('is-highlighted'), 3800);
-      }
-    }, 360);
-  }
-  function focusWindowsPanel(){
-    selectTab('windows');
-    const sec = $('#download');
-    if(sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-  $('#heroAndroidBtn')?.addEventListener('click', focusAndroidCard);
-  $('#heroWindowsBtn')?.addEventListener('click', focusWindowsPanel);
-
-  /* ---------- Navigation Menu (Fixed $$ everywhere!) ---------- */
-  const topEl = $('#top');
-  const menuBtn = $('#menuBtn');
-  const menuIconUse = $('#menuIcon use');
-  const backdrop = $('#drawerBackdrop');
-
-  function setMenuOpen(open){
-    if(!topEl || !menuBtn) return;
-    topEl.classList.toggle('open', open);
-    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-    if(menuIconUse) menuIconUse.setAttribute('href', open ? '#i-close' : '#i-menu');
-    if(backdrop) backdrop.classList.toggle('show', open);
-  }
-  menuBtn?.addEventListener('click', e => {
-    e.stopPropagation();
-    setMenuOpen(!topEl.classList.contains('open'));
-  });
-  backdrop?.addEventListener('click', () => setMenuOpen(false));
-  document.addEventListener('keydown', e => { if(e.key === 'Escape') setMenuOpen(false); });
-  document.addEventListener('click', e => {
-    if(topEl && topEl.classList.contains('open') && !topEl.contains(e.target)) setMenuOpen(false);
-  });
-
-  $$('#top a[href^="#"]').forEach(link => {
-    link.addEventListener('click', e => {
-      const href = link.getAttribute('href') || '';
-      const isAndroidFocus = link.dataset.focusAndroid === 'true';
-      setMenuOpen(false);
-      if(isAndroidFocus || href === '#download'){
-        e.preventDefault();
-        focusAndroidCard();
-        return;
-      }
-      const target = href.length > 1 ? $(href) : null;
-      if(target){
-        e.preventDefault();
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    });
-  });
-
-  /* ---------- Active Nav Highlight on Scroll ---------- */
-  const navLinks = $$('.nav a[href^="#"], .drawer a[href^="#"]');
-  const sectionIds = ['features', 'compare', 'download', 'faq'];
-  function updateActiveNav(){
-    const pos = window.scrollY + 140;
-    let activeId = '';
-    for(const id of sectionIds){
-      const el = $('#' + id);
-      if(el && el.offsetTop <= pos) activeId = id;
-    }
-    navLinks.forEach(a => a.classList.toggle('is-active', a.getAttribute('href') === '#' + activeId));
-  }
-  window.addEventListener('scroll', updateActiveNav, { passive: true });
-  updateActiveNav();
-
-  /* ---------- Automatic Latest Release Loader ---------- */
+  /* Release sync (never mixes version and old SHA-256) */
   let currentSha = FALLBACK_RELEASE.sha256;
-  function formatSize(bytes){
-    if(!bytes || !Number.isFinite(bytes)) return '';
-    return (bytes / 1048576).toFixed(1) + ' MiB';
+  function formatSize(bytes) {
+    return bytes && Number.isFinite(bytes) ? (bytes / 1048576).toFixed(1) + ' MiB' : '';
   }
-  function applyRelease(info, statusMsg){
-    if(!info || !info.version || !info.apkUrl) return;
+  function applyRelease(info, statusMsg) {
+    if (!info || !info.version || !info.apkUrl || !info.sha256) return;
     $$('[data-version]').forEach(el => el.textContent = info.version);
-    const verCodeEl = $('#verCode');
-    if(verCodeEl && info.versionCode) verCodeEl.textContent = String(info.versionCode);
-    const relDateEl = $('#relDate');
-    if(relDateEl && info.publishedAt) relDateEl.textContent = new Date(String(info.publishedAt).slice(0,10)+'T12:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
     $$('[data-size="android"]').forEach(el => el.textContent = info.apkSize || '');
-    const apkLink = $('#androidApkLink');
-    if(apkLink) apkLink.href = info.apkUrl;
-    const apkLabel = $('#androidApkLabel');
-    if(apkLabel) apkLabel.textContent = 'Download APK · ' + info.version;
-    const aabLink = $('#androidAabLink');
-    if(aabLink){
-      if(info.aabUrl){
-        aabLink.href = info.aabUrl;
-        aabLink.hidden = false;
-        aabLink.textContent = info.aabSize ? ('Download AAB (' + info.aabSize + ') ↗') : 'Download AAB ↗';
-      }else{
-        aabLink.hidden = true;
-      }
+    if ($('#verCode') && info.versionCode) $('#verCode').textContent = String(info.versionCode);
+    if ($('#apkFileName') && info.apkName) $('#apkFileName').textContent = info.apkName;
+    if ($('#relDate') && info.publishedAt) {
+      $('#relDate').textContent = new Date(String(info.publishedAt).slice(0, 10) + 'T12:00:00Z')
+        .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
     }
-    const notesLink = $('#releaseNotesLink');
-    if(notesLink && info.releaseUrl) notesLink.href = info.releaseUrl;
-    const shaEl = $('#shaValue');
-    if(info.sha256){
-      currentSha = info.sha256;
-      if(shaEl) shaEl.textContent = 'sha256: ' + info.sha256;
-    }
-    const signNote = $('#signingNote');
-    if(signNote){
-      const isDebug = /debug/i.test(info.apkName || info.apkUrl || '');
-      signNote.hidden = false;
-      signNote.textContent = isDebug
-        ? 'Debug-signed using the stable NEXA debug certificate (not a Play Store release keystore build).'
-        : 'Production-signed release build (APK v2/v3 verified · ai.nexa.personal).';
-    }
-    const status = $('#download-status');
-    if(status && statusMsg) status.textContent = statusMsg;
+    ['#androidApkLink', '#heroApkLink', '#stickyApkLink'].forEach(sel => {
+      const el = $(sel);
+      if (el) el.href = info.apkUrl;
+    });
+    if ($('#androidApkLabel')) $('#androidApkLabel').textContent = 'Download APK · ' + info.version;
+    if ($('#androidAabLink') && info.aabUrl) $('#androidAabLink').href = info.aabUrl;
+    if ($('#aabSizeText') && info.aabSize) $('#aabSizeText').textContent = info.aabSize;
+    if ($('#releaseNotesLink') && info.releaseUrl) $('#releaseNotesLink').href = info.releaseUrl;
+    currentSha = info.sha256;
+    if ($('#shaValue')) $('#shaValue').textContent = info.sha256;
+    if ($('#footShortSha')) $('#footShortSha').textContent = info.sha256.slice(0, 8);
+    if ($('#download-status') && statusMsg) $('#download-status').textContent = statusMsg;
   }
 
   $('#copyShaBtn')?.addEventListener('click', () => {
-    if(!currentSha) return;
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(currentSha).then(() => showToast('SHA-256 copied!')).catch(() => showToast('Copy failed — select manually.'));
-    }else{
+    if (!currentSha) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(currentSha)
+        .then(() => showToast('✓ SHA-256 copied to clipboard'))
+        .catch(() => showToast('Select and copy SHA-256 manually.'));
+    } else {
       showToast('SHA-256: ' + currentSha.slice(0, 16) + '…');
     }
   });
-  $('#androidApkLink')?.addEventListener('click', () => {
-    const s = $('#download-status');
-    if(s){
-      s.textContent = 'Starting verified APK download… check your browser downloads.';
-      s.classList.add('is-active');
-    }
-  });
 
-  function loadCached(){
-    try{
+  function loadCached() {
+    try {
       const raw = localStorage.getItem(CACHE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    }catch(_){ return null; }
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.version && parsed.sha256 ? parsed : null;
+    } catch (_) { return null; }
   }
-  function saveCached(info){
-    try{ localStorage.setItem(CACHE_KEY, JSON.stringify(info)); }catch(_){}
-  }
+  function saveCached(info) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(info)); } catch (_) {} }
 
-  function normalizeFromGithubApi(rel){
-    if(!rel || rel.draft || rel.prerelease) return null;
-    const apk = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
-    if(!apk || !apk.browser_download_url) return null;
-    const aab = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.aab'));
-    const body = String(rel.body || '');
-    const codeMatch = body.match(/versionCode\s*`?(\d+)`?/i);
-    const shaMatch = (apk.digest || '').match(/^sha256:([0-9a-f]{64})$/i) || body.match(/`?nexa-one-[^`\n]*\.apk`?[^\n]*?([0-9a-f]{64})/i);
-    return {
-      version: rel.tag_name,
-      versionCode: codeMatch ? codeMatch[1] : '',
-      publishedAt: (rel.published_at || '').slice(0, 10),
-      apkName: apk.name,
-      apkUrl: apk.browser_download_url,
-      apkSize: formatSize(apk.size),
-      sha256: shaMatch ? shaMatch[1] : '',
-      aabName: aab ? aab.name : '',
-      aabUrl: aab ? aab.browser_download_url : '',
-      aabSize: aab ? formatSize(aab.size) : '',
-      apkDigest: apk.digest || '',
-      releaseUrl: rel.html_url || ('https://github.com/' + REPO + '/releases/tag/' + rel.tag_name)
-    };
-  }
-
-  applyRelease(loadCached() || FALLBACK_RELEASE, 'Showing verified release metadata. Checking for updates…');
+  applyRelease(loadCached() || FALLBACK_RELEASE, 'Verified release ' + FALLBACK_RELEASE.version + ' ready.');
 
   fetch('./release.json?ts=' + Date.now(), { cache: 'no-store' })
-    .then(r => { if(!r.ok) throw new Error('manifest unavailable'); return r.json(); })
+    .then(r => { if (!r.ok) throw new Error('manifest'); return r.json(); })
     .then(info => {
-      if(!info || !info.version || !info.apkUrl) throw new Error('incomplete manifest');
+      if (!info || !info.version || !info.apkUrl || !info.sha256) throw new Error('incomplete');
       saveCached(info);
-      applyRelease(info, 'Latest published release ' + info.version + ' (via release.json).');
+      applyRelease(info, 'Latest verified release ' + info.version + ' synced.');
     })
     .catch(() => {
       fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
-        .then(r => { if(!r.ok) throw new Error('github api unavailable'); return r.json(); })
+        .then(r => { if (!r.ok) throw new Error('api'); return r.json(); })
         .then(rel => {
-          const info = normalizeFromGithubApi(rel);
-          if(!info) throw new Error('no stable apk');
+          if (!rel || rel.draft || rel.prerelease) throw new Error('invalid');
+          const apk = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
+          const aab = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.aab'));
+          const body = String(rel.body || '');
+          const codeMatch = body.match(/versionCode[^0-9]*(\d+)/i);
+          const shaMatch = (apk?.digest || '').match(/^sha256:([0-9a-f]{64})$/i) || body.match(/([0-9a-f]{64})/i);
+          if (!apk || !shaMatch) throw new Error('missing sha');
+          const info = {
+            version: rel.tag_name,
+            versionCode: codeMatch ? codeMatch[1] : '',
+            publishedAt: (rel.published_at || '').slice(0, 10),
+            apkName: apk.name,
+            apkUrl: apk.browser_download_url,
+            apkSize: formatSize(apk.size),
+            sha256: shaMatch[1],
+            aabUrl: aab ? aab.browser_download_url : '',
+            aabSize: aab ? formatSize(aab.size) : '',
+            releaseUrl: rel.html_url
+          };
           saveCached(info);
-          applyRelease(info, 'Latest published release ' + info.version + ' (via GitHub Releases API).');
+          applyRelease(info, 'Latest verified release ' + info.version + ' synced via GitHub.');
         })
         .catch(() => {
-          const status = $('#download-status');
-          if(status) status.textContent = 'Offline/API fallback: showing last verified release metadata.';
+          if ($('#download-status')) $('#download-status').textContent = 'Showing last verified release (' + FALLBACK_RELEASE.version + ').';
         });
     });
-})();
-</script>
-<script>
-(() => {
-  'use strict';
-  const track = document.getElementById('shotsTrack');
-  if (!track) return;
-  const slides = Array.from(track.querySelectorAll('.shot-slide'));
-  if (!slides.length) return;
-  const prev = document.getElementById('shotPrev');
-  const next = document.getElementById('shotNext');
-  const counter = document.getElementById('shotCounter');
-  const progress = document.getElementById('shotProgress');
-  const dots = document.createElement('div');
-  dots.className = 'shot-dots';
-  dots.setAttribute('role', 'group');
-  dots.setAttribute('aria-label', 'Choose screenshot');
+
+  /* Screenshot Carousel + Pointer Drag + Lightbox */
+  const track = $('#shotsTrack');
+  const slides = track ? $$('.shot-slide', track) : [];
+  const dotsWrap = $('#shotDots');
+  const prevBtn = $('#shotPrev');
+  const nextBtn = $('#shotNext');
+  const counterEl = $('#shotCounter');
+  const progressEl = $('#shotProgress');
   let active = 0;
-  let scrollFrame = 0;
 
-  slides.forEach((slide, i) => {
-    const dot = document.createElement('button');
-    dot.type = 'button';
-    dot.className = 'shot-dot';
-    dot.setAttribute('aria-label', 'Show screenshot ' + (i + 1));
-    dot.addEventListener('click', () => show(i));
-    dots.appendChild(dot);
-  });
-  track.parentNode.insertBefore(dots, track.nextSibling);
+  if (track && slides.length) {
+    slides.forEach((_, i) => {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.className = 'shot-dot';
+      d.setAttribute('aria-label', 'Show screenshot ' + (i + 1));
+      d.addEventListener('click', () => showSlide(i));
+      dotsWrap?.appendChild(d);
+    });
+    function paint() {
+      slides.forEach((s, i) => s.classList.toggle('is-active', i === active));
+      if (dotsWrap) Array.from(dotsWrap.children).forEach((d, i) => d.setAttribute('aria-current', i === active ? 'true' : 'false'));
+      if (counterEl) counterEl.textContent = String(active + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
+      if (progressEl) progressEl.style.width = ((active + 1) / slides.length * 100) + '%';
+      if (prevBtn) prevBtn.disabled = active === 0;
+      if (nextBtn) nextBtn.disabled = active === slides.length - 1;
+    }
+    function showSlide(i, scroll = true) {
+      active = Math.max(0, Math.min(slides.length - 1, i));
+      paint();
+      if (scroll) track.scrollTo({ left: slides[active].offsetLeft - track.offsetLeft, behavior: 'smooth' });
+    }
+    prevBtn?.addEventListener('click', () => showSlide(active - 1));
+    nextBtn?.addEventListener('click', () => showSlide(active + 1));
 
-  function paint() {
-    slides.forEach((slide, i) => slide.classList.toggle('is-active', i === active));
-    Array.from(dots.children).forEach((dot, i) => dot.setAttribute('aria-current', i === active ? 'true' : 'false'));
-    if (counter) counter.textContent = String(active + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
-    if (progress) progress.style.width = ((active + 1) / slides.length * 100) + '%';
-    if (prev) prev.disabled = active === 0;
-    if (next) next.disabled = active === slides.length - 1;
-  }
+    let frame = 0;
+    track.addEventListener('scroll', () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const c = track.scrollLeft + track.clientWidth / 2;
+        let best = 0, dist = Infinity;
+        slides.forEach((s, i) => {
+          const sc = s.offsetLeft - track.offsetLeft + s.offsetWidth / 2;
+          const d = Math.abs(sc - c);
+          if (d < dist) { dist = d; best = i; }
+        });
+        if (best !== active) { active = best; paint(); }
+      });
+    }, { passive: true });
 
-  function show(index, shouldScroll = true) {
-    active = Math.max(0, Math.min(slides.length - 1, index));
+    let dragging = false, startX = 0, startScroll = 0;
+    track.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') return;
+      dragging = true; startX = e.clientX; startScroll = track.scrollLeft;
+      track.classList.add('is-dragging');
+    });
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      track.scrollLeft = startScroll - (e.clientX - startX);
+    });
+    window.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      track.classList.remove('is-dragging');
+    });
     paint();
-    if (shouldScroll && window.matchMedia('(max-width: 680px)').matches) {
-      const slide = slides[active];
-      track.scrollTo({ left: slide.offsetLeft - track.offsetLeft, behavior: 'smooth' });
+
+    const dialog = $('#galleryLightbox');
+    const lightImg = $('#lightboxImage');
+    const lightCap = $('#lightboxCaption');
+    let lightIdx = 0;
+    function syncLightbox() {
+      const s = slides[lightIdx], img = s?.querySelector('img');
+      if (!img || !lightImg || !lightCap) return;
+      lightImg.src = img.currentSrc || img.src;
+      lightImg.alt = img.alt || 'NEXA ONE screenshot';
+      lightCap.textContent = (s.querySelector('figcaption')?.textContent || '') + ' · ' + (lightIdx + 1) + ' of ' + slides.length;
+      if ($('#lightboxPrev')) $('#lightboxPrev').disabled = lightIdx === 0;
+      if ($('#lightboxNext')) $('#lightboxNext').disabled = lightIdx === slides.length - 1;
+    }
+    slides.forEach((s, i) => {
+      s.querySelector('img')?.addEventListener('click', () => {
+        lightIdx = i; syncLightbox();
+        if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+      });
+    });
+    $('#lightboxClose')?.addEventListener('click', () => dialog?.close());
+    $('#lightboxPrev')?.addEventListener('click', () => { lightIdx = Math.max(0, lightIdx - 1); syncLightbox(); });
+    $('#lightboxNext')?.addEventListener('click', () => { lightIdx = Math.min(slides.length - 1, lightIdx + 1); syncLightbox(); });
+    if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
+      let downOut = false;
+      const out = e => { const r = dialog.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+      dialog.addEventListener('pointerdown', e => { downOut = out(e); });
+      dialog.addEventListener('pointerup', e => { if (downOut && out(e)) dialog.close(); });
     }
   }
 
-  prev?.addEventListener('click', () => show(active - 1));
-  next?.addEventListener('click', () => show(active + 1));
-
-  // Native horizontal touch scrolling; update the active indicator after the finger settles.
-  track.addEventListener('scroll', () => {
-    if (scrollFrame) cancelAnimationFrame(scrollFrame);
-    scrollFrame = requestAnimationFrame(() => {
-      if (!window.matchMedia('(max-width: 680px)').matches) return;
-      const center = track.scrollLeft + track.clientWidth / 2;
-      let nearest = 0, distance = Infinity;
-      slides.forEach((slide, i) => {
-        const slideCenter = slide.offsetLeft - track.offsetLeft + slide.offsetWidth / 2;
-        const d = Math.abs(slideCenter - center);
-        if (d < distance) { distance = d; nearest = i; }
-      });
-      if (nearest !== active) { active = nearest; paint(); }
-    });
-  }, { passive: true });
-
-  track.addEventListener('keydown', e => {
-    if (e.key === 'ArrowRight') { e.preventDefault(); show(active + 1); }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); show(active - 1); }
-  });
-  show(0, false);
-
-  // Accessible native dialog: tap a screenshot to inspect it.
-  const dialog = document.getElementById('galleryLightbox');
-  const lightImage = document.getElementById('lightboxImage');
-  const lightCaption = document.getElementById('lightboxCaption');
-  const closeBtn = document.getElementById('lightboxClose');
-  const lightPrev = document.getElementById('lightboxPrev');
-  const lightNext = document.getElementById('lightboxNext');
-  let lightIndex = 0;
-  function syncLightbox() {
-    const slide = slides[lightIndex], img = slide?.querySelector('img');
-    if (!img || !lightImage || !lightCaption) return;
-    lightImage.src = img.currentSrc || img.src;
-    lightImage.alt = img.alt || 'NEXA ONE screenshot';
-    lightCaption.textContent = (slide.querySelector('figcaption')?.textContent || '') + ' · ' + (lightIndex + 1) + ' of ' + slides.length;
-    if (lightPrev) lightPrev.disabled = lightIndex === 0;
-    if (lightNext) lightNext.disabled = lightIndex === slides.length - 1;
+  /* Exclusive details fallback for browsers without details[name] */
+  if (!Object.hasOwn(HTMLDetailsElement.prototype, 'name')) {
+    document.addEventListener('toggle', e => {
+      const d = e.target;
+      if (!(d instanceof HTMLDetailsElement) || !d.open || !d.hasAttribute('name')) return;
+      $$('details[name="' + CSS.escape(d.getAttribute('name')) + '"]').forEach(o => { if (o !== d) o.open = false; });
+    }, { capture: true });
   }
-  slides.forEach((slide, i) => {
-    const img = slide.querySelector('img');
-    if (!img) return;
-    img.addEventListener('click', () => {
-      lightIndex = i;
-      syncLightbox();
-      if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
-    });
-  });
-  closeBtn?.addEventListener('click', () => dialog?.close());
-  lightPrev?.addEventListener('click', () => { lightIndex = Math.max(0, lightIndex - 1); syncLightbox(); });
-  lightNext?.addEventListener('click', () => { lightIndex = Math.min(slides.length - 1, lightIndex + 1); syncLightbox(); });
-  dialog?.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
-  dialog?.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft' && lightIndex > 0) { lightIndex--; syncLightbox(); }
-    if (e.key === 'ArrowRight' && lightIndex < slides.length - 1) { lightIndex++; syncLightbox(); }
-  });
+
+  /* Sticky mobile bar: visible after hero, hidden when download card is visible */
+  const stickyBar = $('#stickyBar');
+  const heroEl = $('#hero');
+  const dlCard = $('#androidDownloadCard');
+  if (stickyBar && heroEl && dlCard && 'IntersectionObserver' in window) {
+    let pastHero = false, cardVisible = false;
+    const syncBar = () => stickyBar.classList.toggle('is-visible', pastHero && !cardVisible);
+    new IntersectionObserver(es => { pastHero = !es[0].isIntersecting; syncBar(); }, { threshold: 0.1 }).observe(heroEl);
+    new IntersectionObserver(es => { cardVisible = es[0].isIntersecting; syncBar(); }, { threshold: 0.08 }).observe(dlCard);
+  }
+
+  /* Lightweight one-shot section reveal */
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reveals = $$('.reveal');
+  if (reduce || !('IntersectionObserver' in window)) {
+    reveals.forEach(el => el.classList.add('is-visible'));
+  } else {
+    const io = new IntersectionObserver(es => {
+      es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('is-visible'); io.unobserve(e.target); } });
+    }, { threshold: 0.08 });
+    reveals.forEach(el => io.observe(el));
+  }
 })();
 </script>
-
-<script>
-/* NEXA ONE — lightweight motion controller (accessible + reduced-motion aware) */
-(()=>{'use strict';
- const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- const bar=document.createElement('div');bar.className='motion-progress';bar.setAttribute('aria-hidden','true');bar.innerHTML='<span></span>';document.body.prepend(bar);
- const fill=bar.firstElementChild;let ticking=false;
- const update=()=>{const max=document.documentElement.scrollHeight-innerHeight;fill.style.transform='scaleX('+(max>0?Math.min(1,scrollY/max):0)+')';ticking=false};
- addEventListener('scroll',()=>{if(!ticking){requestAnimationFrame(update);ticking=true}},{passive:true});addEventListener('resize',update,{passive:true});update();
- if(reduce){document.querySelectorAll('section,.card,.value-card,.premium-feature-card,.getcard,.faq-item,.shot-slide,.hero-copy,.hero-device').forEach(el=>el.classList.add('is-visible'));return}
- const revealTargets=[...document.querySelectorAll('main section,main .card,main .value-card,main .premium-feature-card,main .getcard,main .faq-item,main .hero-copy,main .hero-device,main .manifesto-strip')];
- revealTargets.forEach((el,i)=>{if(el.closest('.shots-gallery'))return;el.classList.add('motion-reveal');if(el.matches('.hero-device'))el.classList.add('motion-right');else if(el.matches('.hero-copy'))el.classList.add('motion-left');else el.style.setProperty('--reveal-delay',Math.min(i%4,3)*65+'ms')});
- if('IntersectionObserver'in window){const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('is-visible');io.unobserve(e.target)}}),{threshold:.09,rootMargin:'0px 0px -35px 0px'});revealTargets.forEach(el=>{if(el.classList.contains('motion-reveal'))io.observe(el)})}else revealTargets.forEach(el=>el.classList.add('is-visible'));
- const fine=matchMedia('(hover:hover) and (pointer:fine)').matches;
- if(fine){document.querySelectorAll('.card,.value-card,.premium-feature-card,.getcard,.shot-slide').forEach(el=>{el.classList.add('motion-tilt');el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;el.style.transform='perspective(900px) rotateX('+(-y*2.4)+'deg) rotateY('+(x*2.8)+'deg) translateY(-2px)'},{passive:true});el.addEventListener('pointerleave',()=>{el.style.transform='';},{passive:true})});
- document.addEventListener('pointermove',e=>{document.body.style.setProperty('--pointer-x',e.clientX+'px');document.body.style.setProperty('--pointer-y',e.clientY+'px')},{passive:true})}
- document.addEventListener('click',e=>{const target=e.target.closest('.btn,.menu-btn,.shot-arrow');if(!target||reduce)return;const r=target.getBoundingClientRect(),d=Math.max(24,Math.max(r.width,r.height)*.48),rip=document.createElement('span');rip.className='motion-ripple';rip.style.width=rip.style.height=d+'px';rip.style.left=(e.clientX-r.left-d/2)+'px';rip.style.top=(e.clientY-r.top-d/2)+'px';target.appendChild(rip);setTimeout(()=>rip.remove(),700)});
-})();
-</script>
-
 </body>
 </html>
