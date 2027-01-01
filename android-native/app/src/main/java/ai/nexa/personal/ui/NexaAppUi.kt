@@ -2368,7 +2368,7 @@ internal fun NexaBatteryLiquidPill(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 900, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "charge_pulse"
