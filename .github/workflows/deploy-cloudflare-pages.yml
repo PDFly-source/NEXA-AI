@@ -40,6 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           sleep 3
-          curl -fsSL https://nexa-one.pages.dev/ | grep -q "v1.1.10"
-          curl -fsSL https://nexa-one.pages.dev/ | grep -q "nexa-one-v1.1.10-release.apk"
+          HTML="$(curl -fsSL https://nexa-one.pages.dev/)"
+          printf '%s' "$HTML" | grep -q "v1.1.10"
+          printf '%s' "$HTML" | grep -q "nexa-one-v1.1.10-release.apk"
           echo "Verified https://nexa-one.pages.dev/ serves v1.1.10"
